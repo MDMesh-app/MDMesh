@@ -171,7 +171,8 @@ describe.each([
     open('/settings', user, api, { ...UPDATE_STATUS, auto: true, autoSkipped: UPDATE_STATUS.latest });
     const card = within(await screen.findByRole('region', { name: 'Updates' }));
     await card.findByText(/is ready/);
-    expect(card.queryAllByText(/Takes about 2 minutes/).length > 0).toBe(shown);
+    // How long it takes is said once, in the Update dialog: the card repeats it to no role.
+    expect(card.queryAllByText(/about 2 minutes/i)).toEqual([]);
     expect(card.getByText(/won’t install/).textContent).toMatch(/a newer release installs on its own\.$/i);
     expect(card.queryAllByText(/installs it by hand/).length > 0).toBe(shown);
   });

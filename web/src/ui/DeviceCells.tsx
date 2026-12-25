@@ -4,6 +4,7 @@ import { Badge } from './Badge';
 import { ProgressBar, batteryTone } from './Bars';
 import { DEVICE_KIND_LABEL, DeviceGlyph, DeviceTile, type DeviceKind } from './DeviceGlyph';
 import { STATUS_META, StatusDot, StatusPill, StatusText, type StatusKind } from './Status';
+import { Toggletip } from './Toggletip';
 import { Tooltip } from './Tooltip';
 import { cx } from './cx';
 import './DeviceCells.css';
@@ -112,7 +113,7 @@ export interface ConfigSyncProps {
   to?: string;
   sync: StatusKind;
   /** Override the sync wording. */
-  syncLabel?: ReactNode;
+  syncLabel?: string;
   /** `stack` (tables: one line, the name then the sync state) or `row` (card strip: "Configuration  name  ● In sync"). */
   layout?: 'stack' | 'row';
   className?: string;
@@ -136,12 +137,10 @@ export function ConfigSync({ name, to, sync, syncLabel, layout = 'stack', classN
     <span className={cx('v2-cfgsync', 'v2-cfgsync--line', !quiet && 'v2-cfgsync--words', className)}>
       <span className="v2-cfgsync__name">{label}</span>
       {quiet ? (
-        <Tooltip content={words}>
-          <span className="v2-cfgsync__mark">
-            <StatusDot tone={STATUS_META[sync].tone} shape="circle" size={6} />
-            <span className="v2-visually-hidden">{words}</span>
-          </span>
-        </Tooltip>
+        // A tap or Enter says what the dot means; a screen reader hears it as the button's name.
+        <Toggletip className="v2-cfgsync__mark" label={words} content={words}>
+          <StatusDot tone={STATUS_META[sync].tone} shape="circle" size={6} />
+        </Toggletip>
       ) : (
         <StatusText status={sync}>{syncLabel}</StatusText>
       )}

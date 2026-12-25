@@ -6,7 +6,7 @@ import { useLocation, useNavigate, type NavigateFunction } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../App';
 import { LOCATION_HISTORY_LIMIT } from '../../api/deviceLocations';
-import { ROLES, registryOf, renderInConsole, settled, stubApi } from '../../test/console';
+import { ROLES, registryOf, renderInConsole, settled, stubApi, usable } from '../../test/console';
 import demo from '../__fixtures__/demo';
 import { CORE_EXTENSION } from '../core';
 import { ORDER } from '../core/order';
@@ -180,7 +180,7 @@ describe('the device page without extensions', () => {
     expect(nudges).toHaveLength(1);
     await act(async () => nudges[0]());
 
-    await waitFor(() => expect(within(panel()).getByRole('button', { name: /Reboot/ }).hasAttribute('disabled')).toBe(false));
+    await waitFor(() => expect(usable(within(panel()).getByRole('button', { name: /Reboot/ }))).toBe(true));
     fireEvent.click(within(panel()).getByRole('button', { name: /Reboot/ }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Reboot' }));
     expect(await screen.findByText('Reboot queued')).toBeTruthy();
@@ -639,8 +639,8 @@ describe('useDevice()', () => {
     renderInConsole(<AppRoutes />, { registry: registryOf(commandsExtension([ring])), path: '/devices/WH-1?tab=commands' });
     fireEvent.click(await within(await screen.findByRole('tabpanel')).findByRole('button', { name: 'Send' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Control' }));
-    expect((await within(panel()).findByRole('button', { name: 'Reboot' })).hasAttribute('disabled')).toBe(false);
-    expect(screen.getByRole('button', { name: 'Sync now' }).hasAttribute('disabled')).toBe(false);
+    expect(usable(await within(panel()).findByRole('button', { name: 'Reboot' }))).toBe(true);
+    expect(usable(screen.getByRole('button', { name: 'Sync now' }))).toBe(true);
     await act(async () => queue());
     expect(await screen.findByText('Ring queued')).toBeTruthy();
   });

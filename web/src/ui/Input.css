@@ -131,6 +131,7 @@
 
   z-index: var(--z-overlay);
   min-width: var(--radix-select-trigger-width);
+  max-width: calc(100vw - 16px);
   max-height: min(360px, var(--radix-select-content-available-height));
   overflow: hidden;
   border: var(--hairline) solid transparent;
@@ -166,7 +167,8 @@
   align-items: center;
   gap: var(--space-2);
   min-height: var(--control-md);
-  padding: 0 var(--space-8) 0 var(--space-2);
+  padding: var(--space-1) var(--space-8) var(--space-1) var(--space-2);
+  overflow-wrap: anywhere;
   border-radius: var(--radius-chip);
   color: var(--text);
   font-size: var(--text-ui);

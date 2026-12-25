@@ -1,4 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type MutableRefObject, type RefObject } from 'react';
+
+/**
+ * Observes the strip's items with `ro` as renders add them, and lets go of them once removed. An item can widen while
+ * the strip keeps its size (a count arriving in it, a font loading), so watching the strip alone misses it.
+ */
+function watchItems(strip: HTMLElement | null, ro: ResizeObserver | null, watched: MutableRefObject<Set<Element>>) {
+  if (!strip || !ro) return;
+  const items = new Set(Array.from(strip.children));
+  for (const el of watched.current) if (!items.has(el)) ro.unobserve(el);
+  for (const el of items) if (!watched.current.has(el)) ro.observe(el);
+  watched.current = items;
+}
 
 /**
  * Marks a horizontally scrolling strip (tabs, a segmented filter, a section nav on phones) with `data-overflow`:
@@ -7,6 +19,14 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
  * marked (Segmented on phones) works too: scrollWidth counts what overflows either way.
  */
 export function useOverflowFade(ref: RefObject<HTMLElement | null>) {
+  const ro = useRef<ResizeObserver | null>(null);
+  const watched = useRef(new Set<Element>());
+  const sync = useRef(() => {});
+  // After each render: it may have added, removed or widened an item.
+  useLayoutEffect(() => {
+    watchItems(ref.current, ro.current, watched);
+    sync.current();
+  });
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -18,13 +38,20 @@ export function useOverflowFade(ref: RefObject<HTMLElement | null>) {
       if (v) el.setAttribute('data-overflow', v);
       else el.removeAttribute('data-overflow');
     };
+    sync.current = update;
     update();
     el.addEventListener('scroll', update, { passive: true });
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
-    ro?.observe(el);
+    if (typeof ResizeObserver !== 'undefined') {
+      ro.current = new ResizeObserver(update);
+      ro.current.observe(el);
+      watchItems(el, ro.current, watched);
+    }
     return () => {
       el.removeEventListener('scroll', update);
-      ro?.disconnect();
+      ro.current?.disconnect();
+      ro.current = null;
+      watched.current = new Set();
+      sync.current = () => {};
     };
   }, [ref]);
 }
@@ -94,14 +121,7 @@ export function useKeepCurrentInView(ref: RefObject<HTMLElement | null>, selecto
   // The strip's items, observed as renders add them (a font loading widens them), and let go of once removed.
   const ro = useRef<ResizeObserver | null>(null);
   const watched = useRef(new Set<Element>());
-  const watch = () => {
-    const strip = ref.current;
-    if (!strip || !ro.current) return;
-    const items = new Set(Array.from(strip.children));
-    for (const el of watched.current) if (!items.has(el)) ro.current.unobserve(el);
-    for (const el of items) if (!watched.current.has(el)) ro.current.observe(el);
-    watched.current = items;
-  };
+  const watch = () => watchItems(ref.current, ro.current, watched);
   // In the commit that moved or resized the item, before the page can paint it unplaced.
   useLayoutEffect(() => {
     watch();

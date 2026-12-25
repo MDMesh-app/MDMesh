@@ -72,6 +72,7 @@ import {
   SkeletonFacts,
   StickySaveBar,
   Textarea,
+  useAttempt,
   useLeaveGuard,
   useToast,
 } from '../ui';
@@ -168,7 +169,7 @@ export function ConfigEditorPage() {
 
 type Loaded =
   | { kind: 'loading' }
-  | { kind: 'error' }
+  | { kind: 'error'; reason: string }
   | { kind: 'missing'; template: boolean }
   | { kind: 'ready'; initial: Configuration; base: Configuration | null };
 
@@ -189,7 +190,6 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!location.hash) window.scrollTo(0, 0);
     getSyncSummary().then(setSync, () => setSyncFailed(true));
   }, []);
 
@@ -230,7 +230,7 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
         if (cancelled) return;
         // The server answers an id that does not exist, or one this user may not open, with "permission denied".
         const denied = e instanceof ApiError && e.message === 'error.permission.denied';
-        setState(denied ? { kind: 'missing', template: isNew } : { kind: 'error' });
+        setState(denied ? { kind: 'missing', template: isNew } : { kind: 'error', reason: apiErrorText(e) });
       });
     return () => {
       cancelled = true;
@@ -242,9 +242,9 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
   );
 
   if (state.kind !== 'ready') {
-    // The name comes with the configuration: until then a placeholder, and after a failure the id from the URL.
-    const num = isNew ? null : parseId(id);
-    const title = isNew ? NEW_TITLE : num != null ? `Configuration ${num}` : 'Configuration';
+    // The name comes with the configuration: until then a placeholder, and after a failure just "Configuration" (an id
+    // from the URL reads like a name it doesn't have).
+    const title = isNew ? NEW_TITLE : 'Configuration';
     return (
       <>
         <PageHeader
@@ -264,10 +264,10 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
         />
         {state.kind === 'loading' ? (
           <Card aria-busy="true">
-            <SkeletonFacts count={6} label="Loading configuration…" />
+            <SkeletonFacts count={6} label="Loading configuration" />
           </Card>
         ) : state.kind === 'error' ? (
-          <ErrorState thing="this configuration" onRetry={() => setAttempt((n) => n + 1)} />
+          <ErrorState thing="this configuration" detail={state.reason || undefined} onRetry={() => setAttempt((n) => n + 1)} />
         ) : (
           <Card>
             <EmptyState
@@ -365,6 +365,10 @@ for (const [sec, items] of Object.entries(LAYOUT) as Array<[keyof typeof LAYOUT,
   for (const f of PRIMARY_FIELDS) if (sectionOf(f) === sec && !placed.has(f.key)) items.push(f.key);
 }
 
+/** Kiosk rows whose control is wide (long or three choices, a field with a button): it goes under the label, as the
+ *  background image's does. Switches and Allow/Block stay on the right. */
+const UNDER_LABEL = new Set(['kioskExit', 'password', 'backgroundColor', 'textColor', 'iconSize']);
+
 /** Board help where it is clearer and still accurate; otherwise configFields help is used. */
 const HELP: Record<string, string> = {
   kioskMode: 'When off, the settings below are ignored and the device uses its own launcher.',
@@ -459,6 +463,7 @@ function Editor({
   crumbs: (label: string) => ReactNode;
 }) {
   const toast = useToast();
+  const saving = useAttempt(`config-save:${initial.id ?? 'new'}`);
   const intl = useIntl();
   const apps = useMemo(() => (Array.isArray(library) ? library : []), [library]);
   const libraryReady = Array.isArray(library);
@@ -639,36 +644,37 @@ function Editor({
   };
 
   function requestSave() {
+    saving.retry();
     if (backgroundUploading) {
-      toast.push('err', 'Image still uploading', 'Wait for the selected background image to finish uploading before saving.');
+      saving.fail('Image still uploading', 'Wait for the selected background image to finish uploading before saving.');
       return;
     }
     if (!trimName(String(draft.name ?? ''))) {
       setNameError('Give the configuration a name.');
-      toast.push('err', 'Name required', 'Give the configuration a name.');
+      saving.fail('Name required', 'Give the configuration a name.');
       nameRef.current?.focus();
       return;
     }
     if (!appsReady) {
-      toast.push('err', 'Still loading', 'The assigned apps are still loading — try again in a moment.');
+      saving.fail('Still loading', 'The assigned apps are still loading — try again in a moment.');
       return;
     }
     if (pinProblem) {
-      toast.push('err', 'Check the exit PIN', pinProblem);
+      saving.fail('Check the exit PIN', pinProblem);
       focusSection('kiosk');
       document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-password"]`)?.focus({ preventScroll: true });
       return;
     }
     // The Extra QR parameters are stored as one JSON object: typed text that can't be read as one isn't saved.
     if (qrEdited && storedQrParameters(draft.qrParameters) == null) {
-      toast.push('err', intl.formatMessage(qrInvalid.toastTitle), intl.formatMessage(qrInvalid.toastBody));
+      saving.fail(intl.formatMessage(qrInvalid.toastTitle), intl.formatMessage(qrInvalid.toastBody));
       focusSection('enrollment');
       document.querySelector<HTMLTextAreaElement>(`[aria-labelledby="${ids}-qrParameters"]`)?.focus({ preventScroll: true });
       return;
     }
     const invalid = host.validate();
     if (invalid) {
-      toast.push('err', `Fix ${plural(invalid.problems, 'problem')} before saving`, `${invalid.title}: ${invalid.message}`);
+      saving.fail(`Fix ${plural(invalid.problems, 'problem')} before saving`, `${invalid.title}: ${invalid.message}`);
       focusSection(invalid.anchor);
       return;
     }
@@ -702,13 +708,13 @@ function Editor({
       const refused = extensionErrorsOf(e);
       if (refused) {
         host.showServerErrors(refused);
-        toast.push('err', 'Save failed', refused.map((r) => r.message).join(' '));
+        saving.fail('Save failed', refused.map((r) => r.message).join(' '));
         setBusy(false);
         return;
       }
       const dup = duplicateName(intl, e);
       if (dup) setNameError(dup);
-      toast.push('err', 'Save failed', dup ?? apiErrorText(e));
+      saving.fail('Save failed', dup ?? apiErrorText(e));
       setBusy(false);
     }
   }
@@ -779,7 +785,7 @@ function Editor({
         }
         disabled={off}
         divider={opts.divider}
-        className={def.type === 'textarea' ? 'v2-cfged-row--wide' : undefined}
+        className={def.type === 'textarea' ? 'v2-cfged-row--wide' : UNDER_LABEL.has(key) ? 'v2-cfged-row--under' : undefined}
         below={
           showPinWarn ? (
             <Callout tone={pinProblem ? 'alert' : 'warn'} icon={<IconWarning size={16} />}>
@@ -871,6 +877,7 @@ function Editor({
   const backgroundImageRow = kioskOn ? (
     <FieldRow
       id={`${ids}-backgroundImage`}
+      className="v2-cfged-row--under"
       label="Background image"
       help={<FieldHelp text="A PNG, JPEG or WebP photo behind the kiosk launcher." more="Where the image can’t be shown, the background color is used." />}
       adornment={
@@ -1065,7 +1072,7 @@ function Editor({
       disabled={!appsReady || backgroundUploading}
       disabledReason={saveBlocked}
       pending={busy}
-      pendingLabel="Creating…"
+      pendingLabel="Creating"
     >
       Create configuration
     </Button>
@@ -1087,7 +1094,7 @@ function Editor({
   // ---- save bar sentence ----
   let message: ReactNode;
   if (appsError && !appsReady) message = 'Saving is off until the assigned apps load.';
-  else if (!appsReady) message = 'Loading the assigned apps…';
+  else if (!appsReady) message = 'Loading the assigned apps';
   else if (kioskKeys.length > 0 && deviceCount != null && deviceCount > 0)
     message = `Kiosk settings change on ${plural(deviceCount, 'device')}. ${deviceCount === 1 ? 'It re-applies' : 'They re-apply'} kiosk at the next check-in.`;
   else if (kioskKeys.length > 0 && deviceCount == null)
@@ -1177,7 +1184,7 @@ function Editor({
           }
           adornment={changed.has('mainAppId') && !readOnly ? <ChangedChip /> : undefined}
           disabled={!kioskOn}
-          className="v2-cfged-mainrow"
+          className="v2-cfged-row--under"
         >
           {({ labelId, helpId }) => (
             <AppSelect
@@ -1324,7 +1331,7 @@ function Editor({
             onSave={requestSave}
             saveLabel={isNew ? 'Create configuration' : 'Save and apply'}
             busy={busy}
-            busyLabel={isNew ? 'Creating…' : 'Saving…'}
+            busyLabel={isNew ? 'Creating' : 'Saving'}
             saveDisabled={!appsReady || backgroundUploading}
             saveDisabledReason={saveBlocked}
           />

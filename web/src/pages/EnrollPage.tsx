@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ApiError } from '../api/client';
-import { getConfigurations, type Configuration } from '../api/configurations';
+import { ApiError, isUnreachable } from '../api/client';
+import { getConfigurations, getNewDevicesSetting, type Configuration, type NewDevicesSetting } from '../api/configurations';
 import { mintEnrollToken, revokeAllEnrollTokens } from '../api/enroll';
 import { getUpdateStatus, type UpdateStatus } from '../api/updates';
 import { agentUnavailable } from '../data/updateStatus';
 import { useNow } from '../data/useNow';
 import { Link } from 'react-router';
-import { defineMessage, defineMessages, useIntl } from 'react-intl';
+import { defineMessage, defineMessages, useIntl, type IntlShape } from 'react-intl';
 import { ARRIVAL_LABEL, arrivalNews, ARRIVALS_WATCH_MS, useArrivals, type Arrival } from '../enroll/arrivals';
 import { addressProblem, wifiProblem } from '../enroll/checks';
 import {
@@ -54,15 +54,12 @@ import { QrPanel } from '../ui/QrPanel';
 import './EnrollPage.css';
 import { apiErrorText } from '../api/errorText';
 
-/** This browser's default enrollment configuration (written by Settings; same key as the v0.3 console). */
-const DEFAULT_CONFIG_KEY = 'mdmesh-default-config';
 const SECURITY_VALUES: WifiSecurity[] = ['WPA', 'WEP', 'NONE', 'EAP'];
 /**
  * The installers bake a verified release's signing checksum into the build. Without it, enroll/provisioning.ts
  * falls back to the debug agent's package and checksum (we only read the flag here; the payload is built there).
  */
 const RELEASE_BUILD = !!(import.meta.env as Record<string, string | undefined>).VITE_AGENT_CHECKSUM;
-const SERVER_SETTING = 'Use the server default';
 const METHOD_TABS = 'v2-enroll-method';
 const STOPPED_LOOKING = `Stopped looking for new devices after ${ARRIVALS_WATCH_MS / 60_000} minutes.`;
 
@@ -123,17 +120,23 @@ function revokeError(err: unknown): string {
   return "Couldn't stop the codes.";
 }
 
-function readDefault(): string {
-  try {
-    return localStorage.getItem(DEFAULT_CONFIG_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
+const messages = defineMessages({
+  noDefault: {
+    id: 'enroll.token.noDefault',
+    defaultMessage:
+      'This server has no configuration for new devices. Choose a configuration above, or set one on Settings.',
+  },
+  serverSetting: { id: 'enroll.config.serverSetting', defaultMessage: 'Use the server default' },
+  noServerDefault: { id: 'enroll.config.noServerDefault', defaultMessage: 'No server default' },
+});
+
+const serverDefaultText = defineMessages<{ named: { name: string } }>({
+  named: { id: 'enroll.config.serverDefault', defaultMessage: 'Server default: {name}' },
+});
 
 /** Sentences for the token errors the server is known to send; anything else is shown as it comes (classic). */
-function tokenError(err: unknown): string {
-  if (err instanceof ApiError && err.httpStatus === 0) return 'Cannot reach the server.';
+function tokenError(err: unknown, intl: IntlShape): string {
+  if (isUnreachable(err)) return apiErrorText(err);
   if (err instanceof ApiError) {
     if (err.message === 'error.configuration.not.found')
       return "That configuration doesn't exist any more, or your account can't use it. Pick another one.";
@@ -141,6 +144,7 @@ function tokenError(err: unknown): string {
       return "Your account can't enroll devices: it needs permission to edit devices.";
     if (err.message === 'error.agent.token.maxUses') return 'A code can enroll 1 to 1000 devices.';
     if (err.message === 'error.agent.token.validHours') return 'A code can be valid for 1 hour to 30 days.';
+    if (err.message === 'error.enrollment.no.default') return intl.formatMessage(messages.noDefault);
     return apiErrorText(err) || 'Couldn’t make a code.';
   }
   return 'Couldn’t make a code.';
@@ -241,7 +245,7 @@ const setupMessages = defineMessages({
   mobileData: { id: 'enroll.setup.mobileData', defaultMessage: 'mobile data' },
   hiddenWifi: { id: 'enroll.setup.hiddenWifi', defaultMessage: 'hidden Wi-Fi' },
   nothing: { id: 'enroll.setup.nothing', defaultMessage: 'Nothing added' },
-  loading: { id: 'enroll.setup.loading', defaultMessage: 'Loading the configurations…' },
+  loading: { id: 'enroll.setup.loading', defaultMessage: 'Loading the configurations' },
 });
 const setupWifiLeftOut = defineMessage<{ count: number }>({
   id: 'enroll.setup.wifiLeftOut',
@@ -294,8 +298,9 @@ export function EnrollPage() {
   const step = (n: number) => (mobile ? undefined : n);
 
   const [method, setMethod] = useState<Method>('qr');
-  const [defaultId] = useState(readDefault);
-  const [cfgId, setCfgId] = useState(defaultId);
+  const [cfgId, setCfgId] = useState('');
+  /** The configuration for new devices; undefined while loading, null when unknown (an older server, a failure). */
+  const [serverDefault, setServerDefault] = useState<NewDevicesSetting | null | undefined>(undefined);
   const [uses, setUses] = useState(1);
   const [validHours, setValidHours] = useState(24);
   /** null while loading. */
@@ -311,7 +316,7 @@ export function EnrollPage() {
 
   const [token, setToken] = useState<Minted | null>(null);
   const [minting, setBusy] = useState(false);
-  /** The first code waits for the configuration list, so a stored default that is gone is never minted for. */
+  /** The first code waits for the configuration list and the server default, so it is never minted for none. */
   const [mintReady, setMintReady] = useState(false);
   const busy = minting || !mintReady;
   const [tokError, setTokError] = useState<string | null>(null);
@@ -367,22 +372,21 @@ export function EnrollPage() {
 
   const selected = useMemo(() => configs?.find((c) => String(c.id) === cfgId) ?? null, [configs, cfgId]);
 
-  // A stored default that is no longer in the list (deleted, or not usable by this account) falls back to the
-  // server setting instead of minting against a dead id, and is forgotten so the next visit doesn't fall back again.
-  const stale = !!configs && !configsFailed && !!cfgId && !selected;
   useEffect(() => {
-    if (!stale) return;
-    try {
-      if (localStorage.getItem(DEFAULT_CONFIG_KEY) === cfgId) localStorage.removeItem(DEFAULT_CONFIG_KEY);
-    } catch {
-      /* storage unavailable */
-    }
-    setCfgId('');
-  }, [stale, cfgId]);
-  // Once the list has answered (or failed) and the choice is a real one, codes can be minted.
+    const ctl = new AbortController();
+    getNewDevicesSetting(ctl.signal).then(
+      (d) => setServerDefault(d ?? null),
+      () => !ctl.signal.aborted && setServerDefault(null),
+    );
+    return () => ctl.abort();
+  }, []);
+  // With no server default, the first code is for the first configuration instead.
+  const noServerDefault = serverDefault != null && serverDefault.configurationId == null;
   useEffect(() => {
-    if (configs && !stale) setMintReady(true);
-  }, [configs, stale]);
+    if (!configs || serverDefault === undefined) return;
+    if (noServerDefault && configs.length) setCfgId((id) => id || String(configs[0].id));
+    setMintReady(true);
+  }, [configs, serverDefault, noServerDefault]);
 
   // Choosing a configuration fills the Wi-Fi fields from its saved enrollment Wi-Fi (still editable). The server
   // setting keeps what is there, but it no longer came from a configuration.
@@ -434,11 +438,11 @@ export function EnrollPage() {
         if (createdAt != null) setSince((s) => s ?? createdAt);
       } else setTokError('The server did not return a token.');
     } catch (err) {
-      if (seq === mintSeq.current) setTokError(tokenError(err));
+      if (seq === mintSeq.current) setTokError(tokenError(err, intl));
     } finally {
       if (seq === mintSeq.current) setBusy(false);
     }
-  }, []);
+  }, [intl]);
 
   // The token binds the device to the configuration and its limits server-side: mint again whenever a choice changes.
   // The first code is minted at once; a later choice waits until it settles, so arrowing through a select mints one
@@ -550,7 +554,7 @@ export function EnrollPage() {
   let expiresValue: ReactNode = busy ? (
     <>
       <Skeleton width="12em" />
-      <span className="v2-visually-hidden">Making a code…</span>
+      <span className="v2-visually-hidden">Making a code</span>
     </>
   ) : (
     '—'
@@ -618,15 +622,18 @@ export function EnrollPage() {
       <Field label="Configuration" help={configHelp}>
         <Select value={cfgId} onChange={(e) => setCfgId(e.target.value)} disabled={configs === null}>
           {configs === null ? (
-            <option value={cfgId}>Loading configurations…</option>
+            <option value={cfgId}>Loading configurations</option>
           ) : (
             <>
-              <option value="">{SERVER_SETTING}</option>
+              <option value="" disabled={noServerDefault}>
+                {serverDefault?.configurationId != null && serverDefault.name
+                  ? intl.formatMessage(serverDefaultText.named, { name: serverDefault.name })
+                  : intl.formatMessage(noServerDefault ? messages.noServerDefault : messages.serverSetting)}
+              </option>
               {configsFailed && cfgId ? <option value={cfgId}>{`Configuration #${cfgId}`}</option> : null}
               {configs.map((c) => (
                 <option key={String(c.id)} value={String(c.id)}>
                   {c.name}
-                  {String(c.id) === defaultId ? ' (default)' : ''}
                 </option>
               ))}
             </>
@@ -757,7 +764,7 @@ export function EnrollPage() {
           {busy ? (
             <>
               <Skeleton height="100%" className="v2-enroll__qrskel" />
-              <span className="v2-visually-hidden">Making a code…</span>
+              <span className="v2-visually-hidden">Making a code</span>
             </>
           ) : expired ? (
             'This code has expired.'
@@ -766,7 +773,7 @@ export function EnrollPage() {
           )}
         </div>
         <div className="v2-qr__actions">
-          <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a code…">
+          <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a code">
             New code
           </Button>
         </div>
@@ -853,7 +860,7 @@ export function EnrollPage() {
             ) : busy ? (
               <div role="status" className="v2-enroll__tokenwait">
                 <Skeleton height="control" />
-                <span className="v2-visually-hidden">Making a token…</span>
+                <span className="v2-visually-hidden">Making a token</span>
               </div>
             ) : (
               <span className="v2-enroll__tokenwait" role="status">
@@ -861,7 +868,7 @@ export function EnrollPage() {
               </span>
             )}
             <div>
-              <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a token…">
+              <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a token">
                 New token
               </Button>
             </div>
@@ -996,7 +1003,7 @@ export function EnrollPage() {
               size="lg"
               variant="danger-primary"
               pending={stopping}
-              pendingLabel="Stopping…"
+              pendingLabel="Stopping"
               onClick={() => void stopAll()}
             >
               Stop all codes

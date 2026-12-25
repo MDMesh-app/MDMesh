@@ -1,8 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Application } from '../api/applications';
 import type { CommandHistoryItem, QueueCommandRequest } from '../api/commands';
 import type { AppInfo } from '../api/deviceApps';
 import {
+  breakAfter,
   Button,
   Callout,
   Card,
@@ -20,7 +21,6 @@ import {
   Tooltip,
   type Column,
 } from '../ui';
-import { wrapAtDots } from '../ui/AppTile';
 import { appsCsv, byLabel, filterApps, latestScan, scanProgress } from '../data/deviceApps';
 import { DASH } from './deviceDetailFormat';
 
@@ -95,8 +95,8 @@ export function useAppScan(number: string | undefined, history: readonly Command
 
 const COLUMNS: ReadonlyArray<Column<AppInfo>> = [
   // An app without a name is listed by its package: that one wraps after its dots too.
-  { key: 'app', header: 'App', cell: (a) => (a.label === a.pkg ? wrapAtDots(a.pkg) : a.label), className: 'v2-device-apps__name' },
-  { key: 'pkg', header: 'Package', cell: (a) => wrapAtDots(a.pkg), mono: true, className: 'v2-device-apps__name' },
+  { key: 'app', header: 'App', cell: (a) => (a.label === a.pkg ? breakAfter(a.pkg, '.') : a.label), className: 'v2-device-apps__name' },
+  { key: 'pkg', header: 'Package', cell: (a) => breakAfter(a.pkg, '.'), mono: true, className: 'v2-device-apps__name' },
   {
     key: 'version',
     header: 'Version',
@@ -168,6 +168,34 @@ export function AppsTab({
     empty = { title: 'The last scan listed no apps', text: scan ? 'Give the device a moment after an update, then scan again.' : undefined };
   }
 
+  // Scan now sits in the header, or in the empty state once the history says there is nothing listed, so it moves
+  // between the two as a new button and focus would drop to the page. The new one takes focus if the old had it.
+  const scanHadFocus = useRef(false);
+  const handOffFocus = useCallback((el: HTMLButtonElement | null) => {
+    if (!el) return;
+    if (scanHadFocus.current) {
+      scanHadFocus.current = false;
+      el.focus();
+    }
+    return () => {
+      scanHadFocus.current = document.activeElement === el;
+    };
+  }, []);
+
+  const scanButton = scan ? (
+    <Button
+      ref={handOffFocus}
+      size="sm"
+      className="v2-device-apps__scan"
+      icon={<IconSync />}
+      pending={scan.scanning}
+      pendingLabel="Scanning"
+      onClick={scan.start}
+    >
+      Scan now
+    </Button>
+  ) : null;
+
   return (
     <Card padding="list" clip aria-labelledby={titleId} className="v2-device-apps">
       <CardHeader
@@ -197,11 +225,8 @@ export function AppsTab({
                 </Button>
               </Tooltip>
             ) : null}
-            {scan ? (
-              <Button size="sm" icon={<IconSync />} pending={scan.scanning} pendingLabel="Scanning…" onClick={scan.start}>
-                Scan now
-              </Button>
-            ) : null}
+            {/* With nothing listed, Scan now sits in the empty state that points to it, once the history has loaded. */}
+            {empty && loaded ? null : scanButton}
           </>
         }
       />
@@ -214,7 +239,7 @@ export function AppsTab({
           ) : null}
           {scan?.scanning ? (
             <p className="v2-device-meta" role="status">
-              Asking the device for its apps…
+              Asking the device for its apps
             </p>
           ) : null}
           {all.length ? (
@@ -235,7 +260,7 @@ export function AppsTab({
         <SkeletonRows compact count={5} label="Loading the last scan" />
       ) : empty ? (
         <div className="v2-device-cmds__empty">
-          <EmptyState bare icon={<IconApps />} title={empty.title}>
+          <EmptyState bare icon={<IconApps />} title={empty.title} action={scanButton}>
             {empty.text ?? null}
           </EmptyState>
         </div>

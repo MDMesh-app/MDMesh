@@ -596,7 +596,7 @@ export default function GalleryPage() {
           <Badge tone="outline" size="md">
             Kiosk
           </Badge>
-          <Badge tone="ok" size="md" icon={<Icons.IconCheck size={12} strokeWidth={2} />}>
+          <Badge tone="ok" size="md" icon={<Icons.IconCheck size={12} />}>
             Signature verified
           </Badge>
           <Badge tone="warn" size="md">
@@ -680,11 +680,13 @@ export default function GalleryPage() {
             </Button>
           }
         >
-          <strong>14 need attention</strong>
-          <span className="gal-items">
-            <Badge tone="alert" size="lg">1 config failed</Badge>
-            <Badge tone="warn" size="lg">9 agent out of date</Badge>
-          </span>
+          <div className="v2-notice__row">
+            <strong>14 need attention</strong>
+            <span className="gal-items">
+              <Badge tone="alert" size="lg">1 config failed</Badge>
+              <Badge tone="warn" size="lg">9 agent out of date</Badge>
+            </span>
+          </div>
         </Notice>
         <Notice tone="alert" icon={<Icons.IconAlert />} aria-label="Alert notice">
           <span>

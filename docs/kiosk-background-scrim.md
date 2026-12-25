@@ -88,8 +88,8 @@ Once per image, in image pixels:
 
 - **Decode**: the image as 8-bit sRGB, ARGB_8888, after its EXIF orientation. Orientation is **JPEG-only** (the server
   removes it from PNG and WebP, so those are shown as stored). An embedded colour profile is converted to sRGB (Display
-  P3 included): on Android 8+ decode with `inPreferredColorSpace = SRGB`; older Android ignores profiles, the same as
-  treating the pixels as sRGB. The cells come from the pixels that are drawn: the ARGB_8888 bitmap, or, on a
+  P3 included): on Android 8 or later decode with `inPreferredColorSpace = SRGB`; older Android ignores profiles, the
+  same as treating the pixels as sRGB. The cells come from the pixels that are drawn: the ARGB_8888 bitmap, or, on a
   low-memory device (low-RAM, or an app heap class of 128 MB or less) that draws an opaque image as RGB_565, that
   bitmap read back (each channel widened to 8 bits as Android draws it).
 - **Size**: full size (the console), or the device's power-of-two sample (`inSampleSize`), with `iw`, `ih` and the
@@ -191,7 +191,7 @@ In dp, from the laid-out text views; padding is applied with negative margins, s
   (`cellWidth - 8 - 16` dp; labels break into lines in it as "Label lines" says). Each plate is centred under its icon, then kept inside
   the grid's content edges (`left` = the first cell's start, `right` = the last cell's end):
   `x = min(max(iconCentre - width / 2, left), right - width)`. Vectors: `rowPlates`.
-- **Corner radius**: 10 dp (the console's small radius, `--radius-sm`).
+- **Corner radius**: 10 dp.
 - **Header**: one plate around the title text only, not the full row.
 - **App labels**: all labels of a grid row share one width (see Label rows); each centred under its icon.
 - **Other text** (hold screen, splash): one plate per text view. A single-app kiosk is previewed as its pinned app

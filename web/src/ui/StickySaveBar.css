@@ -1,7 +1,6 @@
-/* Unsaved-changes bar: a floating raised bar (the shadow ring on --elev-2, never an outlined box) stuck to the bottom
-   of the content column. Sticky, so it keeps its
-   own place at the end of the flow and never covers the last content; scroll-padding (StickySaveBar.tsx) keeps a
-   focused field clear of it while it floats. */
+/* Unsaved-changes bar: a floating raised bar (the ring and shadow of --elev-float, never an outlined box) stuck to
+   the bottom of the content column. Sticky, so it keeps its own place at the end of the flow and never covers the
+   last content; scroll-padding (StickySaveBar.tsx) keeps a focused field clear of it while it floats. */
 .v2 .v2-savebar {
   --pop-from: var(--lift); /* rises in from below */
   position: sticky;
@@ -18,6 +17,15 @@
   box-shadow: var(--elev-float);
   animation: v2-pop-in var(--dur-enter) var(--ease) both;
   container: v2-savebar / inline-size;
+}
+/* The bar's place while it isn't there, so the page keeps its height when it goes (a one-row bar until one was drawn). */
+.v2 .v2-savebar-space {
+  height: calc(var(--control-lg) + 2 * var(--space-3) + 2 * var(--hairline));
+}
+/* Saved or discarded: it drops back the way it came (useExit unmounts it after). */
+.v2 .v2-savebar--leaving {
+  pointer-events: none;
+  animation: v2-pop-out var(--dur-exit) var(--ease) both;
 }
 .v2 .v2-savebar__count {
   display: inline-flex;

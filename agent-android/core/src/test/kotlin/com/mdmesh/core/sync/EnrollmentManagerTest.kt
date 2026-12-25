@@ -371,6 +371,26 @@ class EnrollmentManagerTest {
     }
 
     @Test
+    fun `an identity that can't be read is not taken for unenrolled`() = runTest {
+        val api = FakeMdmApi()
+        var saves = 0
+        val identity = object : com.mdmesh.core.store.DeviceIdentity {
+            override suspend fun current(): String = throw java.io.IOException("storage error")
+            override suspend fun secret(): String = throw java.io.IOException("storage error")
+            override suspend fun saveCredentials(id: String, secret: String?) { saves++ }
+        }
+
+        val failure = runCatching {
+            EnrollmentManager(api, identity, FakeTokenProvider("tok-123"), FakeCapabilitySource(), NoopEventSink)
+                .ensureEnrolled()
+        }.exceptionOrNull()
+
+        assertTrue("$failure", failure is java.io.IOException)
+        assertTrue("no new device is asked for", api.enrollRequests.isEmpty())
+        assertEquals("the saved identity isn't overwritten", 0, saves)
+    }
+
+    @Test
     fun `enrolls, stores and returns the server-issued id`() = runTest {
         val api = FakeMdmApi()
         val identity = FakeIdentity(initialId =null)

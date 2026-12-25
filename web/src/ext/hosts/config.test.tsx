@@ -975,6 +975,43 @@ describe('configuration editor: typing an exit PIN with kiosk mode off', () => {
   });
 });
 
+describe('configuration editor: back on the list after a save', () => {
+  it('settles the saved card once, and has its sync bar follow its devices to the end', async () => {
+    const { fetch } = open({ config: { extensions: { demo: { on: false, label: 'Front' } } } });
+    fireEvent.change(await demoLabel(), { target: { value: 'Back' } });
+    const polls = () => fetch.mock.calls.filter(([u]) => String(u).includes('/syncSummary')).length;
+    // Time runs, so the page loads as usual, and the test can still skip ahead to the list's next poll.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await save();
+      const card = await screen.findByRole('article', { name: 'Warehouse' });
+      await waitFor(() => expect(card.querySelector('.v2-stack')).not.toBeNull());
+      expect(card.classList).toContain('v2-configs-card--settle');
+      expect(card.querySelector('.v2-stack--grow')).not.toBeNull();
+      // jsdom has no AnimationEvent, so React listens for the prefixed name there.
+      fireEvent(card, new Event('webkitAnimationEnd', { bubbles: true }));
+      expect(card.classList).not.toContain('v2-configs-card--settle');
+
+      // The next poll finds every device in sync, which ends the watch: the bar still glides for that last step.
+      const before = polls();
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(polls()).toBe(before + 1);
+      expect(card.querySelector('.v2-stack--grow')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+    await settled();
+  });
+
+  it('settles nothing on a visit that follows no save', async () => {
+    open({}, { path: '/configurations' });
+    const card = await screen.findByRole('article', { name: 'Warehouse' });
+    await settled();
+    expect(card.classList).not.toContain('v2-configs-card--settle');
+    expect(card.querySelector('.v2-stack--grow')).toBeNull();
+  });
+});
+
 describe('Extra QR parameters', () => {
   const LOCALE = '"android.app.extra.PROVISIONING_LOCALE"';
   const field = async () => (await screen.findByRole('textbox', { name: 'Extra QR parameters' })) as HTMLTextAreaElement;
@@ -1083,5 +1120,20 @@ describe('Extra QR parameters', () => {
     expect(
       await screen.findByText(/android\.app\.extra\.__proto__, android\.app\.extra\.constructor: left out of the Enroll page's code/),
     ).toBeTruthy();
+  });
+});
+
+describe('a save that is tried again', () => {
+  it('takes the last try’s failure away, so it never sits above the success', async () => {
+    let taken = true;
+    open({ onPut: (body) => (taken ? new Refusal('error.duplicate.configuration') : { id: 7, ...body }) });
+    await typeDescription('Changed');
+    await save();
+    await waitFor(() => expect(toastText()).toContain('Save failed'));
+    taken = false;
+    await save();
+    await waitFor(() => expect(toastText()).toContain('Configuration saved'));
+    expect(toastText()).not.toContain('Save failed');
+    await settled();
   });
 });

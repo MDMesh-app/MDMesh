@@ -155,9 +155,6 @@
 }
 
 /* Apps: main app row and the app table */
-.v2 .v2-cfged-mainrow .v2-fieldrow__control {
-  flex: 0 1 320px;
-}
 .v2 .v2-cfged-appselect {
   width: 100%;
   min-width: 0;
@@ -184,11 +181,21 @@
 .v2 .v2-cfged-apps__loading {
   border-top: var(--hairline) solid var(--line-soft);
 }
-.v2 .v2-cfged-apps .v2-table {
-  min-width: 600px; /* below it the table scrolls sideways; phones stack the rows instead (below) */
+/* The table's row needs about 600px; in a narrower column each app stacks (below), whatever the window's width. */
+.v2 .v2-cfged-apps {
+  container: v2-cfged-apps / inline-size;
 }
 .v2 .v2-cfged-apps .v2-table td {
   padding-block: var(--space-1);
+}
+.v2 .v2-cfged-apps__ctl {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* a stacked row's column header, over its control (below) */
+.v2 .v2-cfged-apps__label {
+  display: none;
 }
 .v2 .v2-cfged-app {
   display: flex;
@@ -322,16 +329,15 @@
   padding-bottom: var(--space-3);
 }
 
-/* Narrow screens: each assigned app is a stacked row (the name, its On devices select and Remove on one line, Show in
-   kiosk under the select), so the controls stay on screen instead of scrolling inside a 600 px table. */
 @media (max-width: 640px) {
   .v2 .v2-cfged-appsbar__search {
     flex-basis: 100%;
     max-width: none;
   }
-  .v2 .v2-cfged-apps .v2-table {
-    min-width: 0;
-  }
+}
+/* A narrow column (a phone, or a window just wide enough for the section rail): each assigned app is a stacked row
+   (name and Remove, then its On devices select and Show in kiosk), so every control stays in view. */
+@container v2-cfged-apps (width < 600px) {
   .v2 .v2-cfged-apps .v2-table thead {
     position: absolute;
     width: 1px;
@@ -340,13 +346,21 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  /* the rows share the body's columns (subgrid), so each row's controls start at the same x whatever its status
+     word; the app spans the kiosk column too, so a long status word doesn't narrow it */
   .v2 .v2-cfged-apps .v2-table tbody {
-    display: block;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: var(--space-3);
   }
   .v2 .v2-cfged-apps .v2-table tbody tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas: 'app action rm';
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) auto auto; /* without subgrid: the same columns, sized per row */
+    grid-template-columns: subgrid;
+    grid-template-areas:
+      'app app rm'
+      'action kiosk kiosk';
     align-items: center;
     gap: var(--space-2) var(--space-3);
     height: auto;
@@ -356,11 +370,6 @@
     display: block;
     width: auto;
     padding: 0;
-  }
-  .v2 .v2-cfged-apps .v2-table tbody tr:has(> .v2-cfged-apps__kiosk) {
-    grid-template-areas:
-      'app action rm'
-      'app kiosk kiosk';
   }
   .v2 .v2-cfged-apps .v2-table td.v2-table__empty {
     grid-column: 1 / -1;
@@ -383,8 +392,27 @@
     grid-area: rm;
     justify-self: end;
   }
+  /* the column's header over its control */
+  .v2 .v2-cfged-apps__ctl {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+  .v2 .v2-cfged-apps__label {
+    display: block;
+    font-size: var(--text-meta);
+    line-height: var(--lh-meta);
+    color: var(--secondary);
+    white-space: nowrap;
+  }
 }
 
+/* A tall or wide control (the background image, the main app, the kiosk exit, PIN, colours and icon size) goes under
+   its label from the left edge, rather than far right with the label stranded on its own. */
+.v2 .v2-cfged-row--under > .v2-fieldrow__control {
+  flex-basis: 100%;
+  margin-left: 0;
+}
 .v2 .v2-cfged-kbg {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

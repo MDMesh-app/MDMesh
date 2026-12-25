@@ -1,4 +1,4 @@
-/* Selection bar: a floating --elev-2 strip at the bottom of the page column; slides up and fades in and out. */
+/* Selection bar: a floating --elev-float strip at the bottom of the page column; slides up and fades in and out. */
 .v2 .v2-bulkbar {
   --surface: var(--surface-raised);
 

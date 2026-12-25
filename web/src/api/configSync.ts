@@ -116,7 +116,7 @@ export function summarizeStatus(s: ConfigStatus | null): { tone: 'ok' | 'warn' |
     return deferred ? { tone: 'warn', label: SOME_DEFERRED_LABEL } : { tone: 'ok', label: 'In sync' };
   }
   const st = s.lastCommand?.status;
-  if (st === 'pending' || st === 'delivered') return { tone: 'warn', label: 'Applying…' };
+  if (st === 'pending' || st === 'delivered') return { tone: 'warn', label: 'Applying' };
   if (st === 'failed') return { tone: 'alert', label: 'Apply failed' };
   if (!s.appliedRevision) return { tone: 'idle', label: 'Not reported yet' };
   if (s.appliedRevision === DEVICE_RESET_REVISION) return { tone: 'warn', label: DEVICE_RESET_LABEL };

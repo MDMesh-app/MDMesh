@@ -212,7 +212,7 @@ export function DeployModal({
               )
             }
             pending={busy}
-            pendingLabel={<FormattedMessage id="apps.deploy.pending" defaultMessage="Deploying…" />}
+            pendingLabel={<FormattedMessage id="apps.deploy.pending" defaultMessage="Deploying" />}
             onClick={() => void (mode === 'device' ? pushNow() : assignConfig())}
           >
             {submitLabel}
@@ -257,7 +257,7 @@ export function DeployModal({
             </div>
             {devices === null ? (
               <div className="v2-deploy__list" aria-busy="true">
-                <SkeletonRows compact count={4} label="Loading devices…" />
+                <SkeletonRows compact count={4} label="Loading devices" />
               </div>
             ) : (
               <ul className="v2-deploy__list" aria-label="Devices">

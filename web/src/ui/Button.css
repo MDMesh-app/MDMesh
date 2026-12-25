@@ -54,6 +54,25 @@
   height: var(--control-lg);
   padding-inline: var(--space-4);
 }
+/* A label holding a typed name wraps in full instead of widening the page (no ellipsis): it grows from its size's
+   height. A console-only class, not a Button prop (the SDK's Button has no such option). :where lets the phone
+   layout's 44px touch target win over these. */
+.v2 .v2-btn--wrap {
+  height: auto;
+  padding-block: var(--space-1);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.v2 :where(.v2-btn--wrap) {
+  min-height: var(--control-md);
+}
+.v2 :where(.v2-btn--wrap.v2-btn--sm) {
+  min-height: var(--control-sm);
+}
+.v2 :where(.v2-btn--wrap.v2-btn--lg) {
+  min-height: var(--control-lg);
+}
 .v2 .v2-btn--block {
   display: flex;
   width: 100%;

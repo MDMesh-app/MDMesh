@@ -78,7 +78,7 @@ describe('the Overview’s Configuration in sync', () => {
     stubFailing(/\/devices\/search|\/syncSummary/);
     renderInConsole(<AppRoutes />, { path: '/' });
     expect(await main().findByText('Could not be checked')).toBeTruthy();
-    expect(main().queryByText('Checking…')).toBeNull();
+    expect(main().queryByText('Checking')).toBeNull();
     await settled();
   });
 });
@@ -146,12 +146,14 @@ describe('the Configurations list', () => {
 });
 
 describe('the configuration editor’s title', () => {
-  it('names the configuration by its id when it failed to load', async () => {
+  it('says "Configuration", not its id, when it failed to load', async () => {
     stubFailing(/\/configurations\/4$/);
     renderInConsole(<AppRoutes />, { path: '/configurations/4' });
     await main().findByRole('button', { name: 'Retry' });
     await settled();
-    expect(main().getByRole('heading', { level: 1 }).textContent).toBe('Configuration 4');
+    expect(main().getByRole('heading', { level: 1 }).textContent).toBe('Configuration');
+    expect(document.title).not.toContain('Configuration 4');
+    expect(main().queryByText(/Configuration 4/)).toBeNull();
   });
 
   it('keeps a name for the heading while it loads (the placeholder is hidden from screen readers)', async () => {
@@ -164,7 +166,9 @@ describe('the configuration editor’s title', () => {
       return base(input, init);
     });
     renderInConsole(<AppRoutes />, { path: '/configurations/4' });
-    expect(await main().findByRole('heading', { level: 1, name: 'Configuration 4' })).toBeTruthy();
+    expect(await main().findByRole('heading', { level: 1, name: 'Configuration' })).toBeTruthy();
+    expect(document.title).not.toContain('Configuration 4');
+    expect(main().queryByText(/Configuration 4/)).toBeNull();
     answer();
     await settled();
   });

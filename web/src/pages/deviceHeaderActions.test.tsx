@@ -4,7 +4,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { renderInConsole, settled, stubApi, usable } from '../test/console';
 import { render } from '../test/render';
 import { TelemetryTab } from './DeviceDetailTabs';
 
@@ -72,7 +72,8 @@ describe('device header actions', () => {
     renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
     const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
     fireEvent.click(bar.getByRole('button', { name: 'Sync now' }));
-    await waitFor(() => expect(bar.getByRole('button', { name: 'Sync now' }).hasAttribute('disabled')).toBe(true), LOAD);
+    // Pending, not disabled: it keeps focus while the sync runs (aria-disabled, ui/Button).
+    await waitFor(() => expect(bar.getByRole('button', { name: 'Sync now' }).getAttribute('aria-disabled')).toBe('true'), LOAD);
     fireEvent.click(bar.getByRole('button', { name: 'More actions' }));
     const menu = within(await screen.findByRole('menu'));
     const disabled = Object.fromEntries(
@@ -83,7 +84,7 @@ describe('device header actions', () => {
     await waitFor(() => expect(screen.getByRole('tab', { name: /Control/ }).getAttribute('aria-selected')).toBe('true'), LOAD);
     // The sync answers: Sync now is back, and nothing is left loading.
     answer();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Sync now' }).hasAttribute('disabled')).toBe(false), LOAD);
+    await waitFor(() => expect(usable(screen.getByRole('button', { name: 'Sync now' }))).toBe(true), LOAD);
     await settled();
   });
 
@@ -93,8 +94,9 @@ describe('device header actions', () => {
     );
     renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
     const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
-    await waitFor(() => expect(bar.getByRole('button', { name: 'Lock' }).hasAttribute('disabled')).toBe(false), LOAD);
-    fireEvent.click(bar.getByRole('button', { name: 'Lock' }));
+    const lock = bar.getByRole('button', { name: 'Lock' });
+    await waitFor(() => expect(usable(lock)).toBe(true), LOAD);
+    fireEvent.click(lock);
     const toast = (await screen.findByText('Lock queued', undefined, LOAD)).closest('.toast');
     expect(toast?.classList.contains('warn')).toBe(true);
     expect(toast?.textContent).toContain('The device’s agent doesn’t report that it can do this yet.');

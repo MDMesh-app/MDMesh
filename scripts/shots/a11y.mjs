@@ -275,7 +275,7 @@ const STATES = [
     ...KIOSK_IMAGE,
     setup: async (p) => {
       // The preview is open by default: show it as a tablet, turned to landscape, measured (the readout says the
-      // contrast, not "Measuring…").
+      // contrast, not "Measuring").
       const preview = p.locator('details.v2-kbg__preview[open]');
       await preview.scrollIntoViewIfNeeded();
       await preview.getByRole('radiogroup', { name: 'Device' }).getByRole('radio', { name: 'Tablet' }).click();

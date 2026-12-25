@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { cx } from './cx';
 import './AppTile.css';
 
@@ -27,11 +27,4 @@ export function AppTile({ name, size = 38, tone: _tone, src, className }: AppTil
       {src && !broken ? <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} /> : letter}
     </span>
   );
-}
-
-/** A package name that may wrap after its dots: it has no spaces, so it would otherwise widen its column or break
-    mid-word. */
-export function wrapAtDots(name: string): ReactNode {
-  const parts = name.split('.');
-  return parts.map((part, i) => (i < parts.length - 1 ? [part, '.', <wbr key={i} />] : part));
 }

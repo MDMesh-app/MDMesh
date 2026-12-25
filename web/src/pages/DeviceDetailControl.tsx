@@ -84,7 +84,7 @@ function OutcomeGrid({ list }: { list: Outcome[] }) {
           <span className="v2-device-cfg__oicon" aria-hidden="true">
             <OutcomeIcon kind={o.kind} />
           </span>
-          <span className="v2-device-cfg__okey" title={o.key}>
+          <span className="v2-device-cfg__okey">
             {o.label}
             {o.reason && o.kind !== 'failed' ? <span className="v2-device-cfg__oreason">{o.reason}</span> : null}
           </span>
@@ -210,7 +210,7 @@ export function ConfigPanel({
     </details>
   );
   const edit = (
-    <ButtonLink to={paths.configuration(cfgId)}>
+    <ButtonLink to={paths.configuration(cfgId)} className="v2-btn--wrap">
       Edit {configName ?? 'configuration'}
     </ButtonLink>
   );
@@ -277,7 +277,7 @@ export function ConfigPanel({
       b: (chunks) => <strong>{chunks}</strong>,
       updates: (chunks) => <Link to={`${paths.settings}#updates`}>{chunks}</Link>,
     });
-  } else if (verdict.label === 'Applying…') {
+  } else if (verdict.label === 'Applying') {
     tone = 'idle';
     title = 'Applying configuration';
     text = <>{strongName} is on its way to the device.</>;
@@ -338,7 +338,7 @@ export function ConfigPanel({
       {outcomes.length ? <OutcomeGrid list={outcomes} /> : null}
       <div className="v2-device-cfg__actions">
         {retryable && onRetry ? (
-          <Button variant="primary" icon={<IconSync />} disabled={busy} onClick={onRetry}>
+          <Button variant="primary" icon={<IconSync />} pending={busy} onClick={onRetry}>
             Retry apply
           </Button>
         ) : null}
@@ -449,7 +449,7 @@ function ActionRow({
               <Button
                 variant={t.variant ?? 'subtle'}
                 icon={t.icon}
-                disabled={busy}
+                pending={busy}
                 onClick={t.run}
               >
                 {t.label}
@@ -649,12 +649,12 @@ export function RemoteActions({
         <summary>Reset and wipe</summary>
         <div className="v2-device-actions__tiles">
           <Tooltip content={TEMPLATE['passcode-reset'].description}>
-            <Button variant="danger" icon={<IconKey />} disabled={busy} onClick={() => send('passcode-reset')}>
+            <Button variant="danger" icon={<IconKey />} pending={busy} onClick={() => send('passcode-reset')}>
               Reset passcode
             </Button>
           </Tooltip>
           <Tooltip content={TEMPLATE.wipe.description}>
-            <Button variant="danger" icon={<IconFactoryReset />} disabled={busy} onClick={() => send('wipe')}>
+            <Button variant="danger" icon={<IconFactoryReset />} pending={busy} onClick={() => send('wipe')}>
               Factory reset
             </Button>
           </Tooltip>
@@ -712,6 +712,8 @@ export function ActionDialog({
   const submit = () => {
     if (open && !busy && canSend) onSend(values);
   };
+  // Escape asks before typed input is lost. While a send runs the dialog can't close: closing would hide its outcome.
+  const typed = confirmText !== '' || Object.values(values).some(Boolean);
 
   return (
     <Modal
@@ -720,8 +722,9 @@ export function ActionDialog({
       role={t.danger ? 'alertdialog' : 'dialog'}
       title={t.title ?? t.label}
       description={t.description}
-      onClose={onCancel}
+      onClose={busy ? () => undefined : onCancel}
       dismissOnBackdrop={!hasInputs}
+      dirty={typed && !busy}
       footer={
         <>
           <Button size="lg" disabled={busy} onClick={onCancel}>
@@ -730,7 +733,8 @@ export function ActionDialog({
           <Button
             size="lg"
             variant={irreversible ? 'danger-primary' : 'primary'}
-            disabled={busy || !canSend}
+            disabled={!canSend}
+            pending={busy}
             onClick={hasInputs ? undefined : submit}
             form={hasInputs ? formId : undefined}
             type={hasInputs ? 'submit' : 'button'}
@@ -855,9 +859,7 @@ export function CommandsCard({
         const detail = commandDetail(c);
         return (
           <>
-            <span className="v2-device-cmds__name" title={c.type}>
-              {commandName(c.type)}
-            </span>{' '}
+            <span className="v2-device-cmds__name">{commandName(c.type)}</span>{' '}
             <span className="v2-device-cmds__by">· {commandByLabel(intl, commandBy(c))}</span>
             {detail ? (
               <>

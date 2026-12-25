@@ -14,7 +14,7 @@ follow that section from its first line.
 | `./setup.sh` stopped at the build or the dump | [What state the install is in](#when-setupsh-stops-at-the-build-or-the-dump) |
 | You have a dump, from `./setup.sh` or made by hand | [Restore a dump on Docker](#restore-a-dump-on-docker) |
 | You have a dump, from the native installer or uninstaller | [Restore a dump on a native install](#restore-a-dump-on-a-native-install) |
-| You moved to PostgreSQL 18 and want 0.6.x back | [Going back to 14](UPGRADING.md#going-back-to-14) |
+| You moved to PostgreSQL 18 and want 0.6.x back | [Going back to 14](POSTGRESQL_18.md#going-back-to-14) |
 
 **On this page:** [Recovery and rollback](#recovery-and-rollback) · [The recovery page](#the-recovery-page) · [The
 updater isn't reachable after an update](#the-updater-isnt-reachable-after-an-update) · [What a rollback
@@ -205,7 +205,7 @@ To go back to it, follow these steps in order. For one of setup.sh's dumps, use 
 > [!WARNING]
 > **From 0.7.0 or later back to 0.6.x, don't use these steps** if the database has moved to PostgreSQL 18. 0.6.x runs
 > PostgreSQL 14 on its own volume, so it would not see what step 2 restores. Follow
-> [Going back to 14](UPGRADING.md#going-back-to-14) instead.
+> [Going back to 14](POSTGRESQL_18.md#going-back-to-14) instead.
 
 1. Stop the server:
 

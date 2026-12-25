@@ -167,7 +167,9 @@ build in two cases:
 sudo ./setup.sh --update --native
 ```
 
-From 0.4.x, move the clone to 0.5.0 once with `git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native` ([v0.5.0](#v050)): 0.4.x has no `--update`.
+From 0.4.x, move the clone to 0.5.0 once with
+`sudo git fetch --tags && sudo git checkout v0.5.0 && sudo ./setup.sh --update --native` ([v0.5.0](#v050)): 0.4.x has no
+`--update`.
 
 ### What an update shows and keeps
 
@@ -489,7 +491,8 @@ A rollback, after a failed update or from **Roll back**:
 3. sets the image tags and `CURRENT_VERSION` in `.env` back to the old release;
 4. starts the old `server` and `caddy`.
 
-**Anything written to the database after the update is lost.**
+**Anything written to the database after the backup is lost.** Before you send commands again, read
+[Commands after a restore](OPERATIONS.md#commands-after-a-restore).
 
 **Roll back** undoes only the last one-click update, and only once. It changes nothing and says why when:
 
@@ -674,7 +677,9 @@ From 0.6.x, in this order:
 - **Apps with an APK per CPU now install the APK for each phone's CPU.** A 32-bit phone that gave up on such an app
   before the update isn't retried by itself: on its page, run **Install configuration apps**.
 - **Going back to 0.6.x** keeps working: it ignores who sent a command, and commands it sends show *sender not
-  recorded* after you update again.
+  recorded* after you update again. It also ignores the results of commands 0.7.0 sent, and its console shows those
+  results as numbers (`12-1796197387000:done`). A command can run twice, or need a device restart first:
+  [Commands after a restore](OPERATIONS.md#commands-after-a-restore).
 - **Kiosk devices with an unfinished setup wizard leave the kiosk after the agent update**, for 30 to about 45 minutes
   or until their third restart, then return by themselves (devices kiosked over the wizard by agent 0.6.1 or earlier,
   or 0.6.2).
@@ -769,8 +774,8 @@ From 0.6.x, in this order:
 
   A malformed IPv6 address, such as `[1:2]`, stops the update before the install changes: the server doesn't
   start with one, in 0.6.x either. With `--update` the clone is already on the new release by then, and
-  `git checkout -` takes it back. Enrolled devices keep the address they have, so if this install has any, open an issue
-  before you change `BASE_URL`.
+  `git checkout -` takes it back (native: `sudo git checkout -`). Enrolled devices keep the address they have, so if this
+  install has any, open an issue before you change `BASE_URL`.
 - **Console extensions: the icons are Lucide's.** Every icon `@mdmesh/console` exports is drawn on Lucide's 24-unit
   grid, with round ends and a 1.25-pixel line at any size. What an extension passes keeps its meaning: `size`,
   `className`, and a `strokeWidth` prop or `style.strokeWidth`, which draws the line it drew in 0.6 and scales with the
@@ -1194,7 +1199,7 @@ with `findBy…` or `settled()` (in `web/src/test/console.tsx`), not `act(async 
   to PostgreSQL 15 or newer before you update.
 - **From source and native: move the clone to 0.5.0 once.** 0.4.x has no `./setup.sh --update`. Run
   `git fetch --tags && git checkout v0.5.0 && ./setup.sh --update` (native:
-  `git fetch --tags && git checkout v0.5.0 && sudo ./setup.sh --update --native`).
+  `sudo git fetch --tags && sudo git checkout v0.5.0 && sudo ./setup.sh --update --native`).
 
   It works on a clone of `main` and on one checked out at a release tag (where `git pull` fails). The checkout leaves
   the clone on the v0.5.0 tag, which is where `--update` starts; `--update` then checks the release's signature and

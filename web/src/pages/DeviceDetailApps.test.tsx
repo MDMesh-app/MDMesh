@@ -191,4 +191,12 @@ describe('the Apps tab', () => {
     expect(within(panel()).getByRole('button', { name: 'Scan now' })).toBeTruthy();
     await settled();
   });
+
+  it('follows a scan asked for the moment the page shows', async () => {
+    openApps({ answer: scan(42, 'failed', undefined, 'Scan refused') });
+    // Inside waitFor, the click comes right after the commit that adds the button, before React runs its effects.
+    await waitFor(() => screen.getByRole('button', { name: 'Scan now' }).click());
+    expect((await screen.findByRole('alert')).textContent).toBe('Scan refused');
+    await settled();
+  });
 });

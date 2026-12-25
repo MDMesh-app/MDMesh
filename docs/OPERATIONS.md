@@ -121,6 +121,25 @@ systemctl start mdmesh-server
 
 As on Docker, it prints `Restored.` when it committed; anything else means nothing changed.
 
+#### Commands after a restore
+
+A command that was still waiting for its device in the backup is sent again if it is less than an hour old, even if the
+device already ran it. So a reboot or a lock sent just before an update can run a second time. A device that was wiped
+and has enrolled again isn't wiped a second time: enrolling gave it a new record, without the old one's commands.
+
+A device that enrolled after the backup isn't in the restored database, and the server refuses it: enroll it again.
+
+**When the restored server runs 0.7.0 or later**, no device skips a new command, whatever its agent version. In one rare
+case the console still shows a command as done though the device never got it: the connection dropped during its
+delivery, and the device then repeated its result for an older server's command with the same number. If a 0.6.x server
+sent commands after the backup was taken, check on the device itself that an important command, such as a wipe, ran.
+
+**When it runs 0.6.x or older**, a device can skip a new command and report it done. The server numbers its commands on
+from the backup, and an agent ignores a number it has already seen from a server before 0.7.0. So if an older server
+sent commands after the backup was taken, restart the devices that were online then by hand (a Reboot from the console
+can be skipped too), and send commands only once they have checked in again. Commands that 0.7.0 or later sent don't
+count: their ids are different.
+
 ### Server logs
 
 The server logs to stdout at INFO.

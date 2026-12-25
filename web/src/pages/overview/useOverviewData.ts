@@ -3,7 +3,8 @@
 // a command result in the feed) plus the active agent rollout, the app library (package → name for "installed an
 // app") and the shell's shared supervisor status.
 //
-// Refreshes run only while the tab is visible. Every 60 s: the device list, the sync summary and the rollout (three
+// Refreshes run only while the tab is visible. Each comes 60 s after the last one started (a Retry restarts the wait):
+// the device list, the sync summary and the rollout (three
 // requests), plus a configStatus probe for a device that has just become suspect. Every 5 min, on Retry, or when a
 // device joins or leaves the fleet: everything, i.e. every suspect device re-probed and the activity feed's events
 // reloaded. A failed refresh keeps the last good data and reports the error.
@@ -18,6 +19,7 @@ import { getEvents, type DeviceEvent } from '../../api/events';
 import { getActiveRollout, type ActiveRollout } from '../../api/rollout';
 import type { UpdateStatus } from '../../api/updates';
 import { ATTENTION_PROBE_CAP, isConfigIssue, suspectDevices, type SyncCheck } from '../../data/fleetHealth';
+import { isOnline } from '../../data/presence';
 import { rolloutActive } from '../../data/rollout';
 import { useSupervisor } from '../../data/useSupervisor';
 import { LOAD_DEVICES_FAILED } from '../../data/useDevices';
@@ -49,11 +51,15 @@ export interface OverviewData {
   error: string | null;
   /** When the device list last loaded successfully. */
   loadedAt: number | null;
+  /** When the next refresh is due: 60 s after the last one started. Null before the first. */
+  nextAt: number | null;
   /** Sync summary rows; null while loading or when the last request failed (see summaryFailed). */
   summary: ConfigSyncSummary[] | null;
   summaryFailed: boolean;
   issues: Record<number, ConfigIssue>;
   syncCheck: SyncCheck;
+  /** Whether the last check answered for this device, in the configuration it is in now. */
+  isChecked: (d: DeviceView) => boolean;
   /** Newest first; null while loading. */
   activity: ActivityItem[] | null;
   appNames: Record<string, string>;
@@ -83,9 +89,13 @@ export function useOverviewData(): OverviewData {
   const [summaryFailed, setSummaryFailed] = useState(false);
   const [issues, setIssues] = useState<Record<number, ConfigIssue>>({});
   const [syncCheck, setSyncCheck] = useState<SyncCheck>('pending');
+  /** Devices the last check answered for (id → the configuration it was in). */
+  const [checked, setChecked] = useState<ReadonlyMap<number, number>>(new Map());
   const [activity, setActivity] = useState<ActivityItem[] | null>(null);
   const [appNames, setAppNames] = useState<Record<string, string>>({});
   const [rollout, setRollout] = useState<ActiveRollout | null>(null);
+  /** When the latest refresh started: the next one is due REFRESH_MS later. */
+  const [ranAt, setRanAt] = useState<number | null>(null);
 
   // The shell's supervisor status (kept 5 min fresh while the Overview is open); null while unreachable.
   const sup = useSupervisor(DEEP_REFRESH_MS);
@@ -100,7 +110,10 @@ export function useOverviewData(): OverviewData {
   const feedGen = useRef(0);
   const lastRun = useRef(0);
   const lastDeep = useRef(0);
-  /** Device ids of the last good list, sorted and joined: a change (enrolled, deleted) forces a full refresh. */
+  /**
+   * The last good list's devices, each with its configuration: a change (enrolled, deleted, moved to another
+   * configuration, which the answers kept in `probed` say nothing about) forces a full refresh.
+   */
   const fleetKey = useRef<string | null>(null);
   /** Last configStatus probe per device id (undefined: never probed), reused by the light refresh. */
   const probed = useRef(new Map<number, ConfigIssue | null>());
@@ -111,7 +124,13 @@ export function useOverviewData(): OverviewData {
     const g = ++gen.current;
     const now = Date.now();
     lastRun.current = now;
+    setRanAt(now);
     const live = () => gen.current === g;
+    // No list yet (the first load, or a retry of it): the check is on its way again, whatever became of the last one.
+    if (fleetKey.current === null) {
+      setSyncCheck('pending');
+      setSummaryFailed(false);
+    }
 
     // Side panel: independent of the device list, never blocks it.
     void getActiveRollout()
@@ -146,7 +165,7 @@ export function useOverviewData(): OverviewData {
       if (live()) setLoading(false);
     }
 
-    const key = list.map((d) => d.id).sort((a, b) => a - b).join(',');
+    const key = list.map((d) => `${d.id}:${d.configurationId}`).sort().join(',');
     const deep = force || fleetKey.current !== key || now - lastDeep.current >= DEEP_REFRESH_MS;
     fleetKey.current = key;
     if (deep) {
@@ -228,21 +247,28 @@ export function useOverviewData(): OverviewData {
       if (v) next[d.id] = v;
     }
     setIssues(next);
+    const unanswered = new Set(suspects.filter((d) => !cache.has(d.id) || !probe.includes(d)).map((d) => d.id));
+    setChecked(new Map(list.flatMap((d) => (d.configurationId != null && isOnline(d.lastUpdate) && !unanswered.has(d.id) ? [[d.id, d.configurationId]] : []))));
     setSyncCheck(suspects.length > probe.length || failed > 0 ? 'partial' : 'complete');
   }, []);
 
-  // First load, the 60 s refresh (visible tab only), and a refresh on return to a stale tab (a full one when due).
+  // The next refresh, 60 s after the latest one started; a hidden tab skips it, and the return to the tab catches up.
+  useEffect(() => {
+    if (ranAt === null) return;
+    const t = setTimeout(() => {
+      if (document.visibilityState === 'visible') void refresh();
+    }, ranAt + REFRESH_MS - Date.now());
+    return () => clearTimeout(t);
+  }, [ranAt, refresh]);
+
+  // First load, and a refresh on return to a stale tab (a full one when due).
   useEffect(() => {
     void refresh();
-    const t = setInterval(() => {
-      if (document.visibilityState === 'visible') void refresh();
-    }, REFRESH_MS);
     const onVisible = () => {
       if (document.visibilityState === 'visible' && Date.now() - lastRun.current >= REFRESH_MS) void refresh();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
-      clearInterval(t);
       document.removeEventListener('visibilitychange', onVisible);
       gen.current++; // drop in-flight results
       feedGen.current++;
@@ -267,6 +293,11 @@ export function useOverviewData(): OverviewData {
     };
   }, []);
 
+  const isChecked = useCallback(
+    (d: DeviceView) => d.configurationId == null || checked.get(d.id) === d.configurationId,
+    [checked],
+  );
+
   return {
     devices,
     total,
@@ -274,10 +305,12 @@ export function useOverviewData(): OverviewData {
     loading,
     error,
     loadedAt,
+    nextAt: ranAt === null ? null : ranAt + REFRESH_MS,
     summary,
     summaryFailed,
     issues,
     syncCheck,
+    isChecked,
     activity,
     appNames,
     update,

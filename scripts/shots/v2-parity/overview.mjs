@@ -10,6 +10,12 @@ let failures = 0;
 const check = (name, cond, extra = '') => { console.log(`${cond ? 'PASS' : 'FAIL'} ${name} ${extra}`); if (!cond) failures++; };
 const ok = (data) => JSON.stringify({ status: 'OK', message: null, data });
 
+// The page has landed: no placeholder left, and the configuration check has answered. A check below fails if it never does.
+const landed = (p) => p.waitForFunction(() => {
+  const main = document.querySelector('#v2-main');
+  return main?.querySelector('h1') && !main.querySelector('[class*="v2-skel"]') && !/Checking/.test(main.innerText);
+}, null, { timeout: 15000 }).catch(() => {});
+
 async function page(opts = {}, setup) {
   const ctx = await newContext(browser, fx.user, { theme: 'light', deviceScaleFactor: 1, blockGoogleFonts: true, viewport: opts.viewport ?? { width: 1440, height: 1300 } });
   if (setup) await setup(ctx);
@@ -18,7 +24,7 @@ async function page(opts = {}, setup) {
   p.on('pageerror', (e) => errors.push(String(e)));
   p.on('console', (m) => m.type() === 'error' && !/fonts\.g/.test(m.location()?.url ?? '') && errors.push(m.text()));
   await p.goto(base + '/');
-  await p.waitForTimeout(1200);
+  await landed(p);
   return { ctx, p, errors };
 }
 
@@ -30,20 +36,20 @@ async function page(opts = {}, setup) {
   });
   const text = await p.locator('#v2-main').innerText();
   check('title', (await p.title()).startsWith('Overview'));
-  check('subtitle', /3 devices need attention, and 3 are offline\./.test(text), text.split('\n')[1]);
-  check('updated', /Updated \d+s ago|Updated just now/.test(text));
+  check('subtitle', /3 devices need attention, and 2 are offline\./.test(text), text.split('\n')[1]);
+  check('freshness pill', (await p.getByRole('button', { name: 'Live', exact: true }).count()) === 1);
   check('fleet total', /FLEET\s*8\s*devices enrolled/i.test(text));
-  check('legend', /Online\s*2\s*25%/.test(text) && /Needs attention\s*3\s*38%/.test(text) && /Offline\s*3\s*38%/.test(text));
+  check('legend', /Online\s*3\s*38%/.test(text) && /Needs attention\s*3\s*38%/.test(text) && /Offline\s*2\s*25%/.test(text));
   check('legend links', (await p.locator('a.v2-fleet__item').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).join() === '/devices?status=online,/devices?status=attention,/devices?status=offline');
   check('sync stat', /Configuration in sync\s*4\/8\s*2 out of sync\s*1 agent too old/.test(text));
   check('rollout stat', /Agent 0\.1\.15 rollout\s*2\/4\s*Canary devices first\s*1 installing/.test(text));
   const rows = p.locator('table.v2-attn tr');
-  check('attention rows', (await rows.count()) === 6, String(await rows.count()));
+  check('attention rows', (await rows.count()) === 5, String(await rows.count()));
   check('showing meta: none when every row is shown', !/Showing \d+ of \d+/.test(text));
   check('see all', (await p.getByRole('link', { name: 'See all' }).getAttribute('href')) === '/devices?status=attention');
   check('failed reason first', (await rows.first().innerText()).includes('Configuration failed to apply'));
   check('update agent href', (await p.getByRole('link', { name: /Update agent: Lobby check-in/ }).getAttribute('href')) === '/settings#agent-rollout');
-  check('offline rows', (await p.locator('td.v2-attn__reason', { hasText: 'Offline' }).count()) === 3);
+  check('offline rows', (await p.locator('td.v2-attn__reason', { hasText: 'Offline' }).count()) === 2);
   check('device link', (await p.getByRole('link', { name: /Café menu board/ }).first().getAttribute('href')) === '/devices/KIOSK-CAFE');
   check('by config', /Retail Kiosk\s*3\s*1 in sync · 1 out of sync · 1 agent too old/.test(text) && /Default\s*3\s*2 in sync · 1 not reported/.test(text));
   check('config link', (await p.getByRole('link', { name: 'Retail Kiosk' }).getAttribute('href')) === '/configurations/5');
@@ -104,7 +110,8 @@ async function page(opts = {}, setup) {
   check('error banner', /Couldn[’']t load the fleet\./.test(await p.locator('[role=alert]').innerText()));
   fail = false;
   await p.getByRole('button', { name: 'Retry' }).click();
-  await p.waitForTimeout(800);
+  await p.locator('[role=alert]').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
+  await landed(p);
   check('retry recovers', (await p.locator('[role=alert]').count()) === 0 && /FLEET\s*8/i.test(await p.locator('#v2-main').innerText()));
   await ctx.close();
 }
@@ -173,7 +180,13 @@ for (const [name, error, failedShown] of [['not polled yet', 'not polled yet', f
   });
   const p = await ctx.newPage();
   await p.goto(base + '/');
-  await p.waitForTimeout(1500);
+  // The first load is over once it has asked for everything and nothing more has been asked for a second.
+  for (let last = '', quiet = 0, i = 0; quiet < 4 && i < 60; i++) {
+    await p.waitForTimeout(250);
+    const now = JSON.stringify(counts);
+    quiet = now === last && counts.events > 0 && counts.probes > 0 ? quiet + 1 : 0;
+    last = now;
+  }
   const first = { ...counts };
   check('first load fetches events + probes', first.events > 0 && first.probes > 0, JSON.stringify(first));
   await p.clock.runFor(61_000);

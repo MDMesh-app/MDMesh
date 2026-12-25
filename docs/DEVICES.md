@@ -25,7 +25,7 @@ export.
 You can send an alert or a lock-screen message, ring, lock, reboot, enter or exit kiosk mode, reset the passcode or
 factory-reset a device.
 
-- Passcode reset and factory reset ask you to confirm.
+- Passcode reset and factory reset are under **Reset and wipe**, at the end of the card, and ask you to confirm.
 - An alert that can't show, because notifications are off on the device, is reported as failed.
 
 For commands to reach a locked device right away, set **Connectivity** to Always-on in its configuration ([Network and

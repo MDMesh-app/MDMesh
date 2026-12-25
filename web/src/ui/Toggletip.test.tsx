@@ -1,7 +1,8 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfigSync } from './DeviceCells';
 import { Toggletip } from './Toggletip';
+import { HOVER_DELAY_MS } from './Tooltip';
 import { render } from '../test/render';
 import { AgentTag } from '../pages/configurations/controls';
 
@@ -65,5 +66,72 @@ describe('Toggletip', () => {
     expect(dot.hasAttribute('aria-describedby')).toBe(false);
     fireEvent.click(dot);
     expect((await screen.findByRole('tooltip')).textContent).toBe('In sync');
+  });
+});
+
+describe('Toggletip that opens on hover', () => {
+  afterEach(() => vi.useRealTimers());
+  const mouse = { pointerType: 'mouse' };
+  function setup() {
+    vi.useFakeTimers();
+    render(
+      <Toggletip content={EXPLAINED} hover>
+        Live
+      </Toggletip>,
+    );
+    return screen.getByRole('button', { name: 'Live' });
+  }
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  const tip = () => screen.queryByRole('tooltip');
+
+  it('opens after a tooltip’s delay under the mouse, and closes when the mouse leaves', async () => {
+    const button = setup();
+    fireEvent.pointerEnter(button, mouse);
+    await wait(HOVER_DELAY_MS - 1);
+    expect(tip()).toBeNull();
+    await wait(1);
+    expect(tip()?.textContent).toBe(EXPLAINED);
+    fireEvent.pointerLeave(button, mouse);
+    await wait(500);
+    expect(tip()).toBeNull();
+  });
+
+  it('stays open while the mouse moves on to the bubble', async () => {
+    const button = setup();
+    fireEvent.pointerEnter(button, mouse);
+    await wait(HOVER_DELAY_MS);
+    fireEvent.pointerLeave(button, mouse);
+    fireEvent.pointerEnter(tip()!, mouse);
+    await wait(500);
+    expect(tip()).not.toBeNull();
+    fireEvent.pointerLeave(tip()!, mouse);
+    await wait(500);
+    expect(tip()).toBeNull();
+  });
+
+  it('a click while it is open under the mouse keeps it open after the mouse leaves', async () => {
+    const button = setup();
+    fireEvent.pointerEnter(button, mouse);
+    await wait(HOVER_DELAY_MS);
+    fireEvent.click(button);
+    fireEvent.pointerLeave(button, mouse);
+    await wait(500);
+    expect(tip()?.textContent).toBe(EXPLAINED);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(button);
+    await wait(500);
+    expect(tip()).toBeNull();
+  });
+
+  it('leaves the mouse out of it once clicked open, and a finger only taps', async () => {
+    const button = setup();
+    fireEvent.pointerEnter(button, { pointerType: 'touch' });
+    await wait(1000);
+    expect(tip()).toBeNull();
+    fireEvent.click(button);
+    expect(tip()).not.toBeNull();
+    fireEvent.pointerLeave(button, mouse);
+    await wait(500);
+    expect(tip()).not.toBeNull();
   });
 });

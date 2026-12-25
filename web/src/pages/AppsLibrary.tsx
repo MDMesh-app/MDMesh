@@ -84,7 +84,7 @@ const messages = defineMessages<{
 function emptyLibraryText(sources: Sources, mayUpload: boolean, mayDeploy: boolean): string {
   const custom = mayUpload ? 'Upload an APK or link to one' : 'Link to an APK';
   const ways = sources.fdroid ? `${custom}, or pick an app from F-Droid. ` : sources.custom ? `${custom}. ` : '';
-  return ways + (mayDeploy ? 'Apps in the library can be added to a configuration or pushed straight to devices.' : '');
+  return ways + (mayDeploy ? 'Apps in the library can be added to a configuration or installed once on chosen devices.' : '');
 }
 
 /**

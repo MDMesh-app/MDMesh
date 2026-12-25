@@ -21,10 +21,13 @@ if (typeof document !== 'undefined') {
 }
 const KEYBOARD_FOCUS_MS = 300;
 
+/** How long the pointer rests on a mark before its tooltip (or a hover-opening Toggletip) shows. */
+export const HOVER_DELAY_MS = 400;
+
 /** Wraps the app once (App.tsx): one hover delay for every tooltip, and moving between triggers skips it. */
 export function TooltipProvider({ children }: { children: ReactNode }) {
   return (
-    <T.Provider delayDuration={400} skipDelayDuration={300}>
+    <T.Provider delayDuration={HOVER_DELAY_MS} skipDelayDuration={300}>
       <Provided.Provider value>{children}</Provided.Provider>
     </T.Provider>
   );

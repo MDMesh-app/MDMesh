@@ -1,14 +1,6 @@
 /* Overview. Shared parts (fleet card, stat cells, attention rows, activity feed, cards) come from ui/; the layout is
    the page Grid. This file holds the aside column and the By configuration / Server card bodies. */
 
-/* "● Updated 20s ago" beside Enroll device. */
-.v2 .v2-ov-updated {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--secondary);
-}
-
 /* The two card columns: each stacks its cards on the grid gutter, each card as tall as its content. */
 .v2 .v2-ov-main,
 .v2 .v2-ov-aside {
@@ -19,6 +11,36 @@
 }
 .v2 .v2-ov-stats {
   justify-content: center;
+}
+
+/* On a phone the subtitle is mostly two lines: both are kept, so what the sync check adds doesn't move the page. */
+@media (max-width: 600px) {
+  .v2 .v2-ov-header .v2-pagehead__sub {
+    min-height: calc(2 * var(--lh-ui));
+  }
+}
+
+/* Needs attention's last line: what the sync check is doing, or found, when it isn't in the rows above. One row tall
+   with or without its button. */
+.v2 .v2-ov-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--row);
+  padding: var(--space-1) var(--card-pad);
+  border-top: var(--hairline) solid var(--line-soft);
+  color: var(--secondary);
+}
+/* Phone layout: its button, and the header's See all, are 44px targets, so that height is there before they are. */
+@media (max-width: 860px) {
+  .v2 .v2-ov-more {
+    min-height: calc(var(--touch) + 2 * var(--space-1) + var(--hairline));
+  }
+  .v2 .v2-ov-att .v2-cardhead__text {
+    justify-content: center;
+    min-height: var(--touch);
+  }
 }
 
 .v2 .v2-ov-statlink {

@@ -107,6 +107,32 @@ describe('two questions about one device', () => {
   });
 });
 
+describe('a Sync now that answers after its device moved', () => {
+  it('asks about the device in its new configuration, not the one the row had', async () => {
+    const row = device(1);
+    const fleet = setup([row]);
+    await asked.summary[0].answer(summary(1));
+    await asked['D-1'][0].answer(status(false));
+    // While the wake is out, the list comes back with D-1 in another configuration, and the check asks about it.
+    const moved = device(1, { configurationId: 4 });
+    fleet.reload([moved]);
+    await asked.summary[1].answer([{ ...summary(1)[0], configurationId: 4 }]);
+    const check = asked['D-1'][1];
+    fleet.syncNow(row);
+    await asked['D-1'][2].answer({ ...status(true), configurationId: 4 });
+    await check.answer({ ...status(false), configurationId: 4 });
+    expect(fleet.says(moved)).toBe('In sync');
+  });
+
+  it('asks nothing about a device the list no longer has', async () => {
+    const row = device(1);
+    const fleet = setup([row]);
+    fleet.reload([]);
+    fleet.syncNow(row);
+    expect(asked['D-1']).toBeUndefined();
+  });
+});
+
 describe('the summary and a device asked after it', () => {
   it.each([
     ['calls its configuration clean', device(1), () => asked.summary[0].answer(summary(0))],

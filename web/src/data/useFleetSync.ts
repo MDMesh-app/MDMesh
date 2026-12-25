@@ -76,6 +76,8 @@ export function useFleetSync(devices: DeviceView[], loading: boolean, visible: D
   const heard = useRef(new Map<number, number>());
   const onScreen = useRef(visible);
   onScreen.current = visible;
+  const listed = useRef(devices);
+  listed.current = devices;
   const last = useRef(results);
   last.current = results;
   /** Something was known of this list when it came (a reload, a search), to go by until the new answers are in. */
@@ -198,7 +200,14 @@ export function useFleetSync(devices: DeviceView[], loading: boolean, visible: D
   }, [devices, loading, summary, asking, again, syncOf]);
 
   const askFailed = useCallback((d: DeviceView) => failed[d.id] === true, [failed]);
-  const refresh = useCallback((d: DeviceView) => void ask(d, true), [ask]);
+  const refresh = useCallback(
+    (d: DeviceView) => {
+      // The device as the list has it now: a Sync now can answer after a reload that found it in another configuration.
+      const row = listed.current.find((x) => x.id === d.id);
+      if (row) void ask(row, true);
+    },
+    [ask],
+  );
 
   return { syncOf, askFailed, presenceOf, check, asking, refresh };
 }

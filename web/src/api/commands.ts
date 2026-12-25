@@ -428,14 +428,6 @@ export function buildInstallCommand(spec: AppInstallSpec): QueueCommandRequest {
   };
 }
 
-/** Queue an `app.install` for a device (the proven OTA path). */
-export async function installApp(
-  deviceId: number | string,
-  spec: AppInstallSpec,
-): Promise<QueuedCommand> {
-  return queueCommand(deviceId, buildInstallCommand(spec));
-}
-
 /**
  * Queue an app's install for many devices in one request, worded as its toast shows it: "Scanner → 3 devices
  * (1 skipped)." A refusal of the whole request (no permission, a hash the server can't look up) throws.

@@ -19,6 +19,7 @@ import { getEvents, type DeviceEvent } from '../../api/events';
 import { getActiveRollout, type ActiveRollout } from '../../api/rollout';
 import type { UpdateStatus } from '../../api/updates';
 import { ATTENTION_PROBE_CAP, isConfigIssue, suspectDevices, type SyncCheck } from '../../data/fleetHealth';
+import { isOnline } from '../../data/presence';
 import { rolloutActive } from '../../data/rollout';
 import { useSupervisor } from '../../data/useSupervisor';
 import { LOAD_DEVICES_FAILED } from '../../data/useDevices';
@@ -57,6 +58,8 @@ export interface OverviewData {
   summaryFailed: boolean;
   issues: Record<number, ConfigIssue>;
   syncCheck: SyncCheck;
+  /** Whether the last check answered for this device, in the configuration it is in now. */
+  isChecked: (d: DeviceView) => boolean;
   /** Newest first; null while loading. */
   activity: ActivityItem[] | null;
   appNames: Record<string, string>;
@@ -86,6 +89,8 @@ export function useOverviewData(): OverviewData {
   const [summaryFailed, setSummaryFailed] = useState(false);
   const [issues, setIssues] = useState<Record<number, ConfigIssue>>({});
   const [syncCheck, setSyncCheck] = useState<SyncCheck>('pending');
+  /** Devices the last check answered for (id → the configuration it was in). */
+  const [checked, setChecked] = useState<ReadonlyMap<number, number>>(new Map());
   const [activity, setActivity] = useState<ActivityItem[] | null>(null);
   const [appNames, setAppNames] = useState<Record<string, string>>({});
   const [rollout, setRollout] = useState<ActiveRollout | null>(null);
@@ -118,6 +123,11 @@ export function useOverviewData(): OverviewData {
     lastRun.current = now;
     setRanAt(now);
     const live = () => gen.current === g;
+    // No list yet (the first load, or a retry of it): the check is on its way again, whatever became of the last one.
+    if (fleetKey.current === null) {
+      setSyncCheck('pending');
+      setSummaryFailed(false);
+    }
 
     // Side panel: independent of the device list, never blocks it.
     void getActiveRollout()
@@ -234,6 +244,8 @@ export function useOverviewData(): OverviewData {
       if (v) next[d.id] = v;
     }
     setIssues(next);
+    const unanswered = new Set(suspects.filter((d) => !cache.has(d.id) || !probe.includes(d)).map((d) => d.id));
+    setChecked(new Map(list.flatMap((d) => (d.configurationId != null && isOnline(d.lastUpdate) && !unanswered.has(d.id) ? [[d.id, d.configurationId]] : []))));
     setSyncCheck(suspects.length > probe.length || failed > 0 ? 'partial' : 'complete');
   }, []);
 
@@ -278,6 +290,11 @@ export function useOverviewData(): OverviewData {
     };
   }, []);
 
+  const isChecked = useCallback(
+    (d: DeviceView) => d.configurationId == null || checked.get(d.id) === d.configurationId,
+    [checked],
+  );
+
   return {
     devices,
     total,
@@ -290,6 +307,7 @@ export function useOverviewData(): OverviewData {
     summaryFailed,
     issues,
     syncCheck,
+    isChecked,
     activity,
     appNames,
     update,

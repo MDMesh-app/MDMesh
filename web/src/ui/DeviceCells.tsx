@@ -81,6 +81,8 @@ export function DeviceIdentity({ name, number, kind, model, dupCount, to, varian
 
 export interface PresenceStatusProps {
   status: 'online' | 'attention' | 'offline' | 'wiped';
+  /** Online, but whether anything is wrong with it isn't known: the mark is neutral, not the healthy one. */
+  unchecked?: boolean;
   /** Why ("Kiosk running", "Battery low, not charging", "Last seen on Wi-Fi “WH-North”", "Wiped 2h ago"). */
   reason?: ReactNode;
   /** `stack` (tables: mark + label, the reason under it in secondary) or `inline` (cards: pill + reason). */
@@ -89,18 +91,19 @@ export interface PresenceStatusProps {
 }
 
 /** Presence with its reason. */
-export function PresenceStatus({ status, reason, layout = 'stack', className }: PresenceStatusProps) {
+export function PresenceStatus({ status, unchecked, reason, layout = 'stack', className }: PresenceStatusProps) {
+  const kind = unchecked && status === 'online' ? 'onlineUnchecked' : status;
   if (layout === 'stack') {
     return (
       <span className={cx('v2-presence', 'v2-presence--line', className)}>
-        <StatusText variant="reason" status={status} />
+        <StatusText variant="reason" status={kind} />
         {reason ? <span className="v2-presence__reason">{reason}</span> : null}
       </span>
     );
   }
   return (
     <span className={cx('v2-presence', `v2-presence--${layout}`, className)}>
-      <StatusPill status={status} />
+      <StatusPill status={kind} />
       {reason ? <span className="v2-presence__reason">{reason}</span> : null}
     </span>
   );

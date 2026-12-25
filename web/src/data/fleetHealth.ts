@@ -14,7 +14,11 @@ export interface SyncVerdict {
 
 export type Presence = 'online' | 'attention' | 'offline' | 'wiped';
 
-/** How complete the configuration check is: 'partial' when the probe was capped or some probes failed. */
+/**
+ * How complete the configuration check is. 'pending': the first answers are still on their way, so which online devices
+ * are healthy isn't known. 'failed': it couldn't be asked. 'partial': some online devices stay unknown (the probe was
+ * capped, some probes failed) or are being asked again: what is counted is a lower bound.
+ */
 export type SyncCheck = 'pending' | 'failed' | 'partial' | 'complete';
 
 /** Online devices whose configuration state is probed per device (one request each). */
@@ -64,6 +68,33 @@ export function presenceOf(lastUpdate: number | undefined, hasIssue: boolean, no
   if (wipedAt != null) return 'wiped';
   if (!isOnline(lastUpdate, now)) return 'offline';
   return hasIssue ? 'attention' : 'online';
+}
+
+/** Devices by presence, with the online ones whose configuration state isn't known kept apart from the healthy ones. */
+export interface FleetCounts extends Record<Presence, number> {
+  unchecked: number;
+}
+
+export function countFleet(
+  devices: ReadonlyArray<DeviceView>,
+  presence: (d: DeviceView) => Presence,
+  isKnown: (d: DeviceView) => boolean,
+): FleetCounts {
+  const c: FleetCounts = { online: 0, attention: 0, offline: 0, wiped: 0, unchecked: 0 };
+  for (const d of devices) {
+    const p = presence(d);
+    c[p === 'online' && !isKnown(d) ? 'unchecked' : p]++;
+  }
+  return c;
+}
+
+/**
+ * A count that rests on the configuration check (healthy, or needing attention): null while it isn't known, "3+" when
+ * some devices weren't checked. Never the bare number of the devices no problem was found on yet.
+ */
+export function checkedCount(n: number, check: SyncCheck): string | null {
+  if (check === 'complete') return String(n);
+  return check === 'partial' ? `${n}+` : null;
 }
 
 /**

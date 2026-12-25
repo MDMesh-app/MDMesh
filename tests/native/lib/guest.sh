@@ -148,11 +148,11 @@ release_stop() {
 # up to 120 s (then the too-late line fails it): in the middle of pg_dump, or at heal_trees' chown -R, before it runs.
 HELD=/run/t2-held
 hold_at() {
-  local cmd=pg_dump when='*'
-  if [ "$1" = dumped ]; then cmd=chown; when="\"-R mdmesh:mdmesh $CATALINA\""; fi
+  local cmd=pg_dump when='*' out=PGDMP
+  if [ "$1" = dumped ]; then cmd=chown; out=; when="\"-R mdmesh:mdmesh $CATALINA\""; fi
   rm -f "$HELD"
-  printf '#!/bin/sh\ncase "$*" in %s) printf PGDMP; touch %s; exec sleep 120 ;; esac\nexec /usr/bin/%s "$@"\n' \
-    "$when" "$HELD" "$cmd" > "/usr/local/bin/$cmd"
+  printf '#!/bin/sh\ncase "$*" in %s) printf "%s"; touch %s; exec sleep 120 ;; esac\nexec /usr/bin/%s "$@"\n' \
+    "$when" "$out" "$HELD" "$cmd" > "/usr/local/bin/$cmd"
   chmod 755 "/usr/local/bin/$cmd"
 }
 held() { [ -e "$HELD" ]; }

@@ -149,7 +149,7 @@
       "type": "enum", "allowed": ["no", "yes"], "default": "no", "emptyMeans": "unset",
       "required": false, "when": null, "secret": false, "rule": "yes-no",
       "regex": "^(yes|no)$",
-      "description": "Asked only when the database already holds data: no keeps it (deploys the new code and runs migrations), yes erases it and starts from an empty seed. This cannot be undone.",
+      "description": "Asked only when the database already holds data: no keeps it (deploys the new code and runs migrations), yes erases it and starts from an empty seed. It is backed up to /opt/mdmesh/backups first.",
       "prompts": [
         { "id": "replace-data.choice", "text": "Choice [K/e]:", "script": "  Choice %s[K/e]%s: " },
         { "id": "replace-data.confirm", "text": "Type ERASE to confirm dropping <n> device(s) and <n> user(s):", "script": "  %sType ERASE to confirm dropping %s device(s) and %s user(s):%s " }

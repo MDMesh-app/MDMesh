@@ -920,7 +920,7 @@ if [ "$DB_STATE" = seeded ]; then
       printf '\n  %s%s⚠  Existing MDMesh data found: %s device(s), %s user(s).%s\n' "$c_red" "$c_bold" "$dc" "$uc" "$c_reset"
       printf '  What should the installer do with it?\n'
       printf '    %s[K]eep%s  — deploy new code + run migrations; devices, users and configs untouched %s(default)%s\n' "$c_bold" "$c_reset" "$c_bold" "$c_reset"
-      printf '    %s[E]rase%s — drop the database and start from an empty seed. %sThis cannot be undone.%s\n' "$c_bold" "$c_reset" "$c_red" "$c_reset"
+      printf '    %s[E]rase%s — drop the database and start from an empty seed. It is backed up to %s/backups first.\n' "$c_bold" "$c_reset" "$BASE_DIR"
       printf '  Choice %s[K/e]%s: ' "$c_bold" "$c_reset"
       read -r _r   # answer: replace-data
       case "$_r" in

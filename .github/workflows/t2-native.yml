@@ -17,7 +17,7 @@
 #
 # Runs on pull requests that touch the installers, the rig or a pom.xml, nightly on main, and by hand (one distro /
 # scenario / from-ref). Slow by nature (a full JDK + Postgres + Maven + npm install per container), so it is its own
-# tier and is not part of T0/T1.
+# tier and is not part of T0/T1. A red run on main opens or updates a tracking issue (the report job).
 name: t2-native
 
 on:
@@ -29,7 +29,9 @@ on:
       - supervisor/updater.sh
       - quickstart.sh
       - tests/native/**
+      - tests/lib/pick-ubuntu-mirror.sh
       - scripts/tomcat-pin.sh
+      - scripts/tomcat-error-pages.sh  # check_install runs it
       - "**/pom.xml"  # what the distros' own Maven builds
       - .mvn/**  # and the settings it builds with
       - .github/workflows/t2-native.yml
@@ -100,9 +102,27 @@ jobs:
           EOF
           echo "upgrading from $from"
 
+  # The server's Maven repository for this checkout's poms (.github/actions/server-m2), which every warm cell adds to
+  # its guest's seed below: a new dependency is downloaded here, once, rather than by every cell at the same time.
+  # Restoring it nightly on main also keeps main's entry, the one the release builds from, from being evicted.
+  maven:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      key: ${{ steps.m2.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - id: m2
+        uses: ./.github/actions/server-m2
+        with:
+          mode: warm
+
   native:
     name: ${{ matrix.distro }} / ${{ matrix.scenario }}
-    needs: plan
+    needs: [plan, maven]
+    # Also when the maven job failed: its repository only adds to the seed, so the cells run without it.
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     # Always a GitHub-hosted runner, never vars.CI_RUNNER: the rig runs --privileged containers, which must not land on
     # a self-hosted machine from a pull request.
     runs-on: ubuntu-24.04
@@ -113,15 +133,15 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
-      # The Ubuntu guest's apt mirror (tests/native/Dockerfile): Azure's, next to the runner, as on an Azure VM. The public
-      # archive alone has been slow enough to run ubuntu-24.04's fresh/update/upgrade into the 45-minute timeout.
-      MDMESH_TEST_UBUNTU_MIRROR: http://azure.archive.ubuntu.com/ubuntu/
+      # The Ubuntu guest's apt mirrors: Azure's, next to the runner, or the public archive, the faster when the image is
+      # built (tests/lib/pick-ubuntu-mirror.sh). Each alone has been slow enough to run a job into its timeout.
+      MDMESH_TEST_UBUNTU_MIRROR: http://azure.archive.ubuntu.com/ubuntu/ http://archive.ubuntu.com/ubuntu/
       T2_FROM_REF: ${{ matrix.from-ref || needs.plan.outputs.from-ref }}
       DISTRO: ${{ matrix.distro }}
       SCENARIO: ${{ matrix.scenario }}
       M2_BUILD: >-
         ${{ (matrix.scenario == 'fresh' || matrix.scenario == 'update' || matrix.scenario == 'nosystemd') && 'head'
-            || format('from-{0}', needs.plan.outputs.from-ref) }}
+            || format('from-{0}', matrix.from-ref || needs.plan.outputs.from-ref) }}
       # The one cell that installs without the Maven cache (see "Restore the guest's Maven repository").
       M2_COLD: ${{ github.event_name == 'schedule' && matrix.distro == 'debian-13' && matrix.scenario == 'fresh' }}
     steps:
@@ -150,6 +170,23 @@ jobs:
           restore-keys: |
             t2-m2-${{ matrix.distro }}-${{ env.M2_BUILD }}-
             t2-m2-${{ matrix.distro }}-
+      # The server image build's repository, added to the seed without replacing anything in it. It holds the change's
+      # dependencies; the plugins the distro's own Maven picks, and an older release's dependencies, still come from
+      # the entry above. The path is the one server-m2 caches.
+      - id: server-m2
+        if: env.M2_COLD != 'true' && needs.maven.outputs.key != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: .server-m2
+          key: ${{ needs.maven.outputs.key }}
+      - if: steps.server-m2.outputs.cache-hit == 'true'
+        name: Add the server image's Maven repository to the seed
+        env:
+          M2: ${{ runner.temp }}/t2-m2
+        run: |
+          mkdir -p "$M2"
+          cp -a --update=none .server-m2/. "$M2/"
+          du -sh "$M2"
 
       - name: Run the rig
         id: rig
@@ -161,6 +198,11 @@ jobs:
         run: |
           tests/native/run.sh "$DISTRO" "$SCENARIO"
           if [ -n "$T2_M2_REPO" ] && [ -e "$T2_M2_REPO.t2-saved" ]; then echo "m2-saved=true" >> "$GITHUB_OUTPUT"; fi
+
+      # After a timeout too: a mirror that turned slow after the image was built shows here.
+      - if: always()
+        name: Ubuntu mirror speeds at the end
+        run: tests/lib/pick-ubuntu-mirror.sh "$DISTRO"
 
       - name: Save the guest's Maven repository
         if: steps.rig.outputs.m2-saved == 'true' && steps.m2.outputs.cache-hit != 'true'
@@ -190,3 +232,24 @@ jobs:
           path: ${{ runner.temp }}/t2-out/
           retention-days: 7
           if-no-files-found: warn
+
+  # A red nightly (or a manual run on main) means a native install or upgrade of main fails, from main's code or from
+  # what moved under it (the distros, Maven Central, the latest release): open or update one tracking issue, as T1
+  # does. PR runs and branch dispatches are watched by their author. A cell that runs out its timeout ends cancelled, not failed, so that counts too; a run cancelled by hand
+  # does not.
+  report:
+    needs: [plan, maven, native]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: ./.github/actions/ci-kit/report-tier-failure
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          tier: T2
+          labels: ci-t2

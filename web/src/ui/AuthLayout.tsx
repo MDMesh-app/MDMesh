@@ -107,7 +107,7 @@ export function AuthFooter({
     };
   }, [showVersion]);
 
-  const label = conn === 'ok' ? 'Connected' : conn === 'down' ? 'Can’t reach the server' : 'Checking…';
+  const label = conn === 'ok' ? 'Connected' : conn === 'down' ? 'Can’t reach the server' : 'Checking';
   return (
     <>
       <span className="v2-auth-conn">

@@ -59,9 +59,7 @@
   font-weight: var(--weight-medium);
   color: var(--text);
   text-decoration: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .v2 a.v2-ov-cfg__name:hover {
   text-decoration: underline;

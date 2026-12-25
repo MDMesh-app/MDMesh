@@ -60,7 +60,7 @@ public class WipedSqlTest {
 
     @Test
     public void theSyncSummaryGetsWipedDevicesMarked() {
-        // Not filtered: ConfigurationMapper.countDevices counts them, so a configuration with only wiped devices has to
+        // Not filtered: ConfigurationMapper.getUsage counts them, so a configuration with only wiped devices has to
         // reach the console for it to warn before a delete that will fail.
         String sql = squash(Fakes.sqlOf(AgentDeviceMapper.class, "listDevicesForSync")).toLowerCase();
         String where = Fakes.whereOf(sql);

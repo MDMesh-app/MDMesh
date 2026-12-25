@@ -299,7 +299,7 @@ export function TelemetryTab({ telemetry, loaded, reportedAt, waitsForSetup }: {
           {[6, 6, 6, 6].map((span, i) => (
             <GridCell key={i} span={span as 6}>
               <Card>
-                <SkeletonFacts count={i === 0 ? 8 : 4} label={i === 0 ? 'Loading telemetry…' : undefined} />
+                <SkeletonFacts count={i === 0 ? 8 : 4} label={i === 0 ? 'Loading telemetry' : undefined} />
               </Card>
             </GridCell>
           ))}

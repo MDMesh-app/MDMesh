@@ -819,7 +819,7 @@ export function DevicesPage() {
         {status === 'attention' && check === 'failed'
           ? 'The configuration sync state could not be loaded, so devices that need attention can’t be found.'
           : status === 'attention' && check === 'pending'
-            ? 'Still checking which devices need attention…'
+            ? 'Still checking which devices need attention'
             : status === 'all' && baseFiltered.some((d) => presence(d) === 'wiped')
               ? 'Wiped devices show under Wiped.'
               : undefined}
@@ -860,16 +860,18 @@ export function DevicesPage() {
           ) : undefined
         }
       >
-        <span className="v2-devices-attn__title">{attentionText} need attention</span>
-        {issueEntries.length > 0 ? (
-          <span className="v2-devices-attn__chips">
-            {issueEntries.map((k) => (
-              <Chip key={k} tone={ISSUE_CHIP[k].tone} pressed={issue === k} onClick={() => pickIssue(k)}>
-                {ISSUE_CHIP[k].text(issues[k] ?? 0)}
-              </Chip>
-            ))}
-          </span>
-        ) : null}
+        <div className="v2-notice__row">
+          <span className="v2-devices-attn__title">{attentionText} need attention</span>
+          {issueEntries.length > 0 ? (
+            <span className="v2-devices-attn__chips">
+              {issueEntries.map((k) => (
+                <Chip key={k} tone={ISSUE_CHIP[k].tone} pressed={issue === k} onClick={() => pickIssue(k)}>
+                  {ISSUE_CHIP[k].text(issues[k] ?? 0)}
+                </Chip>
+              ))}
+            </span>
+          ) : null}
+        </div>
       </Notice>
     ) : null;
 
@@ -877,7 +879,7 @@ export function DevicesPage() {
   if (!settled && !(error && devices.length === 0)) {
     body = (
       <Card padding="none" clip aria-busy="true">
-        <SkeletonRows count={view === 'table' ? Math.min(pageSize, 10) : 6} label="Loading devices…" />
+        <SkeletonRows count={view === 'table' ? Math.min(pageSize, 10) : 6} label="Loading devices" />
       </Card>
     );
   } else if (error && devices.length === 0) {

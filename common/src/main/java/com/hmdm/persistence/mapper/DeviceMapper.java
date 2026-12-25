@@ -44,7 +44,8 @@ public interface DeviceMapper {
             @Param("customerId") int customerId,
             @Param("deviceId") Integer deviceId);
 
-    void updateDevice(Device device);
+    /** @return 0 when the device's configuration isn't one of its customer's, else 1 */
+    int updateDevice(Device device);
 
     /** The device-group rule of the device list: all devices of the customer, or those in the user's groups. */
     String USER_DEVICE_ACCESS =

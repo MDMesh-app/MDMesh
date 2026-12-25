@@ -2,8 +2,8 @@
 
 <sub>[← README](README.md) · [Deploy](DEPLOY.md) · [Upgrading](docs/UPGRADING.md) · [Operations](docs/OPERATIONS.md) · **Structure** · [Contributing](CONTRIBUTING.md) · [Releasing](RELEASING.md) · [ADRs](docs/adr)</sub>
 
-This is a **monorepo** for an MDM product derived from an upstream open-source MDM ([NOTICE](NOTICE)). It contains four
-cooperating planes plus shared protocol and docs.
+This repository is a **monorepo** for an MDM product derived from an upstream open-source MDM ([NOTICE](NOTICE)). It
+contains four cooperating planes plus shared protocol and docs.
 
 ```
 .
@@ -16,7 +16,8 @@ cooperating planes plus shared protocol and docs.
 ├── supervisor/                                        # Updater + recovery page (Node): polls releases, verifies, applies/rolls back
 ├── install/                                           # Native installer/uninstaller, shared shell libs (lib/), seed SQL, email templates,
 │                                                      #   options.json (the installers' answers contract)
-├── release/                                           # Release tooling: manifest build/sign/verify, APK checksum, minisign.pub
+├── release/                                           # Release tooling: manifest build/sign/verify, APK checksum, minisign.pub,
+│                                                      #   the released-migration check
 ├── changes/                                           # The next release's changelog lines, one file each (changes/README.md);
 │                                                      #   towncrier (pyproject.toml, uv.lock) renders them into CHANGELOG.md
 ├── scripts/                                           # Dev + CI helpers: Agent v1 e2e, dev seed, edge check, supervisor smoke, release manifest check, shots/, readme/;
@@ -24,7 +25,7 @@ cooperating planes plus shared protocol and docs.
 ├── tests/native/                                      # T2 rig: native install/upgrade in throwaway systemd containers
 ├── tests/installer-answers/                           # T0: install/options.json against the installers (dry runs only)
 ├── docs/adr/                                          # Architecture Decision Records (one-way-door choices)
-├── reference/hmdm-android/                            # gitignored study clone of upstream agent (Apache-2.0, NOT shipped)
+├── docs/icons/                                        # Icons the README uses, from Lucide (LICENSE; credited in NOTICE)
 └── docker/  docker-compose*.yml                       # Docker stack; dev = docker-compose.dev.yml overlay + docker/dev.env (docs/DEV.md)
 ```
 
@@ -36,28 +37,40 @@ cooperating planes plus shared protocol and docs.
 |-------|------|------|--------|
 | 1. Control plane | `server/` + `common/ jwt/ notification/ plugins/` | JDK 17, Jersey/JAX-RS, Guice, MyBatis, PostgreSQL, Liquibase | Forked from upstream + extended; REST-only (legacy AngularJS UI removed) |
 | 2. Admin frontend | `web/` | React 19, Vite, TypeScript | New, from scratch — the console |
-| 3. Device agent | `agent-android/` | Kotlin, coroutines, Hilt, Room, WorkManager, kotlinx.serialization | New, with parts ported from the upstream agent (see [NOTICE](NOTICE)) |
+| 3. Device agent | `agent-android/` | Kotlin, coroutines, Hilt, WorkManager, kotlinx.serialization | New, with parts ported from the upstream agent (see [NOTICE](NOTICE)) |
 | 4. Remote control | `agent-android/remote/` + server signaling | MediaProjection + AccessibilityService, WebRTC, coturn | Stubbed |
 
-## Two load-bearing architecture patterns
+## <a id="two-load-bearing-architecture-patterns"></a>Architecture patterns
 
-- **Capability-abstraction layer** (`agent-android/policy/`): every privileged op behind a
-  versioned interface with `SDK_INT`-gated strategies. Survives the Android version treadmill
-  by swapping one strategy instead of rewriting.
-- **Server-driven command model + capability handshake** (`proto/`): the device advertises a
-  capability matrix on check-in; the server only issues commands the device advertises. The
-  protocol is versioned and schema-evolvable so old agents degrade gracefully.
+### Capability-abstraction layer
+
+In `agent-android/policy/`, each policy directory holds an interface with `SDK_INT`-gated strategies. A new Android
+version swaps one strategy instead of a rewrite.
+
+Outside tests, the `DevicePolicyManager` setters listed in `agent-android/config/detekt/dpm-writes.yml` are called only
+in `DpmWrites` (`agent-android/devicepolicy/`), which skips a value already set on verified API levels. Each Android
+module's `detektDebug` fails on a call anywhere else in its app code. Other `DevicePolicyManager` calls are direct.
+
+### Server-driven commands and the capability handshake
+
+In `proto/`, the device advertises a capability matrix on check-in, and the server only issues commands the device
+advertises. The protocol is versioned and schema-evolvable, so old agents keep working and skip what they don't support.
 
 ## Why the existing server stays at repo root
 
-The inherited Maven project (root `pom.xml` + `common/ jwt/ notification/ plugins/ server/`) is
-mature and its build/install scripts assume these paths. Nesting it under `server/` is a
-deferred, optional cleanup — not worth the churn during foundation. New components get their
-own top-level directories.
+The inherited Maven project (root `pom.xml` + `common/ jwt/ notification/ plugins/ server/`) is mature and its
+build/install scripts assume these paths. Nesting it under `server/` is an optional cleanup, deferred because the churn
+isn't worth it yet. New components get their own top-level directories.
 
 ## Build & verify
 
-See `docs/DEV.md` for the local dev loop. Server builds with Maven, web with npm/Vite, agent
-with Gradle + the Android SDK. CI (`.github/workflows/`) runs in tiers: T0 builds and unit-tests the
-planes a change touches, T1 runs the Agent v1 end-to-end suite, T2 the native install/upgrade rig. See
-"CI" in [CONTRIBUTING.md](CONTRIBUTING.md#ci).
+See `docs/DEV.md` for the local dev loop. Server builds with Maven, web with npm/Vite, agent with Gradle + the Android
+SDK.
+
+CI (`.github/workflows/`) runs in tiers ("CI" in [CONTRIBUTING.md](CONTRIBUTING.md#ci)):
+
+| Tier | Runs |
+|---|---|
+| T0 | Builds and unit-tests the planes a change touches |
+| T1 | The Agent v1 end-to-end suite |
+| T2 | The native install/upgrade rig |

@@ -17,5 +17,8 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
+/** Motion is welcome (not reduced). */
+export const MOTION_QUERY = '(prefers-reduced-motion: no-preference)';
+
 /** The shell switches to the drawer + top bar at this width (same as the v0.3 console). */
 export const MOBILE_QUERY = '(max-width: 860px)';

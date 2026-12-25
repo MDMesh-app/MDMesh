@@ -1,11 +1,12 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { FormattedMessage } from 'react-intl';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
-import type { AuthUser } from '../api/auth';
+import { fetchAuthOptions, type AuthUser } from '../api/auth';
 import { paths } from '../routes';
 import { AuthFooter, AuthLayout, Button, Callout, Field, IconAlert, IconCheck, IconClock, Input, PasswordInput } from '../ui';
 import { safeReturnPath } from '../auth/safeReturnPath';
-import { isTooManyAttempts, isUnreachable, TOO_MANY, UNREACHABLE } from './authCommon';
+import { isTooManyAttempts, isUnreachable, sshTunnel, TOO_MANY, UNREACHABLE } from './authCommon';
 
 interface LoginState {
   /** A return path in navigation state (ProtectedRoute itself uses `?from=`). */
@@ -24,7 +25,7 @@ interface LoginState {
  * answers unknown users and wrong passwords alike).
  */
 export function LoginPage() {
-  const { signIn } = useAuth();
+  const { signIn, sessionNotKept } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
@@ -39,6 +40,7 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false);
   const userRef = useRef<HTMLInputElement>(null);
   const pwRef = useRef<HTMLInputElement>(null);
+  const httpsProblem = useHttpsProblem(sessionNotKept);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -77,7 +79,8 @@ export function LoginPage() {
     }
   }
 
-  const notice = error
+  // The browser dropped the Secure cookie, so "Your session expired" would be the wrong reason.
+  const notice = error || httpsProblem
     ? null
     : state?.passwordChanged
       ? { tone: 'ok' as const, icon: <IconCheck size={16} />, text: 'Password updated. Sign in with your new password.' }
@@ -97,6 +100,22 @@ export function LoginPage() {
 
   return (
     <AuthLayout title="Sign in" onSubmit={onSubmit} footer={<AuthFooter showVersion recheck={recheck} />}>
+      {httpsProblem ? (
+        <Callout tone="warn" icon={<IconAlert size={16} />} role="alert">
+          {httpsProblem === 'plainHttp' ? (
+            <FormattedMessage
+              id="auth.signIn.needsHttps"
+              defaultMessage="This console needs https. Its address (BASE_URL) is https, so your browser won’t keep the sign-in at this http address. Open its https address. In Chrome or Firefox, an SSH tunnel also works: run {command}, then open {url}. Safari needs the https address."
+              values={mono(sshTunnel(window.location.hostname, window.location.port))}
+            />
+          ) : (
+            <FormattedMessage
+              id="auth.signIn.localhostNotKept"
+              defaultMessage="This browser didn’t keep the sign-in. The console’s address (BASE_URL) is https, and this browser keeps its sign-in only over https, not on localhost (Safari does this). Open the console’s https address, or use Chrome or Firefox."
+            />
+          )}
+        </Callout>
+      ) : null}
       {notice ? (
         <Callout tone={notice.tone} icon={notice.icon} role="status">
           {notice.text}
@@ -142,9 +161,43 @@ export function LoginPage() {
         </Callout>
       ) : null}
 
-      <Button type="submit" variant="primary" size="lg" pending={busy} pendingLabel="Signing in…">
+      <Button type="submit" variant="primary" size="lg" pending={busy} pendingLabel="Signing in">
         Sign in
       </Button>
     </AuthLayout>
   );
+}
+
+/** The values as code, outside the message, so a translation can't change them. */
+function mono(values: Record<string, string>) {
+  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, <span className="v2-mono">{v}</span>]));
+}
+
+/**
+ * Why this browser won't keep the sign-in, when the server's address is https (its session cookie is Secure):
+ * - `plainHttp`: the page is plain http and not localhost (not a secure context), so no browser keeps the cookie.
+ * - `localhost`: the page is http on localhost, a secure context, yet the first request after a sign-in was refused
+ *   (`sessionNotKept`). Chrome and Firefox keep a Secure cookie there; Safari doesn't.
+ * Otherwise null, and "Your session expired" means what it says.
+ */
+function useHttpsProblem(sessionNotKept: boolean): 'plainHttp' | 'localhost' | null {
+  const kind =
+    window.isSecureContext === false
+      ? 'plainHttp'
+      : sessionNotKept && window.location.protocol === 'http:'
+        ? 'localhost'
+        : null;
+  const [https, setHttps] = useState(false);
+  useEffect(() => {
+    if (!kind) return;
+    let alive = true;
+    fetchAuthOptions().then(
+      (o) => alive && setHttps(o?.https === true),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [kind]);
+  return kind && https ? kind : null;
 }

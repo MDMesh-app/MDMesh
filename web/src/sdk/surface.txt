@@ -275,6 +275,7 @@ token --glyph-screen
 token --grid-gap
 token --hairline
 token --hover
+token --icon-line
 token --icon-md
 token --icon-nav
 token --icon-sm

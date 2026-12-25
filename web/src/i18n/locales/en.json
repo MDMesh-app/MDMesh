@@ -252,6 +252,38 @@
   "device.kiosk.setupWait.waiting": {
     "defaultMessage": "Waiting for setup to finish"
   },
+  "device.location.range12h": {
+    "defaultMessage": "12h",
+    "description": "Location time range: the last 12 hours"
+  },
+  "device.location.range1h": {
+    "defaultMessage": "1h",
+    "description": "Location time range: the last hour"
+  },
+  "device.location.range24h": {
+    "defaultMessage": "24h",
+    "description": "Location time range: the last 24 hours"
+  },
+  "device.location.range30m": {
+    "defaultMessage": "30m",
+    "description": "Location time range: the last 30 minutes"
+  },
+  "device.location.range3d": {
+    "defaultMessage": "3d",
+    "description": "Location time range: the last 3 days"
+  },
+  "device.location.range6h": {
+    "defaultMessage": "6h",
+    "description": "Location time range: the last 6 hours"
+  },
+  "device.location.range7d": {
+    "defaultMessage": "7d",
+    "description": "Location time range: the last 7 days"
+  },
+  "device.location.rangeAll": {
+    "defaultMessage": "All",
+    "description": "Location time range: every fix, however old"
+  },
   "device.retryApply.appPermissionsUnsupported": {
     "defaultMessage": "The device applied all but the app permission rules, which its agent can’t apply. Sending it again changes nothing."
   },

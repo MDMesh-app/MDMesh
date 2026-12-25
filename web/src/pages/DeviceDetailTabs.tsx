@@ -454,6 +454,7 @@ export function LocationTab({
   range: number;
   onRangeChange: (hours: number) => void;
 }) {
+  const intl = useIntl();
   const titleId = useId();
   const inRange = rangePhrase(range);
   // The list mounts only while it is open (up to 500 fixes).
@@ -465,7 +466,13 @@ export function LocationTab({
         titleId={titleId}
         actions={
           <>
-            <Segmented size="sm" aria-label="Time range" options={LOCATION_RANGES} value={range} onChange={onRangeChange} />
+            <Segmented
+              size="sm"
+              aria-label="Time range"
+              options={LOCATION_RANGES.map((r) => ({ value: r.value, label: intl.formatMessage(r.label) }))}
+              value={range}
+              onChange={onRangeChange}
+            />
             {fixes ? (
               <span className="v2-device-meta">
                 {fixesCount(fixes.length, range)}

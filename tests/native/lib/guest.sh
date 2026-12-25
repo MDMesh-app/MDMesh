@@ -173,7 +173,8 @@ cmd_dump_has() {
 cmd_release_state() {
   echo "$(cat /etc/mdmesh/installed-version 2>/dev/null || sup_param CURRENT_VERSION)" "$(
     { find "$ROOT_XML" "$CATALINA/conf/server.xml" "$CATALINA/bin" "$CATALINA/lib" "$CATALINA/webapps" "$BASE_DIR/supervisor" \
-        /etc/mdmesh/supervisor.env /etc/systemd/system/mdmesh-*.service -type f ! -path '*/apk/*' ! -name '*.json' \
+        "$BASE_DIR/files/agent.apk" /etc/mdmesh/supervisor.env /etc/systemd/system/mdmesh-*.service \
+        -type f ! -path '*/apk/*' ! -name '*.json' \
         -exec stat -c '%U %a %n' {} + -exec md5sum {} + 2>/dev/null || true; } | sort | md5sum | cut -c1-16)"
 }
 

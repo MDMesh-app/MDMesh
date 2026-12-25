@@ -1104,7 +1104,7 @@ if [ "$DB_STATE" = seeded ]; then
   # their own .mdmesh-tmp. names only (as in write_under).
   # Dumped as the mdmesh role, not as the postgres superuser (as_mdmesh_role in lib/runas.sh says why); root opens the
   # output file (a root-owned mktemp file).
-  if ( base_guard backups ) && mkdir -p "$BK_DIR" && chmod 700 "$BK_DIR" \
+  if ( base_guard backups ) && mkdir -p "$BK_DIR" && chmod 700 "$BK_DIR" && sync -- "$BASE_DIR" \
     && rm -f "$BK_DIR"/.mdmesh-pre-upgrade-*.dump.mdmesh-tmp.?????? \
     && _bk_tmp=$(mktemp "$BK_DIR/.${BK##*/}.mdmesh-tmp.XXXXXX") \
     && as_mdmesh_role "$DB_PASSWORD" pg_dump -Fc > "$_bk_tmp" 2>>"$LOGFILE" \

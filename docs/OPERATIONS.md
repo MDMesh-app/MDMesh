@@ -139,6 +139,8 @@ Before you start:
   - If none did, the update changed nothing in the install: the old release is still there, so there is nothing to go
     back from. If its server is stopped, start it with `sudo systemctl start mdmesh-server`. If the installer said the
     server lacks the new database password, do step 2 instead, and restore nothing.
+  - Both hold only if every run was of 0.7.0 or later. An older installer put the new release in place before it wrote
+    the dump: if one of the runs was older and stopped, don't go back. Get the update to finish instead.
 - The restore needs PostgreSQL 15 or newer.
 
 1. Find the dump from before the update, and note its name:

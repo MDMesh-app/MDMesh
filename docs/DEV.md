@@ -220,3 +220,5 @@ Run it after changing `docker/Caddyfile`, `docker/edge-peers.sh`, `docker-compos
 takes about 15 minutes; the rest is in the script's header.
 
 `scripts/edge-check.sh` (CI, T0) covers the edge's side of the mode without a stack.
+
+<!-- temporary line: a docs-only change (never merge) -->

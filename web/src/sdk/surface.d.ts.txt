@@ -969,7 +969,7 @@ export declare function StatCell({ label, value, of, notes }: StatCellProps): im
 // ---- ui/Status ----
 export type StatusTone = 'ok' | 'warn' | 'alert' | 'idle';
 export type StatusShape = 'circle' | 'diamond' | 'square' | 'ring';
-export type StatusKind = 'online' | 'attention' | 'offline' | 'wiped' | 'inSync' | 'applying' | 'applyFailed' | 'agentTooOld' | 'notReported' | 'noConfiguration' | 'applied' | 'failed' | 'notSupported' | 'done' | 'pending' | 'expired';
+export type StatusKind = 'online' | 'onlineUnchecked' | 'attention' | 'offline' | 'wiped' | 'inSync' | 'applying' | 'applyFailed' | 'agentTooOld' | 'notReported' | 'noConfiguration' | 'applied' | 'failed' | 'notSupported' | 'done' | 'pending' | 'expired';
 export interface StatusDotProps {
     tone: StatusTone;
     shape?: StatusShape;

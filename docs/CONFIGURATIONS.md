@@ -44,7 +44,7 @@ devices** says what happens:
 
 | On devices | What happens |
 |---|---|
-| **Install** | Devices install it, at each device's next check-in. |
+| **Install** | Devices install it: within seconds with a live connection, otherwise at their next check-in. |
 | **Do not install** | The app stays listed but is not installed. |
 | **Remove** | The app is taken out of this configuration. It is **not** uninstalled from devices. |
 

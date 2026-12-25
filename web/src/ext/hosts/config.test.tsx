@@ -227,6 +227,11 @@ describe('configuration sections: changes', () => {
     // netaccess has no section in this build: it goes back as stored, as does every namespace nobody changed.
     expect(puts[0].extensions).toEqual({ demo: { on: false, label: 'Back' }, netaccess: { port: 443 } });
     await waitFor(() => expect(toastText()).toContain('Configuration saved'));
+    // When its devices get the change (AgentConfigUpdatedListener's wake, the agent's 10-minute heartbeat).
+    expect(toastText()).toContain(
+      'Warehouse: devices with a live connection get the changes within seconds, the others at their next check-in, '
+        + 'usually within 10 minutes.',
+    );
   });
 
   it.each([

@@ -60,14 +60,29 @@
   "apps.custom.upload.sending": {
     "defaultMessage": "Uploading {name}"
   },
+  "apps.deploy.added": {
+    "defaultMessage": "{name}: devices with a live connection get it within seconds, the others at their next check-in, usually within 10 minutes."
+  },
   "apps.deploy.blocked.configuration": {
     "defaultMessage": "Pick a configuration."
   },
   "apps.deploy.blocked.device": {
     "defaultMessage": "Pick at least one device."
   },
+  "apps.deploy.configuration.help": {
+    "defaultMessage": "Devices on it with a live connection install the app within seconds, the others at their next check-in, usually within 10 minutes."
+  },
+  "apps.deploy.installOnce": {
+    "defaultMessage": "Install once"
+  },
+  "apps.deploy.installOnce.note": {
+    "defaultMessage": "Not part of a configuration: a kiosk won’t show it, and new or reset devices won’t get it."
+  },
   "apps.deploy.pending": {
     "defaultMessage": "Deploying"
+  },
+  "apps.deploy.version": {
+    "defaultMessage": "· version {name}"
   },
   "apps.library.remove.usedIn": {
     "defaultMessage": "Used in {names}: remove it there first",
@@ -138,6 +153,15 @@
   "configs.editor.blocked.uploading": {
     "defaultMessage": "The background image is still uploading."
   },
+  "configuration.editor.reach": {
+    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
+  },
+  "configuration.editor.reachExcept": {
+    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes, except {count, plural, one {# device that has an agent} other {# devices that have agents}} too old for configuration sync."
+  },
+  "configuration.saved.reach": {
+    "defaultMessage": "{name}: devices with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
+  },
   "configurations.delete.codes": {
     "defaultMessage": "{codes, plural, one {# enrollment code} other {# enrollment codes}} for this configuration still {codes, plural, one {works} other {work}}, until {until}."
   },
@@ -179,6 +203,9 @@
   },
   "configurations.name.duplicate": {
     "defaultMessage": "Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end."
+  },
+  "configurations.subtitle": {
+    "defaultMessage": "The apps, kiosk rules and restrictions a device follows. Devices with a live connection pick up a change within seconds, the others usually within 10 minutes."
   },
   "connection.down": {
     "defaultMessage": "Can’t reach the server."

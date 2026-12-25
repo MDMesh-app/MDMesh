@@ -66,6 +66,40 @@ describe('Location tab', () => {
     expect(list.getAttribute('tabindex')).toBe('0');
   });
 
+  it('shows the coordinates of the fix picked in the list, one at a time', () => {
+    tab();
+    const [latest, , oldest] = within(screen.getByRole('list', { name: 'Locations (3)' })).getAllByRole('button');
+    expect(document.body.textContent).not.toContain('37.76000');
+    fireEvent.click(oldest);
+    expect(oldest.getAttribute('aria-expanded')).toBe('true');
+    expect(oldest.closest('li')!.textContent).toContain('Coordinates 37.76000, -122.40000');
+    fireEvent.click(latest);
+    expect(oldest.closest('li')!.textContent).not.toContain('37.76000');
+    expect(latest.closest('li')!.textContent).toContain('37.78000, -122.42000');
+    fireEvent.click(latest);
+    expect(document.body.textContent).not.toContain('37.78000');
+  });
+
+  it('gives the rows one tab stop, and moves between them with the arrow keys, Home and End', () => {
+    tab();
+    const rows = within(screen.getByRole('list', { name: 'Locations (3)' })).getAllByRole('button');
+    const stops = () => rows.map((r) => r.tabIndex);
+    expect(stops()).toEqual([0, -1, -1]);
+    rows[0].focus();
+    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    press('ArrowDown');
+    expect(document.activeElement).toBe(rows[1]);
+    expect(stops()).toEqual([-1, 0, -1]);
+    press('End');
+    expect(document.activeElement).toBe(rows[2]);
+    press('ArrowDown');
+    expect(document.activeElement).toBe(rows[2]);
+    press('Home');
+    expect(document.activeElement).toBe(rows[0]);
+    press('ArrowUp');
+    expect(document.activeElement).toBe(rows[0]);
+  });
+
   it('shows no tiles switch while there is no map', () => {
     tab(null);
     expect(tiles()).toBeNull();

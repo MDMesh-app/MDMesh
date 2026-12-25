@@ -1,11 +1,11 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import type { CommandHistoryItem } from '../api/commands';
 import type { DeviceEvent } from '../api/events';
 import type { LocationFix } from '../api/deviceLocations';
 import type { TelemetrySnapshot } from '../api/telemetry';
 import { DO_NOT_TRACK_HINT } from '../api/locationTracking';
-import { fmtDateTime } from '../ui/format';
+import { fmtCoords, fmtDateTime } from '../ui/format';
 import {
   ActivityList,
   ActivityRow,
@@ -22,6 +22,7 @@ import {
   IconEnterKiosk,
   IconExitKiosk,
   IconHistory,
+  IconChevronDown,
   IconInfo,
   IconLock,
   IconNetwork,
@@ -183,7 +184,7 @@ const GROUPS: Array<{ title: string; rows: RowSpec[] }> = [
         render: (s) => {
           const l = cleanLocation(s.dynamic.location);
           if (!l) return undefined;
-          const bits = [`${l.lat.toFixed(5)}, ${l.lon.toFixed(5)}`];
+          const bits = [fmtCoords(l)];
           if (l.accuracyM != null) bits.push(`±${Math.round(l.accuracyM)} m`);
           if (l.provider) bits.push(providerLabel(l.provider) ?? l.provider);
           if (l.capturedAt) bits.push(fmtDateTime(l.capturedAt));
@@ -444,9 +445,74 @@ const locationMessages = defineMessages({
 const listMessages = defineMessages<{ title: { count: number } }>({
   title: { id: 'device.location.list', defaultMessage: 'Locations ({count})' },
 });
+const coordsMessage = defineMessages({
+  label: { id: 'device.location.coordinates', defaultMessage: 'Coordinates' },
+});
 const parseLocationView = (raw: unknown): { base: MapBase } => ({
   base: field(raw, 'base') === 'standard' ? 'standard' : 'muted',
 });
+
+const fixKey = (f: LocationFix) => f.id ?? f.capturedAt;
+
+/**
+ * Every fix, newest first; picking a row shows its coordinates under it. Up to 500 rows, so they share one tab stop:
+ * the arrow keys, Home and End move between them.
+ */
+function LocationList({ fixes, labelledBy }: { fixes: LocationFix[]; labelledBy: string }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const [focused, setFocused] = useState<number | null>(null);
+  const stop = fixes.some((f) => fixKey(f) === focused) ? focused : fixKey(fixes[0]);
+  const onKeyDown = (e: KeyboardEvent<HTMLOListElement>) => {
+    const rows = [...e.currentTarget.querySelectorAll('button')];
+    const at = rows.findIndex((r) => r === document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    rows[Math.min(Math.max(to, 0), rows.length - 1)].focus();
+  };
+  return (
+    // Focusable: it scrolls, and a keyboard must reach every fix (2.1.1).
+    <ol tabIndex={0} aria-labelledby={labelledBy} onKeyDown={onKeyDown}>
+      {fixes.map((f, i) => {
+        const key = fixKey(f);
+        const open = key === picked;
+        return (
+          <li key={key} className={i === 0 ? 'is-latest' : undefined}>
+            <span className="v2-device-loclist__mark" aria-hidden="true" />
+            <button
+              type="button"
+              className="v2-device-loclist__row"
+              aria-expanded={open}
+              tabIndex={key === stop ? 0 : -1}
+              onFocus={() => setFocused(key)}
+              onClick={() => setPicked(open ? null : key)}
+            >
+              <span className="v2-device-loclist__when">{fmtDateTime(f.capturedAt)}</span>
+              <span className="v2-device-loclist__meta">
+                {[
+                  f.accuracy != null ? `±${Math.round(f.accuracy)} m` : null,
+                  f.provider || null,
+                  i === 0 ? 'Latest' : i === fixes.length - 1 ? 'Oldest' : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || DASH}
+              </span>
+              <IconChevronDown />
+            </button>
+            {open ? (
+              <span className="v2-device-loclist__coords">
+                <span className="v2-visually-hidden">
+                  <FormattedMessage {...coordsMessage.label} />{' '}
+                </span>
+                {fmtCoords(f)}
+              </span>
+            ) : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 export function LocationTab({
   fixes,
@@ -549,24 +615,7 @@ export function LocationTab({
             <h3 id={listId} className="v2-eyebrow">
               <FormattedMessage {...listMessages.title} values={{ count: fixes.length }} />
             </h3>
-            {/* Focusable: it scrolls, and a keyboard must reach every fix (2.1.1). */}
-            <ol tabIndex={0} aria-labelledby={listId}>
-              {fixes.map((f, i) => (
-                <li key={f.id ?? f.capturedAt} className={i === 0 ? 'is-latest' : undefined}>
-                  <span className="v2-device-loclist__mark" aria-hidden="true" />
-                  <span className="v2-device-loclist__when">{fmtDateTime(f.capturedAt)}</span>
-                  <span className="v2-device-loclist__meta">
-                    {[
-                      f.accuracy != null ? `±${Math.round(f.accuracy)} m` : null,
-                      f.provider || null,
-                      i === 0 ? 'Latest' : i === fixes.length - 1 ? 'Oldest' : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ') || DASH}
-                  </span>
-                </li>
-              ))}
-            </ol>
+            <LocationList fixes={fixes} labelledBy={listId} />
           </section>
         </div>
       ) : null}

@@ -107,6 +107,18 @@ describe('LocationMap', () => {
     expect(key).toEqual(['Latest', 'Accuracy', 'Earlier fixes']);
   });
 
+  it('gives an older fix’s coordinates in its popup', () => {
+    const fitBounds = vi.spyOn(L.Map.prototype, 'fitBounds');
+    const { container } = render(<LocationMap fixes={FIXES} fitKey={0} label="Map" />);
+    const map = fitBounds.mock.contexts[0] as L.Map;
+    const old = FIXES[FIXES.length - 1];
+    map.eachLayer((l) => {
+      if (l instanceof L.CircleMarker && l.getPopup() && l.getLatLng().equals([old.lat, old.lon])) l.openPopup();
+    });
+    const popup = container.querySelector('.leaflet-popup-content')?.textContent;
+    expect(popup).toContain(`${old.lat.toFixed(5)}, ${old.lon.toFixed(5)}`);
+  });
+
   it('leaves the accuracy out of the map and its key when the latest fix has none, and draws one fix alone', () => {
     const { container } = render(<LocationMap fixes={FIXES.slice(0, 1)} label="Map" />);
     expect(container.querySelector('.v2-locmap__acc')).toBeNull();

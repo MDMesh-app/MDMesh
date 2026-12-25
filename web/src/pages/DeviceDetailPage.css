@@ -694,6 +694,49 @@
   column-gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
 }
+/* A fix's row is a button over the whole row; its coordinates, once picked, sit above it so they can be selected. */
+.v2 .v2-device-loclist__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.v2 .v2-device-loclist__row::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+}
+.v2 .v2-device-loclist__row:focus-visible {
+  outline: none;
+}
+.v2 .v2-device-loclist__row:focus-visible::after {
+  outline: var(--indicator) solid var(--focus);
+  outline-offset: -2px;
+}
+.v2 .v2-device-loclist__row > .v2-icon {
+  grid-area: 1 / 2 / span 2;
+  color: var(--secondary);
+}
+.v2 .v2-device-loclist__row[aria-expanded='true'] > .v2-icon {
+  transform: rotate(180deg);
+}
+.v2 .v2-device-loclist__coords {
+  position: relative;
+  grid-column: 2;
+  justify-self: start;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
 .v2 .v2-device-loclist li + li::before {
   content: '';
   position: absolute;
@@ -704,7 +747,6 @@
   background: var(--line-soft);
 }
 .v2 .v2-device-loclist__mark {
-  grid-row: span 2;
   align-self: center;
   justify-self: center;
   width: 7px;

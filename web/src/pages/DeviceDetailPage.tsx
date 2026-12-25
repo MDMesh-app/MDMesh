@@ -29,7 +29,7 @@ import { listLocations, type LocationFix } from '../api/deviceLocations';
 import { getConfiguration, getConfigurationApps, type ConfigApp, type Configuration } from '../api/configurations';
 import { listApplications, type Application } from '../api/applications';
 import { isUnreachable } from '../api/client';
-import { fmtDateTime } from '../ui/format';
+import { fmtCoords, fmtDateTime } from '../ui/format';
 import { paths } from '../routes';
 import {
   Breadcrumb,
@@ -1005,7 +1005,7 @@ export function DeviceDetailPage() {
   const fixIso = isoTime(loc?.capturedAt);
   const locationItems: KeyValueItem[] = loc
     ? [
-        { key: 'coords', label: 'Coordinates', value: `${loc.lat.toFixed(5)}, ${loc.lon.toFixed(5)}`, mono: true },
+        { key: 'coords', label: 'Coordinates', value: fmtCoords(loc), mono: true },
         { key: 'acc', label: 'Accuracy', value: loc.accuracyM != null ? `±${Math.round(loc.accuracyM)} m` : DASH },
         {
           key: 'src',

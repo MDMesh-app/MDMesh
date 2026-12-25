@@ -5,7 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import { cx } from './cx';
 import './LocationMap.css';
 import type { LocationFix } from '../api/deviceLocations';
-import { fmtDateTime } from './format';
+import { fmtCoords, fmtDateTime } from './format';
 
 /**
  * The console's icons (icons.tsx) as markup, for the controls Leaflet draws itself: IconPlus, its minus, and
@@ -45,13 +45,14 @@ function popupText(text: string): HTMLElement {
   return el;
 }
 
-/** A fix's popup: which end it is (if one), when, how accurate, from which provider. */
+/** A fix's popup: which end it is (if one), when, how accurate, from which provider, and where. */
 function popupFor(f: LocationFix, role?: string): HTMLElement {
   return popupText(
     (role ? `${role} · ` : '') +
       fmtDateTime(f.capturedAt) +
       (f.accuracy != null ? ` · ±${Math.round(f.accuracy)} m` : '') +
-      (f.provider ? ` · ${f.provider}` : ''),
+      (f.provider ? ` · ${f.provider}` : '') +
+      ` · ${fmtCoords(f)}`,
   );
 }
 

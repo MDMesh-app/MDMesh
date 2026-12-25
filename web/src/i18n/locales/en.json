@@ -294,6 +294,9 @@
   "device.kiosk.setupWait.waiting": {
     "defaultMessage": "Waiting for setup to finish"
   },
+  "device.location.coordinates": {
+    "defaultMessage": "Coordinates"
+  },
   "device.location.list": {
     "defaultMessage": "Locations ({count})"
   },

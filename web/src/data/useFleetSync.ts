@@ -54,16 +54,26 @@ function summarize(d: DeviceView, s: ConfigStatus | null): SyncVerdict {
   return summarizeStatus(s);
 }
 
+/** Whether a device has answered (or failed) a question asked after this one. */
+const heardSince = (heard: ReadonlyMap<number, number>, id: number, question: number) => (heard.get(id) ?? 0) > question;
+
 export function useFleetSync(devices: DeviceView[], loading: boolean, visible: DeviceView[]): FleetSync {
   const [summary, setSummary] = useState<'pending' | 'failed' | 'answered'>('pending');
   /** The last answer about each device, its own or its clean configuration's. */
   const [results, setResults] = useState<Record<number, Answer>>({});
   const [failed, setFailed] = useState<Record<number, true>>({});
-  /** The list whose answers are all in (the summary's, then the suspect devices'): any other is still being asked about. */
+  /**
+   * The list whose answers are all in (the summary's, then those of the suspects and the rows on screen): any other is
+   * still being asked about.
+   */
   const [settled, setSettled] = useState<DeviceView[] | null>(null);
   const asking = settled !== devices;
   const requested = useRef<Set<number>>(new Set());
   const generation = useRef(0);
+  /** Questions are numbered as they are asked: the summary's, and each device's. */
+  const questions = useRef(0);
+  /** The latest question each device has answered or failed. What comes back to an earlier one is out of date. */
+  const heard = useRef(new Map<number, number>());
   const onScreen = useRef(visible);
   onScreen.current = visible;
   const last = useRef(results);
@@ -74,17 +84,23 @@ export function useFleetSync(devices: DeviceView[], loading: boolean, visible: D
     [devices],
   );
 
-  /** Asks about one device. Its answer replaces what was known; so does none, unless `keep`. */
+  /**
+   * Asks about one device. Its answer replaces what was known; so does none, unless `keep`. Two questions can be out
+   * at once (Sync now during the check), and the one asked last has the last word.
+   */
   const ask = useCallback((d: DeviceView, keep = false): Promise<void> => {
     const gen = generation.current;
+    const question = ++questions.current;
     return getConfigStatus(d.number).then(
       (s) => {
         const configurationId = d.configurationId;
-        if (gen !== generation.current || configurationId == null) return;
+        if (gen !== generation.current || configurationId == null || heardSince(heard.current, d.id, question)) return;
+        heard.current.set(d.id, question);
         setResults((r) => ({ ...r, [d.id]: { configurationId, verdict: summarize(d, s) } }));
       },
       () => {
-        if (gen !== generation.current || keep) return;
+        if (gen !== generation.current || keep || heardSince(heard.current, d.id, question)) return;
+        heard.current.set(d.id, question);
         setResults(({ [d.id]: _stale, ...rest }) => rest);
         setFailed((f) => ({ ...f, [d.id]: true }));
       },
@@ -119,6 +135,7 @@ export function useFleetSync(devices: DeviceView[], loading: boolean, visible: D
     requested.current = new Set();
     setFailed({});
     setSummary('pending');
+    const question = ++questions.current;
     getSyncSummary()
       .then(
         (list) => {
@@ -127,24 +144,24 @@ export function useFleetSync(devices: DeviceView[], loading: boolean, visible: D
           const suspects = suspectDevices(devices, list ?? []).slice(0, ATTENTION_PROBE_CAP);
           const rows = onScreen.current.filter((d) => d.configurationId != null && !clean.has(d.configurationId));
           // Only the devices asked again now keep their last answer: the summary speaks for the rest, or nothing does.
+          // A device that answered for itself since the summary was asked knows better.
           const askedAgain = new Set([...suspects, ...rows].map((d) => d.id));
           setResults((r) => {
             const next = { ...r };
             for (const { id, configurationId } of devices) {
+              if (heardSince(heard.current, id, question)) continue;
               if (configurationId != null && clean.has(configurationId)) next[id] = { configurationId, verdict: IN_SYNC };
               else if (!askedAgain.has(id)) delete next[id];
             }
             return next;
           });
           setSummary('answered');
-          const asked = probe(suspects);
-          void probe(rows);
-          return asked;
+          return Promise.all([probe(suspects), probe(rows)]);
         },
         () => {
           if (gen !== generation.current) return;
-          // Nothing is known now; the rows on screen may still answer for themselves.
-          setResults({});
+          // Nothing is known now but what devices said since; the rows on screen may still answer for themselves.
+          setResults((r) => Object.fromEntries(Object.entries(r).filter(([id]) => heardSince(heard.current, Number(id), question))));
           setSummary('failed');
           return probe(onScreen.current);
         },

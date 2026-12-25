@@ -17,9 +17,8 @@ Devices or configurations from the legacy launcher: [Moving from the legacy laun
 settings to set again.
 
 **On this page:** [How updates work](#how-updates-work) · [Quick-start installs](#quick-start-installs) · [From-source
-Docker installs](#from-source-docker-installs) · [Native installs](#native-installs) · [Changing the hosting
-mode](#changing-the-hosting-mode) · [PostgreSQL 18](#postgresql-18) · [Agent compatibility](#agent-compatibility) ·
-[Version notes](#version-notes)
+Docker installs](#from-source-docker-installs) · [Native installs](#native-installs) · [PostgreSQL 18](#postgresql-18) ·
+[Agent compatibility](#agent-compatibility) · [Version notes](#version-notes)
 
 ## How updates work
 
@@ -207,76 +206,6 @@ and the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([r
   included. Pass one to change it; `GITHUB_TOKEN=` removes the token ([how](OPERATIONS.md#updater-supervisor)). On the
   first upgrade from v0.3.1 or older they are still kept, but that run's agent APK download can't read the old
   settings file in time: pass `GITHUB_TOKEN` and `GITHUB_REPO` once more if that download needs them.
-
-## Changing the hosting mode
-
-Updates, rollbacks and `setup.sh` re-runs keep the mode an install was set up with ([the three
-modes](../DEPLOY.md#how-phones-reach-mdmesh)); `--proxy` or `MDMESH_MODE` on a re-run doesn't change it.
-
-To move an install, edit `.env` in the install directory, when no update or rollback is running. The database, devices
-and secrets stay as they are.
-
-### Move to behind your own proxy
-
-Docker, 0.6.0 or later: update to 0.6.0 first; the edge of an older release doesn't know the mode.
-
-1. Have `docker-compose.proxy.yml` in the install directory. A clone has it. A quick start set up with 0.6.0 or later
-   has it too.
-
-   An older one fetches it from the release it runs (`CURRENT_VERSION` in `.env`), checked against that release's
-   signed manifest. The supervisor does the work, with the `minisign` and release key it already has, so the host
-   needs neither `minisign` nor OpenSSL 3; the file lands in the install directory only once it checks out. From the
-   install directory:
-
-   ```bash
-   docker compose exec -T supervisor sh -euc '
-     V=$(sed -n "s/^CURRENT_VERSION=//p" /project/.env); G=$(sed -n "s/^GITHUB_REPO=//p" /project/.env)
-     G=${G:-MDMesh-app/MDMesh}; R=https://github.com/$G/releases/download/v$V; T=$(mktemp -d); trap "rm -rf $T" EXIT; cd "$T"
-     curl -fsSL -o manifest.json "$R/manifest.json"; curl -fsSL -o manifest.json.minisig "$R/manifest.json.minisig"
-     minisign -Vq -m manifest.json -p /app/minisign.pub
-     grep -qF "\"version\": \"$V\"" manifest.json
-     curl -fsSL -o proxy.yml "https://raw.githubusercontent.com/$G/v$V/docker-compose.proxy.yml"
-     grep -qF "\"docker-compose.proxy.yml\": \"$(sha256sum proxy.yml | cut -d" " -f1)\"" manifest.json
-     cat proxy.yml' > docker-compose.proxy.yml.new &&
-     mv docker-compose.proxy.yml.new docker-compose.proxy.yml && echo "docker-compose.proxy.yml verified" ||
-     { rm -f docker-compose.proxy.yml.new; echo "not verified: nothing changed" >&2; }
-   ```
-
-2. In `.env`, set (and leave `TUNNEL_TOKEN` and `ACME_EMAIL` as they are; this mode doesn't read them):
-
-   ```bash
-   COMPOSE_FILE=docker-compose.yml:docker-compose.proxy.yml
-   COMPOSE_PROFILES=
-   MDMESH_BIND=127.0.0.1:8080
-   TRUSTED_PROXIES="host"
-   MDMESH_ORIGIN_TLS=0
-   ```
-
-   `MDMESH_BIND` and `TRUSTED_PROXIES` as in [DEPLOY, Behind your own proxy](../DEPLOY.md#3-behind-your-own-proxy).
-3. Leaving the tunnel: `docker compose --profile cloudflare rm -sf cloudflared`.
-4. `docker compose up -d`. It recreates the edge (now on `MDMESH_BIND`, no longer on 80/443) and the supervisor
-   (whose updates and rollbacks then use the new `COMPOSE_FILE`). From source, run `./setup.sh` instead; it reads the
-   mode from `.env`.
-5. Point your proxy at `MDMESH_BIND` ([ready configurations](../DEPLOY.md#3-behind-your-own-proxy)).
-
-### Move back from behind your own proxy
-
-Back to your own domain: `COMPOSE_FILE=docker-compose.yml:docker-compose.domain.yml` and
-`SITE_ADDRESS=<your hostname>`; to the tunnel: `COMPOSE_FILE=docker-compose.yml`, `COMPOSE_PROFILES=cloudflare`,
-`SITE_ADDRESS=:80` and `TUNNEL_TOKEN`.
-
-In both, set `TRUSTED_PROXIES=` (empty: devices reach the edge directly, so no peer is believed; `host` means nothing
-outside the proxy mode, and the edge ignores it, saying so in `docker compose logs caddy`). `MDMESH_BIND` and
-`MDMESH_ORIGIN_TLS` can stay; nothing else reads them. Then do step 4 of
-[Move to behind your own proxy](#move-to-behind-your-own-proxy).
-
-### Updates while behind your own proxy
-
-A release before 0.6.0 doesn't know the proxy mode, so while an install runs behind your own proxy the updater (and
-`./setup.sh --update`) refuses an update or a Roll back to one, saying so, and changes nothing.
-
-Move the install back to its old mode first. The updater refuses one too while `TRUSTED_PROXIES` still says `host`:
-set `TRUSTED_PROXIES=`.
 
 ## PostgreSQL 18
 
@@ -835,9 +764,9 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
   With `COMPOSE_PROFILES` listing `cloudflare` and others (`cloudflare,backup`), 0.5.x published 80/443 as well as
   running the tunnel; now it is a tunnel install, and they close unless the files `COMPOSE_FILE` lists publish them.
 - **New: behind your own proxy** (Docker). For a machine where nginx, Apache, Caddy or Traefik already does HTTPS
-  ([DEPLOY](../DEPLOY.md#3-behind-your-own-proxy)). To move an existing install to it, update to 0.6.0 first, then
-  [change the hosting mode](#changing-the-hosting-mode).
-- **New: your own edge rules** in `site.d/*.caddy` ([DEPLOY](../DEPLOY.md#your-own-edge-rules)). From source, the
+  ([DEPLOY](PROXY.md#put-mdmesh-behind-your-own-proxy)). To move an existing install to it, update to 0.6.0 first, then
+  [change the hosting mode](PROXY.md#changing-the-hosting-mode).
+- **New: your own edge rules** in `site.d/*.caddy` ([DEPLOY](PROXY.md#your-own-edge-rules)). From source, the
   first `./setup.sh` run after the update makes `site.d` and adds `MDMESH_SITE_DIR` to `.env`. A quick start keeps
   the compose file it was set up with, so on one from before 0.6.0 add the directory by hand, from the install
   directory: under `caddy:` → `volumes:` in `docker-compose.yml`, indented like the lines there, add
@@ -853,7 +782,7 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
   `PUT /configurations` that updates one, `applications` left out or `null` keeps the stored apps; before, leaving it
   out removed them all and `null` was refused. Send `[]` to remove them.
 - **A rollback below 0.6.0** of an install you moved to the proxy mode is refused by the updater: move it back first
-  ([how](#changing-the-hosting-mode)).
+  ([how](PROXY.md#changing-the-hosting-mode)).
 - **PostgreSQL and cloudflared run exact images.** Both compose files name them by tag and digest:
   `postgres:14.25-trixie` (the same PostgreSQL 14 and Debian release that `postgres:14` is) and `cloudflared`
   2026.11.2. From source, `./setup.sh --update` pulls them and restarts the database for a few seconds; the data is
@@ -1545,3 +1474,10 @@ From-source installs made with `./setup.sh` in these versions kept the `admin` /
 <a id="the-updater-isnt-reachable-after-an-update"></a>[The updater isn't reachable after an update](RECOVERY.md#the-updater-isnt-reachable-after-an-update) ·
 <a id="what-a-rollback-does"></a>[What a rollback does](RECOVERY.md#what-a-rollback-does) ·
 <a id="restoring-by-hand"></a>[Restoring by hand](RECOVERY.md#restoring-by-hand)
+
+**Your own proxy and edge rules**
+
+<a id="changing-the-hosting-mode"></a>[Changing the hosting mode](PROXY.md#changing-the-hosting-mode) ·
+<a id="move-to-behind-your-own-proxy"></a>[Move to behind your own proxy](PROXY.md#move-to-behind-your-own-proxy) ·
+<a id="move-back-from-behind-your-own-proxy"></a>[Move back from behind your own proxy](PROXY.md#move-back-from-behind-your-own-proxy) ·
+<a id="updates-while-behind-your-own-proxy"></a>[Updates while behind your own proxy](PROXY.md#updates-while-behind-your-own-proxy)

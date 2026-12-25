@@ -8,9 +8,9 @@ Running an MDMesh server day to day. To install it, see [DEPLOY.md](../DEPLOY.md
 **On this page:** [Server logs](#server-logs) · [Health checks](#health-checks) · [Moving to a new
 BASE_URL](#moving-to-a-new-base_url) · [Lost passwords](#lost-passwords) · [Removing a customer](#removing-a-customer) ·
 [Uninstalling](#uninstalling) · [Configuration reference](#configuration-reference) · [Base URL and hostname
-rules](#base-url-and-hostname-rules) · [Access log](#access-log) · [Device public address](#device-public-address) ·
-[Sign-in limits](#sign-in-limits) · [Enrollment under load](#enrollment-under-load) · [Agent APK trust
-chain](#agent-apk-trust-chain) · [Security notes](#security-notes) · [Older installs](#older-installs)
+rules](#base-url-and-hostname-rules) · [Access log](#access-log) · [Sign-in limits](#sign-in-limits) · [Enrollment under
+load](#enrollment-under-load) · [Agent APK trust chain](#agent-apk-trust-chain) · [Security notes](#security-notes) ·
+[Older installs](#older-installs)
 
 ## Routine tasks
 
@@ -270,8 +270,8 @@ The Docker wizard also writes these:
 | Setting | Written for | See |
 |---|---|---|
 | `SITE_ADDRESS`, `ACME_EMAIL`, `TUNNEL_TOKEN` | The hosting mode you choose | [DEPLOY](../DEPLOY.md#which-install-is-for-me) |
-| `MDMESH_BIND`, `TRUSTED_PROXIES`, `MDMESH_ORIGIN_TLS` | Behind your own proxy | [DEPLOY, Behind your own proxy](../DEPLOY.md#3-behind-your-own-proxy) |
-| `MDMESH_SITE_DIR` | The `site.d` directory of your own edge rules | [Your own edge rules](../DEPLOY.md#your-own-edge-rules) |
+| `MDMESH_BIND`, `TRUSTED_PROXIES`, `MDMESH_ORIGIN_TLS` | Behind your own proxy | [DEPLOY, Behind your own proxy](PROXY.md#put-mdmesh-behind-your-own-proxy) |
+| `MDMESH_SITE_DIR` | The `site.d` directory of your own edge rules | [Your own edge rules](PROXY.md#your-own-edge-rules) |
 
 You set `EDGE_ACCESS_LOG` and `EDGE_ACCESS_LOG_DAYS` yourself: they turn on the edge's [access log](#access-log) and
 set how long it is kept.
@@ -392,7 +392,7 @@ the client's address (as the edge believes it, [The client address](#the-client-
 status, the size, how long it took and the user agent.
 
 The access log also holds requests the server's logs never see: those the edge answers itself, such as a request
-[your own edge rules](../DEPLOY.md#your-own-edge-rules) refuse, and those for the recovery page and updates.
+[your own edge rules](PROXY.md#your-own-edge-rules) refuse, and those for the recovery page and updates.
 
 #### Turn the access log on
 
@@ -459,93 +459,6 @@ is logged as `http://host/REDACTED`, without any `user:password@`.
 </details>
 
 ## Networking and security
-
-### Device public address
-
-A device page shows the public IP the device last checked in from. The server reads it from a header only when the
-request comes from a loopback or private address, which it takes to be your proxy. From such a peer, the server takes,
-in order:
-
-1. `CF-Connecting-IP`, which Cloudflare sets.
-2. Otherwise the **last** `X-Forwarded-For` entry, the one your proxy added. Earlier entries are whatever the device
-   sent.
-3. Otherwise the peer's own address.
-
-A value that isn't an IP address is ignored. A request from any other address is recorded at that address.
-
-#### On Docker
-
-Caddy sets these headers. It sends the server one `X-Forwarded-For` value, its own view of the client, and drops any
-`CF-Connecting-IP` a device sends.
-
-| Hosting mode | Where Caddy takes the client's address from |
-|---|---|
-| Cloudflare | cloudflared's `CF-Connecting-IP`. The mode publishes no ports, so devices reach Caddy only through the tunnel. |
-| Own domain, and the dev stack | The connection itself: nothing a device sends is believed. |
-| Behind your own proxy | `X-Forwarded-For`, read from the right, only when your proxy sent the request ([more](#behind-your-own-proxy)). |
-
-Caddy knows the Cloudflare mode from `COMPOSE_PROFILES=cloudflare` in `.env`, which the installers write. On quick
-starts from before v0.3.5, Caddy looks for the `cloudflared` container instead, unless you add a line
-([Older installs](#older-installs)).
-
-##### Behind your own proxy
-
-Your proxy is an address in `TRUSTED_PROXIES`, or `host` for one on the same machine. From anyone else, the request's
-own address counts ([DEPLOY, Behind your own proxy](../DEPLOY.md#3-behind-your-own-proxy)).
-
-#### On a native install
-
-Tomcat's port (`HTTP_PORT`, default `8080`) serves plain HTTP on every network interface. Keep it reachable only by
-your proxy.
-
-A device on a private network that reaches Tomcat's port directly is trusted like a proxy, so it can set its own
-address.
-
-Either firewall the port, or bind it to loopback. To bind it, in `/opt/mdmesh-tc/conf/server.xml`, add
-`address="127.0.0.1"` to the HTTP connector, after `protocol="HTTP/1.1"`, then run `systemctl restart mdmesh-server`.
-Installer re-runs keep it there.
-
-#### Set the headers at your proxy
-
-Your proxy must set the headers itself and not pass on what the device sent:
-
-| Header | What the proxy does |
-|---|---|
-| `X-Forwarded-For` | Overwrite it with the address the proxy sees; don't append to it ([why](#why-overwrite-the-headers)). |
-| `CF-Connecting-IP` | Remove it, unless the proxy is cloudflared, or sits behind Cloudflare and accepts connections only from Cloudflare. Otherwise a client that bypasses Cloudflare can set it. |
-| `X-Real-IP` | Overwrite it the same way ([why](#why-overwrite-the-headers)). |
-
-Behind a load balancer, have nginx take the client's address from it first (`set_real_ip_from <balancer address>;`
-and `real_ip_header X-Forwarded-For;`), so `$remote_addr` below is the client, not the balancer.
-
-nginx:
-
-```nginx
-proxy_set_header X-Forwarded-For  $remote_addr;
-proxy_set_header X-Real-IP        $remote_addr;
-proxy_set_header CF-Connecting-IP "";
-```
-
-Caddy:
-
-```caddyfile
-reverse_proxy 127.0.0.1:8080 {
-	header_up X-Forwarded-For {client_ip}
-	header_up X-Real-IP {client_ip}
-	header_up -CF-Connecting-IP
-}
-```
-
-##### Why overwrite the headers
-
-The server reads the last `X-Forwarded-For` entry, so a proxy that appends still gets the right address recorded.
-Overwriting leaves a device nothing to set.
-
-Inherited code reads `X-Real-IP` from a proxy on the same host (or one listed in `proxy.addresses`): the IP
-allowlists `ui.allowed.address` and `device.allowed.address`, and the audit log. An allowlist blocks a request whose
-`X-Real-IP` isn't an IP address.
-
-When the proxy sends no `X-Real-IP`, the audit log takes the last `X-Forwarded-For` entry, as the sign-in limit does.
 
 ### Sign-in limits
 
@@ -657,7 +570,7 @@ that address to `proxy.addresses` and restart the server. The server doesn't gue
 header is a proxy: any LAN client can send one, and it would then pick its own address.
 
 **A proxy that sends no `X-Forwarded-For`.** The server can't tell the clients behind it apart and limits by account
-only. Set the header as in [Device public address](#set-the-headers-at-your-proxy).
+only. Set the header as in [Device public address](PROXY.md#set-the-headers-at-your-proxy).
 
 ##### A CDN or another proxy in front of Docker's Caddy
 
@@ -667,7 +580,7 @@ shares one address.
 
 The Cloudflare tunnel mode needs none of this: Caddy reads cloudflared's `CF-Connecting-IP` there. Behind your own
 proxy, `TRUSTED_PROXIES` names your proxy instead, and a CDN in front of it is your proxy's to read: see the notes in
-[DEPLOY, Behind your own proxy](../DEPLOY.md#3-behind-your-own-proxy).
+[DEPLOY, Behind your own proxy](PROXY.md#put-mdmesh-behind-your-own-proxy).
 
 An install set up before v0.3.9 may need a line in its compose file first ([Older installs](#older-installs)). Add the
 CDN's ranges, space-separated, to `.env` in the install directory, then run `docker compose up -d caddy`:
@@ -759,7 +672,7 @@ Traffic uses TLS: on Docker through Cloudflare, Caddy or your own proxy, on nati
 never publishes the database and server ports.
 
 Behind your own proxy, the hop from it to MDMesh's edge is plain HTTP unless `MDMESH_ORIGIN_TLS=1`
-([DEPLOY](../DEPLOY.md#3-behind-your-own-proxy)).
+([DEPLOY](PROXY.md#put-mdmesh-behind-your-own-proxy)).
 
 Give devices an `https://` server address. With a plain `http://` one, the agent can't reach the server on Android 9
 and later, and on Android 7.0 to 8.1 its traffic goes unencrypted.
@@ -821,7 +734,7 @@ hand. Add each line under the named service's `environment:` in `docker-compose.
 |---|---|---|---|
 | v0.3.2, quick start | `server:` | `JAVA_OPTS: ${SERVER_JAVA_OPTS:-}` | [`SERVER_JAVA_OPTS`](#temporary-debug-log) |
 | v0.3.2, quick start | `server:` | `JWT_SECRET: ${SERVER_JWT_SECRET:-}` | [`SERVER_JWT_SECRET`](#api-signing-key-jwt) |
-| v0.3.5, quick start | `caddy:` | `COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}` | Caddy knowing the [Cloudflare mode](#on-docker) |
+| v0.3.5, quick start | `caddy:` | `COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}` | Caddy knowing the [Cloudflare mode](PROXY.md#on-docker) |
 | v0.3.9 | `caddy:` | `TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}` | [A CDN in front of Caddy](#a-cdn-or-another-proxy-in-front-of-dockers-caddy) |
 | 0.7.0, quick start | `caddy:` | `EDGE_ACCESS_LOG: ${EDGE_ACCESS_LOG:-0}` | The [access log](#access-log) |
 | 0.7.0, quick start | `caddy:` | `EDGE_ACCESS_LOG_DAYS: ${EDGE_ACCESS_LOG_DAYS:-30}` | How long the [access log](#access-log) is kept |
@@ -859,3 +772,12 @@ makes the scrub take in what 0.5.0 wrote.
 <a id="back-up-by-hand"></a>[Back up by hand](RECOVERY.md#back-up-by-hand) ·
 <a id="restore-a-dump-on-docker"></a>[Restore a dump on Docker](RECOVERY.md#restore-a-dump-on-docker) ·
 <a id="restore-a-dump-on-a-native-install"></a>[Restore a dump on a native install](RECOVERY.md#restore-a-dump-on-a-native-install)
+
+**Your own proxy and edge rules**
+
+<a id="device-public-address"></a>[Device public address](PROXY.md#device-public-address) ·
+<a id="on-docker"></a>[The device address on Docker](PROXY.md#on-docker) ·
+<a id="behind-your-own-proxy"></a>[The device address behind your own proxy](PROXY.md#behind-your-own-proxy) ·
+<a id="on-a-native-install"></a>[The device address on a native install](PROXY.md#on-a-native-install) ·
+<a id="set-the-headers-at-your-proxy"></a>[Set the headers at your proxy](PROXY.md#set-the-headers-at-your-proxy) ·
+<a id="why-overwrite-the-headers"></a>[Why overwrite the headers](PROXY.md#why-overwrite-the-headers)

@@ -178,7 +178,7 @@ and `:latest`. Run it again later, or name the release:
 ## How phones reach MDMesh
 
 The quick start and from source set up one of three modes. The mode is kept by updates, rollbacks and `setup.sh`
-re-runs; to change it later, see [Upgrading, Changing the hosting mode](docs/UPGRADING.md#changing-the-hosting-mode).
+re-runs; to change it later, see [Upgrading, Changing the hosting mode](docs/PROXY.md#changing-the-hosting-mode).
 
 In every mode MDMesh's edge (Caddy) is in front of the server: it serves the console, routes the API, the agent's
 wake socket and the recovery page, and adds the security headers. Postgres and the server publish no host ports.
@@ -214,185 +214,13 @@ email it asks for gets the certificate notices) and answers on both ports.
 For a machine where nginx, Apache, Caddy or Traefik already does HTTPS for other sites. Your proxy keeps ports 80/443
 and its certificate, and forwards one hostname to MDMesh.
 
-MDMesh's edge gets no certificate of its own and listens on one address, `127.0.0.1:8080` by default. It asks three
-questions. The first is the hostname your proxy serves, e.g. `mdm.example.com` (`BASE_URL=https://mdm.example.com`).
-
-#### Where MDMesh listens
-
-`MDMESH_BIND`, default `127.0.0.1:8080`. Keep the default for a proxy on this machine.
-
-For a proxy on another machine, give the address of this one on the network the proxy reaches it by, e.g.
-`10.0.0.5:8080` (a private interface, not `0.0.0.0`, which also listens on a public one), and keep that port off the
-internet.
-
-A firewall rule must go in Docker's `DOCKER-USER` chain: Docker publishes ports past ufw, firewalld and your own
-`INPUT` rules. For example, with eth0 the public interface:
-`iptables -I DOCKER-USER -i eth0 -p tcp -m conntrack --ctorigdstport 8080 ! -s <your proxy's IP> -j DROP`, with
-your `MDMESH_BIND` port in place of 8080, and the same with `ip6tables` for an IPv6 `MDMESH_BIND`
-([Docker and iptables](https://docs.docker.com/engine/network/packet-filtering-firewalls/)).
-
-With Docker's nftables firewall backend there is no `DOCKER-USER` chain: filter in your own nftables table, and check
-from another machine that only your proxy reaches the port.
-
-#### Your proxy's address, as MDMesh sees it
-
-`TRUSTED_PROXIES`, default `host`. MDMesh believes `X-Forwarded-For` (the client's address, for sign-in limits, the
-audit log and a device's public IP) and `X-Forwarded-Proto` from these addresses only. Anyone else's
-`X-Forwarded-For` and `X-Forwarded-Proto` are ignored.
-
-| Your proxy | Value |
-|---|---|
-| On this machine | `host`: Docker delivers its connections from the stack network's gateway, which `host` stands for. |
-| Elsewhere | Its IP address (or a range, no wider than an IPv4 /8 or IPv6 /16, holding your proxies and not your clients; IPv4 addresses as IPv4, not `::ffff:…`), several separated by spaces or commas. |
-
-`host` is accepted only with a loopback `MDMESH_BIND` (`127.0.0.1` or `[::1]`). On any other address, other machines'
-connections can arrive from that same gateway (Docker Desktop, rootless Docker, IPv6), so the installers and the edge
-refuse it there.
-
-`host` trusts every program on this machine, not only your proxy: anyone who can run commands here can reach the edge
-from that gateway and name any client address (past the sign-in limits, and a `client_ip` rule of your own). Keep it
-for a machine where only your proxy runs, or nobody else has a shell; otherwise list your proxy's own address.
-
-#### What setup writes
-
-`.env` then holds `COMPOSE_FILE=docker-compose.yml:docker-compose.proxy.yml`, `MDMESH_BIND`, `TRUSTED_PROXIES` and
-`MDMESH_ORIGIN_TLS`; the overlay publishes the edge on `MDMESH_BIND` and nothing else. Write `COMPOSE_FILE` and
-`TRUSTED_PROXIES` out in full: the installers and the updater read them as written, not a `${VAR}` in them.
-
-#### Your proxy's configuration
-
-Ready ones, each tested in front of MDMesh by `tests/proxy-e2e`:
-
-| Proxy | File |
-|---|---|
-| nginx | [`docs/proxies/nginx.conf`](docs/proxies/nginx.conf) |
-| Apache httpd 2.4.47+ | [`docs/proxies/apache.conf`](docs/proxies/apache.conf) |
-| Caddy | [`docs/proxies/Caddyfile`](docs/proxies/Caddyfile) |
-| Traefik v3 | [`docs/proxies/traefik.yml`](docs/proxies/traefik.yml) and [`traefik-dynamic.yml`](docs/proxies/traefik-dynamic.yml) |
-
-Replace `mdm.example.com` and the certificate paths. Whatever the proxy, it must:
-
-- forward every path unchanged (no prefix stripped, nothing decoded), with the public `Host`;
-- set `X-Forwarded-For` to the address it sees (overwriting, or appending a plain IP: MDMesh reads it from the right)
-  and send `X-Forwarded-Proto`;
-- pass WebSocket upgrades: the agent's wake socket at `/agent/ws/…` stays open while idle (the agent pings every 50
-  seconds), so allow at least 60 seconds of quiet, an hour in the examples. If Sync now says a device on Always-on or
-  charging isn't connected, the wake socket isn't getting through;
-- accept request bodies of 500 MB (APK uploads in the console) and not time out a long upload.
-
-#### HTTPS between your proxy and MDMesh
-
-For a proxy on another machine. Set `MDMESH_ORIGIN_TLS=1` in `.env` (or answer it in advance), then
-`docker compose up -d caddy`.
-
-MDMesh's edge then speaks HTTPS on `MDMESH_BIND`, with a certificate for your public hostname from its own CA (Caddy's
-internal CA, kept in the `caddy_data` volume). Copy the CA's root certificate to your proxy and have it check MDMesh's
-certificate against it:
-
-```bash
-docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./mdmesh-origin-ca.crt
-```
-
-Each example has the lines for it, commented out (nginx: `proxy_ssl_name` and `proxy_ssl_trusted_certificate`). Your
-proxy must send the public hostname as `Host`; a proxy that sends no TLS server name still gets the certificate.
-Keep the `caddy_data` volume: a new one makes a new CA, which your proxy would have to trust again.
-
-#### Things to watch for
-
-- On a Docker version before 28, a port published on `127.0.0.1` can be reached by other machines on the same local
-  network ([moby#45610](https://github.com/moby/moby/issues/45610)); they could then name their own address. Update
-  Docker, or drop such traffic in the firewall.
-- With rootless Docker or Docker Desktop, every connection to `MDMESH_BIND` arrives from Docker's gateway, so MDMesh
-  can't see a proxy on another machine by its address: it then believes no one's `X-Forwarded-For`, and every client
-  counts as one address for the sign-in limits. The installers warn about it. Keep the proxy on the same machine and
-  MDMesh on `127.0.0.1` there.
-- The installers check that nothing listens on `MDMESH_BIND` before they write `.env`. If the edge still can't
-  publish it, set another one in `.env` and run `docker compose up -d` (a quick start: run the quick start again, as
-  it says; it finishes the install with the same `.env`).
-- Behind a CDN or a load balancer in front of your proxy, have your proxy take the client's address from it first
-  (nginx: `set_real_ip_from` and `real_ip_header`), so the address it forwards is the client's.
-- Traefik with the Docker provider: run Traefik with `network_mode: host`, or point its file provider at
-  `MDMESH_BIND`, as in the example.
+[Put MDMesh behind your own proxy](docs/PROXY.md#put-mdmesh-behind-your-own-proxy) covers the three questions this mode
+asks, and has ready configurations for each of those proxies.
 
 ### Your own edge rules
 
-Add an IP allowlist for the console, an extra header or a redirect. The edge imports every `*.caddy` file in
-`site.d/` in the install directory into its site, after MDMesh's own settings. Hidden ones (`.*.caddy`, such as an
-editor's lock file or a rule you set aside as `.office.caddy`) are skipped.
-
-`.env`'s `MDMESH_SITE_DIR` names the directory (an absolute path, so the updater mounts the same one). An install from
-before 0.6.0 gets it at its first `./setup.sh` run (from source), or as in
-[Upgrading, v0.6.0](docs/UPGRADING.md#v060) (quick start).
-
-Updates and rollbacks never touch `site.d`, and the installers create it (with a short README). For example,
-`site.d/office-only.caddy`:
-
-```caddyfile
-# The console's API only from the office (client_ip: the client as the edge believes it, also behind your proxy).
-@outside {
-	path /rest/private/*
-	not client_ip 203.0.113.0/24
-}
-handle @outside {
-	respond 403
-}
-```
-
-`scripts/edge-check.sh` runs this example.
-
-#### The order rules run in
-
-1. MDMesh's path checks: a request with a `;` or an encoded `/` in a server path is refused, also under a rule of
-   yours.
-2. Your files.
-3. MDMesh's own routes.
-
-The first `handle` that matches answers, so wrap a rule that answers requests in `handle`, as here. A directive outside
-a `handle` applies to every request that gets that far: a bare `respond` would answer all of them.
-
-#### Which files are loaded
-
-What anyone else could change is never loaded, since your rules reach every visitor:
-
-- `site.d` must be a real directory (not a link), yours or root's, that nobody else may write. Otherwise the quick
-  start stops, saying so (as for any path in its install directory), and `./setup.sh` leaves it unconnected, saying
-  why, and connects it on a later run once it is.
-- Each `*.caddy` file in it must be a regular file (not a link), owned by `site.d`'s owner or root, and writable by its
-  owner only: `chmod 644`. The edge checks every file when it starts and leaves out any other, saying why in
-  `docker compose logs caddy`; it starts without it (and without all of them if `site.d` itself is open to others).
-  Under rootless Docker or userns-remap, a file of the host's root shows up as uid 65534 and is left out: make the
-  files yours.
-- Each file stands alone: it is pasted into MDMesh's site, inside its route, so it can't define a snippet
-  (`(name) { … }`), and one with an `import` line is left out (the file it imports wouldn't be checked). Repeat a
-  shared directive in each file, or put one that applies to every request in a file of its own.
-- On Windows (WSL2, Docker Desktop), keep the install directory inside the Linux filesystem (`~/…`), not on a Windows
-  drive (`/mnt/c/…`): files there show as writable by everyone, so every rule would be left out.
-
-#### Check and load a new rule
-
-Check a new file, then restart the edge. The check runs at start: a `caddy reload` (which keeps the edge's settings)
-reloads the files checked then, not a new one.
-
-```bash
-docker compose exec -e MDMESH_RAW_SITE_D=1 caddy caddy validate --config /etc/caddy/Caddyfile && docker compose restart caddy
-```
-
-`MDMESH_RAW_SITE_D=1` checks `site.d` as it is now, through the same per-file check as a start: it validates exactly
-the files a restart would load. It fails, saying why, if a restart would leave any file out (hidden ones aside: they
-are never rules), couldn't read `site.d`, or finds no `*.caddy` file at all (most likely `site.d` isn't mounted: see
-`MDMESH_SITE_DIR` above).
-
-So the restart after `&&` never runs without a rule you expect. The start itself still starts without such a file.
-
-#### When a rule breaks the edge
-
-A rule that doesn't parse stops the edge, and with it the console and `/recovery`, until it is fixed.
-
-The check above needs a running edge, so it can't run then: fix or remove the file, and Docker's next restart of the
-edge loads it (`docker compose logs caddy` says why it stopped).
-
-An update whose edge doesn't start with your rules (a rule the new Caddy refuses) is rolled back by itself, like one
-whose server fails its health check; `docker compose logs caddy` says which rule.
+Add an IP allowlist for the console, an extra header or a redirect to MDMesh's edge
+([Your own edge rules](docs/PROXY.md#your-own-edge-rules)).
 
 ## Option B — from source (clone + build)
 
@@ -532,7 +360,7 @@ The installer doesn't open ports 80/443, so put your own TLS proxy in front. Tom
 every network interface, and the installer leaves it that way because a proxy on another machine must reach it.
 
 Let only your proxy reach the port: firewall it, or, with the proxy on the same machine, bind Tomcat to loopback
-([how](docs/OPERATIONS.md#device-public-address)).
+([how](docs/PROXY.md#device-public-address)).
 
 With the proxy on another machine, run the installer with `PROXY_ADDRESSES=<its address>` (comma-separated for
 several), or every client behind it shares one sign-in limit ([details](docs/OPERATIONS.md#the-client-address)). The
@@ -668,3 +496,18 @@ Generate the QR on the console's **Enroll** page, with the console open at your 
 - [Health checks](docs/OPERATIONS.md#health-checks), [backups](docs/RECOVERY.md#backups-and-restore),
   [moving to a new BASE_URL](docs/OPERATIONS.md#moving-to-a-new-base_url),
   [uninstalling](docs/OPERATIONS.md#uninstalling) and [security](docs/OPERATIONS.md#security-notes).
+
+## On other pages
+
+**Your own proxy and edge rules**
+
+<a id="where-mdmesh-listens"></a>[Where MDMesh listens](docs/PROXY.md#where-mdmesh-listens) ·
+<a id="your-proxys-address-as-mdmesh-sees-it"></a>[Your proxy's address, as MDMesh sees it](docs/PROXY.md#your-proxys-address-as-mdmesh-sees-it) ·
+<a id="what-setup-writes"></a>[What setup writes](docs/PROXY.md#what-setup-writes) ·
+<a id="your-proxys-configuration"></a>[Your proxy's configuration](docs/PROXY.md#your-proxys-configuration) ·
+<a id="https-between-your-proxy-and-mdmesh"></a>[HTTPS between your proxy and MDMesh](docs/PROXY.md#https-between-your-proxy-and-mdmesh) ·
+<a id="things-to-watch-for"></a>[Things to watch for](docs/PROXY.md#things-to-watch-for) ·
+<a id="the-order-rules-run-in"></a>[The order rules run in](docs/PROXY.md#the-order-rules-run-in) ·
+<a id="which-files-are-loaded"></a>[Which files are loaded](docs/PROXY.md#which-files-are-loaded) ·
+<a id="check-and-load-a-new-rule"></a>[Check and load a new rule](docs/PROXY.md#check-and-load-a-new-rule) ·
+<a id="when-a-rule-breaks-the-edge"></a>[When a rule breaks the edge](docs/PROXY.md#when-a-rule-breaks-the-edge)

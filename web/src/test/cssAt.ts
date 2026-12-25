@@ -3,10 +3,11 @@
 // whose condition holds there unwrapped, the rest dropped. A test then reads getComputedStyle of real markup, so a
 // later rule that undoes a checked style fails it as it would in a browser.
 
-/** The @media features this helper knows, on a screen with a mouse and no forced colours. */
+/** The @media features this helper knows, on a screen with a mouse, motion and no forced colours. */
 const MEDIA: Record<string, boolean> = {
   '(hover: hover)': true,
   '(forced-colors: active)': false,
+  '(prefers-reduced-motion: reduce)': false,
 };
 
 /** Whether an @media condition holds at `width`. One it can't read throws, so a test can't pass on the wrong look. */

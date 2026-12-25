@@ -28,7 +28,7 @@ export { StackedBar, ProgressBar, batteryTone } from './Bars';
 export type { BarSegment, BarTone } from './Bars';
 export { EmptyState } from './EmptyState';
 export { Modal } from './Modal';
-export { useToast } from './toast';
+export { useAttempt, useToast } from './toast';
 export {
   DeviceGlyph,
   DeviceTile,

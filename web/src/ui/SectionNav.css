@@ -148,7 +148,7 @@
     mask-image: var(--fade-both);
   }
   .v2 .v2-seclayout__content > [id] {
-    scroll-margin-top: calc(var(--topbar-h) + var(--space-12) + var(--space-4));
+    scroll-margin-top: var(--space-2); /* the pinned bars' room is html's scroll-padding, below */
   }
 }
 @media (max-width: 860px) {
@@ -157,6 +157,17 @@
   }
   .v2 .v2-secnav__item {
     min-height: var(--touch);
+  }
+}
+/* Nor may the pinned menu, alone or under the top bar (AppShell.css), cover the focused element: its height + 8. */
+@media (max-width: 900px) {
+  html:has(.v2-secnav) {
+    scroll-padding-top: 49px; /* --control-lg + its line */
+  }
+}
+@media (max-width: 860px) {
+  html:has(.v2-mobilebar):has(.v2-secnav) {
+    scroll-padding-top: 109px; /* --topbar-h + --touch + its line */
   }
 }
 @media (forced-colors: active) {

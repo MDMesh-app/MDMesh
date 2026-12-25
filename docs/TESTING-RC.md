@@ -41,8 +41,12 @@ Install `minisign` first (`apt install minisign`). In your clone, put the releas
 line and run the block.
 
 The block checks the release candidate's signed manifest against the release key, checks that its tag is the commit the
-manifest names, checks that commit out, and only then runs the installer. If a download or check fails, it says so and
-installs nothing.
+manifest names, and checks that commit out. It runs the installer only if git then finds no changed or extra files in
+your clone. If a download or check fails, it says so and installs nothing.
+
+Git runs with `sudo` because an earlier `sudo ./setup.sh --update --native` can leave folders in the clone that only
+root can change. After the block, use `sudo` for every git command in this clone. If the clone's origin is an SSH
+address, root needs an SSH key for it.
 
 ```bash
 V=X.Y.0-rc.N
@@ -55,11 +59,20 @@ V=X.Y.0-rc.N
   [ -n "$V" ] && minisign -V -m "$d/manifest.json" -P RWQbf0pIhddaWnDsFknIG4X325wHR05pUxEQJmuuQRdBlQm3zi8/Eqcd &&
     grep -qxF "  \"version\": \"$V\"," "$d/manifest.json" &&
     c=$(sed -n 's/^  "commit": "\([0-9a-f]\{40\}\)",$/\1/p' "$d/manifest.json") && [ -n "$c" ] &&
-    git fetch -q origin "refs/tags/v$V:refs/tags/v$V" && [ "$(git rev-parse "v$V^{commit}")" = "$c" ] &&
-    git -c advice.detachedHead=false checkout -q --detach "$c" ||
+    sudo git fetch -q origin "refs/tags/v${V}:refs/tags/v$V" && [ "$(sudo git rev-parse "v$V^{commit}")" = "$c" ] &&
+    sudo git -c advice.detachedHead=false checkout -q --detach "$c" && s=$(sudo git status --porcelain -unormal) &&
+    { [ -z "$s" ] || { printf 'Not the files of v%s:\n%s\n' "$V" "$s" >&2; false; }; } ||
     { echo "Not installing the release candidate: a download or check failed (see above)." >&2; exit 1; }
 ) && sudo ./setup.sh --native
 ```
+
+If the block lists files, they are your own or leftovers of an earlier checkout:
+
+1. Move your own new files out of the clone, such as an answers file or a database dump. Otherwise step 3 stores a copy
+   of them that other users on the host can read.
+2. Copy out any changed file you want to keep.
+3. Run `sudo git stash -u`, which resets the clone to its commit.
+4. Run the block again.
 
 On a server that already has data, the installer asks what to do with it: answer **Keep** (the default). Erase
 deletes every device, user and configuration.

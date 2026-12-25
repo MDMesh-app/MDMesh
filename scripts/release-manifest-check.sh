@@ -680,11 +680,11 @@ gitr -C "$R/src" tag -a v9.9.0-rc.1 -m rc
 gitr clone -q --bare "$R/src" "$R/origin.git"
 # rct_run COMMIT KEY [VERSION]: a clone of origin on the older commit, without the tag; the block run there with the
 # manifest naming COMMIT (and VERSION, default 9.9.0-rc.1), signed by KEY (k or x); its output in $R/out. Prints the
-# clone's commit afterwards. With RCT_DIRTY=FILE, FILE is written in the clone first.
+# clone's commit afterwards. With RCT_DIRTY=FILE, FILE is written in the clone first, whose git config hides untracked files.
 rct_run() {
   rm -rf -- "$R/clone"; gitr clone -q "$R/origin.git" "$R/clone" && gitr -C "$R/clone" checkout -q --detach "$old" \
     && gitr -C "$R/clone" tag -d v9.9.0-rc.1 > /dev/null
-  [ -z "${RCT_DIRTY:-}" ] || echo 2 > "$R/clone/$RCT_DIRTY"
+  [ -z "${RCT_DIRTY:-}" ] || { echo 2 > "$R/clone/$RCT_DIRTY"; git -C "$R/clone" config status.showUntrackedFiles no; }
   sed -e "s/^  \"commit\": \"[0-9a-f]*\",\$/  \"commit\": \"$1\",/" \
     -e "s/^  \"version\": \"9.9.0-rc.1\",\$/  \"version\": \"${3:-9.9.0-rc.1}\",/" "$T/rcm/manifest.json" > "$R/rel/manifest.json"
   [ "$(grep -c "^  \"version\": \"${3:-9.9.0-rc.1}\",\$" "$R/rel/manifest.json")" = 1 ] || fail "rct_run: no version line to set"
@@ -695,9 +695,13 @@ rct_run() {
 [ "$(rct_run "$rc" k | paste -sd' ')" = "ok $rc" ] \
   || { cat "$R/out" >&2; fail "docs/TESTING-RC.md's native block did not check out the release candidate's signed commit"; }
 # As root: after `sudo ./setup.sh --update --native` the clone holds root's folders, where a user's git checkout leaves
-# old files behind and exits 0.
-{ grep -q '^git fetch ' "$R/rel/sudo.log" && grep -q '^git .*checkout ' "$R/rel/sudo.log"; } \
-  || fail "docs/TESTING-RC.md's native block does not run git fetch and git checkout with sudo"
+# old files behind and exits 0. A user's git also refuses a clone root owns, and can't read a tag fetched with umask 077.
+for g in fetch rev-parse checkout status; do
+  grep -q "^git .*\b$g " "$R/rel/sudo.log" || fail "docs/TESTING-RC.md's native block does not run git $g with sudo"
+done
+# In zsh, "$V:r" is $V without its extension, in quotes too.
+! grep -n '\$[A-Za-z_][A-Za-z_0-9]*:[a-zA-Z]' "$R/block.sh" \
+  || fail "docs/TESTING-RC.md's native block has a \$VAR:letter, which zsh changes: write \${VAR}: there"
 for f in f left-behind; do   # a tracked file that differs, an untracked one
   { [ "$(RCT_DIRTY=$f rct_run "$rc" k | paste -sd' ')" = "refused $rc" ] && grep -q "^\( M\|??\) $f\$" "$R/out" \
     && grep -q '^Not installing the release candidate' "$R/out"; } \

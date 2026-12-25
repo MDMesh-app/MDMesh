@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Application } from '../api/applications';
 import type { CommandHistoryItem, QueueCommandRequest } from '../api/commands';
 import type { AppInfo } from '../api/deviceApps';
@@ -52,7 +52,8 @@ export function useAppScan(number: string | undefined, history: readonly Command
   const [timedOut, setTimedOut] = useState(false);
   const seq = useRef(0);
 
-  useEffect(() => {
+  // In the commit that shows the device, as the page's own reset: a later effect would drop a scan started right then.
+  useLayoutEffect(() => {
     seq.current++;
     setQueueing(false);
     setQueued(null);

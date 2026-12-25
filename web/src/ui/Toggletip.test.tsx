@@ -83,6 +83,12 @@ describe('Toggletip that opens on hover', () => {
   }
   const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
   const tip = () => screen.queryByRole('tooltip');
+  /** Closes it, then lets Radix hand the focus over, which it does a tick after the bubble has gone. */
+  const closes = async () => {
+    await wait(500);
+    expect(tip()).toBeNull();
+    await wait(1);
+  };
 
   it('opens after a tooltip’s delay under the mouse, and closes when the mouse leaves', async () => {
     const button = setup();
@@ -121,6 +127,55 @@ describe('Toggletip that opens on hover', () => {
     fireEvent.click(button);
     await wait(500);
     expect(tip()).toBeNull();
+  });
+
+  it('leaves the focus on another control when the mouse opened it and closes it', async () => {
+    const button = setup();
+    const other = document.body.appendChild(document.createElement('button'));
+    try {
+      other.focus();
+      fireEvent.pointerEnter(button, mouse);
+      await wait(HOVER_DELAY_MS);
+      expect(tip()).not.toBeNull();
+      fireEvent.pointerLeave(button, mouse);
+      await closes();
+      expect(document.activeElement).toBe(other);
+      // Escape closes it too, from wherever the focus is.
+      fireEvent.pointerEnter(button, mouse);
+      await wait(HOVER_DELAY_MS);
+      fireEvent.keyDown(other, { key: 'Escape' });
+      await closes();
+      expect(document.activeElement).toBe(other);
+    } finally {
+      other.remove();
+    }
+  });
+
+  it.each([
+    ['clicked open', false],
+    ['clicked while the mouse had it open', true],
+  ])('gives the focus back to its button after it was %s', async (_how, hovering) => {
+    const button = setup();
+    if (hovering) {
+      fireEvent.pointerEnter(button, mouse);
+      await wait(HOVER_DELAY_MS);
+    }
+    fireEvent.click(button);
+    expect(document.activeElement).not.toBe(button);
+    fireEvent.keyDown(tip()!, { key: 'Escape' });
+    await closes();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('gives the focus to its button when the bubble that closes had it', async () => {
+    const button = setup();
+    fireEvent.pointerEnter(button, mouse);
+    await wait(HOVER_DELAY_MS);
+    tip()!.focus();
+    expect(document.activeElement).toBe(tip());
+    fireEvent.pointerLeave(button, mouse);
+    await closes();
+    expect(document.activeElement).toBe(button);
   });
 
   it('leaves the mouse out of it once clicked open, and a finger only taps', async () => {

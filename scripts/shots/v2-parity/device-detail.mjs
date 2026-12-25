@@ -181,7 +181,8 @@ for (const t of ['Control', 'Telemetry', 'Activity', 'Location']) {
   ok(sw <= 390, `no horizontal scroll at 390 (${t}: ${sw})`);
 }
 // The header's quick actions, at every width from 320 to 1280 and whatever their labels' length (a translation, or
-// the browser's translate): inside the card, pressable, label not clipped, and 44px tall in the phone layout.
+// the browser's translate): inside the card, pressable, label not clipped, and 44px tall to a finger in the phone layout
+// (the button keeps its size; its tap area reaches past its edges).
 const LABELS = {
   en: {},
   fr: { 'Sync now': 'Synchroniser maintenant', Lock: 'Verrouiller' },
@@ -208,12 +209,17 @@ await Promise.all(Object.entries(LABELS).map(async ([set, labels]) => {
       return [...el.querySelectorAll('button')]
         .map((b) => {
           const r = b.getBoundingClientRect();
-          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+          const hit = document.elementFromPoint(x, y);
+          const range = document.createRange();
+          range.selectNodeContents(b);
+          const text = range.getBoundingClientRect();
           const why = [
             (r.left < left - 0.5 || r.right > right + 0.5) && 'outside the card',
             !b.contains(hit) && 'not pressable',
-            b.scrollWidth > b.clientWidth + 1 && 'label clipped',
-            phone && r.height < 43.5 && `${Math.round(r.height)}px tall`,
+            (text.left < r.left - 0.5 || text.right > r.right + 0.5) && 'label clipped',
+            // 21, not 22: where wrapped rows meet, the seam between two tap areas rounds by half a pixel.
+            phone && ![-21, 21].every((dy) => b.contains(document.elementFromPoint(x, y + dy))) && 'a tap area under 44px tall',
           ].filter(Boolean);
           return why.length ? `${b.textContent.trim() || b.getAttribute('aria-label')}: ${why.join(', ')}` : null;
         })

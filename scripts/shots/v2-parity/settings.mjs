@@ -302,6 +302,9 @@ try {
     let cancelCalls = 0;
     let createBody = null;
     let promoteCalls = 0;
+    // The server is on the rollout's release here; on an older one (the fixtures' 0.1.14) the rollout stalls, below.
+    const onRelease = { ...fx.updateStatus, current: '0.1.15', updateAvailable: false };
+    await ctx.route('**/update/**', (route) => json(route, onRelease));
     await ctx.route('**/rest/private/agent/v1/rollout**', (route) => {
       const u = new URL(route.request().url());
       const m = route.request().method();
@@ -356,6 +359,18 @@ try {
     await dlg.locator('button:has-text("Finish rollout")').click();
     await p.waitForSelector('text=is ready to roll out');
     check('finish posts cancel and clears the rollout', cancelCalls === 2);
+    await ctx.close();
+  }
+
+  // ---- a rollout newer than the server: stalled, in the section list and on its step ----
+  {
+    const { ctx, p } = await page();
+    await p.goto(`${base}/settings#agent-rollout`);
+    await p.waitForSelector('#agent-rollout >> text=Stalled');
+    check('stalled rollout: nav shows Stalled, not Running',
+      (await p.locator('nav[aria-label="Settings sections"] >> text=Stalled').count()) === 1 &&
+      (await p.locator('nav[aria-label="Settings sections"] >> text=Running').count()) === 0);
+    check('stalled rollout: nothing reads as installing', (await p.locator('#agent-rollout >> text=/installing/').count()) === 0);
     await ctx.close();
   }
 

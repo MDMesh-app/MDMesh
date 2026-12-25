@@ -28,7 +28,6 @@ _mdm_apt_wait_text() {
 # the English text and, since apt's messages are translated, on the lock files' paths, which are not; never on a lock
 # file apt could not open (not root: that is no reason to wait).
 _mdm_apt_lock_line() {
-  return 1  # broken on purpose: a held lock is never recognised
   case "$1" in
     *'Could not open lock file'*|*'(13: '*) return 1 ;;
     *'Could not get lock'*|*'Unable to lock'*|*'is held by process'*|*'Unable to acquire the dpkg frontend lock'*) return 0 ;;

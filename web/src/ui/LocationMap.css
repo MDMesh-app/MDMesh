@@ -69,11 +69,11 @@
 .v2 .v2-locmap .v2-locmap__time--latest {
   font-weight: var(--weight-medium);
 }
-.v2 .v2-locmap .leaflet-tooltip-right.v2-locmap__time {
-  margin-left: var(--space-3);
+.v2 .v2-locmap .leaflet-tooltip-bottom.v2-locmap__time {
+  margin-top: var(--space-3);
 }
-.v2 .v2-locmap .leaflet-tooltip-left.v2-locmap__time {
-  margin-left: calc(-1 * var(--space-3));
+.v2 .v2-locmap .leaflet-tooltip-top.v2-locmap__time {
+  margin-top: calc(-1 * var(--space-3));
 }
 
 /* The key under the map: a meta line (the card's "24 fixes · latest" type), each entry a 16 px swatch on the icon

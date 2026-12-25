@@ -39,6 +39,12 @@ describe('scrollToProblem', () => {
     expect(document.activeElement).toBe(byId('first'));
   });
 
+  it('given a section, passes over a field that its fieldset disables', () => {
+    page('<section id="s"><fieldset disabled><input id="off" /></fieldset><input id="on" /></section>');
+    scrollToProblem(byId('s'));
+    expect(document.activeElement).toBe(byId('on'));
+  });
+
   it('jumps instead of gliding under reduced motion', () => {
     const { scrolled } = page('<textarea id="qr"></textarea>');
     reduceMotion();

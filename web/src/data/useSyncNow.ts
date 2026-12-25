@@ -33,7 +33,7 @@ const messages = defineMessages<Record<'requestedBody' | 'noCheckInBody', { numb
   noCheckIn: { id: 'device.sync.noCheckIn', defaultMessage: 'No check-in yet' },
   noCheckInBody: {
     id: 'device.sync.noCheckInBody',
-    defaultMessage: '{number} didn’t check in within a minute. It syncs at its next check-in.',
+    defaultMessage: 'No check-in from {number} has shown up after a minute. It syncs when it checks in.',
   },
   sending: { id: 'device.sync.stage.sending', defaultMessage: 'Sending' },
   waiting: { id: 'device.sync.stage.waiting', defaultMessage: 'Waiting' },

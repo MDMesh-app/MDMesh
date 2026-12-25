@@ -39,6 +39,22 @@ describe('LocationMap', () => {
     expect(fitBounds).toHaveBeenCalledTimes(2);
   });
 
+  it('puts the latest and the oldest time on opposite sides of their marks, also when the device never moved', () => {
+    const sides = (fixes: typeof FIXES) => {
+      const { container, unmount } = render(<LocationMap fixes={fixes} label="Map" />);
+      const tips = [...container.querySelectorAll('.v2-locmap__time')];
+      const side = (latest: boolean) =>
+        tips.find((t) => t.classList.contains('v2-locmap__time--latest') === latest)!.className.match(/leaflet-tooltip-(\w+)/)![1];
+      const out = { latest: side(true), oldest: side(false) };
+      unmount();
+      return out;
+    };
+    expect(sides([fix(2, 37.77, -122.41), fix(1, 37.77, -122.41)])).toEqual({ latest: 'top', oldest: 'bottom' });
+    // Outward, off the path between them: the northern one above, the southern one below.
+    expect(sides(FIXES)).toEqual({ latest: 'top', oldest: 'bottom' });
+    expect(sides([fix(2, 37.76, -122.41), fix(1, 37.78, -122.41)])).toEqual({ latest: 'bottom', oldest: 'top' });
+  });
+
   it('draws its view and path under StrictMode (effects run, clean up and run again on one set of refs)', () => {
     const fitBounds = vi.spyOn(L.Map.prototype, 'fitBounds');
     // StrictMode at the root, around the test's providers: as an element inside the wrapper it didn't run the

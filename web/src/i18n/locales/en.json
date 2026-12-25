@@ -344,7 +344,7 @@
     "defaultMessage": "No check-in yet"
   },
   "device.sync.noCheckInBody": {
-    "defaultMessage": "{number} didn’t check in within a minute. It syncs at its next check-in."
+    "defaultMessage": "No check-in from {number} has shown up after a minute. It syncs when it checks in."
   },
   "device.sync.now": {
     "defaultMessage": "Sync now"

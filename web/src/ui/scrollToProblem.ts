@@ -16,6 +16,8 @@ export function revealAndFocus(el: HTMLElement, block: ScrollLogicalPosition, ta
  */
 export function scrollToProblem(el: HTMLElement | null | undefined) {
   if (!el) return;
-  const field = el.matches(FOCUSABLE) ? el : (el.querySelector<HTMLElement>(FOCUSABLE) ?? el);
+  // A field in a disabled fieldset has no `disabled` of its own, and can't take the focus either.
+  const inside = () => [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].find((x) => !x.matches(':disabled'));
+  const field = el.matches(FOCUSABLE) ? el : (inside() ?? el);
   revealAndFocus(field, 'center');
 }

@@ -46,7 +46,7 @@ const messages = defineMessages({
 });
 
 /** The time beside the latest and the oldest fix: always shown, on the side with room. */
-const TIME_TIP: L.TooltipOptions = { permanent: true, direction: 'auto', className: 'v2-locmap__time' };
+const TIME_TIP: L.TooltipOptions = { permanent: true, className: 'v2-locmap__time' };
 
 /** A text-only popup body (never parsed as HTML). */
 function popupText(text: string): HTMLElement {
@@ -180,18 +180,20 @@ export function LocationMap({
     // A popup is a DOM node, not a string: Leaflet renders popup strings as HTML, and `provider` comes from the device.
     const dot = { pane: 'v2-trail-ends', fillOpacity: 1 };
     const popup = popupOptions(map);
+    // The two times point away from each other, so they don't cover one another when a device has hardly moved.
+    const latestAbove = latest.lat >= chrono[0].lat;
     for (let i = 0; i < chrono.length - 1; i++) {
       const m = L.circleMarker(pts[i], { ...dot, className: 'v2-locmap__point', radius: 4, weight: 1.5 })
         .bindPopup(popupFor(chrono[i], i === 0 ? 'Oldest' : undefined), popup)
         .addTo(layer);
-      if (i === 0) m.bindTooltip(intl.formatMessage(timeMessages.oldestAt, { time: timeLabel(chrono[0].capturedAt) }), TIME_TIP);
+      if (i === 0) m.bindTooltip(intl.formatMessage(timeMessages.oldestAt, { time: timeLabel(chrono[0].capturedAt) }), { ...TIME_TIP, direction: latestAbove ? 'bottom' : 'top' });
     }
     // The latest: a ring with a white casing, so it keeps 3:1 on any tile, its accuracy circle included.
     L.circleMarker(pts[pts.length - 1], { ...dot, className: 'v2-locmap__casing', radius: 9, weight: 7, interactive: false })
       .addTo(layer);
     L.circleMarker(pts[pts.length - 1], { ...dot, className: 'v2-locmap__latest', radius: 9, weight: 3 })
       .bindPopup(popupFor(latest, 'Latest'), popup)
-      .bindTooltip(intl.formatMessage(timeMessages.latestAt, { time: timeLabel(latest.capturedAt) }), { ...TIME_TIP, className: 'v2-locmap__time v2-locmap__time--latest' })
+      .bindTooltip(intl.formatMessage(timeMessages.latestAt, { time: timeLabel(latest.capturedAt) }), { ...TIME_TIP, direction: latestAbove ? 'top' : 'bottom', className: 'v2-locmap__time v2-locmap__time--latest' })
       .addTo(layer);
     if (fit) {
       state.fitted = { key: fitKey };

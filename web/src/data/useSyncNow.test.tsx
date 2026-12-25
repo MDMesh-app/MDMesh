@@ -119,7 +119,7 @@ describe('useSyncProgress', () => {
     expect(stage()).toBe('waiting');
     act(() => vi.advanceTimersByTime(SYNC_WAIT_MS + 2_000));
     expect(stage()).toBeNull();
-    expect(toasts()).toEqual(['No check-in yetWH-1 didn’t check in within a minute. It syncs at its next check-in.']);
+    expect(toasts()).toEqual(['No check-in yetNo check-in from WH-1 has shown up after a minute. It syncs when it checks in.']);
   });
 
   it('counts the first check-in of a device that has never checked in', async () => {
@@ -220,7 +220,7 @@ describe('useSyncProgress', () => {
     expect(toasts()).toEqual([]);
     act(() => vi.advanceTimersByTime(2_000));
     expect(stage()).toBeNull();
-    expect(toasts()).toEqual(['No check-in yetWH-1 didn’t check in within a minute. It syncs at its next check-in.']);
+    expect(toasts()).toEqual(['No check-in yetNo check-in from WH-1 has shown up after a minute. It syncs when it checks in.']);
   });
 
   it('in a tab that stopped polling, finds the check-in with its last look instead of saying there was none', async () => {

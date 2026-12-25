@@ -22,7 +22,8 @@ class DispatcherIdempotencyTest {
         ),
     )
 
-    private fun command(id: String) = CommandEnvelope(commandId = id, issuedAt = "2026-01-01T00:00:00Z", type = "x.test")
+    private fun command(id: String) =
+        CommandEnvelope(commandId = id, issuedAt = "2026-01-01T00:00:00Z", type = "x.test")
 
     @Test
     fun runsHandlerOncePerCommandId() = runBlocking {
@@ -35,7 +36,7 @@ class DispatcherIdempotencyTest {
         assertEquals("duplicate ignored", second.detail)
     }
 
-    /** After a database restore the server's row ids start again; its command ids add the creation time (AgentResource). */
+    /** After a database restore the server's row ids start again, so its command ids add the creation time. */
     @Test
     fun runsACommandWhoseRowIdARestoredServerUsedAgain() = runBlocking {
         dispatcher.dispatch(command("2-1796193787000"))

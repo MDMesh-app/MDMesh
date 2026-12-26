@@ -13,7 +13,8 @@ import './Toggletip.css';
  * `label`, for a mark with none) and described by the explanation, so a screen reader hears it without opening it.
  *
  * With `hover`, a mouse resting on the button opens it too, after a tooltip's delay, and leaving the button and the
- * bubble closes it again; a click, Enter or Space while it is open that way keeps it open. Touch is unchanged.
+ * bubble closes it again; a click, Enter or Space while it is open that way keeps it open. Closing one the mouse
+ * opened leaves the focus where it was. Touch is unchanged.
  */
 export function Toggletip({
   content,
@@ -37,10 +38,13 @@ export function Toggletip({
   const [open, setOpen] = useState(false);
   // Open because the mouse rests on it, not because it was clicked: leaving closes it, a click keeps it.
   const [hovered, setHovered] = useState(false);
+  /** The bubble open now, or closing, never had a click, a key or the focus: the focus isn't its to give back. */
+  const mouseOnly = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const change = (next: boolean) => {
     clearTimeout(timer.current);
+    if (next) mouseOnly.current = false;
     setHovered(false);
     setOpen(next);
   };
@@ -48,6 +52,7 @@ export function Toggletip({
     if (!hover || e.pointerType !== 'mouse' || (open && !hovered)) return;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
+      if (next) mouseOnly.current = true;
       setHovered(next);
       setOpen(next);
     }, ms);
@@ -95,6 +100,11 @@ export function Toggletip({
           role="tooltip"
           className="v2-tooltip v2-toggletip__tip"
           onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => {
+            if (mouseOnly.current) e.preventDefault();
+          }}
+          // Clicked, the bubble takes the focus: closing gives it to the button rather than losing it.
+          onFocus={() => (mouseOnly.current = false)}
           onPointerEnter={stay}
           onPointerLeave={onLeave}
           // Portalled, a click on the bubble still bubbles through React to a clickable row or card: not theirs.

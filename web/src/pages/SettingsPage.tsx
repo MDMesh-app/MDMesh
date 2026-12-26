@@ -22,6 +22,7 @@ import {
 } from '../ui';
 import { ChangePasswordModal } from './settings/ChangePasswordModal';
 import { UsersSection } from './settings/UsersSection';
+import { rolloutStalledOn } from '../data/rollout';
 import { NewDevicesPref } from './settings/NewDevicesPref';
 import { useSupervisor } from '../data/useSupervisor';
 import { updatesNavMeta } from '../data/updateStatus';
@@ -154,7 +155,12 @@ export function SettingsPage() {
   const { nav, sections } = useSettingsSections(
     {
       [S.updates]: updMeta,
-      [S.agentRollout]: rolloutActive(ro.rollout) ? { meta: 'Running', metaTone: 'warn' } : {},
+      // Stalled in the alert tone, as the card says (RolloutSection).
+      [S.agentRollout]: rolloutStalledOn(ro.rollout, s)
+        ? { meta: 'Stalled', metaTone: 'alert' }
+        : rolloutActive(ro.rollout)
+          ? { meta: 'Running', metaTone: 'warn' }
+          : {},
     },
     showUsers ? [] : [S.users],
   );

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { FormattedMessage, defineMessages, useIntl, type NoMessageValues } from 'react-intl';
-import { forceSync } from '../api/commands';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import type { DeviceView } from '../api/devices';
 import { LOAD_DEVICES_FAILED, useDevices } from '../data/useDevices';
@@ -60,7 +59,6 @@ import {
   deriveDeviceKind,
   useMediaQuery,
   useStickyValue,
-  useToast,
   type DeviceKind,
   type SortDir,
   type TableProps,
@@ -71,7 +69,7 @@ import {
 } from '../ui';
 import { ChangeConfigurationModal, DeleteDevicesModal, RunActionModal } from '../ui/BulkModals';
 import { ISSUE_ORDER, ISSUE_REASON, checkedCount, countFleet, issueKind, type IssueKind, type Presence } from '../data/fleetHealth';
-import { notConnected } from '../data/presence';
+import { useSyncNow } from '../data/useSyncNow';
 import { useFleetSync } from '../data/useFleetSync';
 import { useLanding } from '../data/useLanding';
 import { ISSUE_CHIP, syncKind, syncLabel } from './devicesStatus';
@@ -175,9 +173,8 @@ const errText = apiErrorText;
 
 /** Devices, table and cards. Classic: pages/DevicesPage.tsx. */
 export function DevicesPage() {
-  const navigate = useNavigate();
   const intl = useIntl();
-  const toast = useToast();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { devices, total, configurations, loading, error, known, query: serverQuery, reload } = useDevices();
   // Sync now and Enroll write to devices (ext/core/access.ts); the row and bulk actions say so themselves
@@ -263,7 +260,6 @@ export function DevicesPage() {
   >(null);
   const [allConfigs, setAllConfigs] = useState<ConfigurationSummary[] | null>(null);
   const [allConfigsError, setAllConfigsError] = useState<string | null>(null);
-  const [syncing, setSyncing] = useState<Set<number>>(new Set());
 
   useEffect(() => {
     listConfigurations()
@@ -574,22 +570,9 @@ export function DevicesPage() {
   const listHelpers = useDeviceActionHelpers(refreshList);
 
   // ---- per-device actions ----
+  const { sending, sync } = useSyncNow();
   async function syncNow(d: DeviceView) {
-    setSyncing((s) => new Set(s).add(d.id));
-    try {
-      const { connected, powerMode } = await forceSync(d.number);
-      if (connected === false) toast.push('warn', ...notConnected(intl, d.number, 'sync', powerMode));
-      else toast.push('ok', 'Sync requested', d.number);
-      refresh(d);
-    } catch (e) {
-      toast.push('err', 'Sync failed', errText(e));
-    } finally {
-      setSyncing((s) => {
-        const next = new Set(s);
-        next.delete(d.id);
-        return next;
-      });
-    }
+    if (await sync(d.number)) refresh(d);
   }
 
   // The row menu and the bulk bar come from the registry: core's actions (ext/core/lists.tsx) pick the page's dialogs
@@ -628,7 +611,7 @@ export function DevicesPage() {
             <IconButton
               label={`Sync now: ${d.number}`}
               size={size === 'sm' ? 'sm' : 'xs'}
-              disabled={syncing.has(d.id) || wiped}
+              disabled={sending(d.number) || wiped}
               onClick={() => void syncNow(d)}
             >
               <IconSync size={14} />

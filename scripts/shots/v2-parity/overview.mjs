@@ -42,7 +42,8 @@ async function page(opts = {}, setup) {
   check('legend', /Online\s*3\s*38%/.test(text) && /Needs attention\s*3\s*38%/.test(text) && /Offline\s*2\s*25%/.test(text));
   check('legend links', (await p.locator('a.v2-fleet__item').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).join() === '/devices?status=online,/devices?status=attention,/devices?status=offline');
   check('sync stat', /Configuration in sync\s*4\/8\s*2 out of sync\s*1 agent too old/.test(text));
-  check('rollout stat', /Agent 0\.1\.15 rollout\s*2\/4\s*Canary devices first\s*1 installing/.test(text));
+  // The fixtures' server is on 0.1.14: an agent newer than it installs nowhere (6 has a rollout that runs).
+  check('rollout stat, stalled', /Agent 0\.1\.15 rollout\s*2\/4\s*Stalled: newer than the server \(0\.1\.14\)/.test(text));
   const rows = p.locator('table.v2-attn tr');
   check('attention rows', (await rows.count()) === 5, String(await rows.count()));
   check('showing meta: none when every row is shown', !/Showing \d+ of \d+/.test(text));
@@ -161,6 +162,17 @@ for (const [name, error, failedShown] of [['not polled yet', 'not polled yet', f
   // The Server card (the old .v2-ov-side column is now part of the page grid).
   const t = await p.locator('[aria-labelledby="v2-ov-srv"]').innerText();
   check(`server card, ${name}`, /The last update check failed\./.test(t) === failedShown && /Up to date/.test(t) === !failedShown, t.replace(/\n/g, ' | '));
+  await ctx.close();
+}
+
+// A rollout the server is new enough for: its stage and counts.
+{
+  const status = { ...fx.updateStatus, current: '0.1.15', updateAvailable: false };
+  const { ctx, p } = await page({}, async (ctx) => {
+    await ctx.route('**/update/**', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(status) }));
+  });
+  const t = await p.locator('#v2-main').innerText();
+  check('rollout stat, running', /Agent 0\.1\.15 rollout\s*2\/4\s*Canary devices first\s*1 installing/.test(t));
   await ctx.close();
 }
 

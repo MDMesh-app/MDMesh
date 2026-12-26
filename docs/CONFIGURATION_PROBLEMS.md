@@ -29,6 +29,9 @@ device without a live connection gets it at its next check-in. If it fails again
 **Sync now** only makes the device check in. That sends the configuration to a device that is out of sync, but within
 the hour after a failure it doesn't send it again: use Retry apply.
 
+On the device's page the button says how far it got: Sending, Waiting (for the device to check in), Checked in, then
+Applying while a configuration is on its way.
+
 ## Sync status
 
 Each device shows one of these:

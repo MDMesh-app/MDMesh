@@ -485,6 +485,31 @@ describe('the Overview, asked again', () => {
     expect(legend('Online')).toBe('Online250%');
   }, SLOW);
 
+  it('keeps an earlier summary marked as one while Retry runs, until a new one comes', async () => {
+    const api = fleetApi({ fails: /devices\/search/, summary: () => [row(4, 1, 0)] });
+    renderInConsole(<AppRoutes />, { path: '/' });
+    const retry = () => main().findByRole('button', { name: 'Retry' }, LOAD);
+    const note = (text: string) => main().queryByText(text, { selector: '.v2-stat__note' });
+    await retry();
+    await settled();
+    // The summary answered though the list didn't; then neither does.
+    expect(note('All in sync')!.className).toContain('ok');
+    api.failNow(/devices\/search|syncSummary/);
+    fireEvent.click(await retry());
+    await waitFor(() => expect(note('From the last check')).toBeTruthy(), LOAD);
+    await settled();
+    api.failNow(undefined);
+    api.holdNow(/syncSummary/);
+    fireEvent.click(await retry());
+    await main().findByText('Steady', {}, LOAD);
+    expect(note('From the last check')).toBeTruthy();
+    expect(note('All in sync')!.className).not.toContain('ok');
+    api.release();
+    await settled();
+    expect(note('From the last check')).toBeNull();
+    expect(note('All in sync')!.className).toContain('ok');
+  }, SLOW);
+
   it('lists problems first at once on a fast server', async () => {
     const api = fleetApi({ hold: /configStatus/ });
     renderInConsole(<AppRoutes />, { path: '/' });
@@ -701,5 +726,35 @@ describe('the configuration editor’s title', () => {
     expect(main().queryByText(/Configuration 4/)).toBeNull();
     answer();
     await settled();
+  });
+});
+
+describe('the device page’s Activity count', () => {
+  it('counts the events and commands the tab lists, old ones too', async () => {
+    const now = Date.now();
+    const device = { id: 7, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: now };
+    stubApi((path) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/devices/search') return { devices: { items: [device], totalItemsCount: 1 }, configurations: {} };
+      if (p === `/devices/number/${device.number}`) return device;
+      if (p.endsWith('/events')) {
+        return [
+          { id: 1, type: 'boot', ts: now - 60_000 },
+          { id: 2, type: 'boot', ts: now - 3 * 86_400_000 },
+        ];
+      }
+      if (p.endsWith('/commands')) {
+        return [
+          { id: 3, type: 'device.lock', status: 'COMPLETED', createdAt: now - 60_000 },
+          { id: 4, type: 'device.lock', status: 'COMPLETED', createdAt: now - 2 * 86_400_000 },
+        ];
+      }
+      return null;
+    });
+    renderInConsole(<AppRoutes />, { path: `/devices/${device.number}?tab=activity` });
+    await main().findByText('2 events', undefined, { timeout: 10_000 });
+    await settled();
+    expect(main().getByText('2 commands')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /Activity/ }).querySelector('.v2-tabs__count')?.textContent).toBe('4');
   });
 });

@@ -1,11 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
-import { forceSync } from '../api/commands';
 import type { ConfigSyncSummary } from '../api/configSync';
 import type { ConfigurationLookup, DeviceView } from '../api/devices';
 import type { ActiveRollout } from '../api/rollout';
-import { isOnline, notConnected } from '../data/presence';
+import type { UpdateStatus } from '../api/updates';
+import { rolloutStalledOn } from '../data/rollout';
+import { isOnline } from '../data/presence';
+import { useSyncNow } from '../data/useSyncNow';
 import { LOAD_DEVICES_FAILED } from '../data/useDevices';
 import { useNow } from '../data/useNow';
 import { useLanding } from '../data/useLanding';
@@ -41,7 +43,6 @@ import {
   Skeleton,
   SkeletonRows,
   deriveDeviceKind,
-  useToast,
   type AttentionItem,
   type BarSegment,
   type StatNote,
@@ -54,7 +55,6 @@ import { wipedOnlyLine } from './configurations/sync';
 import { bucketOf, reasonFor, topReason, type ConfigIssue } from './overview/attention';
 import { useOverviewData, type ActivityItem, type OverviewData } from './overview/useOverviewData';
 import './OverviewPage.css';
-import { apiErrorText } from '../api/errorText';
 
 /** Rows in "Needs attention" and "Recent activity". */
 const ATTENTION_ROWS = 6;
@@ -167,7 +167,7 @@ export function OverviewPage() {
   // Core's cards, which the contributions in ext/core/overview.tsx pick out; extensions' cards are placed among them.
   const core = {
     sync: <SyncStat summary={data.summary} failed={data.summaryFailed} />,
-    rollout: data.rollout ? <RolloutStat rollout={data.rollout} /> : null,
+    rollout: data.rollout ? <RolloutStat rollout={data.rollout} update={data.update} /> : null,
     needsAttention: (
       <NeedsAttention
         loading={firstLoad}
@@ -410,13 +410,26 @@ function SyncStat({ summary, failed }: { summary: ConfigSyncSummary[] | null; fa
 }
 
 /** While an agent rollout runs: devices updated in its current stage (Settings → Agent rollout has the controls). */
-function RolloutStat({ rollout }: { rollout: ActiveRollout }) {
+function RolloutStat({ rollout, update }: { rollout: ActiveRollout; update: UpdateStatus | null }) {
+  const intl = useIntl();
   const fleet = rollout.stage === 'fleet' ? rollout.progress.fleet : null;
   const c = fleet ?? rollout.progress.canary;
-  const notes: StatNote[] = [{ text: fleet ? 'Rolling out to the fleet' : 'Canary devices first' }];
-  if (c.pending > 0) notes.push({ text: `${c.pending} installing`, tone: 'warn' });
-  else if (c.outstanding > 0) notes.push({ text: `${c.outstanding} queued` });
-  else if (c.ineligible > 0) notes.push({ text: `${c.ineligible} too old to update` });
+  // Stalled, nothing installs, so the reason replaces the stage and counts.
+  const stalledOn = rolloutStalledOn(rollout, update);
+  const notes: StatNote[] = [];
+  if (stalledOn) {
+    const text = intl.formatMessage(
+      { id: 'overview.rollout.stalled', defaultMessage: 'Stalled: newer than the server ({server})' },
+      { server: stalledOn },
+    );
+    notes.push({ text, tone: 'alert' });
+  }
+  else {
+    notes.push({ text: fleet ? 'Rolling out to the fleet' : 'Canary devices first' });
+    if (c.pending > 0) notes.push({ text: `${c.pending} installing`, tone: 'warn' });
+    else if (c.outstanding > 0) notes.push({ text: `${c.outstanding} queued` });
+    else if (c.ineligible > 0) notes.push({ text: `${c.ineligible} too old to update` });
+  }
   return (
     <StatCell
       label={
@@ -465,23 +478,9 @@ function NeedsAttention({
   allWiped: boolean;
 }) {
   const intl = useIntl();
-  const toast = useToast();
-  const [busy, setBusy] = useState<Record<string, boolean>>({});
+  const { sending, sync } = useSyncNow();
   // Syncing and rolling out write to devices (ext/core/access.ts): a role without edit_devices opens the device.
   const canEdit = usePermission(CORE_ACTION_ACCESS.editDevices);
-
-  async function syncNow(d: DeviceView) {
-    setBusy((b) => ({ ...b, [d.number]: true }));
-    try {
-      const { connected, powerMode } = await forceSync(d.number);
-      if (connected === false) toast.push('warn', ...notConnected(intl, d.number, 'sync', powerMode));
-      else toast.push('ok', 'Sync requested', `${d.number} checks in now and picks up its configuration.`);
-    } catch (e) {
-      toast.push('err', 'Sync failed', apiErrorText(e));
-    } finally {
-      setBusy((b) => ({ ...b, [d.number]: false }));
-    }
-  }
 
   const listed = late ? rows.filter((d) => !isOnline(d.lastUpdate, now)) : rows;
   const shown = listed.slice(0, ATTENTION_ROWS);
@@ -495,10 +494,10 @@ function NeedsAttention({
       action = (
         <Button
           size="sm"
-          pending={!!busy[d.number]}
+          pending={sending(d.number)}
           pendingLabel="Syncing"
           aria-label={`Sync now: ${name}`}
-          onClick={() => void syncNow(d)}
+          onClick={() => void sync(d.number)}
         >
           Sync now
         </Button>

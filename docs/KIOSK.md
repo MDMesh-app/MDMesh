@@ -1,6 +1,6 @@
 # Kiosk mode
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · [Devices](DEVICES.md) · [Configurations](CONFIGURATIONS.md) · **Kiosk mode**</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · [Devices](DEVICES.md) · [Configurations](CONFIGURATIONS.md) · **Kiosk mode**</sub>
 
 Kiosk mode locks a device to the apps you choose. People on the device can't open other apps, and the device comes
 back to the kiosk after a restart. You turn it on in a [configuration](CONFIGURATIONS.md), so every device that uses
@@ -13,7 +13,7 @@ mode](#leaving-kiosk-mode) · [Offline devices](#offline-devices) · [Troublesho
 ## Before you start
 
 - The device must be enrolled as **Device Owner** (the QR enrollment does this: see
-  [enrolling devices](../DEPLOY.md#first-login-and-enrolling-devices)). Without Device Owner the device reports kiosk
+  [enrolling devices](ENROLL.md)). Without Device Owner the device reports kiosk
   as not supported.
 - Any Android version MDMesh supports (7.0 or later) can run a kiosk. The **Buttons and system screens** settings
   below are applied on Android 9 and later only, except **Lock volume buttons (kiosk)**, which works on every version.

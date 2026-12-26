@@ -1,6 +1,6 @@
 # Releasing MDMesh
 
-<sub>[← README](README.md) · [Deploy](DEPLOY.md) · [Upgrading](docs/UPGRADING.md) · [Operations](docs/OPERATIONS.md) · [Structure](STRUCTURE.md) · [Contributing](CONTRIBUTING.md) · **Releasing**</sub>
+<sub>[← README](README.md) · [Install](docs/INSTALL.md) · [Upgrading](docs/UPGRADING.md) · [Operations](docs/OPERATIONS.md) · [Structure](STRUCTURE.md) · [Contributing](CONTRIBUTING.md) · **Releasing**</sub>
 
 **On this page:** [Release cycle](#release-cycle) · [What the release workflow does](#what-the-release-workflow-does)
 · [One-time setup](#one-time-setup-you-own-the-keys--do-this-offline) · [How a deployment trusts a
@@ -523,10 +523,10 @@ Anyone with write access to the repository can replace a release asset, without 
 | Path | What it trusts |
 |---|---|
 | The README's one-line command | Runs the latest release's asset as it is, so it trusts everyone with write access. |
-| DEPLOY.md's install block | Checks the asset before running it: the manifest's minisign signature against the release key, that the manifest is the latest release's, and the script's SHA-256 in its `files`. Only the private minisign key can make a script pass that. |
-| DEPLOY.md's unchecked shortcut | Takes the latest release's tag from GitHub's `/releases/latest` redirect, accepts it only if it is `/releases/tag/vX.Y.Z` (and stops otherwise), and runs `quickstart.sh` from `refs/tags/vX.Y.Z` on raw.githubusercontent.com: the full ref, so a branch with the same name can't stand in for the tag. |
+| docs/INSTALL.md's checked install | Checks the asset before running it: the manifest's minisign signature against the release key, that the manifest is the latest release's, and the script's SHA-256 in its `files`. Only the private minisign key can make a script pass that. |
+| docs/INSTALL.md's unchecked block | Takes the latest release's tag from GitHub's `/releases/latest` redirect, accepts it only if it is `/releases/tag/vX.Y.Z` (and stops otherwise), and runs `quickstart.sh` from `refs/tags/vX.Y.Z` on raw.githubusercontent.com: the full ref, so a branch with the same name can't stand in for the tag. |
 
-What the shortcut runs is therefore the commit that tag points at. The `v*` tag ruleset
+What the unchecked block runs is therefore the commit that tag points at. The `v*` tag ruleset
 ([setup step 4](#4-release-environment-and-tag-protection)) is what stops anyone outside its bypass list from creating,
 moving or deleting a `v*` tag.
 
@@ -538,10 +538,10 @@ accepts it.
 ### Where the key lives
 
 The quick start verifies the same signature with `openssl` against a copy of the key line in `quickstart.sh`, then
-the image digests and the downloaded files' SHA-256. DEPLOY.md carries the same key in its install block (`-P`).
+the image digests and the downloaded files' SHA-256. docs/INSTALL.md carries the same key in its checked block (`-P`).
 T0 (`scripts/release-manifest-check.sh`) fails if either differs from `release/minisign.pub`.
 
-**If you ever rotate the minisign key, update both copies (quickstart.sh, DEPLOY.md) in the same PR.**
+**If you ever rotate the minisign key, update both copies (quickstart.sh, docs/INSTALL.md) in the same PR.**
 
 ## Verifying a published release
 

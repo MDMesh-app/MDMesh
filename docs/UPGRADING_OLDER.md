@@ -1,6 +1,6 @@
 # Upgrade notes for 0.5.1 and older
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Older version notes**</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Older version notes**</sub>
 
 What to know when you update from, or through, 0.5.1 or an older release. For how to update, and the notes of later
 releases, see [Upgrading](UPGRADING.md). Read the notes of every release you are moving past.

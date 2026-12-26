@@ -1,6 +1,6 @@
 # Configurations
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · [Devices](DEVICES.md) · **Configurations** · [Kiosk mode](KIOSK.md)</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · [Devices](DEVICES.md) · **Configurations** · [Kiosk mode](KIOSK.md)</sub>
 
 A configuration is the set of apps, kiosk rules and restrictions a group of devices follows. Each device uses one
 configuration. When you change it, every device that uses it applies the change and reports the result for each
@@ -198,7 +198,7 @@ to set again and what replaces each one.
 
 | Devices | How |
 |---|---|
-| **New devices** | On the **Enroll** page, choose the **Configuration** before you share the QR code. The code is tied to that configuration ([enrolling devices](../DEPLOY.md#first-login-and-enrolling-devices)). |
+| **New devices** | On the **Enroll** page, choose the **Configuration** before you share the QR code. The code is tied to that configuration ([enrolling devices](ENROLL.md)). |
 | **Enrolled devices** | On **Devices**, use **Change configuration** in a device's menu, or select several devices and choose **Change configuration**. Pick the configuration and select **Move**. The device gets the new configuration's settings and installs the apps it doesn't have yet. |
 
 On the Configurations page, a link shows how many devices have no configuration, and leads to them.

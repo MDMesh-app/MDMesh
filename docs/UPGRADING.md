@@ -1,15 +1,15 @@
 # Upgrading MDMesh
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · **Upgrading** · [Operations](OPERATIONS.md) · [Structure](../STRUCTURE.md) · [Contributing](../CONTRIBUTING.md) · [Releasing](../RELEASING.md)</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · **Upgrading** · [Operations](OPERATIONS.md) · [Structure](../STRUCTURE.md) · [Contributing](../CONTRIBUTING.md) · [Releasing](../RELEASING.md)</sub>
 
 This page follows `main`, which can be ahead of the latest release: **Unreleased** holds the next release's notes.
 For the release you update to, read the page at [its tag](https://github.com/MDMesh-app/MDMesh/tags).
 
 | Install | Update with | One-click rollback |
 |---------|-------------|--------------------|
-| Quick start (Option A) | **Update** in the console, or automatic updates | Yes, from `/recovery` |
-| From source (Option B) | `./setup.sh --update` (from 0.4.x, first [move to 0.5.0 once](UPGRADING_OLDER.md#v050)) | Only with a registry `IMAGE_OWNER` ([below](#from-source-docker-installs)) |
-| Native (Option C) | `sudo ./setup.sh --update --native` (from 0.4.x, first [move to 0.5.0 once](UPGRADING_OLDER.md#v050)) | No |
+| Quick start | **Update** in the console, or automatic updates | Yes, from `/recovery` |
+| From source | `./setup.sh --update` (from 0.4.x, first [move to 0.5.0 once](UPGRADING_OLDER.md#v050)) | Only with a registry `IMAGE_OWNER` ([below](#from-source-docker-installs)) |
+| Native | `sudo ./setup.sh --update --native` (from 0.4.x, first [move to 0.5.0 once](UPGRADING_OLDER.md#v050)) | No |
 
 If an update failed, or you want to go back, see [Backups and recovery](RECOVERY.md).
 
@@ -68,6 +68,9 @@ An update runs exactly the images its signed manifest names: from 0.5.0 the supe
 A release whose manifest pins no digests, or pins them under another owner than `IMAGE_OWNER` (a fork's install
 following upstream releases), is refused with that reason, and nothing changes.
 
+The quick start pins them the same way from the first install, `SUPERVISOR_VERSION` included. `CURRENT_VERSION` names
+the release.
+
 ### The supervisor updates too
 
 From 0.7.0, an update moves the supervisor too. Once the new server is healthy, the update pins `SUPERVISOR_VERSION`
@@ -123,17 +126,30 @@ supervisor.
 ./setup.sh --update
 ```
 
-`--update` moves the clone to the newest signed release tag and runs its setup.sh (see
-[DEPLOY](../DEPLOY.md#option-b--from-source-clone--build)).
+`--update` moves the clone to the newest signed release tag and runs its setup.sh. The clone stays on a release tag, so
+don't `git pull`.
 
 `--update` needs `git`, `curl` and `openssl` 3.0+ (or an older `openssl` and `minisign`), and says which are missing
 before it does anything (Debian/Ubuntu: `sudo apt-get install git curl openssl`); as root with `--native` it installs
 them itself.
 
+### What --update does
+
+`--update` looks up the release tags, checks the newest release's signed manifest (as the quick start does, with the
+clone's `release/minisign.pub`) and that the commit it names is the one the tag points to. Then it fetches and checks
+out that commit and runs that release's setup.sh.
+
+- A newest tag whose release isn't published yet (GitHub answers 404) is skipped, saying so. Over an install it never
+  goes below the release the clone is on, and it tries at most the 5 newest tags.
+- If GitHub can't be reached (a timeout, DNS, TLS or a server error, each retried twice), it stops and changes nothing.
+- It also stops on a manifest that doesn't verify (or, from before 0.5.0, names no commit) and on local changes.
+
 ### From 0.4.x, or a clone ahead of the release
 
 `--update` was added in 0.5.0: a clone from 0.4.x moves to 0.5.0 once with
-`git fetch --tags && git checkout v0.5.0 && ./setup.sh --update` ([v0.5.0](UPGRADING_OLDER.md#v050)).
+`git fetch --tags && git checkout v0.5.0 && ./setup.sh --update` ([v0.5.0](UPGRADING_OLDER.md#v050)), whether it is on
+`main` or on a release tag. Git refuses the checkout if it would overwrite local changes, and `--update` stops on any it
+would carry along.
 
 A clone that is on `main` and already has `--update` can be ahead of the newest release: over an install, `--update`
 then stops rather than run older code. Wait for the next release and run it then, or pass `--allow-downgrade` to go to
@@ -206,7 +222,7 @@ stays stopped until a re-run finishes. Fix the cause, such as a full disk, and r
 
 - **Base URL:** kept from the last run (`base.url` in `ROOT.xml`). An interactive run offers it as the default, and
   `--update` and `-y` use it, even when it is `http://`. Set `BASE_URL` to change it; a new `http://` one also needs
-  `MDMESH_ALLOW_HTTP=1` ([why](../DEPLOY.md#option-c--native-no-docker)).
+  `MDMESH_ALLOW_HTTP=1` ([why](SETTINGS.md#native-installer-options)).
 - **Unattended (`--update`, `-y`):** never erases unless you set `REPLACE_DATA=yes`. It keeps the current port unless you set
   `HTTP_PORT`.
 - **Interrupted run:** run the same command again. It picks up where the last run stopped.
@@ -444,7 +460,7 @@ new admin password:
 - On a from-source Docker install, run `./setup.sh` in the clone.
 - On a native install, run `sudo ./setup.sh --update --native` in the clone.
 - On a quick start that stopped before it finished, run the quick start again with `MDMESH_DIR` set to its directory,
-  as its error says ([DEPLOY.md](../DEPLOY.md#option-a--quick-start-no-clone-published-images)).
+  as its error says ([The install stopped partway](INSTALL_PROBLEMS.md#the-install-stopped-partway)).
 
 Containers you started yourself on an empty database, without an installer, are in the same state: set the `admin`
 password by hand as below.

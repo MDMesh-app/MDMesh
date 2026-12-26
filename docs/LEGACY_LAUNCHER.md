@@ -1,6 +1,6 @@
 # Moving from the legacy launcher
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · [Devices](DEVICES.md) · [Configurations](CONFIGURATIONS.md) · [Kiosk mode](KIOSK.md) · **Moving from the legacy launcher**</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · [Devices](DEVICES.md) · [Configurations](CONFIGURATIONS.md) · [Kiosk mode](KIOSK.md) · **Moving from the legacy launcher**</sub>
 
 This page is for operators whose devices ran the legacy launcher (`com.hmdm.launcher`), the app devices ran before
 the MDMesh agent, or whose configurations came from the upstream project's database. It lists what to set again,
@@ -14,7 +14,7 @@ configurations that no MDMesh agent device or enrollment code uses
 ([the v0.5.1 notes](UPGRADING_OLDER.md#v051)).
 
 To move a device to the MDMesh agent, factory reset it. Then enroll it with the QR code on the **Enroll** page
-([First login and enrolling devices](../DEPLOY.md#first-login-and-enrolling-devices)).
+([Enroll your first device](ENROLL.md)).
 
 ## Settings to set again
 

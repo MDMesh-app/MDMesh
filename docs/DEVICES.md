@@ -1,8 +1,8 @@
 # Devices
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · **Devices** · [Configurations](CONFIGURATIONS.md) · [Kiosk mode](KIOSK.md)</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · **Devices** · [Configurations](CONFIGURATIONS.md) · [Kiosk mode](KIOSK.md)</sub>
 
-Once a device is enrolled ([enrolling devices](../DEPLOY.md#first-login-and-enrolling-devices)), the console shows
+Once a device is enrolled ([enrolling devices](ENROLL.md)), the console shows
 what it reports and lets you act on it.
 
 ## Find a device

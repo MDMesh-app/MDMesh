@@ -1,6 +1,6 @@
 # Server security
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Server security**</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Server security**</sub>
 
 How an MDMesh server limits sign-ins, checks what it installs, and keeps its keys. If you can't sign in during an
 attack, start at [During an attack](#during-an-attack). To report a vulnerability, see the [security
@@ -178,6 +178,30 @@ Delete the row in the `agentEnrollmentKey` table and restart the server. Devices
 device still inside its 24 h retry window gets a secret derived with the new key on its next retry, or recovers it on a
 refused check-in.
 
+## How an install is checked
+
+Before using anything from the release, the quick start checks its `manifest.json` against the release signing key
+(minisign format, checked with `openssl` 3.0+, or with `minisign` when that is installed).
+
+The signed manifest holds the image digests and the SHA-256 of the compose files, the seed and `install/lib/db.sh`,
+which come from the release's tag. A file that doesn't match stops the install.
+
+The trust root is `quickstart.sh` itself, which carries a copy of `release/minisign.pub`. How you ran it decides what
+you trust:
+
+| How you ran it | How the script was checked |
+|---|---|
+| [The checked install](INSTALL.md#check-the-script-before-it-runs) | Against the signed manifest, before it ran |
+| The one-line command | Taken on trust, as the release asset |
+| The block that runs it from the release's tag | Taken on trust, from that tag |
+
+The checked install downloads `quickstart.sh` and the signed manifest from the latest release. It checks the manifest's
+signature with `minisign` against the release key (the key line of `release/minisign.pub`), then that the manifest is
+that release's and that it holds `quickstart.sh`'s SHA-256. Only then does it run the script, with `MDMESH_VERSION` set
+to that release.
+
+A fork with its own signing key sets `MDMESH_RELEASE_PUBKEY` to the key line of its `release/minisign.pub`.
+
 ## Agent APK trust chain
 
 `setup.sh` and the native installer trust a release's agent APK only after three checks pass:
@@ -189,6 +213,16 @@ refused check-in.
 Then they put the APK's checksum in the enrollment QR. The native installer also hosts the APK at `/files/agent.apk`.
 It fetches the checkout's own release, or the latest when that isn't published; the updater does the same and keeps
 serving it.
+
+### The agent the server hands out
+
+One prebuilt agent APK works for every deployment. The server URL travels in the enrollment QR
+(`com.mdmesh.SERVER_URL`), not in the APK.
+
+The updater serves the agent of the release the server runs at `/files/agent.apk`, verified against that release's
+signed manifest. A server whose release isn't published, such as a development build, or has no agent in its manifest,
+gets the latest release's. If none is served, the Enroll page says so on Docker installs (a native install can host one
+there by hand).
 
 ### When a check fails
 

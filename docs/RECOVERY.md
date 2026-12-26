@@ -1,6 +1,6 @@
 # Backups and recovery
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Backups and recovery**</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Backups and recovery**</sub>
 
 How to get an MDMesh server or its data back: after an update that failed, or from a backup. Find what happened, and
 follow that section from its first line.

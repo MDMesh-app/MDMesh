@@ -58,7 +58,12 @@
         <foreach item="item" index="index" collection="apps"
                  open="" separator="," close="">
             (#{id}, #{item.id},
-            COALESCE(CAST(#{item.usedVersionId} AS INTEGER), CAST(#{item.latestVersion} AS INTEGER),
+            <!-- A configuration that follows the latest versions keeps its apps (other than Remove) on the latest,
+                 whatever version the save sends: a console opened before a new version would move them back. -->
+            COALESCE((SELECT applications.latestVersion FROM applications, configurations
+                      WHERE applications.id = #{item.id} AND configurations.id = #{id}
+                      AND configurations.autoUpdate IS TRUE AND CAST(#{item.action} AS INTEGER) &lt;&gt; 2),
+                     CAST(#{item.usedVersionId} AS INTEGER), CAST(#{item.latestVersion} AS INTEGER),
                      (SELECT latestVersion FROM applications WHERE id = #{item.id})),
             #{item.remove}, #{item.showIcon},
             #{item.action}, #{item.screenOrder}, #{item.keyCode}, #{item.bottom}, #{item.longTap})

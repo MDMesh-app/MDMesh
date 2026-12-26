@@ -1228,6 +1228,7 @@ function Editor({
             );
           }}
         />
+        {row('autoUpdate')}
         <details className="v2-cfged-apps__note">
           <summary>What On devices does</summary>
           <p>

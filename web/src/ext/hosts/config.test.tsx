@@ -280,6 +280,19 @@ describe('configuration sections: changes', () => {
   });
 });
 
+describe('follow latest versions', () => {
+  it('is off by default and saves as autoUpdate when switched on', async () => {
+    const { puts } = open({ config: { autoUpdate: false } });
+    await demoLabel();
+    const toggle = screen.getByRole('switch', { name: 'Follow latest versions' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(toggle);
+    await save();
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].autoUpdate).toBe(true);
+  });
+});
+
 describe('configuration sections: problems', () => {
   it('runs validate on Save: the problem shows in the toast and the section, blocks the save and the kiosk confirm', async () => {
     const { puts } = open({ config: { kioskMode: true, password: '4931' } });

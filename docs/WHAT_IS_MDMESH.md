@@ -42,7 +42,8 @@ reach over HTTPS.
 </picture>
 
 The agent opens every connection itself, so your server needs an address the devices can reach, but the devices don't
-need one. [How a configuration reaches devices](CONFIGURATIONS.md#how-a-configuration-reaches-devices) has the timing.
+need one. [How a configuration reaches devices](ASSIGN_CONFIGURATION.md#how-a-configuration-reaches-devices) has the
+timing.
 
 ## What it doesn't do
 

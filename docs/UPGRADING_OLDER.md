@@ -1,9 +1,9 @@
 # Upgrade notes for 0.5.1 and older
 
-<sub>[← README](../README.md) · [Install](INSTALL.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Older version notes**</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Updating](UPDATING.md) · [Operations](OPERATIONS.md) · **Older version notes**</sub>
 
 What to know when you update from, or through, 0.5.1 or an older release. For how to update, and the notes of later
-releases, see [Upgrading](UPGRADING.md). Read the notes of every release you are moving past.
+releases, see [Version notes](UPGRADING.md). Read the notes of every release you are moving past.
 
 ## Version notes
 
@@ -163,8 +163,9 @@ releases, see [Upgrading](UPGRADING.md). Read the notes of every release you are
   Don't run `--update` on a 0.4.x checkout: 0.4.x's setup.sh refuses it as an unknown option, and with `--native` it
   ignores it and installs 0.4.x again.
 - **Update the supervisor once, or updates stay unpinned.** Updates now run the images the signed release names, by
-  digest ([how](UPGRADING.md#quick-start-installs)). The supervisor you run does that, and server updates never replace
-  it, so one from before 0.5.0 applies 0.5.0 by tag and goes on applying every later release by tag, without a message.
+  digest ([how](UPDATE_DETAILS.md#what-an-update-runs)). The supervisor you run does that, and server updates never
+  replace it, so one from before 0.5.0 applies 0.5.0 by tag and goes on applying every later release by tag, without a
+  message.
   - **Quick start:** the command in the first point, before the update. If an old supervisor already applied 0.5.0
     and you keep 0.5.0, run `docker compose pull && docker compose up -d` in the install directory instead.
   - **From source with a registry `IMAGE_OWNER`:** the move to 0.5.0 above, even if you already applied 0.5.0 from
@@ -174,7 +175,7 @@ releases, see [Upgrading](UPGRADING.md). Read the notes of every release you are
     `IMAGE_OWNER=local` and native installs don't update from release images.
 - **New agent: 0.5.0.** Once the supervisor has downloaded it, **Settings → Agent rollout** offers it: pick a few canary
   devices, then promote it to everyone else. Most of this release's device features need it (see [Agent
-  compatibility](UPGRADING.md#agent-compatibility)); devices on older agents keep working. A device that takes it
+  compatibility](UPDATE_AGENT.md#agent-compatibility)); devices on older agents keep working. A device that takes it
   applies its configuration once more, as after every agent update.
 - **Live connection can take up to 5 minutes to come back after an outage (agent 0.5.0).** When the server has been
   unreachable for a while, a device's live connection can take up to 5 minutes to come back (it was up to 1 minute), so
@@ -265,7 +266,7 @@ releases, see [Upgrading](UPGRADING.md). Read the notes of every release you are
 The console is new: every page was rebuilt. This part is for everyone who runs MDMesh. Forks that change the console
 or add server plugins also read [v0.4.0 for forks](#v040-for-forks) below.
 
-- **Updating.** As the table on [Upgrading](UPGRADING.md) says: quick start, **Settings → Updates**; from
+- **Updating.** As the table on [Updating](UPDATING.md) says: quick start, **Settings → Updates**; from
   source, `./setup.sh --update`; native, `sudo ./setup.sh --update --native`. There is nothing new to set: no new `.env`
   setting or server parameter, and no supervisor update.
 - **The database update is automatic.** On start, the server adds:

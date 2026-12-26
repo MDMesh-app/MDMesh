@@ -1,6 +1,6 @@
 # Install problems
 
-<sub>[← README](../README.md) · [Install](INSTALL.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Install problems**</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Updating](UPDATING.md) · [Operations](OPERATIONS.md) · **Install problems**</sub>
 
 What to do when an install stops or refuses to start. Stuck on something else? Ask in
 [Discussions](https://github.com/MDMesh-app/MDMesh/discussions).

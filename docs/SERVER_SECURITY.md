@@ -1,6 +1,6 @@
 # Server security
 
-<sub>[← README](../README.md) · [Install](INSTALL.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Server security**</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Updating](UPDATING.md) · [Operations](OPERATIONS.md) · **Server security**</sub>
 
 How an MDMesh server limits sign-ins, checks what it installs, and keeps its keys. If you can't sign in during an
 attack, start at [During an attack](#during-an-attack). To report a vulnerability, see the [security

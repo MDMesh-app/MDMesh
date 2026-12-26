@@ -1,6 +1,6 @@
 # Your own proxy and edge rules
 
-<sub>[← README](../README.md) · [Install](INSTALL.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Your own proxy and edge rules**</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Updating](UPDATING.md) · [Operations](OPERATIONS.md) · **Your own proxy and edge rules**</sub>
 
 For a server whose HTTPS is done by a proxy you run, and for adding rules of your own to MDMesh's edge (Caddy). To
 install MDMesh, start at [Install MDMesh](INSTALL.md) and choose **3 Behind your own proxy**: this page has the answers
@@ -213,7 +213,7 @@ editor's lock file or a rule you set aside as `.office.caddy`) are skipped.
 
 `.env`'s `MDMESH_SITE_DIR` names the directory (an absolute path, so the updater mounts the same one). An install from
 before 0.6.0 gets it at its first `./setup.sh` run (from source), or as in
-[Upgrading, v0.6.0](UPGRADING.md#v060) (quick start).
+[Version notes, v0.6.0](UPGRADING.md#v060) (quick start).
 
 Updates and rollbacks never touch `site.d`, and the installers create it (with a short README). For example,
 `site.d/office-only.caddy`:

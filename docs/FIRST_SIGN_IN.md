@@ -31,6 +31,6 @@ The console has no password recovery, so keep the one you choose. See [Lost pass
 ## Give other people access
 
 Create an account for each person under **Settings → Users & roles**, instead of sharing **admin**. An account has a
-role, and can be limited to some device groups and configurations ([Console users and roles](USER_MANAGEMENT.md)).
+role, and can be limited to some device groups and configurations ([Accounts](USER_MANAGEMENT.md)).
 
 **Next:** [Enroll your first device](ENROLL.md)

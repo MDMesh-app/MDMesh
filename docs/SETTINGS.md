@@ -1,6 +1,6 @@
 # Settings
 
-<sub>[← README](../README.md) · [Install](INSTALL.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Settings**</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Updating](UPDATING.md) · [Operations](OPERATIONS.md) · **Settings**</sub>
 
 The settings of an MDMesh server: what each does, its default, and how to change it. To answer the installers' questions
 before they run, see [Answering the questions in advance](#answering-the-questions-in-advance).
@@ -107,21 +107,21 @@ number, and `SMTP_SSL` / `SMTP_STARTTLS` take `true`/`1` or `false`/`0`.
 | `IMAGE_OWNER` | `.env` | quick start `mdmesh-app`; from source `local` | GHCR owner (lowercase). `local` means built from the clone. |
 | `SERVER_VERSION`, `WEB_VERSION` | `.env` | the installed release | Image tags, without the `v` (`0.3.2`), or pinned by digest (`0.5.0@sha256:…`). Updates set them to the signed digests. |
 | `CURRENT_VERSION` | `.env`; native: `supervisor.env` | `0.0.0` | Running release, compared with GitHub's latest. Updates and rollbacks set it. |
-| `SUPERVISOR_VERSION` | `.env` | quick start: the installed release by digest | Supervisor image tag. When it is `latest` or a digest pin, each update moves it to the release's signed digest, and from 0.7.0 the supervisor then moves itself to that image ([Upgrading](UPGRADING.md#quick-start-installs)). Any other value is left alone. |
+| `SUPERVISOR_VERSION` | `.env` | quick start: the installed release by digest | Supervisor image tag. When it is `latest` or a digest pin, each update moves it to the release's signed digest, and from 0.7.0 the supervisor then moves itself to that image ([How updates work](UPDATE_DETAILS.md#the-supervisor-updates-too)). Any other value is left alone. |
 | `APPLY_SUPPORTED` | `.env` (native: always `0`) | `1` with a registry `IMAGE_OWNER`, else `0` | `1` shows one-click **Update**, `0` shows manual steps. |
-| `AUTO_UPDATE` | `.env` | `0` | `1` applies releases unattended ([details](UPGRADING.md#quick-start-installs)). |
+| `AUTO_UPDATE` | `.env` | `0` | `1` applies releases unattended ([details](UPDATING.md#quick-start-installs)). |
 | `HEALTH_TIMEOUT` | `.env` (not on native) | `180` | Seconds a new server gets to answer after an update or a rollback before it counts as failed ([more](#health_timeout)). |
 
 `./setup.sh` rewrites the version variables and `APPLY_SUPPORTED` from the clone on every run
-([Upgrading](UPGRADING.md#from-source-docker-installs)).
+([Updating](UPDATING.md#from-source-docker-installs)).
 
 #### HEALTH_TIMEOUT
 
 An update whose new server doesn't answer in time is rolled back. The value is at least `30`. A smaller value, `0`
 included, is ignored, and the supervisor's log says so: `0` doesn't mean "no limit".
 
-Raise it when a release's database update may take longer on your data. The updater reads it from `.env` when an
-update starts, so adding a line there is enough. Supervisors before 0.6.0 ignore it ([Upgrading](UPGRADING.md#v060)).
+Raise it when a release's database update may take longer on your data. The updater reads it from `.env` when an update
+starts, so adding a line there is enough. Supervisors before 0.6.0 ignore it ([Version notes](UPGRADING.md#v060)).
 
 #### GitHub token
 
@@ -218,7 +218,7 @@ checks it against the installers.
 ### Native installer options
 
 - **Base URL:** set `MDMESH_BASE_URL=https://mdm.example.com` to answer it in advance. `-y` requires it on a fresh
-  install; re-runs keep the current one unless you set it ([Upgrading](UPGRADING.md#native-installs)). The
+  install; re-runs keep the current one unless you set it ([How updates work](UPDATE_DETAILS.md#native-installs)). The
   installer stops on a new `http://` base URL: the agent on Android 9 and later can't reach it, and the address
   can't change once devices have enrolled. For a lab or test install, set `MDMESH_ALLOW_HTTP=1` to allow it.
 - **Port:** set `MDMESH_HTTP_PORT=9090` to answer it in advance. The default is the port the install already uses
@@ -228,7 +228,7 @@ checks it against the installers.
 - **Erase:** to wipe a native install, choose Erase or set `MDMESH_REPLACE_DATA=yes`. It backs up the database first.
 
 `--reset` is Docker-only, and `--native` ignores it. So is `--allow-downgrade`, except with `--update`, where it lets
-the clone go back to the newest release ([Upgrading](UPGRADING.md#from-source-docker-installs)). In Docker mode,
+the clone go back to the newest release ([Updating](UPDATING.md#from-source-docker-installs)). In Docker mode,
 setup.sh rejects options it doesn't know.
 
 The older names `BASE_URL`, `HTTP_PORT`, `REPLACE_DATA` and `ASSUME_YES` still work. Pass other settings, such as SMTP
@@ -253,7 +253,7 @@ letter or digit, and with dots, the last one starts with a letter.
 Nothing else is accepted: no spaces, quotes, `$`, `\`, `;` or `~`, no `user@`, no `?` or `#`, and no `%` escapes.
 
 A re-run or an update keeps the address the install already has, with a warning, when it only breaks a rule that is new
-in 0.7.0 ([Upgrading](UPGRADING.md#version-notes)).
+in 0.7.0 ([Version notes](UPGRADING.md#version-notes)).
 
 The native installer takes a new `http://` address only with `MDMESH_ALLOW_HTTP=1`, for a lab: the agent on Android 9
 and later can't reach it.

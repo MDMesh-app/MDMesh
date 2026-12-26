@@ -1,9 +1,9 @@
 # Operations
 
-<sub>[← README](../README.md) · [Install](INSTALL.md) · [Upgrading](UPGRADING.md) · **Operations** · [Structure](../STRUCTURE.md) · [Contributing](../CONTRIBUTING.md) · [Releasing](../RELEASING.md)</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Updating](UPDATING.md) · **Operations** · [Structure](../STRUCTURE.md) · [Contributing](../CONTRIBUTING.md) · [Releasing](../RELEASING.md)</sub>
 
 Running an MDMesh server day to day. To install it, see [Install MDMesh](INSTALL.md); to update it,
-[UPGRADING.md](UPGRADING.md); to restore a backup, [Backups and recovery](RECOVERY.md).
+see [Updating](UPDATING.md); to restore a backup, [Backups and recovery](RECOVERY.md).
 
 **On this page:** [Start and stop the stack](#start-and-stop-the-stack) · [The services of a native
 install](#the-services-of-a-native-install) · [Server logs](#server-logs) · [Access log](#access-log) · [Health
@@ -359,7 +359,7 @@ unused and safe to delete.
 Older native installs:
 
 - One from before v0.3.2 serves the console on the health-check paths until you [re-run the
-  installer](UPGRADING.md#native-installs).
+  installer](UPDATE_DETAILS.md#native-installs).
 - A pre-0.2.9 install that ran Tomcat as root may need `--no-backup` to uninstall, when `ROOT.xml` is gone or
   unreadable.
 

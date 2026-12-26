@@ -1,6 +1,6 @@
 # Releasing MDMesh
 
-<sub>[← README](README.md) · [Install](docs/INSTALL.md) · [Upgrading](docs/UPGRADING.md) · [Operations](docs/OPERATIONS.md) · [Structure](STRUCTURE.md) · [Contributing](CONTRIBUTING.md) · **Releasing**</sub>
+<sub>[← README](README.md) · [Install](docs/INSTALL.md) · [Updating](docs/UPDATING.md) · [Operations](docs/OPERATIONS.md) · [Structure](STRUCTURE.md) · [Contributing](CONTRIBUTING.md) · **Releasing**</sub>
 
 **On this page:** [Release cycle](#release-cycle) · [What the release workflow does](#what-the-release-workflow-does)
 · [One-time setup](#one-time-setup-you-own-the-keys--do-this-offline) · [How a deployment trusts a

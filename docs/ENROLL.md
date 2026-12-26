@@ -30,7 +30,7 @@ Anyone who has a batch code can enroll a device with it. **Stop all codes** on t
 works.
 
 To have devices join your Wi-Fi during setup, the page can put the network in the code
-([Enrollment settings](CONFIGURATIONS.md#enrollment)).
+([Enrollment settings](CONFIGURATION_SETTINGS.md#enrollment)).
 
 ## If the page shows a warning
 
@@ -46,7 +46,7 @@ If the page says no agent is served, the phone has nothing to install:
 You have a server and a managed device. From here:
 
 - [Configurations](CONFIGURATIONS.md): choose the apps and settings your devices get.
-- [Kiosk mode](KIOSK.md): lock a device to one app, or a few.
+- [Set up a kiosk](KIOSK.md): lock a device to one app, or a few.
 - [Devices](DEVICES.md): see what a device reports, and ring, lock or reset it.
 - [Backups and recovery](RECOVERY.md): be ready before you depend on it.
 

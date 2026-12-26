@@ -26,4 +26,4 @@ transactional and recorded in the audit log. Role descriptions survive list/edit
 Permission checks run on every server request. An open console refreshes its role when the tab becomes visible again
 or the page is reloaded, as in v0.4.0.
 
-**Next:** [Updating](UPGRADING.md)
+**Next:** [Updating](UPDATING.md)

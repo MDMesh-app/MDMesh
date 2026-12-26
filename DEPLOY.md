@@ -1,6 +1,6 @@
 # Deploying MDMesh
 
-<sub>[← README](README.md) · **Deploy** · [Install](docs/INSTALL.md) · [Upgrading](docs/UPGRADING.md) · [Operations](docs/OPERATIONS.md)</sub>
+<sub>[← README](README.md) · **Deploy** · [Install](docs/INSTALL.md) · [Updating](docs/UPDATING.md) · [Operations](docs/OPERATIONS.md)</sub>
 
 The install guide is split into five short pages. Start at the first, or go straight to
 [Install MDMesh](docs/INSTALL.md):
@@ -61,10 +61,10 @@ These sections moved. Old links to them land here.
 
 **Updating, running and securing the server**
 
-<a id="what---update-does"></a>[What --update does](docs/UPGRADING.md#what---update-does) ·
-<a id="a-clone-from-04x"></a>[A clone from 0.4.x](docs/UPGRADING.md#from-04x-or-a-clone-ahead-of-the-release) ·
-<a id="upgrade"></a>[Upgrade a native install](docs/UPGRADING.md#native-installs) ·
-<a id="updates-recovery-and-logs"></a>[Updates](docs/UPGRADING.md) ·
+<a id="what---update-does"></a>[What --update does](docs/UPDATE_DETAILS.md#what---update-does) ·
+<a id="a-clone-from-04x"></a>[A clone from 0.4.x](docs/UPDATING.md#from-04x-or-a-clone-ahead-of-the-release) ·
+<a id="upgrade"></a>[Upgrade a native install](docs/UPDATING.md#native-installs) ·
+<a id="updates-recovery-and-logs"></a>[Updates](docs/UPDATING.md) ·
 [Recovery](docs/RECOVERY.md) ·
 [Logs](docs/OPERATIONS.md#server-logs) ·
 <a id="run-the-stack"></a>[Run the stack](docs/OPERATIONS.md#start-and-stop-the-stack) ·

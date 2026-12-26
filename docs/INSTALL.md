@@ -120,7 +120,7 @@ writes `.env` (mode 600), builds the images, starts MDMesh, and prints the conso
 The password is shown only once, so save it.
 
 Run the same command to update later. The clone stays on a release tag, so don't `git pull`.
-[From-source updates](UPGRADING.md#from-source-docker-installs) explains what `--update` does.
+[How updates work](UPDATE_DETAILS.md#what---update-does) explains what `--update` does.
 
 <details>
 <summary>The agent in the QR code, and Arm64</summary>

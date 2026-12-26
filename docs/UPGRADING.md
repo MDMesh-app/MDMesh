@@ -1,280 +1,12 @@
-# Upgrading MDMesh
+# Version notes by release
 
-<sub>[← README](../README.md) · [Install](INSTALL.md) · **Upgrading** · [Operations](OPERATIONS.md) · [Structure](../STRUCTURE.md) · [Contributing](../CONTRIBUTING.md) · [Releasing](../RELEASING.md)</sub>
+<sub>[← README](../README.md) · [Updating](UPDATING.md) · [How updates work](UPDATE_DETAILS.md) · **Version notes** · [Older version notes](UPGRADING_OLDER.md)</sub>
+
+<a id="upgrading-mdmesh"></a>What to do, or to know, when you move past each release. Read the notes of every release you
+are moving past, then follow [Updating](UPDATING.md).
 
 This page follows `main`, which can be ahead of the latest release: **Unreleased** holds the next release's notes.
 For the release you update to, read the page at [its tag](https://github.com/MDMesh-app/MDMesh/tags).
-
-| Install | Update with | One-click rollback |
-|---------|-------------|--------------------|
-| Quick start | **Update** in the console, or automatic updates | Yes, from `/recovery` |
-| From source | `./setup.sh --update` (from 0.4.x, first [move to 0.5.0 once](UPGRADING_OLDER.md#v050)) | Only with a registry `IMAGE_OWNER` ([below](#from-source-docker-installs)) |
-| Native | `sudo ./setup.sh --update --native` (from 0.4.x, first [move to 0.5.0 once](UPGRADING_OLDER.md#v050)) | No |
-
-If an update failed, or you want to go back, see [Backups and recovery](RECOVERY.md).
-
-Before you update, read the [version notes](#version-notes) for each release you are moving past.
-
-Devices or configurations from the legacy launcher: [Moving from the legacy launcher](LEGACY_LAUNCHER.md) lists the
-settings to set again.
-
-**On this page:** [How updates work](#how-updates-work) · [Quick-start installs](#quick-start-installs) · [From-source
-Docker installs](#from-source-docker-installs) · [Native installs](#native-installs) · [Agent
-compatibility](#agent-compatibility) · [Version notes](#version-notes)
-
-## How updates work
-
-The **supervisor** offers only GitHub releases whose signed manifest verifies. On quick-start installs it also applies
-them: it backs up the database, then rolls back if the new version fails its health check (from 0.6.0's updater on,
-the edge must also stay up) ([settings](SETTINGS.md#updater-supervisor)).
-
-If no update shows up, see the `[verify]` line in `docker compose logs supervisor` (native:
-`journalctl -u mdmesh-supervisor`).
-
-### When an update skips a security fix
-
-Say this server runs 0.5.0, 0.5.1 fixed a security issue, and 0.6.0 is on offer. The console says so in amber:
-
-- the sidebar and Overview cards say the update "includes security fixes from 0.5.1 that this server is missing";
-- the Settings list marks Updates "Security fixes";
-- Settings → Updates names the releases and links their notes.
-
-The list is the signed manifest's `securityReleases` (every release whose changelog has a Security section), read only
-from a manifest that verified; the supervisor reports the skipped ones as `missedSecurity` in `/update/status` (signed
-in, or with the recovery token).
-
-Installing the offered release brings those fixes. It needs a 0.5.0 or later supervisor and releases from 0.5.0 on, so
-a 0.4.x server sees no warning on its way to 0.5.0.
-
-## Quick-start installs
-
-The install's admin (a super-admin, or the org admin of a single-customer install) selects **Review update** on the
-console's server-update card, then **Update server and console**. A failed update rolls back by itself.
-
-### Automatic updates
-
-**Automatic updates** (Settings, or `AUTO_UPDATE=1`) apply each release without a prompt.
-
-Once `/backups/auto.json` exists (the Settings switch, or any failed or rolled-back update, creates it), it wins over
-`AUTO_UPDATE`; change it in Settings. A release that failed, or that you rolled back from, is never applied
-automatically again (`autoSkipped` in `/update/status`, signed in or with the recovery token). **Update** still applies
-it by hand.
-
-### What an update runs
-
-An update runs exactly the images its signed manifest names: from 0.5.0 the supervisor pins `SERVER_VERSION` and
-`WEB_VERSION` in `.env` to their digests (`0.5.0@sha256:…`).
-
-A release whose manifest pins no digests, or pins them under another owner than `IMAGE_OWNER` (a fork's install
-following upstream releases), is refused with that reason, and nothing changes.
-
-The quick start pins them the same way from the first install, `SUPERVISOR_VERSION` included. `CURRENT_VERSION` names
-the release.
-
-### The supervisor updates too
-
-From 0.7.0, an update moves the supervisor too. Once the new server is healthy, the update pins `SUPERVISOR_VERSION`
-in `.env` to the release's supervisor by digest (`0.7.0@sha256:…`).
-
-The supervisor then starts a short-lived helper container, `<project>-supervisor-update` (`mdmesh-supervisor-update`
-on a quick start), which recreates the supervisor on that pin. `/recovery` is down for a few seconds meanwhile.
-
-If the new supervisor doesn't start, the helper puts the previous one back, and Settings → Updates says why. The
-helper writes what it did to `supervisor-update.log` in the install directory.
-
-A plain version you set in `SUPERVISOR_VERSION` by hand is left alone. Bump it yourself, then run
-`docker compose up -d supervisor` in the install directory.
-
-After a one-click update, the next `docker compose up -d` or `./setup.sh` on the host restarts the supervisor once, on
-the same version. The host's Docker Compose and the one in the supervisor image record the same settings differently.
-
-The helper is tested with Docker Engine on Linux. It is untested on Docker Desktop and with rootless Docker.
-
-### On 0.4.x, get the 0.5.0 supervisor first
-
-The supervisor you run decides whether updates are pinned, and how a rollback restores the database: one from before
-0.5.0 applies the 0.5.0 update by tag and can't roll it back.
-
-So on 0.4.x, get the 0.5.0 supervisor *before* you update ([v0.5.0](UPGRADING_OLDER.md#v050)); every update from then on
-is pinned. If you set `SUPERVISOR_VERSION` yourself, see [v0.5.0](UPGRADING_OLDER.md#v050).
-
-### Updating from 0.6.x
-
-A supervisor from before 0.7.0 can't update itself. A one-click update to 0.7.0 moves the server and the console, and
-only pins the new supervisor in `.env`. Settings → Updates then says the install runs an updater from before 0.7.0.
-
-The 0.6.x supervisor pins the new one only when `SUPERVISOR_VERSION` in `.env` is empty, `latest` or a digest. A plain
-version you set by hand stays as it is: bump it yourself before you start the supervisor.
-
-Start the pinned supervisor once. The preferred way is to move the database to [PostgreSQL 18](POSTGRESQL_18.md) now:
-its last step starts the whole stack, the new supervisor included. To move the database later, start only the new
-supervisor now, in the install directory:
-
-```bash
-docker compose up -d supervisor
-```
-
-From then on, each update moves the supervisor too.
-
-A from-source install that updated from the console starts the new supervisor with `./setup.sh --update`, once its
-database is on PostgreSQL 18. A native install needs no step: `sudo ./setup.sh --update --native` restarts its
-supervisor.
-
-## From-source Docker installs
-
-```bash
-./setup.sh --update
-```
-
-`--update` moves the clone to the newest signed release tag and runs its setup.sh. The clone stays on a release tag, so
-don't `git pull`.
-
-`--update` needs `git`, `curl` and `openssl` 3.0+ (or an older `openssl` and `minisign`), and says which are missing
-before it does anything (Debian/Ubuntu: `sudo apt-get install git curl openssl`); as root with `--native` it installs
-them itself.
-
-### What --update does
-
-`--update` looks up the release tags, checks the newest release's signed manifest (as the quick start does, with the
-clone's `release/minisign.pub`) and that the commit it names is the one the tag points to. Then it fetches and checks
-out that commit and runs that release's setup.sh.
-
-- A newest tag whose release isn't published yet (GitHub answers 404) is skipped, saying so. Over an install it never
-  goes below the release the clone is on, and it tries at most the 5 newest tags.
-- If GitHub can't be reached (a timeout, DNS, TLS or a server error, each retried twice), it stops and changes nothing.
-- It also stops on a manifest that doesn't verify (or, from before 0.5.0, names no commit) and on local changes.
-
-### From 0.4.x, or a clone ahead of the release
-
-`--update` was added in 0.5.0: a clone from 0.4.x moves to 0.5.0 once with
-`git fetch --tags && git checkout v0.5.0 && ./setup.sh --update` ([v0.5.0](UPGRADING_OLDER.md#v050)), whether it is on
-`main` or on a release tag. Git refuses the checkout if it would overwrite local changes, and `--update` stops on any it
-would carry along.
-
-A clone that is on `main` and already has `--update` can be ahead of the newest release: over an install, `--update`
-then stops rather than run older code. Wait for the next release and run it then, or pass `--allow-downgrade` to go to
-the release now. A clone still on a release branch (`release/vX.Y.Z`, squash-merged into the release) is not ahead:
-`--update` moves it on.
-
-### The backup before an update
-
-From 0.6.0, setup.sh dumps the database to `backups/` in the clone before it moves the install to another version, after
-it builds the new images. It stops before it changes the install when the build or the dump fails, with the clone left
-on the new release and `.env` still naming the version that runs
-([where the dumps go, what to do then, and how to restore one](RECOVERY.md#backups-and-restore)).
-
-The update to 0.6.0 is the first that takes this dump: it is 0.6.0's setup.sh that runs it.
-
-Don't use `docker compose up -d --build` alone: only setup.sh updates `CURRENT_VERSION` and the image tags from the
-checkout's release tag. Without a release tag, it keeps the old values and warns.
-
-### When setup.sh refuses to build
-
-With a registry `IMAGE_OWNER`, one-click Update and rollback work as on the quick start, and setup.sh refuses to
-build in two cases:
-
-- **Older checkout.** The checkout is older than the running `CURRENT_VERSION`, for example
-  `running 0.4.0, checkout is 0.3.1 — run ./setup.sh --update, or re-run with --allow-downgrade`. Run `./setup.sh --update`.
-  `--allow-downgrade` runs the older code on purpose, against the current database, which is not rolled back.
-- **No version.** setup.sh can't read a release tag (a source tarball, or tags not fetched). Build from a tagged
-  checkout, or pass `--allow-downgrade`. setup.sh then keeps the versions in `.env`; on a fresh install that is
-  `0.0.0`, so every release shows as an update.
-
-## Native installs
-
-```bash
-sudo ./setup.sh --update --native
-```
-
-From 0.4.x, move the clone to 0.5.0 once with
-`sudo git fetch --tags && sudo git checkout v0.5.0 && sudo ./setup.sh --update --native`
-([v0.5.0](UPGRADING_OLDER.md#v050)): 0.4.x has no `--update`.
-
-### What an update shows and keeps
-
-Over an install, `--update` asks nothing. It shows `MDMesh · native update, <from> → <to>` and keeps the data, the
-base URL and the port, as `-y` does.
-
-`<from>` is the release the install runs, as the install recorded it (`/etc/mdmesh/installed-version`, or for installs
-from before that record `CURRENT_VERSION` in `supervisor.env`), never the release the clone is on; `?` when it has
-neither. After a rollback with the installer of a release before 0.6.0, the record still names the newer release until
-the next run; that is cosmetic.
-
-From 0.5.0 it still asks once, because 0.5.0's `--update` doesn't tell the installer it is an update: it shows
-`This host runs v<from>; this clone is on v<to>` under its title. Add `-y` to skip the questions. If you answer no
-there, the install is unchanged but the clone is already on the new release: run `sudo ./setup.sh --update --native`
-again to finish.
-
-### A run without --update
-
-Run without `--update` (`sudo ./setup.sh --native`), the installer asks you to type `yes`, then for the base URL and
-the port, then to choose **Keep** (the default) or **Erase** (type `ERASE`). Keep runs migrations and leaves all data
-and the enrollment secret alone. Erase starts from an empty database.
-
-### The backup before an update
-
-Every run over existing data, Erase included, stops the server and writes a `pg_dump` to `/opt/mdmesh/backups/`
-([restore](RECOVERY.md#backups-and-restore)) before it changes the install. If the backup fails, nothing is updated or
-erased, and the server is started again if it was running (the installer says so when it isn't). The updater supervisor
-stays stopped until a re-run finishes. Fix the cause, such as a full disk, and run the installer again.
-
-### What carries over
-
-- **Base URL:** kept from the last run (`base.url` in `ROOT.xml`). An interactive run offers it as the default, and
-  `--update` and `-y` use it, even when it is `http://`. Set `BASE_URL` to change it; a new `http://` one also needs
-  `MDMESH_ALLOW_HTTP=1` ([why](SETTINGS.md#native-installer-options)).
-- **Unattended (`--update`, `-y`):** never erases unless you set `REPLACE_DATA=yes`. It keeps the current port unless you set
-  `HTTP_PORT`.
-- **Interrupted run:** run the same command again. It picks up where the last run stopped.
-- **Tomcat:** an update brings `/opt/mdmesh-tc` up to the release's Tomcat, downloaded from `archive.apache.org` before
-  the server or its data change; a host that can't reach it stops there. Its `conf/`, `logs/`, `bin/setenv.sh` and any
-  jars you added are kept. A tree without `bin/catalina.sh` (an extraction that never finished) gets the release's `conf/`.
-- **Going back with an older release's installer:** follow
-  [Go back to the previous release on a native install](RECOVERY.md#go-back-to-the-previous-release-on-a-native-install),
-  which also puts the database back. Tomcat stays on the newer version, which older releases run on too.
-- **Settings:** SMTP, `LEGACY_DEVICE_API`, `PROXY_ADDRESSES`, `AGENT_ADDRESSES`, `GITHUB_REPO` and `GITHUB_TOKEN` carry over from earlier runs, Erase
-  included. Pass one to change it; `GITHUB_TOKEN=` removes the token ([how](SETTINGS.md#updater-supervisor)). On the
-  first upgrade from v0.3.1 or older they are still kept, but that run's agent APK download can't read the old
-  settings file in time: pass `GITHUB_TOKEN` and `GITHUB_REPO` once more if that download needs them.
-
-## Agent compatibility
-
-Older agents keep working across server updates ([ADR 0009](adr/0009-agent-v1-contract-stability.md)). Updating the
-server doesn't update agents; roll them out from **Settings → Agent rollout** (shown once an agent APK is
-available).
-
-Agent 0.4.0 speaks protocol 1.5: it applies a configuration's connectivity mode, which older agents ignore. It also
-works with a 0.3.9 server.
-
-Agent 0.5.0 speaks protocol 1.11. It:
-
-- applies a configuration's Location services setting (1.6) and app permissions (1.7);
-- resumes an enrollment whose answer was lost (1.9: it sends an enroll attempt id, and gets back the device it already
-  created instead of a used-up code);
-- draws a kiosk background image with its fit and focal point (1.10);
-- takes **Clear PIN lockout** (1.11).
-
-Older agents report Location services unsupported, can't apply app permissions (their devices show as out of sync
-while a configuration has a rule), ignore the background image, and don't get Clear PIN lockout (the console disables
-it for a device on an older agent, and the server holds it from older agents).
-
-Agent 0.5.0 also works with a 0.4.0 server, which sends none of these and ignores the attempt id: an enrollment there
-works as before but can't be resumed.
-
-Agent 0.6.0 speaks protocol 1.12: after a long offline period it sends up to 500 kept events in a check-in and sends
-again the ones the server didn't take, and it reports how many a full buffer dropped.
-
-Agent 0.6.0 also works with a 0.5.x server, which takes the first 100 of a check-in's events: the agent then sends at
-most 100 at a time ([VERSIONING](../proto/VERSIONING.md)).
-
-Agent 0.7.0 speaks protocol 1.13: it blocks adding and removing accounts when a configuration says so, and reports
-when a configured kiosk waits for the setup wizard. Older agents report the accounts setting unsupported.
-
-A kiosk held for the setup wizard reports **Applied**, where agent 0.6.2 reported it deferred. Older servers and
-consoles ignore the new report ([VERSIONING](../proto/VERSIONING.md)).
-
-Downgrading the agent below 0.5.1 and upgrading again can bring back agent state removed meanwhile, such as a kiosk
-exited or credentials cleared while the older agent ran.
 
 ## Version notes
 
@@ -284,7 +16,7 @@ exited or credentials cleared while the older agent ran.
 <summary>The next release's notes. Open them when you update to it or to one of its release candidates.</summary>
 
 Update the server, then roll out agent 0.7.0 from **Settings → Agent rollout**. Older agents keep working
-([Agent compatibility](#agent-compatibility)).
+([Agent compatibility](UPDATE_AGENT.md#agent-compatibility)).
 
 From 0.6.x, in this order:
 
@@ -292,7 +24,7 @@ From 0.6.x, in this order:
    duplicate names.
 2. Update the server:
    - **Quick start:** select **Update** in the console. Then start the new supervisor once
-     ([Updating from 0.6.x](#updating-from-06x)), or move to PostgreSQL 18, whose last step starts it.
+     ([Updating from 0.6.x](UPDATING.md#updating-from-06x)), or move to PostgreSQL 18, whose last step starts it.
    - **From source:** run `./setup.sh --update`. It stops until the database is on PostgreSQL 18: run
      `scripts/pg-upgrade-18.sh`, then `./setup.sh --update` again ([PostgreSQL 18](POSTGRESQL_18.md)).
    - **Native:** run `sudo ./setup.sh --update --native`.
@@ -300,7 +32,7 @@ From 0.6.x, in this order:
 
 - **Updates move the supervisor too.** From 0.7.0, a one-click update ends with the release's supervisor running, with
   no command on the host. The update from 0.6.x to 0.7.0 is applied by the 0.6.x supervisor, which can't do that:
-  afterwards, start the new one once ([Updating from 0.6.x](#updating-from-06x)).
+  afterwards, start the new one once ([Updating from 0.6.x](UPDATING.md#updating-from-06x)).
 - **A stalled update or Roll back now ends with an error.** Once the 0.7.0 supervisor runs, an update gets 30 minutes
   to download its images and 5 minutes to start the new server, and a rollback 30 minutes to start the old one (it may
   download its images again). Before, a stalled download or start stayed "running", and Update and Roll back were
@@ -494,8 +226,8 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
   right only with the 0.6.4 supervisor, and a one-click update doesn't restart the supervisor.
 
   On a quick start, run `docker compose pull && docker compose up -d` after the update ([Quick-start
-  installs](#quick-start-installs)). From source, `./setup.sh --update` starts the 0.6.4 supervisor. Until it runs,
-  /recovery shows a Roll back that worked as a failed update.
+  installs](UPDATING.md#quick-start-installs)). From source, `./setup.sh --update` starts the 0.6.4 supervisor. Until it
+  runs, /recovery shows a Roll back that worked as a failed update.
 - **After a Roll back to 0.6.3 or earlier**, the console comes back as that release's and reads the Roll back the old
   way. Until the next update, Settings → Updates shows a failed update. The sidebar's update card and the Overview's
   Server card show "Update rolled back" with **Open recovery**. /recovery shows the Roll back right once the 0.6.4
@@ -535,7 +267,7 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
   `edit_device_app_settings` (seeded for Admin and Super-admin). A script that signs in with any other role (User,
   Observer or a custom role) and uses these routes needs that permission added to the role.
 - **Native installs download Tomcat 9.0.124** from `archive.apache.org` during the update. A host that can't reach it
-  stops before the server or its data change; allow it and run the update again ([Native installs](#native-installs)).
+  stops before the server or its data change; allow it and run the update again ([Native installs](UPDATING.md#native-installs)).
 
 ### v0.6.0
 
@@ -754,6 +486,28 @@ These sections moved. Old links to them land here.
 <a id="moving-again-after-going-back"></a>[Moving to 18 again after going back](POSTGRESQL_18.md#moving-again-after-going-back) ·
 <a id="afterwards"></a>[After the move](POSTGRESQL_18.md#afterwards) ·
 <a id="postgresql-on-a-native-install"></a>[PostgreSQL on a native install](POSTGRESQL_18.md#postgresql-on-a-native-install)
+
+**Updating**
+
+<a id="how-updates-work"></a>[How updates work](UPDATE_DETAILS.md) ·
+<a id="when-an-update-skips-a-security-fix"></a>[When an update skips a security fix](UPDATE_DETAILS.md#when-an-update-skips-a-security-fix) ·
+<a id="quick-start-installs"></a>[Quick-start installs](UPDATING.md#quick-start-installs) ·
+<a id="automatic-updates"></a>[Automatic updates](UPDATING.md#automatic-updates) ·
+<a id="what-an-update-runs"></a>[What an update runs](UPDATE_DETAILS.md#what-an-update-runs) ·
+<a id="the-supervisor-updates-too"></a>[The supervisor updates too](UPDATE_DETAILS.md#the-supervisor-updates-too) ·
+<a id="on-04x-get-the-050-supervisor-first"></a>[On 0.4.x, get the 0.5.0 supervisor first](UPDATING.md#on-04x-get-the-050-supervisor-first) ·
+<a id="updating-from-06x"></a>[Updating from 0.6.x](UPDATING.md#updating-from-06x) ·
+<a id="from-source-docker-installs"></a>[From-source Docker installs](UPDATING.md#from-source-docker-installs) ·
+<a id="what---update-does"></a>[What `--update` does](UPDATE_DETAILS.md#what---update-does) ·
+<a id="from-04x-or-a-clone-ahead-of-the-release"></a>[From 0.4.x, or a clone ahead of the release](UPDATING.md#from-04x-or-a-clone-ahead-of-the-release) ·
+<a id="the-backup-before-an-update"></a>[The backup before an update (from source)](UPDATE_DETAILS.md#the-backup-before-an-update) ·
+<a id="when-setupsh-refuses-to-build"></a>[When setup.sh refuses to build](UPDATE_DETAILS.md#when-setupsh-refuses-to-build) ·
+<a id="native-installs"></a>[Native installs](UPDATING.md#native-installs) ·
+<a id="what-an-update-shows-and-keeps"></a>[What an update shows and keeps](UPDATE_DETAILS.md#what-an-update-shows-and-keeps) ·
+<a id="a-run-without---update"></a>[A run without `--update`](UPDATE_DETAILS.md#a-run-without---update) ·
+<a id="the-backup-before-an-update-1"></a>[The backup before an update (native)](UPDATE_DETAILS.md#the-backup-before-an-update-1) ·
+<a id="what-carries-over"></a>[What carries over](UPDATE_DETAILS.md#what-carries-over) ·
+<a id="agent-compatibility"></a>[Agent compatibility](UPDATE_AGENT.md#agent-compatibility)
 
 **Older version notes**
 

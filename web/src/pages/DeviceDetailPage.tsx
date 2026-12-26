@@ -18,6 +18,7 @@ import {
   capabilityWaitText,
   listCommandHistory,
   queueCommand,
+  requiresActionDialog,
   syncConfigApps,
   type CommandHistoryItem,
   type CommandTemplateExt,
@@ -797,7 +798,7 @@ export function DeviceDetailPage() {
       openKiosk();
       return;
     }
-    if ((t.params && t.params.length > 0) || t.confirm) {
+    if (requiresActionDialog(t)) {
       setDialogSeq((n) => n + 1);
       setDialog(t);
       return;

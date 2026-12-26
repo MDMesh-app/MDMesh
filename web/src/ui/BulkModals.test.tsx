@@ -99,6 +99,7 @@ describe('bulk results say what happened', () => {
   it('is red, not green, when the server skipped every device', async () => {
     openBulk((p) => (p === '/private/agent/v1/bulk/commands' ? { queued: 0, skipped: [1, 2, 3, 4] } : null));
     fireEvent.click(await screen.findByRole('button', { name: 'Lock' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Lock 4 devices' }));
     expect(await screen.findByText('Queued for 0 devices (4 skipped).')).toBeTruthy();
     const t = await toast();
     expect(t?.className).toContain('err');
@@ -109,6 +110,7 @@ describe('bulk results say what happened', () => {
   it('is amber when the server skipped some devices', async () => {
     openBulk((p) => (p === '/private/agent/v1/bulk/commands' ? { queued: 3, skipped: [4] } : null));
     fireEvent.click(await screen.findByRole('button', { name: 'Lock' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Lock 4 devices' }));
     expect(await screen.findByText('Queued for 3 devices (1 skipped).')).toBeTruthy();
     expect((await toast())?.className).toContain('warn');
     await settled();
@@ -117,6 +119,7 @@ describe('bulk results say what happened', () => {
   it('is amber, and says why, when some devices don’t report they can run it yet', async () => {
     openBulk((p) => (p === '/private/agent/v1/bulk/commands' ? { queued: 4, skipped: [], withoutCapability: [3, 4] } : null));
     fireEvent.click(await screen.findByRole('button', { name: 'Lock' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Lock 4 devices' }));
     const t = (await screen.findByText(/^Queued for 4 devices\./)).closest('.toast');
     expect(t?.className).toContain('warn');
     expect(t?.textContent).toContain('2 devices’ agents don’t report that they can do this yet.');
@@ -318,5 +321,56 @@ describe('bulk Install app', () => {
     expect(await screen.findByText('Player → 4 devices.')).toBeTruthy();
     await settled();
     expect(sent.map((b) => [b.command.type, JSON.parse(b.command.payload).versionCode])).toEqual([['app.install', 1200]]);
+  });
+});
+
+describe('disruptive bulk actions ask before queueing', () => {
+  it.each([
+    ['Lock', 'Lock device?', 'Lock 4 devices', 'device.lock'],
+    ['Exit kiosk', 'Exit kiosk mode?', 'Exit kiosk 4 devices', 'kiosk.exit'],
+  ])('%s shows the target count and waits for confirmation before queueing', async (label, title, confirmLabel, commandType) => {
+    const sent: Array<{ deviceIds: number[]; command: { type: string } }> = [];
+    openBulk((p, init) => {
+      if (p === '/private/agent/v1/bulk/commands') {
+        sent.push(JSON.parse(String(init?.body)));
+        return { queued: 4, skipped: [] };
+      }
+      return null;
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: label }));
+    const dialog = await screen.findByRole('dialog', { name: title });
+    expect(dialog.textContent).toContain('This will run on 4 devices.');
+    expect(sent).toEqual([]);
+
+    // Backing out queues nothing.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('button', { name: label })).toBeTruthy();
+    expect(sent).toEqual([]);
+
+    // Confirming queues the bulk command.
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    fireEvent.click(await screen.findByRole('button', { name: confirmLabel }));
+    expect(await screen.findByText('Queued for 4 devices.')).toBeTruthy();
+    await settled();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].deviceIds).toEqual([1, 2, 3, 4]);
+    expect(sent[0].command.type).toBe(commandType);
+  });
+
+  it('queues a parameterless safe action (Ring) immediately with no confirmation step', async () => {
+    const sent: Array<{ command: { type: string } }> = [];
+    openBulk((p, init) => {
+      if (p === '/private/agent/v1/bulk/commands') {
+        sent.push(JSON.parse(String(init?.body)));
+        return { queued: 4, skipped: [] };
+      }
+      return null;
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ring' }));
+    expect(await screen.findByText('Queued for 4 devices.')).toBeTruthy();
+    await settled();
+    expect(sent.map((s) => s.command.type)).toEqual(['device.ring']);
   });
 });

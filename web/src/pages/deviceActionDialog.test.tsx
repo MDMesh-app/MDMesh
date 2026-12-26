@@ -129,4 +129,58 @@ describe('a remote action’s dialog', () => {
     expect(document.activeElement).toBe(ring);
     await settled();
   });
+
+  it('asks for confirmation before sending Lock from the device header', async () => {
+    const sent: Array<{ type: string }> = [];
+    stubApi((path, init) => {
+      if (String(path).endsWith('/commands') && init?.method === 'POST') {
+        sent.push(JSON.parse(String(init.body)));
+        return { id: 42, status: 'pending' };
+      }
+      return api(path, init);
+    });
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1' });
+    const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
+    const lock = bar.getByRole('button', { name: 'Lock' });
+    await waitFor(() => expect(usable(lock)).toBe(true), LOAD);
+
+    fireEvent.click(lock);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Lock device?' }, LOAD);
+    expect(sent).toEqual([]);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Lock device?' })).toBeNull());
+    expect(sent).toEqual([]);
+
+    fireEvent.click(lock);
+    const confirmDialog = await screen.findByRole('alertdialog', { name: 'Lock device?' }, LOAD);
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Lock' }));
+    await waitFor(() => expect(sent).toHaveLength(1), LOAD);
+    expect(sent[0].type).toBe('device.lock');
+    await settled();
+  });
+
+  it('asks for confirmation before sending Exit kiosk from Remote actions', async () => {
+    const sent: Array<{ type: string }> = [];
+    stubApi((path, init) => {
+      if (String(path).endsWith('/commands') && init?.method === 'POST') {
+        sent.push(JSON.parse(String(init.body)));
+        return { id: 43, status: 'pending' };
+      }
+      return api(path, init);
+    });
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1' });
+    const card = within(await screen.findByRole('region', { name: 'Remote actions' }, LOAD));
+    const exitKiosk = card.getByRole('button', { name: 'Exit kiosk' });
+    await waitFor(() => expect(usable(exitKiosk)).toBe(true), LOAD);
+
+    fireEvent.click(exitKiosk);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Exit kiosk mode?' }, LOAD);
+    expect(sent).toEqual([]);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Exit kiosk' }));
+    await waitFor(() => expect(sent).toHaveLength(1), LOAD);
+    expect(sent[0].type).toBe('kiosk.exit');
+    await settled();
+  });
 });

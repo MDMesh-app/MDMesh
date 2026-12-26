@@ -19,7 +19,7 @@ type CoreRailGroup = keyof typeof ORDER.deviceRailGroup;
 export interface CoreDeviceParts {
   tabs: Record<CoreTab, ReactNode>;
   rail: Record<CoreRailGroup, KeyValueItem[]>;
-  /** Activity's count: events and commands of the last 24 hours. */
+  /** Activity's count: the events and commands it lists. */
   activityCount: string | undefined;
 }
 

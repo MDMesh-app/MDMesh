@@ -1,16 +1,11 @@
 import { useEffect, useRef } from 'react';
+import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { cx } from './cx';
 import './LocationMap.css';
 import type { LocationFix } from '../api/deviceLocations';
-import { fmtDateTime } from './format';
-import { arrowSegments, showPoints, type Pt } from './locationTrail';
-
-/** On screen: arrows on segments from 20 px long, 72 px apart; a dot per fix once their median gap is 14 px. */
-const ARROW_MIN_PX = 20;
-const ARROW_SPACING_PX = 72;
-const POINT_GAP_PX = 14;
+import { fmtCoords, fmtDateTime } from './format';
 
 /**
  * The console's icons (icons.tsx) as markup, for the controls Leaflet draws itself: IconPlus, its minus, and
@@ -27,8 +22,31 @@ export const MAP_ICONS = {
   close: svg(16, ['M18 6 6 18', 'm6 6 12 12']),
 };
 
-/** A fix's popup: the console's popover, no tip, a few px off its marker. */
-const POPUP: L.PopupOptions = { offset: [0, 12], closeButton: true };
+/** The gap between an opened popup and the map's edges, and under the zoom buttons (px). */
+const POPUP_GAP = 5;
+
+/**
+ * A fix's popup: the console's popover, no tip, a few px off its marker. The map pans until it is in view and below the
+ * zoom buttons, which would cover its text. LocationMap.css keeps it no wider than the map.
+ */
+function popupOptions(map: L.Map): L.PopupOptions {
+  const zoom = map.getContainer().querySelector<HTMLElement>('.leaflet-control-zoom');
+  const top = zoom ? zoom.offsetTop + zoom.offsetHeight : 0;
+  return { offset: [0, 12], closeButton: true, autoPanPadding: [POPUP_GAP, POPUP_GAP], autoPanPaddingTopLeft: [POPUP_GAP, top + POPUP_GAP] };
+}
+
+const timeMessages = defineMessages<{ latestAt: { time: string }; oldestAt: { time: string } }>({
+  latestAt: { id: 'device.locationMap.latestAt', defaultMessage: 'Latest {time}' },
+  oldestAt: { id: 'device.locationMap.oldestAt', defaultMessage: 'Oldest {time}' },
+});
+const messages = defineMessages({
+  keyLatest: { id: 'device.locationMap.keyLatest', defaultMessage: 'Latest' },
+  keyAccuracy: { id: 'device.locationMap.keyAccuracy', defaultMessage: 'Accuracy' },
+  keyEarlier: { id: 'device.locationMap.keyEarlier', defaultMessage: 'Earlier fixes' },
+});
+
+/** The time beside the latest and the oldest fix: always shown, on the side with room. */
+const TIME_TIP: L.TooltipOptions = { permanent: true, className: 'v2-locmap__time' };
 
 /** A text-only popup body (never parsed as HTML). */
 function popupText(text: string): HTMLElement {
@@ -37,61 +55,64 @@ function popupText(text: string): HTMLElement {
   return el;
 }
 
-/** A fix's popup: which end it is (if one), when, how accurate, from which provider. */
+/** A fix's popup: which end it is (if one), when, how accurate, from which provider, and where. */
 function popupFor(f: LocationFix, role?: string): HTMLElement {
   return popupText(
     (role ? `${role} · ` : '') +
       fmtDateTime(f.capturedAt) +
       (f.accuracy != null ? ` · ±${Math.round(f.accuracy)} m` : '') +
-      (f.provider ? ` · ${f.provider}` : ''),
+      (f.provider ? ` · ${f.provider}` : '') +
+      ` · ${fmtCoords(f)}`,
   );
+}
+
+/** A fix's time on the map: the time alone for a fix from today, with the day for an older one. */
+function timeLabel(ms: number): string {
+  const d = new Date(ms);
+  const today = d.toDateString() === new Date().toDateString();
+  return d.toLocaleString(undefined, {
+    ...(today ? {} : { month: 'short', day: 'numeric' }),
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 /** A map and what is drawn on it (LocationMap's mapRef). */
 interface MapState {
   map: L.Map;
-  /** The path and its two ends. */
+  /** The fixes and their connector. */
   layer: L.LayerGroup;
-  /** What depends on the view (the arrows and the fixes' dots), redrawn after every zoom and pan. */
-  zoomed: { dots: L.LayerGroup; arrows: L.LayerGroup; draw: () => void };
   /** The fixes drawn last (count and newest), and the fitKey the view was last fitted for (null: never fitted). */
   drawn: string | null;
   fitted: { key: string | number | undefined } | null;
 }
 
-/** A direction arrow: a notched arrowhead pointing right, turned to its segment (colours in the CSS). */
-function arrowIcon(angle: number): L.DivIcon {
-  return L.divIcon({
-    className: 'v2-locmap__arrow',
-    // Turned by an SVG transform attribute, not an inline style, which a CSP style-src would block.
-    html: `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path transform="rotate(${angle.toFixed(1)} 8 8)" d="M3 3 L14 8 L3 13 L6 8 Z"/></svg>`,
-    iconSize: [16, 16],
-  });
-}
-
 /**
  * Leaflet + OpenStreetMap breadcrumb map. Not in the barrel (it pulls in Leaflet): import it from '../ui/LocationMap'.
- * `fixes` are newest-first as the API returns them. The path is drawn oldest to newest as a dark line on a white
- * casing (3:1 on any tile, mapContrast.test.ts), with arrows along it for the direction, a ring at the oldest fix and
- * a solid dot at the latest, and a key under the map. Each fix's own dot shows only while fixes sit far enough apart
- * not to crowd, so zoomed out the path stays a clean line; every dot opens a popup. Colours are set by the CSS
- * (tokens). SVG and div markers only: no image assets, no bundler icon-path issues.
+ * `fixes` are newest-first as the API returns them. Every fix is a dot at every zoom, joined oldest to newest by a
+ * dashed line on a white casing; the latest is a ring over its accuracy circle, and the latest and the oldest carry
+ * their times. Every mark opens a popup, and a key under the map says what they are. The marks keep 3:1 on any tile
+ * (mapContrast.test.ts); their colours are set by the CSS (tokens). SVG markers only: no image assets.
  *
- * The map fits the path on its first draw and when `fitKey` changes (the time range); a reload that brings new fixes
- * redraws the path but keeps the user's pan and zoom, and one that brings the same fixes (same count, same newest)
- * changes nothing. `className` goes on the outer box (the map and its key).
+ * `muted` greys the tiles so the fixes lead; off, the tiles keep OpenStreetMap's colours. The map fits the fixes on its
+ * first draw and when `fitKey` changes (the time range); a reload that brings new fixes redraws them but keeps the
+ * user's pan and zoom, and one that brings the same fixes (same count, same newest) changes nothing. `className` goes
+ * on the outer box (the map and its key).
  */
 export function LocationMap({
   fixes,
   label,
   className,
   fitKey,
+  muted = false,
 }: {
   fixes: LocationFix[];
   label: string;
   className?: string;
   fitKey?: string | number;
+  muted?: boolean;
 }) {
+  const intl = useIntl();
   const elRef = useRef<HTMLDivElement>(null);
   /**
    * The map and everything drawn on it, made and dropped together: a map made again (StrictMode runs effects twice,
@@ -129,23 +150,17 @@ export function LocationMap({
         // tile policy requires. Send the origin only (never the console path), as browsers do by default.
         referrerPolicy: 'strict-origin-when-cross-origin',
       }).addTo(map);
-      // Over the path (overlayPane, 400), under the popups: the arrows, then the oldest and latest markers.
-      map.createPane('v2-trail-arrows').style.zIndex = '450';
+      // Over the connector (overlayPane, 400), under the popups: the fixes, the latest on top.
       map.createPane('v2-trail-ends').style.zIndex = '460';
-      const zoomed = { dots: L.layerGroup().addTo(map), arrows: L.layerGroup().addTo(map), draw: () => {} };
-      map.on('moveend', () => zoomed.draw());
-      mapRef.current = { map, layer: L.layerGroup().addTo(map), zoomed, drawn: null, fitted: null };
+      mapRef.current = { map, layer: L.layerGroup().addTo(map), drawn: null, fitted: null };
     }
     const state = mapRef.current;
-    const { map, layer, zoomed } = state;
+    const { map, layer } = state;
     const drawn = `${fixes.length}:${fixes[0]?.id ?? ''}:${fixes[0]?.capturedAt ?? ''}`;
     const fit = !state.fitted || state.fitted.key !== fitKey;
     if (drawn === state.drawn && !fit) return;
     state.drawn = drawn;
     layer.clearLayers();
-    zoomed.dots.clearLayers();
-    zoomed.arrows.clearLayers();
-    zoomed.draw = () => {};
 
     if (!fixes.length) {
       map.setView([20, 0], 2);
@@ -154,59 +169,41 @@ export function LocationMap({
     }
     const chrono = [...fixes].reverse();
     const pts = chrono.map((f) => L.latLng(f.lat, f.lon));
+    const latest = fixes[0];
     const line = { interactive: false, lineCap: 'round', lineJoin: 'round', opacity: 1 } as const;
-    L.polyline(pts, { ...line, className: 'v2-locmap__halo', weight: 8 }).addTo(layer);
-    L.polyline(pts, { ...line, className: 'v2-locmap__line', weight: 4 }).addTo(layer);
-    // Rings 2 px, the dots' 1.5 px: the console icons' strokes, a size up for the map.
-    const end = { pane: 'v2-trail-ends', weight: 2, fillOpacity: 1 };
-    if (chrono.length > 1) {
-      L.circleMarker(pts[0], { ...end, className: 'v2-locmap__oldest', radius: 6 })
-        // A DOM node, not a string: Leaflet renders popup strings as HTML, and `provider` comes from the device.
-        .bindPopup(popupFor(chrono[0], 'Oldest'), POPUP)
+    L.polyline(pts, { ...line, className: 'v2-locmap__halo', weight: 5 }).addTo(layer);
+    L.polyline(pts, { ...line, className: 'v2-locmap__line', weight: 2, dashArray: '2 6' }).addTo(layer);
+    if (latest.accuracy != null && latest.accuracy > 0) {
+      L.circle(pts[pts.length - 1], { radius: latest.accuracy, className: 'v2-locmap__acc', weight: 1, interactive: false })
         .addTo(layer);
     }
-    L.circleMarker(pts[pts.length - 1], { ...end, className: 'v2-locmap__latest', radius: 8 })
-      .bindPopup(popupFor(fixes[0], 'Latest'), POPUP)
+    // A popup is a DOM node, not a string: Leaflet renders popup strings as HTML, and `provider` comes from the device.
+    const dot = { pane: 'v2-trail-ends', fillOpacity: 1 };
+    const popup = popupOptions(map);
+    // The two times point away from each other, so they don't cover one another when a device has hardly moved.
+    const latestAbove = latest.lat >= chrono[0].lat;
+    for (let i = 0; i < chrono.length - 1; i++) {
+      const m = L.circleMarker(pts[i], { ...dot, className: 'v2-locmap__point', radius: 4, weight: 1.5 })
+        .bindPopup(popupFor(chrono[i], i === 0 ? 'Oldest' : undefined), popup)
+        .addTo(layer);
+      if (i === 0) m.bindTooltip(intl.formatMessage(timeMessages.oldestAt, { time: timeLabel(chrono[0].capturedAt) }), { ...TIME_TIP, direction: latestAbove ? 'bottom' : 'top' });
+    }
+    // The latest: a ring with a white casing, so it keeps 3:1 on any tile, its accuracy circle included.
+    L.circleMarker(pts[pts.length - 1], { ...dot, className: 'v2-locmap__casing', radius: 9, weight: 7, interactive: false })
       .addTo(layer);
-
-    // The dots are rebuilt only when they come or go (a pan must not close a dot's open popup); the arrows after
-    // every move, for the part of the path in and near the view (zoomed in on a long trail there would be thousands).
-    let dotsShown = false;
-    zoomed.draw = () => {
-      const z = map.getZoom();
-      const px: Pt[] = pts.map((p) => map.project(p, z));
-      const dots = showPoints(px, POINT_GAP_PX);
-      if (dots !== dotsShown) {
-        dotsShown = dots;
-        zoomed.dots.clearLayers();
-        for (let i = 1; dots && i < chrono.length - 1; i++) {
-          L.circleMarker(pts[i], { className: 'v2-locmap__point', radius: 3.5, weight: 1.5, fillOpacity: 1 })
-            .bindPopup(popupFor(chrono[i]), POPUP)
-            .addTo(zoomed.dots);
-        }
-      }
-      zoomed.arrows.clearLayers();
-      const view = map.getPixelBounds().pad(0.25);
-      for (const a of arrowSegments(px, ARROW_MIN_PX, ARROW_SPACING_PX, { min: view.min!, max: view.max! })) {
-        L.marker(map.unproject([a.x, a.y], z), {
-          icon: arrowIcon(a.angle),
-          pane: 'v2-trail-arrows',
-          interactive: false,
-          keyboard: false,
-        }).addTo(zoomed.arrows);
-      }
-    };
+    L.circleMarker(pts[pts.length - 1], { ...dot, className: 'v2-locmap__latest', radius: 9, weight: 3 })
+      .bindPopup(popupFor(latest, 'Latest'), popup)
+      .bindTooltip(intl.formatMessage(timeMessages.latestAt, { time: timeLabel(latest.capturedAt) }), { ...TIME_TIP, direction: latestAbove ? 'top' : 'bottom', className: 'v2-locmap__time v2-locmap__time--latest' })
+      .addTo(layer);
     if (fit) {
       state.fitted = { key: fitKey };
-      // Not animated: the view is final at once, and its moveend draws the arrows and dots for it.
-      map.fitBounds(L.latLngBounds(pts), { padding: [32, 32], maxZoom: 17, animate: false });
-    } else {
-      zoomed.draw();
+      // Not animated: the view is final at once. Room around the fixes for the time labels.
+      map.fitBounds(L.latLngBounds(pts), { padding: [48, 48], maxZoom: 17, animate: false });
     }
     // The container is sized by layout after first paint; recompute so the tiles fill it.
     const t = setTimeout(() => map.invalidateSize(), 0);
     return () => clearTimeout(t);
-  }, [fixes, fitKey]);
+  }, [fixes, fitKey, intl]);
 
   useEffect(
     () => () => {
@@ -217,36 +214,36 @@ export function LocationMap({
   );
 
   const trail = fixes.length > 1;
+  const accuracy = fixes[0]?.accuracy != null && fixes[0].accuracy > 0;
   return (
-    <div className={cx('v2-locmap-wrap', className)}>
+    <div className={cx('v2-locmap-wrap', muted && 'v2-locmap-wrap--muted', className)}>
       <div ref={elRef} className="v2-locmap" role="region" aria-label={label} />
-      {/* What the marks mean (each fix's time is in its popup and in the list below). */}
+      {/* What the marks mean (each fix's time and accuracy are in its popup and in the list). */}
       <ul className="v2-locmap-key" aria-label="Map key">
         {/* Swatches on the console's 16 px icon grid, drawn as the marks on the map. */}
-        {trail ? (
-          <li>
-            <svg className="v2-locmap-key__swatch" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path className="v2-locmap-key__halo" d="M2 8h12" />
-              <path className="v2-locmap-key__line" d="M2 8h12" />
-              <path className="v2-locmap-key__arrow" d="M5.5 4.5 L12 8 L5.5 11.5 L7.5 8 Z" />
-            </svg>
-            Path, oldest to latest
-          </li>
-        ) : null}
-        {trail ? (
-          <li>
-            <svg className="v2-locmap-key__swatch" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <circle className="v2-locmap-key__oldest" cx="8" cy="8" r="4.5" />
-            </svg>
-            Oldest
-          </li>
-        ) : null}
         <li>
           <svg className="v2-locmap-key__swatch" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <circle className="v2-locmap-key__latest" cx="8" cy="8" r="5.5" />
+            <circle className="v2-locmap-key__latest" cx="8" cy="8" r="5" />
           </svg>
-          Latest
+          <FormattedMessage {...messages.keyLatest} />
         </li>
+        {accuracy ? (
+          <li>
+            <svg className="v2-locmap-key__swatch" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <circle className="v2-locmap-key__acc" cx="8" cy="8" r="6.5" />
+            </svg>
+            <FormattedMessage {...messages.keyAccuracy} />
+          </li>
+        ) : null}
+        {trail ? (
+          <li>
+            <svg className="v2-locmap-key__swatch" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path className="v2-locmap-key__line" d="M1 8h14" />
+              <circle className="v2-locmap-key__point" cx="8" cy="8" r="3" />
+            </svg>
+            <FormattedMessage {...messages.keyEarlier} />
+          </li>
+        ) : null}
       </ul>
     </div>
   );

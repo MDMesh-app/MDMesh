@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { FormattedMessage } from 'react-intl';
 import type { Application } from '../../api/applications';
 import type { ConfigApp } from '../../api/configurations';
 import { DEFAULT_SEGMENTS, flagOffValue, type FieldDef } from '../../data/configFields';
@@ -102,6 +103,7 @@ export function FieldControl({ def, value, stored, onChange, disabled, labelId, 
           />
         );
       }
+      const unset = def.options?.find((o) => o.value === def.unsetAs);
       return (
         <Select
           {...aria}
@@ -110,7 +112,13 @@ export function FieldControl({ def, value, stored, onChange, disabled, labelId, 
           disabled={disabled}
           onChange={(e) => onChange(e.target.value === '' ? null : numeric ? Number(e.target.value) : e.target.value)}
         >
-          <option value="">—</option>
+          <option value="">
+            {unset ? (
+              <FormattedMessage id="configs.field.unsetDefault" defaultMessage="{option} (default)" values={{ option: unset.label }} />
+            ) : (
+              '—'
+            )}
+          </option>
           {def.options?.map((o) => (
             <option key={String(o.value)} value={String(o.value)}>
               {o.label}

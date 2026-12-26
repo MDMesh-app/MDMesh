@@ -1,12 +1,13 @@
 /* Location breadcrumb map (LocationMap.tsx). z-index 0 keeps Leaflet's panes under the sticky page chrome. Leaflet's
-   own chrome (zoom buttons, attribution, popups) is redrawn on the console's tokens. The OpenStreetMap tiles keep their
-   colours (the owner's call): only the dark theme dims them a little so the map doesn't glare. The element is Leaflet's
-   container itself (.leaflet-container). */
+   own chrome (zoom buttons, attribution, popups) is redrawn on the console's tokens. The tiles are greyed (Muted, the
+   default) or keep OpenStreetMap's colours (Standard), and the dark theme dims them a little so the map doesn't glare.
+   The element is Leaflet's container itself (.leaflet-container). */
 .v2 .v2-locmap {
   height: clamp(280px, 50vh, 460px);
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-control);
   overflow: hidden;
+  container-type: inline-size; /* a popup is never wider than the map */
   z-index: 0;
   background: var(--surface-2);
   font-family: var(--font-sans);
@@ -21,33 +22,58 @@
   gap: var(--space-2);
 }
 
-/* The path: a dark line on a white casing, and its markers, in --map-trail / --map-halo (the same in both themes: the
-   tiles stay light). CSS wins over the colours Leaflet writes as SVG attributes. */
-.v2 .v2-locmap .v2-locmap__halo {
+/* The fixes: dots in --map-trail on a white edge, joined by a dashed line on a white casing; the latest a ring in
+   --map-latest between white, over its accuracy circle (the same in both themes: the tiles stay light). CSS wins over
+   the colours Leaflet writes as SVG attributes. */
+.v2 .v2-locmap .v2-locmap__halo,
+.v2 .v2-locmap .v2-locmap__casing {
   stroke: var(--map-halo);
 }
 .v2 .v2-locmap .v2-locmap__line {
   stroke: var(--map-trail);
 }
-.v2 .v2-locmap .v2-locmap__point,
-.v2 .v2-locmap .v2-locmap__latest {
+.v2 .v2-locmap .v2-locmap__point {
   stroke: var(--map-halo);
   fill: var(--map-trail);
 }
-.v2 .v2-locmap .v2-locmap__oldest {
-  stroke: var(--map-trail);
+.v2 .v2-locmap .v2-locmap__casing,
+.v2 .v2-locmap .v2-locmap__latest {
   fill: var(--map-halo);
 }
-.v2 .v2-locmap .v2-locmap__arrow svg {
-  display: block;
-  overflow: visible;
+.v2 .v2-locmap .v2-locmap__latest {
+  stroke: var(--map-latest);
 }
-.v2 .v2-locmap .v2-locmap__arrow path {
-  fill: var(--map-trail);
-  stroke: var(--map-halo);
-  stroke-width: 1.5px;
-  stroke-linejoin: round;
-  paint-order: stroke;
+.v2 .v2-locmap .v2-locmap__acc {
+  stroke: var(--map-latest);
+  fill: var(--map-latest);
+  fill-opacity: 0.14;
+}
+
+/* The latest and the oldest fix's times: a small label on the surface, beside its mark, with no pointer. */
+.v2 .v2-locmap .v2-locmap__time {
+  padding: 0 var(--space-1);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-chip);
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: var(--elev-map-control);
+  font-family: var(--font-sans);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.v2 .v2-locmap .v2-locmap__time::before {
+  display: none;
+}
+.v2 .v2-locmap .v2-locmap__time--latest {
+  font-weight: var(--weight-medium);
+}
+.v2 .v2-locmap .leaflet-tooltip-bottom.v2-locmap__time {
+  margin-top: var(--space-3);
+}
+.v2 .v2-locmap .leaflet-tooltip-top.v2-locmap__time {
+  margin-top: calc(-1 * var(--space-3));
 }
 
 /* The key under the map: a meta line (the card's "24 fixes · latest" type), each entry a 16 px swatch on the icon
@@ -73,40 +99,45 @@
   flex: 0 0 auto;
   overflow: visible;
 }
-.v2 .v2-locmap-key__halo {
-  fill: none;
-  stroke: var(--map-halo);
-  stroke-width: 5px;
-  stroke-linecap: round;
+.v2 .v2-locmap-key__latest {
+  fill: var(--map-halo);
+  stroke: var(--map-latest);
+  stroke-width: 2.5px;
+}
+.v2 .v2-locmap-key__acc {
+  fill: var(--map-latest);
+  fill-opacity: 0.14;
+  stroke: var(--map-latest);
+  stroke-width: 1px;
 }
 .v2 .v2-locmap-key__line {
   fill: none;
-  stroke: var(--map-trail);
-  stroke-width: 2.5px;
+  stroke: var(--text-2);
+  stroke-width: 1.5px;
+  stroke-dasharray: 2 3;
   stroke-linecap: round;
 }
-.v2 .v2-locmap-key__arrow {
-  fill: var(--map-trail);
-  stroke: var(--map-halo);
+.v2 .v2-locmap-key__point {
+  fill: var(--text-2);
+  stroke: var(--surface);
   stroke-width: 1.5px;
-  stroke-linejoin: round;
-  paint-order: stroke;
-}
-.v2 .v2-locmap-key__oldest {
-  fill: var(--map-halo);
-  stroke: var(--map-trail);
-  stroke-width: 2px;
-}
-.v2 .v2-locmap-key__latest {
-  fill: var(--map-trail);
-  stroke: var(--map-halo);
-  stroke-width: 2px;
 }
 
-/* Dark theme: the coloured tiles, gently dimmed. */
+/* The tiles: Standard keeps OpenStreetMap's colours, Muted greys them; the dark theme dims both. mapContrast.test.ts
+   reads these filters and checks the fixes against every tile fill under them. */
+.v2 .v2-locmap .leaflet-tile-pane {
+  transition: filter var(--dur-micro) var(--ease);
+}
 [data-theme='dark'] .v2 .v2-locmap .leaflet-tile-pane,
 .v2[data-theme='dark'] .v2-locmap .leaflet-tile-pane {
   filter: brightness(0.82);
+}
+.v2 .v2-locmap-wrap--muted .v2-locmap .leaflet-tile-pane {
+  filter: grayscale(1) contrast(0.9) brightness(1.04);
+}
+[data-theme='dark'] .v2 .v2-locmap-wrap--muted .v2-locmap .leaflet-tile-pane,
+.v2[data-theme='dark'] .v2-locmap-wrap--muted .v2-locmap .leaflet-tile-pane {
+  filter: grayscale(1) contrast(0.8) brightness(0.86);
 }
 
 /* Zoom in / out: the console's small icon buttons (Button.css .v2-iconbtn--sm) with its plus and minus icons, two
@@ -199,6 +230,9 @@
 }
 .v2 .v2-locmap .leaflet-popup-content {
   margin: var(--space-2) var(--space-8) var(--space-2) var(--space-3); /* room for the close button */
+  /* Leaflet sets a width of up to 300 px. On a narrower map the text wraps, with these margins and a gap at each edge. */
+  overflow-wrap: anywhere;
+  max-width: calc(100cqw - var(--space-3) - var(--space-8) - 2 * var(--space-2));
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
 }

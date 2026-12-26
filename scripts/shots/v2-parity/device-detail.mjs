@@ -15,7 +15,7 @@ async function page(opts = {}) {
   const p = await ctx.newPage();
   p.on('console', (m) => { if (m.type() === 'error' && !/tile\.openstreetmap|fonts\.g/.test(m.text() + (m.location()?.url ?? '')) && !(allowNetErrors && /Failed to load resource/.test(m.text()))) errors.push(m.text()); });
   p.on('pageerror', (e) => errors.push(String(e)));
-  p.on('requestfailed', (r) => { if (!/tile\.openstreetmap|fonts\.g/.test(r.url()) && !allowNetErrors) console.log('requestfailed', r.url().slice(0, 100)); });
+  p.on('requestfailed', (r) => { if (!/tile\.openstreetmap|fonts\.g/.test(r.url()) && !allowNetErrors) console.log('requestfailed', r.failure()?.errorText, r.url().slice(0, 100)); });
   const posts = [];
   p.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('/rest/')) posts.push({ url: r.url(), body: r.postData() }); });
   p.posts = posts;
@@ -349,6 +349,45 @@ const sub = (p) => p.locator('.v2-device-id__sub').textContent();
   await x.context().close();
 }
 
+// On a phone a fix's popup stays inside the map, with its close button in reach and all of its text in view: the latest
+// fix's in the middle, and an earlier one's at the top, where the zoom buttons are.
+for (const width of [390, 320]) {
+  const x = await page({ viewport: { width, height: 844 } });
+  await x.context().route('**/rest/private/agent/v1/devices/*/locations*', (r) =>
+    json(r, [
+      { lat: 24.7136, lon: 46.6753, accuracy: 1234, provider: 'network', capturedAt: now - 120_000 },
+      { lat: 24.7236, lon: 46.6653, accuracy: 1234, provider: 'network', capturedAt: now - 600_000 },
+      { lat: 24.7036, lon: 46.6853, accuracy: 1234, provider: 'network', capturedAt: now - 900_000 },
+    ]));
+  await x.goto(`${base}/devices/WH-SCAN-07?tab=location`);
+  await x.locator('.v2-locmap__latest').waitFor({ timeout: 12000 });
+  for (const [which, mark, coords] of [['the latest', '.v2-locmap__latest', '24.71360, 46.67530'], ['the top', '.v2-locmap__point >> nth=1', '24.72360, 46.66530']]) {
+    await x.locator(mark).dispatchEvent('click');
+    // The map pans to it, and the popup before it fades out: look until it is the only one and right, for up to 6 s.
+    const seen = () => x.evaluate((text) => {
+      const open = document.querySelectorAll('.leaflet-popup');
+      if (open.length !== 1 || !open[0].textContent.includes(text)) return { open: open.length };
+      const box = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+      const [map, pop, close] = ['.v2-locmap', '.leaflet-popup-content-wrapper', '.leaflet-popup-close-button'].map(box);
+      const at = (px, py, sel) => !!document.elementFromPoint(px, py)?.closest(sel);
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector('.leaflet-popup-content'));
+      return {
+        inside: pop.left >= map.left && pop.right <= map.right && pop.top >= map.top && pop.bottom <= map.bottom,
+        closes: at(close.left + close.width / 2, close.top + close.height / 2, '.leaflet-popup-close-button'),
+        reads: [...range.getClientRects()].every((r) =>
+          [0, 0.25, 0.5, 0.75, 1].every((k) => at(r.left + 1 + (r.width - 2) * k, r.top + r.height / 2, '.leaflet-popup-content'))),
+      };
+    }, coords);
+    let s = await seen();
+    for (let i = 0; i < 60 && !(s.inside && s.closes && s.reads); i++) { await x.waitForTimeout(100); s = await seen(); }
+    ok(s.inside && s.closes && s.reads, `${width}: ${which} fix’s popup is inside the map, its close button and text in the clear (${JSON.stringify(s)})`);
+  }
+  await x.locator('.leaflet-popup-close-button').click({ timeout: 4000 }).catch(() => {});
+  ok(await gone(x.locator('.leaflet-popup-content')), `${width}: its close button closes it`);
+  await x.context().close();
+}
+
 // A → B navigation race: A's answers arrive late (and different); B's page must keep B's device and data.
 // (The shell remounts the page per path today, which already drops A's answers; this guards the page itself.)
 async function spaGo(p, path) {
@@ -396,7 +435,7 @@ for (const slowLookup of [true, false]) {
   await ctx.close();
 }
 
-// The same race within one page: a slow automatic location load answered after a newer on-demand Refresh is dropped.
+// The same race within one page: a slow automatic location load answered after a newer one (another range) is dropped.
 {
   const f = await page();
   let calls = 0;
@@ -411,7 +450,7 @@ for (const slowLookup of [true, false]) {
   await f.goto(`${base}/devices/WH-SCAN-07`);
   await heading(f);
   await f.getByRole('tab', { name: 'Location' }).click();
-  await f.locator('.v2-device-loc').getByRole('button', { name: 'Refresh' }).click();
+  await f.locator('.v2-device-loc').getByRole('radio', { name: '24h' }).click();
   await f.getByText('48.85837, 2.29448').waitFor({ timeout: 4000 }).catch(() => {});
   await sleep(3000);
   const rail = await f.locator('.v2-device-rail').textContent();

@@ -165,6 +165,9 @@
   "configs.editor.blocked.uploading": {
     "defaultMessage": "The background image is still uploading."
   },
+  "configs.field.unsetDefault": {
+    "defaultMessage": "{option} (default)"
+  },
   "configuration.editor.reach": {
     "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
   },
@@ -291,6 +294,36 @@
   "device.kiosk.setupWait.waiting": {
     "defaultMessage": "Waiting for setup to finish"
   },
+  "device.location.coordinates": {
+    "defaultMessage": "Coordinates"
+  },
+  "device.location.list": {
+    "defaultMessage": "Locations ({count})"
+  },
+  "device.location.tiles": {
+    "defaultMessage": "Map tiles"
+  },
+  "device.location.tilesMuted": {
+    "defaultMessage": "Muted"
+  },
+  "device.location.tilesStandard": {
+    "defaultMessage": "Standard"
+  },
+  "device.locationMap.keyAccuracy": {
+    "defaultMessage": "Accuracy"
+  },
+  "device.locationMap.keyEarlier": {
+    "defaultMessage": "Earlier fixes"
+  },
+  "device.locationMap.keyLatest": {
+    "defaultMessage": "Latest"
+  },
+  "device.locationMap.latestAt": {
+    "defaultMessage": "Latest {time}"
+  },
+  "device.locationMap.oldestAt": {
+    "defaultMessage": "Oldest {time}"
+  },
   "device.presence.syncUnchecked": {
     "defaultMessage": "configuration sync could not be checked"
   },
@@ -303,6 +336,36 @@
   },
   "device.retryApply.notSent": {
     "defaultMessage": "Not sent"
+  },
+  "device.sync.failed": {
+    "defaultMessage": "Sync failed"
+  },
+  "device.sync.noCheckIn": {
+    "defaultMessage": "No check-in yet"
+  },
+  "device.sync.noCheckInBody": {
+    "defaultMessage": "No check-in from {number} has shown up after a minute. It syncs when it checks in."
+  },
+  "device.sync.now": {
+    "defaultMessage": "Sync now"
+  },
+  "device.sync.requested": {
+    "defaultMessage": "Sync requested"
+  },
+  "device.sync.requestedBody": {
+    "defaultMessage": "{number} checks in now."
+  },
+  "device.sync.stage.applying": {
+    "defaultMessage": "Applying"
+  },
+  "device.sync.stage.checkedIn": {
+    "defaultMessage": "Checked in"
+  },
+  "device.sync.stage.sending": {
+    "defaultMessage": "Sending"
+  },
+  "device.sync.stage.waiting": {
+    "defaultMessage": "Waiting"
   },
   "devices.bulk.blocked.configuration": {
     "defaultMessage": "Pick a configuration."
@@ -543,6 +606,9 @@
     "defaultMessage": "Updated",
     "description": "Freshness card row label"
   },
+  "overview.rollout.stalled": {
+    "defaultMessage": "Stalled: newer than the server ({server})"
+  },
   "overview.subtitle.offlineCheckFailed": {
     "defaultMessage": "{count, plural, one {# device is} other {# devices are}} offline. Configuration sync could not be checked."
   },
@@ -557,6 +623,9 @@
   },
   "overview.sync.fromLast": {
     "defaultMessage": "From the last check"
+  },
+  "rollout.stalled": {
+    "defaultMessage": "This rollout is stalled: agent {version} is newer than the server ({server}), so the updater won’t give it to devices. {finishing, select, true {Finish} other {Cancel}} the rollout, or update the server to {version}."
   },
   "settings.nav.updates.rollingBack": {
     "defaultMessage": "Rolling back"

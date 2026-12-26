@@ -1,15 +1,14 @@
-import { useId, useState, type ReactNode } from 'react';
-import { FormattedMessage, useIntl } from 'react-intl';
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import type { CommandHistoryItem } from '../api/commands';
 import type { DeviceEvent } from '../api/events';
 import type { LocationFix } from '../api/deviceLocations';
 import type { TelemetrySnapshot } from '../api/telemetry';
 import { DO_NOT_TRACK_HINT } from '../api/locationTracking';
-import { fmtDateTime } from '../ui/format';
+import { fmtCoords, fmtDateTime } from '../ui/format';
 import {
   ActivityList,
   ActivityRow,
-  Button,
   Callout,
   Card,
   CardHeader,
@@ -23,13 +22,13 @@ import {
   IconEnterKiosk,
   IconExitKiosk,
   IconHistory,
+  IconChevronDown,
   IconInfo,
   IconLock,
   IconNetwork,
   IconPin,
   IconPower,
   IconPulse,
-  IconSync,
   IconTrash,
   Grid,
   GridCell,
@@ -39,11 +38,11 @@ import {
   SkeletonRows,
   RelativeTime,
   Segmented,
-  Table,
   type KeyValueItem,
 } from '../ui';
 import { CommandsCard } from './DeviceDetailControl';
 import { LocationMap } from '../ui/LocationMap';
+import { field, useSavedView } from '../data/useSavedView';
 import { eventDetail, eventLabel } from '../data/deviceActivity';
 import { setupWaitMessages } from '../data/kiosk';
 import {
@@ -185,7 +184,7 @@ const GROUPS: Array<{ title: string; rows: RowSpec[] }> = [
         render: (s) => {
           const l = cleanLocation(s.dynamic.location);
           if (!l) return undefined;
-          const bits = [`${l.lat.toFixed(5)}, ${l.lon.toFixed(5)}`];
+          const bits = [fmtCoords(l)];
           if (l.accuracyM != null) bits.push(`±${Math.round(l.accuracyM)} m`);
           if (l.provider) bits.push(providerLabel(l.provider) ?? l.provider);
           if (l.capturedAt) bits.push(fmtDateTime(l.capturedAt));
@@ -436,6 +435,85 @@ export function ActivityTab({
    Location history (classic LocationPanel)
    =============================================================================================================== */
 
+/** The Location tab's saved look: the map's tiles greyed (the default) or in OpenStreetMap's colours. */
+type MapBase = 'muted' | 'standard';
+const locationMessages = defineMessages({
+  muted: { id: 'device.location.tilesMuted', defaultMessage: 'Muted' },
+  standard: { id: 'device.location.tilesStandard', defaultMessage: 'Standard' },
+  tiles: { id: 'device.location.tiles', defaultMessage: 'Map tiles' },
+});
+const listMessages = defineMessages<{ title: { count: number } }>({
+  title: { id: 'device.location.list', defaultMessage: 'Locations ({count})' },
+});
+const coordsMessage = defineMessages({
+  label: { id: 'device.location.coordinates', defaultMessage: 'Coordinates' },
+});
+const parseLocationView = (raw: unknown): { base: MapBase } => ({
+  base: field(raw, 'base') === 'standard' ? 'standard' : 'muted',
+});
+
+const fixKey = (f: LocationFix) => f.id ?? f.capturedAt;
+
+/**
+ * Every fix, newest first; picking a row shows its coordinates under it. Up to 500 rows, so they share one tab stop:
+ * the arrow keys, Home and End move between them.
+ */
+function LocationList({ fixes, labelledBy }: { fixes: LocationFix[]; labelledBy: string }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const [focused, setFocused] = useState<number | null>(null);
+  const stop = fixes.some((f) => fixKey(f) === focused) ? focused : fixKey(fixes[0]);
+  const onKeyDown = (e: KeyboardEvent<HTMLOListElement>) => {
+    const rows = [...e.currentTarget.querySelectorAll('button')];
+    const at = rows.findIndex((r) => r === document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    rows[Math.min(Math.max(to, 0), rows.length - 1)].focus();
+  };
+  return (
+    // Focusable: it scrolls, and a keyboard must reach every fix (2.1.1).
+    <ol tabIndex={0} aria-labelledby={labelledBy} onKeyDown={onKeyDown}>
+      {fixes.map((f, i) => {
+        const key = fixKey(f);
+        const open = key === picked;
+        return (
+          <li key={key} className={i === 0 ? 'is-latest' : undefined}>
+            <span className="v2-device-loclist__mark" aria-hidden="true" />
+            <button
+              type="button"
+              className="v2-device-loclist__row"
+              aria-expanded={open}
+              tabIndex={key === stop ? 0 : -1}
+              onFocus={() => setFocused(key)}
+              onClick={() => setPicked(open ? null : key)}
+            >
+              <span className="v2-device-loclist__when">{fmtDateTime(f.capturedAt)}</span>
+              <span className="v2-device-loclist__meta">
+                {[
+                  f.accuracy != null ? `±${Math.round(f.accuracy)} m` : null,
+                  f.provider || null,
+                  i === 0 ? 'Latest' : i === fixes.length - 1 ? 'Oldest' : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || DASH}
+              </span>
+              <IconChevronDown />
+            </button>
+            {open ? (
+              <span className="v2-device-loclist__coords">
+                <span className="v2-visually-hidden">
+                  <FormattedMessage {...coordsMessage.label} />{' '}
+                </span>
+                {fmtCoords(f)}
+              </span>
+            ) : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export function LocationTab({
   fixes,
   error,
@@ -448,38 +526,55 @@ export function LocationTab({
   fixes: LocationFix[] | null;
   error: string | null;
   doNotTrack: boolean | null;
+  /** Loads the fixes again: the error's Retry (a check-in reloads them on its own). */
   onRefresh: () => void;
   refreshing: boolean;
   /** Hours back from now; 0 is All. */
   range: number;
   onRangeChange: (hours: number) => void;
 }) {
+  const intl = useIntl();
   const titleId = useId();
+  const listId = useId();
   const inRange = rangePhrase(range);
-  // The list mounts only while it is open (up to 500 fixes).
-  const [listOpen, setListOpen] = useState(false);
+  const [view, setView] = useSavedView('device-location', parseLocationView);
+  const map = fixes && fixes.length > 0;
   return (
     <Card aria-labelledby={titleId} gap={16} className="v2-device-loc">
+      {/* No Refresh: the fixes reload on every check-in. The title and the range share a line, the count runs under the
+          title, and the map's tiles switch under the range. */}
       <CardHeader
+        className="v2-device-loc__head"
         title="Location history"
         titleId={titleId}
+        subtitle={
+          fixes ? (
+            <>
+              {fixesCount(fixes.length, range)}
+              {fixes[0] ? (
+                <>
+                  {' · latest '}
+                  <RelativeTime value={fixes[0].capturedAt} />
+                </>
+              ) : null}
+            </>
+          ) : undefined
+        }
         actions={
           <>
             <Segmented size="sm" aria-label="Time range" options={LOCATION_RANGES} value={range} onChange={onRangeChange} />
-            {fixes ? (
-              <span className="v2-device-meta">
-                {fixesCount(fixes.length, range)}
-                {fixes[0] ? (
-                  <>
-                    {' · latest '}
-                    <RelativeTime value={fixes[0].capturedAt} />
-                  </>
-                ) : null}
-              </span>
+            {map ? (
+              <Segmented
+                size="sm"
+                aria-label={intl.formatMessage(locationMessages.tiles)}
+                options={[
+                  { value: 'muted', label: intl.formatMessage(locationMessages.muted) },
+                  { value: 'standard', label: intl.formatMessage(locationMessages.standard) },
+                ]}
+                value={view.base}
+                onChange={(v) => setView({ base: v as MapBase })}
+              />
             ) : null}
-            <Button size="sm" icon={<IconSync />} disabled={refreshing} onClick={onRefresh}>
-              Refresh
-            </Button>
           </>
         }
       />
@@ -506,34 +601,23 @@ export function LocationTab({
           Wake the device, or switch it to Accurate location mode.
         </EmptyState>
       ) : null}
-      {fixes && fixes.length > 0 ? (
-        <LocationMap
-          fixes={fixes}
-          fitKey={range}
-          label={`Map of the device’s ${inRange ? `locations in ${inRange}` : 'recent locations'}`}
-        />
-      ) : null}
-      {fixes && fixes.length > 0 ? (
-        // The map's points open their details on a pointer only; the same fixes as text, for keyboards and screen
-        // readers (2.1.1, 1.1.1).
-        <details className="v2-device-loclist" onToggle={(e) => setListOpen(e.currentTarget.open)}>
-          <summary>Locations as a list ({fixes.length})</summary>
-          {listOpen ? (
-            <Table<LocationFix>
-              aria-label="Reported locations"
-              edge={0}
-              rowPad={10}
-              rows={fixes}
-              rowKey={(f) => f.id ?? f.capturedAt}
-              columns={[
-                { key: 'when', header: 'When', cell: (f) => fmtDateTime(f.capturedAt) },
-                { key: 'where', header: 'Position', cell: (f) => <span className="v2-mono">{`${f.lat.toFixed(5)}, ${f.lon.toFixed(5)}`}</span> },
-                { key: 'acc', header: 'Accuracy', cell: (f) => (f.accuracy != null ? `±${Math.round(f.accuracy)} m` : DASH) },
-                { key: 'src', header: 'Source', cell: (f) => f.provider || DASH },
-              ]}
-            />
-          ) : null}
-        </details>
+      {map ? (
+        // The map's marks open their details on a pointer only; the same fixes as text beside it, for keyboards and
+        // screen readers (2.1.1, 1.1.1). From 1100 px the list sits beside the map, as tall as it, and scrolls.
+        <div className="v2-device-loc__body">
+          <LocationMap
+            fixes={fixes}
+            fitKey={range}
+            muted={view.base === 'muted'}
+            label={`Map of the device’s ${inRange ? `locations in ${inRange}` : 'recent locations'}`}
+          />
+          <section className="v2-device-loclist" aria-labelledby={listId}>
+            <h3 id={listId} className="v2-eyebrow">
+              <FormattedMessage {...listMessages.title} values={{ count: fixes.length }} />
+            </h3>
+            <LocationList fixes={fixes} labelledBy={listId} />
+          </section>
+        </div>
       ) : null}
     </Card>
   );

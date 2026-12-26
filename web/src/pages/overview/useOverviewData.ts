@@ -87,6 +87,9 @@ export function useOverviewData(): OverviewData {
   const [loadedAt, setLoadedAt] = useState<number | null>(null);
   const [summary, setSummary] = useState<ConfigSyncSummary[] | null>(null);
   const [summaryFailed, setSummaryFailed] = useState(false);
+  /** The summary on show, for a refresh to know whether it has one. */
+  const shown = useRef(summary);
+  shown.current = summary;
   const [issues, setIssues] = useState<Record<number, ConfigIssue>>({});
   const [syncCheck, setSyncCheck] = useState<SyncCheck>('pending');
   /** Devices the last check answered for (id → the configuration it was in). */
@@ -129,7 +132,8 @@ export function useOverviewData(): OverviewData {
     // No list yet (the first load, or a retry of it): the check is on its way again, whatever became of the last one.
     if (fleetKey.current === null) {
       setSyncCheck('pending');
-      setSummaryFailed(false);
+      // An earlier summary still on show stays marked as one until a new one comes.
+      if (!shown.current) setSummaryFailed(false);
     }
 
     // Side panel: independent of the device list, never blocks it.

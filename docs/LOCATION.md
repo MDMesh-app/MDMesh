@@ -19,7 +19,7 @@ shows what they reported on a map.
 3. Select **Save and apply**.
 
 **Location services**, in the same section, is a separate setting: it turns Android's own location on or off
-([Network and Security](CONFIGURATIONS.md#network-and-security)).
+([Network and Security](CONFIGURATION_SETTINGS.md#network-and-security)).
 
 ## See where a device has been
 

@@ -20,6 +20,6 @@ To act on many devices, select them on **Devices** and choose **Run action**.
 ## Reach a locked device right away
 
 For commands to reach a locked device right away, set **Connectivity** to Always-on in its configuration
-([Location reporting and Connectivity](CONFIGURATIONS.md#location-reporting-and-connectivity)).
+([Location reporting and Connectivity](CONFIGURATION_SETTINGS.md#location-reporting-and-connectivity)).
 
 **Next:** [Location](LOCATION.md)

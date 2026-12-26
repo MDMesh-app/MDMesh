@@ -5,6 +5,9 @@
 One command installs MDMesh with Docker and starts it. You can also build it [from source](#from-source), or install it
 [without Docker](#without-docker).
 
+This page follows `main`, which can be ahead of the latest release. For the release you install, read it at
+[its tag](https://github.com/MDMesh-app/MDMesh/tags).
+
 ## Before you start
 
 You need:
@@ -138,9 +141,10 @@ The base images cover x86_64 and Arm64. CI builds the images on Arm64, but doesn
 The native install runs MDMesh as systemd services, behind a TLS proxy you run. It needs Debian 12, Debian 13 or Ubuntu
 24.04, root, and `git`.
 
-1. From a clone, run the installer:
+1. Clone the repository and run the installer:
 
    ```bash
+   git clone https://github.com/MDMesh-app/MDMesh.git && cd MDMesh
    sudo ./setup.sh --update --native    # newest signed release, then install/install-native.sh
    ```
 
@@ -179,4 +183,5 @@ The installer never calls `sudo`, so on a root-only host (a Proxmox LXC containe
 
 </details>
 
-**Next:** [Choose how phones reach it](HOSTING.md), or if MDMesh is already running, [First sign-in](FIRST_SIGN_IN.md)
+**Next:** [First sign-in](FIRST_SIGN_IN.md), or if you haven't picked an address yet,
+[Choose how phones reach it](HOSTING.md)

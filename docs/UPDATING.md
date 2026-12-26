@@ -4,6 +4,9 @@
 
 How to move the server and the console to a new release.
 
+This page follows `main`, which can be ahead of the latest release. For the release you update to, read it at
+[its tag](https://github.com/MDMesh-app/MDMesh/tags).
+
 1. Read the [version notes](UPGRADING.md#version-notes) for each release you are moving past.
 2. Update the way your install does it:
 

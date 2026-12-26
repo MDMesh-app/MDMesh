@@ -244,7 +244,7 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
   update.
 
   Preinstalled apps can't be given permissions this way: run them in a kiosk
-  ([KIOSK.md](KIOSK.md#app-permissions-outside-kiosk)).
+  ([Kiosk settings](KIOSK_SETTINGS.md#app-permissions-outside-kiosk)).
 - **Background location and background body sensors.** MDMesh no longer grants these by itself. An app that needs
   either (delivery tracking, for example) needs a Grant rule for it in its configuration's app permissions.
 - **Roll back undoes only the last one-click update** ([What a rollback does](RECOVERY.md#what-a-rollback-does)). The
@@ -332,7 +332,7 @@ Update the server. Devices need no new agent: agent 0.6.4 has no changes from 0.
   showing its kiosk after the update, exit kiosk and enter it again from the console.
 - **In kiosk, the device protects its kiosk.** It answers app permission requests itself, and the kiosk apps can't be
   stopped, cleared or uninstalled, the device reset, or apps from unknown sources installed, from the device until
-  kiosk mode ends ([what changes](KIOSK.md#while-a-device-is-in-kiosk)).
+  kiosk mode ends ([what changes](KIOSK_SETTINGS.md#while-a-device-is-in-kiosk)).
 
   Devices already in kiosk get this at the update.
 

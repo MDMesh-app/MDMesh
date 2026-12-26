@@ -36,7 +36,7 @@ enroll. MDMesh doesn't support personal phones, work profiles or Google Play man
 <td width="33%" align="center" valign="top">
 <img src="docs/icons/shield-check.svg" width="43" height="32" alt=""><br>
 <b>Signed updates, with rollback</b><br>
-On quick-start installs, you update with one click. If the update fails, it rolls back by itself.
+On quick-start installs, you update with one click. It backs up the database first, and rolls back by itself if the update fails.
 </td>
 <td width="33%" align="center" valign="top">
 <img src="docs/icons/history.svg" width="43" height="32" alt=""><br>
@@ -108,7 +108,7 @@ reports the result of each setting. A device that is offline or asleep gets the 
 </picture>
 </p>
 
-<p align="center"><a href="docs/WHAT_IS_MDMESH.md">What is MDMesh</a> explains the parts, and <a href="docs/CONFIGURATIONS.md#how-a-configuration-reaches-devices">How a configuration reaches devices</a> has the timing.</p>
+<p align="center"><a href="docs/WHAT_IS_MDMESH.md">What is MDMesh</a> explains the parts, and <a href="docs/ASSIGN_CONFIGURATION.md#how-a-configuration-reaches-devices">How a configuration reaches devices</a> has the timing.</p>
 
 ## ■ Architecture
 
@@ -126,10 +126,10 @@ On a Docker install, Caddy serves the console. On a native install, Tomcat serve
 | Topic | Pages |
 |---|---|
 | **Getting started** | [What is MDMesh](docs/WHAT_IS_MDMESH.md) · [Install](docs/INSTALL.md) · [How phones reach it](docs/HOSTING.md) · [First sign-in](docs/FIRST_SIGN_IN.md) · [Enroll a device](docs/ENROLL.md) |
-| **Devices and people** | [Devices](docs/DEVICES.md) · [Configurations](docs/CONFIGURATIONS.md) · [Kiosk mode](docs/KIOSK.md) · [Users and roles](docs/USER_MANAGEMENT.md) |
-| **Self-hosting** | [Upgrading](docs/UPGRADING.md) · [Backups and recovery](docs/RECOVERY.md) · [Your own proxy](docs/PROXY.md) · [Server security](docs/SERVER_SECURITY.md) · [PostgreSQL 18](docs/POSTGRESQL_18.md) · [Operations](docs/OPERATIONS.md) |
-| **Troubleshooting** | [Install problems](docs/INSTALL_PROBLEMS.md) · [Moving from the legacy launcher](docs/LEGACY_LAUNCHER.md) |
-| **Reference** | [Settings](docs/SETTINGS.md) · [Extending](web/EXTENDING.md) · [Protocol](proto/README.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) |
+| **Devices and people** | [Devices](docs/DEVICES.md) · [Configurations](docs/CONFIGURATIONS.md) · [Kiosk mode](docs/KIOSK.md) · [Accounts](docs/USER_MANAGEMENT.md) · [Roles](docs/ROLES.md) |
+| **Self-hosting** | [Updating](docs/UPDATING.md) · [Backups and recovery](docs/RECOVERY.md) · [Your own proxy](docs/PROXY.md) · [Server security](docs/SERVER_SECURITY.md) · [PostgreSQL 18](docs/POSTGRESQL_18.md) · [Operations](docs/OPERATIONS.md) |
+| **Troubleshooting** | [Install problems](docs/INSTALL_PROBLEMS.md) · [Kiosk problems](docs/KIOSK_PROBLEMS.md) · [Moving from the legacy launcher](docs/LEGACY_LAUNCHER.md) |
+| **Reference** | [Settings](docs/SETTINGS.md) · [Version notes](docs/UPGRADING.md) · [Extending](web/EXTENDING.md) · [Protocol](proto/README.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) |
 | **Helping out** | [Contributing](CONTRIBUTING.md) · [Development](docs/DEV.md) · [Structure](STRUCTURE.md) · [Releasing](RELEASING.md) · [Testing a release candidate](docs/TESTING-RC.md) |
 
 <br>

@@ -23,8 +23,11 @@ The installer ends by printing the console's address and a temporary password fo
 
 ## If you don't have the password
 
-The installer shows the password only once. If the install stopped partway, finish it: the run that completes it shows
-a new one ([The install stopped partway](INSTALL_PROBLEMS.md#the-install-stopped-partway)).
+The installer shows the password only once.
+
+If a quick start stopped partway, finish it: unless you had set your own password, the run that completes it shows a new
+one ([The install stopped partway](INSTALL_PROBLEMS.md#the-install-stopped-partway)). A from-source or native install
+shows the password only on the run that sets up the database, so a later run says it is unchanged.
 
 The console has no password recovery, so keep the one you choose. See [Lost passwords](OPERATIONS.md#lost-passwords).
 

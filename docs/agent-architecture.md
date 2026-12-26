@@ -123,7 +123,7 @@ agents use both colours as sent.
   It is separate from `requestUpdates`. Agents without it, and Android 10 and older, report `unsupported`.
 - **1.7:** the `appPermissions` section: per app the configuration installs, runtime permissions set to `grant` or
   `deny` (`DevicePolicyManager.setPermissionGrantState`, Device Owner). A rule left out goes back to Default: granted
-  for an app MDMesh grants outside kiosk ([KIOSK.md](KIOSK.md#app-permissions-outside-kiosk)), otherwise Android
+  for an app MDMesh grants outside kiosk ([Kiosk settings](KIOSK_SETTINGS.md#app-permissions-outside-kiosk)), otherwise Android
   asks. An empty list releases every override the agent set; an absent section (an older server) leaves them. The
   agent applies a rule only to an installed app that requests the permission
   (`not-requested` otherwise, which doesn't block); an app that isn't installed yet fails the document, unless the

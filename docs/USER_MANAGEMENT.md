@@ -10,8 +10,6 @@
   <img src="readme/page-users-light.webp" alt="Users and roles: the accounts, each with its role and what it can reach, and a New user button">
 </picture>
 
-<a id="accounts"></a>
-
 ## Create or edit an account
 
 Create an account with a unique login, a password, a role and optionally a name and email. The console asks for a

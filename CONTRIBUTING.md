@@ -62,7 +62,7 @@ stack.
     && scripts/supervisor-smoke.sh mdmesh-supervisor:dev   # boots the image the way compose runs it
   ```
 
-- **Whole stack** is the dev stack. `./setup.sh` is the production installer instead (see [DEPLOY.md](DEPLOY.md)).
+- **Whole stack** is the dev stack. `./setup.sh` is the production installer instead (see [Install MDMesh](docs/INSTALL.md)).
 
 ---
 

@@ -1,6 +1,6 @@
 # Backups and recovery
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Backups and recovery**</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Updating](UPDATING.md) · [Operations](OPERATIONS.md) · **Backups and recovery**</sub>
 
 How to get an MDMesh server or its data back: after an update that failed, or from a backup. Find what happened, and
 follow that section from its first line.
@@ -13,7 +13,7 @@ follow that section from its first line.
 | You need an older one-click backup | [Restoring by hand](#restoring-by-hand) |
 | The updater isn't reachable, or `/recovery` doesn't load | [Start the updater](#the-updater-isnt-reachable-after-an-update) |
 | `./setup.sh` stopped at the build or the dump | [What state the install is in](#when-setupsh-stops-at-the-build-or-the-dump) |
-| A native update was cut off part way | Run the same command again ([why](UPGRADING.md#what-carries-over)) |
+| A native update was cut off part way | Run the same command again ([why](UPDATE_DETAILS.md#what-carries-over)) |
 | You want to undo a native update, or it can't finish | [Go back to the previous release](#go-back-to-the-previous-release-on-a-native-install) |
 | You have a dump, from `./setup.sh` or made by hand | [Restore on Docker](#restore-a-dump-on-docker) |
 | You have a dump, from the native installer or uninstaller | [Restore on a native install](#restore-a-dump-on-a-native-install) |
@@ -44,7 +44,7 @@ If the server is down, enter the recovery token instead:
 docker compose exec supervisor cat /backups/recovery.token
 ```
 
-Other installs (`IMAGE_OWNER=local`, and native) get the [update commands](UPGRADING.md) instead of the button.
+Other installs (`IMAGE_OWNER=local`, and native) get the [update commands](UPDATING.md) instead of the button.
 On native, open it on the host: `curl 127.0.0.1:9000/recovery`.
 
 ### The updater isn't reachable after an update

@@ -1,0 +1,132 @@
+# Configuration settings
+
+<sub>[← README](../README.md) · [Create a configuration](CONFIGURATIONS.md) · **Configuration settings** · [Put devices on it](ASSIGN_CONFIGURATION.md) · [When it doesn't apply](CONFIGURATION_PROBLEMS.md)</sub>
+
+A configuration covers device settings from kiosk options to Wi-Fi, camera, factory reset and Safe Mode. This page
+explains the **Network**, **Security** and **Enrollment** sections of the editor. The others are on
+[Create a configuration](CONFIGURATIONS.md#apps) (apps and their permissions) and [Kiosk settings](KIOSK_SETTINGS.md).
+
+## Network and Security
+
+Most of these settings have three states:
+
+| State | Meaning |
+|-------|---------|
+| **Not managed** | MDMesh doesn't change the setting. |
+| **Allow** / **On** | MDMesh allows it, or turns it on. |
+| **Block** / **Off** | MDMesh blocks it, or turns it off. |
+
+| Section | Settings |
+|---------|----------|
+| Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Location services** (agent 0.5.0, Android 11 or later), **Bluetooth**, **Location reporting**, **Connectivity** (agent 0.4.0) |
+| Security | **Camera**, **Accounts** (agent 0.7.0), **USB storage**, **Screenshots**, **Factory reset**, **Safe Mode** |
+
+### Lift a block
+
+**Not managed doesn't undo a block.** Switching a setting from Block to Not managed leaves the device as it is,
+blocked included. To lift a block, set the setting to **Allow**.
+
+The exceptions:
+
+| Setting | What Not managed does |
+|---|---|
+| **Wi-Fi radio**, **Location services** | Lifts their lock. |
+| **Camera** (agent 0.5.0 or later) | Restores the camera after an MDMesh camera block. |
+| **Bluetooth**, **USB storage**, **Wi-Fi settings**, **Screenshots**, **Factory reset** (agent 0.7.0 or later) | Lifts an MDMesh block. On a device in kiosk, the Factory reset block stays until kiosk ends. |
+| **Accounts** (agent 0.7.0 or later) | Lifts a block the configuration set on adding and removing accounts. Block stops people adding accounts; an app that manages its own accounts can still add them itself. |
+| **Safe Mode** (agent 0.3.7 or later) | Blocks Safe Mode on a configuration with kiosk on and on any device in kiosk, and otherwise allows it, lifting an earlier block. |
+
+### Factory reset in kiosk
+
+From agent 0.6.0, a device in kiosk can't be factory reset from its settings, whatever this setting says. **Allow**
+takes effect when kiosk ends ([Kiosk mode](KIOSK_SETTINGS.md#while-a-device-is-in-kiosk)).
+
+A configuration applied in kiosk reports it as deferred. The result shown refreshes with the next configuration change,
+not when a device enters or leaves kiosk by itself. The console's Wipe still works.
+
+### Location reporting and Connectivity
+
+**Location reporting** (Do not track, Last known (passive), GPS (fresh fix)) sets what location MDMesh collects.
+**Connectivity** (Battery-saver, Always-on, or **—** for not managed) sets how the device keeps its live connection to
+the server. Each setting's help text in the console explains the details.
+
+In Battery-saver, the agent's default, a device connects only while its screen is on or it's charging. The rest of the
+time Sync now and new commands wait for its next check-in, usually within 10 minutes, and Sync now says so.
+
+Set Always-on here for devices that must take commands at once.
+
+## Enrollment
+
+**Setup Wi-Fi name (SSID)**, **Setup Wi-Fi password** and **Setup Wi-Fi security** are not sent to devices. The
+**Enroll** page can put this Wi-Fi network in the enrollment QR code, so a new device joins it during setup. The
+password is in the QR code in plain text. Left unset, the security is WPA/WPA2.
+
+### Extra QR parameters
+
+**Extra QR parameters** holds any other Android provisioning entry for the enrollment QR code (a name starting with
+`android.app.extra.`), as one JSON object:
+
+```
+{
+  "android.app.extra.PROVISIONING_LOCALE": "fr_FR",
+  "android.app.extra.PROVISIONING_TIME_ZONE": "Europe/Paris",
+  "android.app.extra.PROVISIONING_USE_MOBILE_DATA": true,
+  "android.app.extra.PROVISIONING_ALLOW_OFFLINE": true
+}
+```
+
+The **Enroll** page adds the entries to the QR code it shows for the configuration and sums them up under **Setup** (a
+token used without the code carries none of them). Like the Wi-Fi password, the entries are in the QR code in plain
+text.
+
+<details>
+<summary>What the field accepts</summary>
+
+The members without the braces, as the legacy launcher's console took them, are read too, and saved as an object the
+next time the configuration is saved. A name given twice keeps its last value.
+
+Typed text that isn't one JSON object can't be saved, nor a number JSON can't hold exactly (out of range, or a whole
+number past 2^53). Text stored before that can't be read is kept as it is until it is fixed, and stays out of the code.
+
+</details>
+
+### Entries MDMesh checks
+
+MDMesh checks the value of the entries it knows, and leaves out a value the entry doesn't take:
+
+| Entry | Value |
+|---|---|
+| `PROVISIONING_LOCALE` | A locale, such as `fr_FR`, `es_419` or `zh_Hans_CN` |
+| `PROVISIONING_TIME_ZONE` | A tz database name such as `Europe/Paris`, with its capitals |
+| `PROVISIONING_SKIP_EDUCATION_SCREENS`, `PROVISIONING_USE_MOBILE_DATA`, `PROVISIONING_ALLOW_OFFLINE`, `PROVISIONING_WIFI_HIDDEN`, `PROVISIONING_SENSORS_PERMISSION_GRANT_OPT_OUT` | true/false |
+| `PROVISIONING_LOCAL_TIME` | Milliseconds since 1970 |
+| `PROVISIONING_ORGANIZATION_NAME` | Text, up to 100 characters |
+| `PROVISIONING_SUPPORT_URL` | An https address, up to 200 characters |
+
+Any other entry named `android.app.extra.NAME`, in capitals, goes in the code as typed when its value is text, a number
+or true/false. MDMesh can't check those, and a wrong name or value can stop the device's setup, so the editor and the
+Enroll page point them out.
+
+Whether an entry has an effect is up to Android: in a QR code, for instance, Android's own setup ignores
+`PROVISIONING_SKIP_EDUCATION_SCREENS`.
+
+### Entries never added
+
+The editor and the Enroll page say so when the field has one of these. They never go in the Enroll page's code:
+
+- Wi-Fi entries. Wi-Fi comes from the setup Wi-Fi above and the Enroll page; only `PROVISIONING_WIFI_HIDDEN` goes in,
+  with the Enroll page's network.
+- Entries about the agent's package (`PROVISIONING_DEVICE_ADMIN_…`) or a role holder's (`PROVISIONING_ROLE_HOLDER_…`).
+- The enrollment extras.
+- MDMesh's own defaults (system apps stay enabled, so the Play Store does too; no encryption step).
+
+The legacy launcher's server QR (`LEGACY_DEVICE_API=1`) reads the field in both forms and adds every entry to its own
+code, without these checks.
+
+## Legacy launcher settings
+
+Older settings that only the legacy launcher read (collapsed: select **Show settings**). The MDMesh agent doesn't
+apply them; they stay stored with the configuration. [Moving from the legacy launcher](LEGACY_LAUNCHER.md) says what
+to set again and what replaces each one.
+
+**Next:** [Put devices on a configuration](ASSIGN_CONFIGURATION.md)

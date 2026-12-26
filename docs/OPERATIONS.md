@@ -1,15 +1,54 @@
 # Operations
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · **Operations** · [Structure](../STRUCTURE.md) · [Contributing](../CONTRIBUTING.md) · [Releasing](../RELEASING.md)</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Updating](UPDATING.md) · **Operations** · [Structure](../STRUCTURE.md) · [Contributing](../CONTRIBUTING.md) · [Releasing](../RELEASING.md)</sub>
 
-Running an MDMesh server day to day. To install it, see [DEPLOY.md](../DEPLOY.md); to update it,
-[UPGRADING.md](UPGRADING.md); to restore a backup, [Backups and recovery](RECOVERY.md).
+Running an MDMesh server day to day. To install it, see [Install MDMesh](INSTALL.md); to update it,
+see [Updating](UPDATING.md); to restore a backup, [Backups and recovery](RECOVERY.md).
 
-**On this page:** [Server logs](#server-logs) · [Access log](#access-log) · [Health checks](#health-checks) · [Moving to
-a new BASE_URL](#moving-to-a-new-base_url) · [Lost passwords](#lost-passwords) · [Removing a
-customer](#removing-a-customer) · [Uninstalling](#uninstalling) · [Older installs](#older-installs)
+**On this page:** [Start and stop the stack](#start-and-stop-the-stack) · [The services of a native
+install](#the-services-of-a-native-install) · [Server logs](#server-logs) · [Access log](#access-log) · [Health
+checks](#health-checks) · [Moving to a new BASE_URL](#moving-to-a-new-base_url) · [Lost passwords](#lost-passwords) ·
+[Removing a customer](#removing-a-customer) · [Uninstalling](#uninstalling) · [Older installs](#older-installs)
 
 ## Routine tasks
+
+### Start and stop the stack
+
+A Docker install runs `postgres`, `server` (Tomcat), `caddy` (the edge, serving the console), `supervisor` (updates and
+the recovery page) and, in tunnel mode, `cloudflared`. Postgres and the server publish **no** host ports.
+
+Run every `docker compose` command from the install directory, where `.env` lives: `./mdmesh` for a quick start, the
+clone for a from-source install.
+
+```bash
+docker compose up -d
+docker compose logs -f server
+docker compose down
+```
+
+Each reads the mode from `.env`: `COMPOSE_FILE` and `COMPOSE_PROFILES`, as [each mode](HOSTING.md) shows them. Starting
+the stack by hand, set them there too, not with `-f` or `--profile`: the supervisor gets them from `.env`, so an update
+or rollback in the console would otherwise recreate the edge without its ports.
+
+Re-runs of `./setup.sh` reuse `.env` and never re-seed a database that holds data.
+
+> [!CAUTION]
+> `./setup.sh --reset` regenerates `.env` and its secrets. It is only safe on an empty database, so run
+> `docker compose down -v` first, which deletes all data.
+
+### The services of a native install
+
+- **Server:** Tomcat in `/opt/mdmesh-tc`, run by the unprivileged `mdmesh` user as `mdmesh-server.service`. Its
+  settings are in `/opt/mdmesh-tc/conf/Catalina/localhost/ROOT.xml`, and uploaded files and backups go in
+  `/opt/mdmesh`.
+- **Supervisor:** `mdmesh-supervisor.service`, listening on loopback `:9000`, with its settings in
+  `/etc/mdmesh/supervisor.env`.
+
+```bash
+systemctl status mdmesh-server        # health, PID, recent log lines
+systemctl restart mdmesh-server       # after editing conf/Catalina/localhost/ROOT.xml
+journalctl -u mdmesh-server -f        # follow Tomcat's stdout/stderr
+```
 
 ### Server logs
 
@@ -320,7 +359,7 @@ unused and safe to delete.
 Older native installs:
 
 - One from before v0.3.2 serves the console on the health-check paths until you [re-run the
-  installer](UPGRADING.md#native-installs).
+  installer](UPDATE_DETAILS.md#native-installs).
 - A pre-0.2.9 install that ran Tomcat as root may need `--no-backup` to uninstall, when `ROOT.xml` is gone or
   unreadable.
 

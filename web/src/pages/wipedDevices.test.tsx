@@ -5,7 +5,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useLocation } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { renderInConsole, settled, stubApi, usable } from '../test/console';
 
 // The pages answer after several requests, which a loaded machine stretches: generous waits for the data, and test
 // timeouts to match (a test that times out keeps clicking in the next one's page).
@@ -88,6 +88,9 @@ describe('wiped devices on Devices', () => {
     );
     expect(table().queryByRole('link', { name: /Old scanner/ })).toBeNull();
     expect(document.querySelector('.v2-pagehead')?.textContent).toContain('1 of 3 online now');
+    // The attention strip's count and its filters sit side by side (ui/Notice lays plain children out as a paragraph).
+    const strip = main().getByLabelText('Needs attention');
+    expect(within(strip).getByRole('button').closest('.v2-notice__row')?.textContent).toContain('1 needs attention');
 
     // Select all takes the devices All shows, not the wiped one.
     fireEvent.click(main().getByRole('checkbox', { name: 'Select all on this page' }));
@@ -166,7 +169,7 @@ describe('what a sync says', () => {
     async () => {
       open('/devices/WH-1', { connected: false });
       const actions = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
-      await waitFor(() => expect(actions.getByRole('button', { name: 'Sync now' }).hasAttribute('disabled')).toBe(false), LOAD);
+      await waitFor(() => expect(usable(actions.getByRole('button', { name: 'Sync now' }))).toBe(true), LOAD);
       fireEvent.click(actions.getByRole('button', { name: 'Sync now' }));
       expect(await screen.findByText('WH-1 isn’t connected right now', undefined, LOAD)).toBeTruthy();
       expect(toastOf('WH-1 isn’t connected right now')?.classList.contains('warn')).toBe(true);

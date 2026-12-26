@@ -6,9 +6,11 @@ import './Button.css';
 
 /**
  * - `primary`: the one main action of a page, card or dialog (ink fill)
- * - `secondary`: every other action (bordered). `subtle` is the same on the lighter card border.
- * - `ghost`: quiet text action (toolbars, card headers)
- * - `danger`: a destructive action that opens a confirmation ("Delete"): red text, bordered
+ * - `secondary`: every other action (a tonal fill). `subtle` is the same (the device's remote-action tiles).
+ * - `ghost`: quiet text action (toolbars, card headers, row actions): the same tonal fill, so it reads as a button
+ *   at rest. In a dialog footer, the save bar or a notice's actions, beside a filled button, every quiet button
+ *   (Cancel, Discard, Later) goes bare (Button.css).
+ * - `danger`: a destructive action that opens a confirmation ("Delete"): red text on a red tint
  * - `danger-primary`: the confirmation of an irreversible action ("Factory reset", "Delete configuration"): red fill
  */
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'danger-primary' | 'subtle' | 'ghost';
@@ -62,7 +64,7 @@ export type ButtonProps = CommonProps &
      * to the page, unlike `disabled`.
      */
     pending?: boolean;
-    /** The label while pending ("Saving…"). Both labels take one cell, so the button keeps the wider one's width. */
+    /** The label while pending ("Saving"). Both labels take one cell, so the button keeps the wider one's width. */
     pendingLabel?: ReactNode;
     /**
      * Why it is disabled: shown on hover and read with the button. Pass it (undefined when there is none) wherever the
@@ -140,7 +142,7 @@ export function ButtonAnchor({ variant, size, icon, iconEnd, strong, block, clas
   );
 }
 
-/** Square, ghost (no border, a hover fill), at the control heights: `xs` (inside table rows), `sm`, `md` (default), `lg`. */
+/** Square, bare (no fill until hovered), at the control heights: `xs` (inside table rows), `sm`, `md` (default), `lg`. */
 export type IconButtonSize = 'xs' | 'sm' | 'md' | 'lg';
 
 export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> {
@@ -149,12 +151,14 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   size?: IconButtonSize;
   /** @deprecated Icon buttons are ghost buttons now; `tone` changes nothing. Kept so existing callers compile. */
   tone?: 'default' | 'strong';
+  /** A tonal fill at rest, like a secondary button: for one that stands alone beside text buttons (a toolbar). */
+  filled?: boolean;
   children: ReactNode;
 }
 
 /** Square icon-only button. Pass the icon as children. */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { label, size = 'md', className, type = 'button', children, ...props },
+  { label, size = 'md', filled, className, type = 'button', children, ...props },
   ref,
 ) {
   // `tone` is deprecated and does nothing; taken out here so it never reaches the DOM.
@@ -164,7 +168,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       ref={ref}
       type={type}
       aria-label={label}
-      className={cx('v2-iconbtn', `v2-iconbtn--${size}`, className)}
+      className={cx('v2-iconbtn', `v2-iconbtn--${size}`, filled && 'v2-iconbtn--filled', className)}
       {...rest}
     >
       {children}

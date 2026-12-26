@@ -163,7 +163,7 @@ describe('a Roll back (from /recovery) on the sidebar card and the Overview Serv
     stub(st);
     renderInConsole(<ServerCard status={st} />);
     expect(screen.getAllByText('Roll back from 0.6.1')).toHaveLength(2);
-    expect(screen.getAllByText('Rolling back…')).toHaveLength(2);
+    expect(screen.getAllByText('Rolling back')).toHaveLength(2);
     expect(screen.queryByText(/Updating to/)).toBeNull();
   });
 });

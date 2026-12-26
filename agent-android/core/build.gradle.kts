@@ -44,8 +44,11 @@ android {
     }
 
     testOptions {
-        // The shared address vectors live outside the module: a change to them must rerun the tests.
-        unitTests.all { it.inputs.file(rootProject.file("../proto/vectors/server-addresses.json")) }
+        // The shared vectors live outside the module: a change to them must rerun the tests.
+        unitTests.all {
+            it.inputs.file(rootProject.file("../proto/vectors/server-addresses.json"))
+            it.inputs.file(rootProject.file("../proto/vectors/wake-signal.json"))
+        }
     }
 }
 

@@ -30,7 +30,7 @@
   flex-direction: column;
   max-height: min(320px, 40vh);
   overflow-y: auto;
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid var(--line-soft);
   border-radius: var(--radius-control);
 }
 .v2 .v2-bulkmodal__app {
@@ -49,14 +49,14 @@
 }
 @media (hover: hover) {
   .v2 .v2-bulkmodal__app:hover {
-    background: var(--hover);
+    background: linear-gradient(var(--hover), var(--hover)), var(--surface);
   }
 }
 .v2 .v2-bulkmodal__app:active {
-  background: var(--pressed);
+  background: linear-gradient(var(--pressed), var(--pressed)), var(--surface);
 }
 .v2 .v2-bulkmodal__app.is-on {
-  background: var(--row-selected);
+  background: linear-gradient(var(--row-selected), var(--row-selected)), var(--surface);
 }
 .v2 .v2-bulkmodal__appmeta {
   flex: 1 1 auto;
@@ -64,18 +64,15 @@
   display: flex;
   flex-direction: column;
 }
+/* The name and package wrap in full (the package anywhere): they say which app this is. */
 .v2 .v2-bulkmodal__appname {
   font-weight: var(--weight-medium);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .v2 .v2-bulkmodal__apppkg {
   font-family: var(--font-mono);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }

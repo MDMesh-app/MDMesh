@@ -43,9 +43,14 @@ class KioskApplierGuardTest {
             onExit = { d.log += "exit" }
         }
 
-    private fun applier(c: FakeController, journal: ExitJournal = ExitJournal.None, kioskOn: Boolean = true) =
+    private fun applier(
+        c: FakeController,
+        journal: ExitJournal = ExitJournal.None,
+        kioskOn: Boolean = true,
+        userSetup: UserSetup = UserSetup.Complete,
+    ) =
         KioskApplier(
-            c, store, FakeHome(), home, journal = journal, desiredKioskOn = { kioskOn },
+            c, store, FakeHome(), home, journal = journal, desiredKioskOn = { kioskOn }, userSetup = userSetup,
             guard = KioskGuard(d, records, AGENT, overlays = OverlayReads.None) { locked },
         ) { locked }
 
@@ -149,6 +154,38 @@ class KioskApplierGuardTest {
         app.reconcileGuard()
         assertFalse(armed())
         assertEquals(0, askedWhileLocked)
+    }
+
+    /** A configured kiosk waiting for the setup wizard; [entered] answers [UserSetup.enteredThisRun]. */
+    private fun waits(entered: () -> Boolean = { false }) = object : UserSetup {
+        override fun kioskWaits() = true
+        override fun endWait() = Unit
+        override fun enteredThisRun() = entered()
+    }
+
+    // Each case once ran the reconcile and the hold into each other, or disarmed on a read that is always empty on
+    // API 24/25: the guard is let go only after a clear that returned Ok and left nothing allowlisted.
+    @Test fun `a kiosk held for the setup wizard whose allowlist isn't cleared keeps the guard armed`() = runTest {
+        val refused = controller(exit = KioskResult.Failed("dpm")) // and the read is empty, as below API 26
+        val kept = controller().apply { exitKeepsAllowlist = true }
+        for (c in listOf(refused, kept)) {
+            val app = applier(c, userSetup = waits())
+            store.save(a)
+            c.allowlist = listOf("com.a", AGENT)
+            app.holdForSetup()
+            app.reconcileGuard()
+            assertTrue(armed())
+            assertEquals(setOf("com.a"), d.uninstallBlocked)
+        }
+    }
+
+    @Test fun `an entry mark that can't be read counts as entered, so the guard stays armed`() = runTest {
+        val c = controller()
+        store.save(a)
+        c.allowlist = listOf("com.a", AGENT)
+        applier(c, userSetup = waits { error("prefs unreadable") }).reconcileGuard()
+        assertTrue(armed())
+        assertFalse("allowlist kept", c.exited)
     }
 
     @Test fun `a switch protects both kiosks until the new one is locked, then only it`() = runTest {

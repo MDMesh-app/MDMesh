@@ -4,6 +4,7 @@ import { Badge } from './Badge';
 import { ProgressBar, batteryTone } from './Bars';
 import { DEVICE_KIND_LABEL, DeviceGlyph, DeviceTile, type DeviceKind } from './DeviceGlyph';
 import { STATUS_META, StatusDot, StatusPill, StatusText, type StatusKind } from './Status';
+import { Toggletip } from './Toggletip';
 import { Tooltip } from './Tooltip';
 import { cx } from './cx';
 import './DeviceCells.css';
@@ -80,26 +81,29 @@ export function DeviceIdentity({ name, number, kind, model, dupCount, to, varian
 
 export interface PresenceStatusProps {
   status: 'online' | 'attention' | 'offline' | 'wiped';
+  /** Online, but whether anything is wrong with it isn't known: the mark is neutral, not the healthy one. */
+  unchecked?: boolean;
   /** Why ("Kiosk running", "Battery low, not charging", "Last seen on Wi-Fi “WH-North”", "Wiped 2h ago"). */
   reason?: ReactNode;
-  /** `stack` (tables: one line, mark + label, the reason after it in secondary) or `inline` (cards: pill + reason). */
+  /** `stack` (tables: mark + label, the reason under it in secondary) or `inline` (cards: pill + reason). */
   layout?: 'stack' | 'inline';
   className?: string;
 }
 
 /** Presence with its reason. */
-export function PresenceStatus({ status, reason, layout = 'stack', className }: PresenceStatusProps) {
+export function PresenceStatus({ status, unchecked, reason, layout = 'stack', className }: PresenceStatusProps) {
+  const kind = unchecked && status === 'online' ? 'onlineUnchecked' : status;
   if (layout === 'stack') {
     return (
       <span className={cx('v2-presence', 'v2-presence--line', className)}>
-        <StatusText variant="reason" status={status} />
+        <StatusText variant="reason" status={kind} />
         {reason ? <span className="v2-presence__reason">{reason}</span> : null}
       </span>
     );
   }
   return (
     <span className={cx('v2-presence', `v2-presence--${layout}`, className)}>
-      <StatusPill status={status} />
+      <StatusPill status={kind} />
       {reason ? <span className="v2-presence__reason">{reason}</span> : null}
     </span>
   );
@@ -112,7 +116,7 @@ export interface ConfigSyncProps {
   to?: string;
   sync: StatusKind;
   /** Override the sync wording. */
-  syncLabel?: ReactNode;
+  syncLabel?: string;
   /** `stack` (tables: one line, the name then the sync state) or `row` (card strip: "Configuration  name  ● In sync"). */
   layout?: 'stack' | 'row';
   className?: string;
@@ -136,12 +140,10 @@ export function ConfigSync({ name, to, sync, syncLabel, layout = 'stack', classN
     <span className={cx('v2-cfgsync', 'v2-cfgsync--line', !quiet && 'v2-cfgsync--words', className)}>
       <span className="v2-cfgsync__name">{label}</span>
       {quiet ? (
-        <Tooltip content={words}>
-          <span className="v2-cfgsync__mark">
-            <StatusDot tone={STATUS_META[sync].tone} shape="circle" size={6} />
-            <span className="v2-visually-hidden">{words}</span>
-          </span>
-        </Tooltip>
+        // A tap or Enter says what the dot means; a screen reader hears it as the button's name.
+        <Toggletip className="v2-cfgsync__mark" label={words} content={words}>
+          <StatusDot tone={STATUS_META[sync].tone} shape="circle" size={6} />
+        </Toggletip>
       ) : (
         <StatusText status={sync}>{syncLabel}</StatusText>
       )}

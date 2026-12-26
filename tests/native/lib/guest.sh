@@ -7,8 +7,8 @@
 #   install <out> [kill-point]     the documented command, as t2user: `sudo BASE_URL=… HTTP_PORT=… ./setup.sh --native -y`
 #                                  (T2_BASE_URL, T2_HTTP_PORT from the environment; an empty one leaves BASE_URL or
 #                                  HTTP_PORT out; T2_GITHUB_REPO / T2_GITHUB_TOKEN, when set, add GITHUB_REPO= /
-#                                  GITHUB_TOKEN=), output to <out>. With a kill point,
-#                                  SIGKILLs the installer's process group when the point is reached (see KILL POINTS).
+#                                  GITHUB_TOKEN=, and T2_REPLACE_DATA adds REPLACE_DATA=), output to <out>. With a kill
+#                                  point, SIGKILLs the installer's process group when the point is reached (see KILL POINTS).
 #   update-release <sha> <version> [rig-key]  a signed release v<version> of <sha> that `./setup.sh --update` finds (a
 #                                  local origin, a throwaway release key committed into the checkout, a curl stub for
 #                                  the manifest); with rig-key the release itself carries that key too
@@ -16,6 +16,15 @@
 #                                  with stdin closed, GITHUB_REPO=<repo>; output to <out>
 #   pg-start                       PostgreSQL installed and started with its init script, as on a host without systemd
 #                                  (where nothing else starts it)
+#   pg-read-only on|off            every new PostgreSQL session read-only (on) or not (off), so that a write the
+#                                  installer makes fails where it makes it
+#   pg-hold-template on|off        a session held open on template1 (on), so CREATE DATABASE fails, or none (off)
+#   fail-dump on|off               every pg_dump fails after a few bytes (a stub in /usr/local/bin), or works again
+#   dumps                          the names in the backups directory, half-written ones too, comma-separated
+#   dump-has <text>                "yes" when the newest pre-upgrade dump restores to SQL holding <text>, else "no"
+#   release-state                  the installed release: its version and a fingerprint of its ROOT.xml, Tomcat, webapps,
+#                                  supervisor code and units (owners, modes, contents)
+#   out-holders <file>             how many processes still have <file> open
 #   update-locked <out> <repo>     the same update while another updater holds the install's update lock
 #   update-lock                    the update lock (the checkout's .update.lock): its owner and mode, then "free" when no
 #                                  process has it open and it can be taken, else "held" and who has it open; or "missing"
@@ -40,8 +49,10 @@
 #                                  "false none"); with arguments, set to them first (true|false, a configuration id, or NULL or none)
 #   deployed                       "match" when Tomcat serves this checkout's build (server WAR + console)
 #   port                           server.xml's HTTP connector port, and whether it is listening ("9090 listening")
+#   error-valves                   how many lines of server.xml name an ErrorReportValve (install/tomcat-server.sed adds one)
 #   tomcat                         Tomcat's version, catalina.sh's owner, which of temp work webapps/* and copies are there
 #   plant-extras / extras          an operator's jar, server.xml edit and log in Tomcat's tree / their owners and md5s
+#                                  (server.xml's without the error-page valve line, which an installer may add)
 #   block-apache on|off            archive.apache.org unreachable (/etc/hosts, written in place: Docker mounts it), or not
 #   old-jars save|restore          lib/catalina.jar copied aside / put back, server stopped, temp/ and work/ gone (a half swap)
 #   tc-break jar|webxml|conf       server stopped, then lib/catalina.jar root's (mode 600), or conf/web.xml gone, or
@@ -85,21 +96,21 @@ cmd_checkout() {
 # the kill is due), fails the run loudly as NOT-REACHED: the installer's wording or timing changed, update the table.
 # Format: name|marker|condition (a function below, polled; empty = none)|delay seconds after both|too-late line
 KILL_POINTS=(
-  # role password rotated (ALTER ROLE) while the old server still runs on the old one; the kill lands as Maven starts
+  # role password set (ALTER ROLE, to the one ROOT.xml has) while the old server still runs; the kill lands as Maven starts
   "db-role|PostgreSQL role + database 'mdmesh' ready||0|✓ Maven package"
   # mid Maven build, old server still running
   "mvn|· Maven package|maven_running|2|✓ Maven package"
   # mid console build (npm ci / tsc / vite)
   "npm|· npm ci + vite build|npm_running|1|✓ npm ci + vite build"
   # while systemd stops the old server (the installer waits in `systemctl stop`; hold_stop keeps it there)
-  "stopping-server|▸ Tomcat 9 + app deploy|server_deactivating|0|· HTTP port set to"
+  "stopping-server|▸ Backing up the database|server_deactivating|0|pg_dump written"
+  # during the pre-upgrade pg_dump (hold_at keeps it there), nothing written yet
+  "backup|▸ Backing up the database|held|0|pg_dump written"
+  # the dump written, before the deploy's first write: heal_trees' chown -R (hold_at keeps it there)
+  "dumped|pg_dump written|held|0|· HTTP port set to"
   # server.xml rewritten, webapps about to be replaced
   "mid-deploy|· HTTP port set to||0|server + console deployed"
-  # new code + ROOT.xml in place, no pre-upgrade dump yet
-  "deployed|server + console deployed||0|pg_dump written"
-  # during the pre-upgrade pg_dump
-  "backup|▸ Backing up the database before upgrading||0|pg_dump written"
-  # supervisor files and unit being rewritten
+  # new code + ROOT.xml in place, supervisor files and unit being rewritten
   "supervisor|▸ Updater supervisor||0|▸ Starting the server"
   # the new server booting (Liquibase migrations)
   "migrating|▸ Starting the server|server_booting|3|✓ database schema ready"
@@ -134,6 +145,39 @@ release_stop() {
   systemctl daemon-reload
 }
 
+# hold_at POINT / held / release_hold: a stub in /usr/local/bin, first on the installer's PATH, stops the run at POINT for
+# up to 120 s (then the too-late line fails it): in the middle of pg_dump, or at heal_trees' chown -R, before it runs.
+HELD=/run/t2-held
+hold_at() {
+  local cmd=pg_dump when='*' out=PGDMP
+  if [ "$1" = dumped ]; then cmd='chown'; out=; when="\"-R mdmesh:mdmesh $CATALINA\""; fi
+  rm -f "$HELD"
+  printf '#!/bin/sh\ncase "$*" in %s) printf "%s"; touch %s; exec sleep 120 ;; esac\nexec /usr/bin/%s "$@"\n' \
+    "$when" "$out" "$HELD" "$cmd" > "/usr/local/bin/$cmd"
+  chmod 755 "/usr/local/bin/$cmd"
+}
+held() { [ -e "$HELD" ]; }
+release_hold() { rm -f "$HELD" /usr/local/bin/pg_dump /usr/local/bin/chown; }
+
+cmd_fail_dump() {
+  if [ "$1" = off ]; then rm -f /usr/local/bin/pg_dump; return; fi
+  printf '#!/bin/sh\nprintf PGDMP\necho "pg_dump: error: t2: the dump fails" >&2\nexit 1\n' > /usr/local/bin/pg_dump
+  chmod 755 /usr/local/bin/pg_dump
+}
+cmd_dumps() { { ls -A "$BASE_DIR/backups" 2>/dev/null || true; } | paste -sd, -; }
+cmd_dump_has() {
+  local f
+  f=$(find "$BASE_DIR/backups" -name 'mdmesh-pre-upgrade-*.dump' | sort | tail -n 1)
+  if [ -n "$f" ] && pg_restore -f - "$f" | grep -F -- "$1" > /dev/null; then echo yes; else echo no; fi
+}
+cmd_release_state() {
+  echo "$(cat /etc/mdmesh/installed-version 2>/dev/null || sup_param CURRENT_VERSION)" "$(
+    { find "$ROOT_XML" "$CATALINA/conf/server.xml" "$CATALINA/bin" "$CATALINA/lib" "$CATALINA/webapps" "$BASE_DIR/supervisor" \
+        "$BASE_DIR/files/agent.apk" /etc/mdmesh/supervisor.env /etc/systemd/system/mdmesh-*.service \
+        -type f ! -path '*/apk/*' ! -name '*.json' \
+        -exec stat -c '%U %a %n' {} + -exec md5sum {} + 2>/dev/null || true; } | sort | md5sum | cut -c1-16)"
+}
+
 cmd_kill_points() { local p; for p in "${KILL_POINTS[@]}"; do printf '%s\n' "${p%%|*}"; done; }
 
 # The pgid of the installer (the oldest process running install-native.sh), or nothing.
@@ -152,13 +196,18 @@ cmd_install() {
   local env_args=""
   [ -z "${T2_BASE_URL:-}" ] || env_args+="BASE_URL='$T2_BASE_URL' "
   [ -z "${T2_HTTP_PORT:-}" ] || env_args+="HTTP_PORT='$T2_HTTP_PORT' "
+  [ "${T2_ALLOW_HTTP:-1}" != 1 ] || env_args+="MDMESH_ALLOW_HTTP=1 "   # the rig's lab URL is http://
   [ -z "${T2_GITHUB_REPO+x}" ] || env_args+="GITHUB_REPO='$T2_GITHUB_REPO' "
   [ -z "${T2_GITHUB_TOKEN+x}" ] || env_args+="GITHUB_TOKEN='$T2_GITHUB_TOKEN' "
+  [ -z "${T2_REPLACE_DATA:-}" ] || env_args+="REPLACE_DATA='$T2_REPLACE_DATA' "
   if [ -n "$point" ]; then
     for spec in "${KILL_POINTS[@]}"; do [ "${spec%%|*}" = "$point" ] && break; spec=""; done
     [ -n "$spec" ] || { echo "unknown kill point: $point (known: $(cmd_kill_points | tr '\n' ' '))" >&2; return 2; }
     IFS='|' read -r _ marker cond delay late <<< "$spec"
-    if [ "$point" = stopping-server ]; then hold_stop; trap release_stop EXIT; fi
+    case "$point" in
+      stopping-server) hold_stop; trap release_stop EXIT ;;
+      backup|dumped) hold_at "$point"; trap release_hold EXIT ;;
+    esac
   fi
   : > "$out"
   # The user's shell: a login shell of the sudo user in the checkout, running the documented command. setsid gives the
@@ -276,6 +325,27 @@ cmd_update() {
 cmd_pg_start() {
   apt-get update -qq && apt-get install -y -qq --no-install-recommends postgresql > /dev/null && service postgresql start
 }
+
+cmd_pg_read_only() {
+  local sql="ALTER SYSTEM SET default_transaction_read_only = on"
+  [ "$1" = on ] || sql="ALTER SYSTEM RESET default_transaction_read_only"
+  ( cd / && runuser -u postgres -- env PGOPTIONS='-c default_transaction_read_only=off' \
+      psql -X -q -v ON_ERROR_STOP=1 -c "$sql" -c 'SELECT pg_reload_conf()' > /dev/null )
+}
+
+cmd_pg_hold_template() {
+  if [ "$1" = on ]; then
+    ( cd / && setsid runuser -u postgres -- psql -X -q -d template1 -c 'SELECT pg_sleep(3600)' > /dev/null 2>&1 & )
+    for _ in $(seq 50); do   # until the session is there
+      [ "$(cd / && runuser -u postgres -- psql -X -tAc "SELECT count(*) FROM pg_stat_activity WHERE datname='template1'")" -gt 0 ] && return 0
+      sleep 0.2
+    done
+    return 1
+  fi
+  ( cd / && runuser -u postgres -- psql -X -q -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='template1'" > /dev/null )
+}
+
+cmd_out_holders() { find /proc/[0-9]*/fd -lname "$1" 2>/dev/null | wc -l; }
 
 # cmd_update_locked OUT REPO: cmd_update while another updater (flock(1) here) holds the update lock, as a one-click
 # update, Roll back or another ./setup.sh would (supervisor/updater.sh). -o: the update itself gets no lock fd.
@@ -406,6 +476,8 @@ cmd_port() {
   if [ -n "$port" ] && ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE ":$port\$"; then echo "$port listening"; else echo "${port:-none} not-listening"; fi
 }
 
+cmd_error_valves() { grep -c 'ErrorReportValve' "$CATALINA/conf/server.xml" || true; }
+
 # The server JVM's UseBASE64Intrinsics, as jcmd reads it from the live process as the service user: its value and where
 # it came from ("false {command line}" once the installer sets -XX:-UseBASE64Intrinsics).
 cmd_base64_flag() {
@@ -426,7 +498,10 @@ cmd_plant_extras() {
     && sed -i "s/connectionTimeout=\"20000\"/connectionTimeout=\"20001\"/" conf/server.xml' _ "$CATALINA"
 }
 # shellcheck disable=SC2086  # EXTRAS is a list
-cmd_extras() { cd "$CATALINA" && stat -c '%U %n' $EXTRAS && md5sum $EXTRAS; }
+cmd_extras() {
+  cd "$CATALINA" && stat -c '%U %n' $EXTRAS && md5sum lib/t2-operator.jar logs/t2-keep.log
+  echo "$(grep -v 'ErrorReportValve' conf/server.xml | md5sum | cut -d' ' -f1)  conf/server.xml"
+}
 cmd_block_apache() {
   local h; h=$(grep -v ' archive\.apache\.org$' /etc/hosts); [ "$1" != on ] || h+=$'\n0.0.0.0 archive.apache.org\n:: archive.apache.org'
   printf '%s\n' "$h" > /etc/hosts
@@ -489,7 +564,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|new-devices|dup-config|db-login|deployed|port|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|pg-read-only|pg-hold-template|fail-dump|dumps|dump-has|release-state|out-holders|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|new-devices|dup-config|db-login|deployed|port|error-valves|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

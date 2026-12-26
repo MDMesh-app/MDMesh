@@ -147,11 +147,6 @@ public class DeviceResource {
                 configuration.setId(deviceConfigurationId);
                 configuration.setName(device.getConfigName());
                 configuration.setPermissive(dbConfig.getPermissive());
-                if (dbConfig.getMainAppId() != null && dbConfig.getMainAppId() > 0 &&
-                        dbConfig.getEventReceivingComponent() != null && dbConfig.getEventReceivingComponent().length() > 0) {
-                    configuration.setQrCodeKey(dbConfig.getQrCodeKey());
-                    configuration.setBaseUrl(this.configurationDAO.getBaseUrl());
-                }
                 configuration.setApplications(configIdToApplicationsMap.get(deviceConfigurationId));
                 configuration.setFiles(configIdToFilesMap.get(deviceConfigurationId));
 

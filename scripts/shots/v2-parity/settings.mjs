@@ -10,6 +10,19 @@ const errors = [];
 const check = (name, ok, extra = '') => {
   results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? ` (${extra})` : ''}`);
 };
+/**
+ * Waits for the state a check is about, and says whether it came: a busy machine takes longer, and a state that never
+ * comes still fails. A check that something does NOT happen waits a fixed time instead.
+ */
+const until = async (state, ms = 10_000) => {
+  for (const end = Date.now() + ms; ; ) {
+    if (await state()) return true;
+    if (Date.now() > end) return false;
+    await new Promise((wake) => setTimeout(wake, 50));
+  }
+};
+/** The dialog's entrance has ended (it fades and scales in), so it can be measured. */
+const atRest = (p) => until(() => p.evaluate(() => !document.querySelector('[role="dialog"], [role="alertdialog"]')?.getAnimations({ subtree: true }).some((a) => a.playState === 'running')));
 
 // The fixture user is a super admin; managing server updates also takes the deployment-admin flag (since the
 // v0.3.8 security fix: api/auth.ts mayManageDeployment), so the walk-through signs in as one. `asUser` overrides it.
@@ -35,12 +48,20 @@ try {
     const { ctx, p } = await page();
     await p.goto(`${base}/settings#${id}`);
     await p.waitForSelector(`#${id}`);
-    await p.waitForTimeout(800);
-    const top = await p.$eval(`#${id}`, (el) => el.getBoundingClientRect().top);
-    const atEnd = await p.evaluate(() => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2);
-    check(`#${id} deep link scrolls the section to the top (or the page end)`, top >= 0 && (top < 60 || atEnd), `top=${Math.round(top)} atEnd=${atEnd}`);
-    const cur = await p.$eval('nav[aria-label="Settings sections"] [aria-current="location"]', (a) => a.getAttribute('href')).catch(() => null);
-    check(`#${id} deep link marks the nav item current`, cur === `#${id}`, `current=${cur}`);
+    let top;
+    let atEnd;
+    const scrolled = await until(async () => {
+      top = await p.$eval(`#${id}`, (el) => el.getBoundingClientRect().top);
+      atEnd = await p.evaluate(() => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2);
+      return top >= 0 && (top < 60 || atEnd);
+    });
+    check(`#${id} deep link scrolls the section to the top (or the page end)`, scrolled, `top=${Math.round(top)} atEnd=${atEnd}`);
+    let cur;
+    const marked = await until(async () => {
+      cur = await p.$eval('nav[aria-label="Settings sections"] [aria-current="location"]', (a) => a.getAttribute('href')).catch(() => null);
+      return cur === `#${id}`;
+    });
+    check(`#${id} deep link marks the nav item current`, marked, `current=${cur}`);
     await ctx.close();
   }
 
@@ -50,9 +71,12 @@ try {
     await p.goto(`${base}/settings`);
     await p.waitForSelector('#updates');
     await p.click('text=Review update');
-    await p.waitForTimeout(600);
-    const top = await p.$eval('#updates', (el) => el.getBoundingClientRect().top);
-    check('sidebar Review update scrolls to #updates on the same page', top >= 0 && top < 60, `top=${Math.round(top)}`);
+    let top;
+    const scrolled = await until(async () => {
+      top = await p.$eval('#updates', (el) => el.getBoundingClientRect().top);
+      return top >= 0 && top < 60;
+    });
+    check('sidebar Review update scrolls to #updates on the same page', scrolled, `top=${Math.round(top)}`);
     await ctx.close();
   }
 
@@ -103,14 +127,12 @@ try {
     const cur = await dlg.getByLabel('Current password', { exact: true }).inputValue();
     check('reopened dialog starts empty', cur === '');
     await p.keyboard.press('Escape');
-    await p.waitForTimeout(200);
-    check('Escape closes the dialog', (await p.locator(DIALOG).count()) === 0);
+    check('Escape closes the dialog', await until(async () => (await p.locator(DIALOG).count()) === 0));
     // sign out
     let loggedOut = false;
     await ctx.route('**/rest/public/auth/logout', (r) => { loggedOut = true; return json(r, env(null)); });
     await p.click('#account button:has-text("Sign out")');
-    await p.waitForTimeout(500);
-    check('Sign out calls logout and leaves the page', loggedOut && !p.url().includes('/settings'), p.url());
+    check('Sign out calls logout and leaves the page', await until(() => loggedOut && !p.url().includes('/settings')), p.url());
     await ctx.close();
   }
 
@@ -130,22 +152,25 @@ try {
     await ctx.addInitScript(() => localStorage.setItem('mdmesh-default-config', '5'));
     await p.goto(`${base}/settings`);
     await p.waitForSelector('#server');
-    await p.waitForTimeout(500);
-    const conn = await p.$eval('#server dd', (d) => d.textContent);
-    check('connection shows Connected with latency', /^Connected · \d+ ms$/.test(conn.trim()), conn);
+    let conn;
+    const connected = await until(async () => {
+      conn = await p.$eval('#server dd', (d) => d.textContent);
+      return /^Connected · \d+ ms$/.test(conn.trim());
+    });
+    check('connection shows Connected with latency', connected, conn);
+    // The theme changes inside a view transition, whenever the browser starts it.
+    const stored = () => p.evaluate(() => localStorage.getItem('mdmesh-theme'));
+    const chosen = (name) => p.locator('#appearance [role=radio][aria-checked=true]', { hasText: name }).count();
     await p.click('#appearance [role=radio]:has-text("Dark")');
-    await p.waitForTimeout(300);
-    check('Theme Dark applies data-theme=dark', (await p.getAttribute('html', 'data-theme')) === 'dark');
+    check('Theme Dark applies data-theme=dark', await until(async () => (await p.getAttribute('html', 'data-theme')) === 'dark'));
     await p.click('#appearance [role=radio]:has-text("Match system")');
-    await p.waitForTimeout(300);
-    const pref = await p.evaluate(() => localStorage.getItem('mdmesh-theme'));
-    check('Match system stores "system"', pref === 'system', pref);
+    check('Match system stores "system"', await until(async () => (await stored()) === 'system' && (await chosen('Match system')) === 1), await stored());
     await p.focus('#appearance [role=radio][aria-checked=true]');
     const focused = await p.evaluate(() => document.activeElement?.textContent);
     await p.keyboard.press('ArrowLeft');
-    await p.waitForTimeout(600);
-    console.log('focused before arrow:', focused, 'after:', await p.evaluate(() => document.activeElement?.textContent), await p.evaluate(() => localStorage.getItem('mdmesh-theme')));
-    check('arrow keys move the theme choice', (await p.evaluate(() => localStorage.getItem('mdmesh-theme'))) === 'dark');
+    const moved = await until(async () => (await stored()) === 'dark');
+    console.log('focused before arrow:', focused, 'after:', await p.evaluate(() => document.activeElement?.textContent), await stored());
+    check('arrow keys move the theme choice', moved);
     const defSel = p.locator('#enrollment [role=combobox]');
     await defSel.click();
     const opts = await p.getByRole('listbox').getByRole('option').allTextContents();
@@ -154,17 +179,14 @@ try {
     check('new devices: None + sorted configurations, the server’s one chosen', opts.join('|') === 'None (codes must name a configuration)|Background (Agent) Mode|Default|Field Ops|Managed Launcher|MIUI (Xiaomi Redmi)|Retail Kiosk' && (await pickedValue(defSel)) === '4', opts.join('|'));
     check('the browser’s old Enroll pick is offered', await p.getByText('This browser used to pre-select Retail Kiosk on Enroll.').isVisible());
     await p.getByRole('button', { name: 'Use Retail Kiosk for new devices' }).click();
-    await p.waitForTimeout(300);
-    check('…using it saves it on the server and forgets it here', puts.join() === '5' && (await pickedValue(defSel)) === '5' && (await p.evaluate(() => localStorage.getItem('mdmesh-default-config'))) === null && (await p.getByText('This browser used to pre-select').count()) === 0, `${puts.join()} ${await pickedValue(defSel)}`);
+    const kept = await until(async () => puts.join() === '5' && (await pickedValue(defSel)) === '5' && (await p.evaluate(() => localStorage.getItem('mdmesh-default-config'))) === null && (await p.getByText('This browser used to pre-select').count()) === 0);
+    check('…using it saves it on the server and forgets it here', kept, `${puts.join()} ${await pickedValue(defSel)}`);
     await pickOption(p, defSel, 'Field Ops');
-    await p.waitForTimeout(300);
-    check('choosing one saves it on the server', puts.at(-1) === 6 && (await pickedValue(defSel)) === '6', puts.join());
+    check('choosing one saves it on the server', await until(async () => puts.at(-1) === 6 && (await pickedValue(defSel)) === '6'), puts.join());
     await pickOption(p, defSel, 'None (codes must name a configuration)');
-    await p.waitForTimeout(300);
-    check('None saves none', puts.at(-1) === null && (await pickedValue(defSel)) === '', puts.join());
+    check('None saves none', await until(async () => puts.at(-1) === null && (await pickedValue(defSel)) === ''), puts.join());
     await p.click('#enrollment a:has-text("Enroll a device")');
-    await p.waitForTimeout(300);
-    check('Enroll a device goes to /enroll', p.url().endsWith('/enroll'), p.url());
+    check('Enroll a device goes to /enroll', await until(() => p.url().endsWith('/enroll')), p.url());
     await ctx.close();
   }
 
@@ -200,11 +222,9 @@ try {
     check('Show all notes opens every item and Under the hood', (await notes.locator('li').count()) === 8 && (await notes.locator('h4:has-text("Under the hood")').count()) === 1 && (await p.getAttribute('#updates button:has-text("Show less")', 'aria-expanded')) === 'true');
     check('Full release notes link opens the release URL', (await p.getAttribute('#updates a:has-text("Full release notes")', 'href')) === fx.updateStatus.release.url);
     await p.click('#updates button:has-text("Check now")');
-    await p.waitForTimeout(400);
-    check('Check now posts /update/check and shows the new time', checkCalls === 1 && (await p.locator('#updates >> text=Checked just now').count()) === 1);
+    check('Check now posts /update/check and shows the new time', await until(async () => checkCalls === 1 && (await p.locator('#updates >> text=Checked just now').count()) === 1));
     await p.click('#updates [role=switch]');
-    await p.waitForTimeout(300);
-    check('auto toggle posts {auto:true} and shows On', autoBody?.auto === true && (await p.getAttribute('#updates [role=switch]', 'aria-checked')) === 'true');
+    check('auto toggle posts {auto:true} and shows On', await until(async () => autoBody?.auto === true && (await p.getAttribute('#updates [role=switch]', 'aria-checked')) === 'true'));
     await p.click('#updates button:has-text("Update server and console")');
     const dlg = p.locator(DIALOG);
     await dlg.waitFor();
@@ -218,11 +238,9 @@ try {
     check('apply shows live progress (stepper at Back up)', applyCalls === 1 && (await p.locator('#updates [aria-current=step]').textContent()).includes('Back up'));
     check('nav shows Updating', (await p.locator('nav[aria-label="Settings sections"] >> text=Updating').count()) === 1);
     status = { ...status, apply: { ...status.apply, phase: 'healthcheck' } };
-    await p.waitForTimeout(3500);
-    check('progress polls (stepper at Health check)', (await p.locator('#updates [aria-current=step]').textContent()).includes('Health check'));
+    check('progress polls (stepper at Health check)', await until(async () => (await p.locator('#updates [aria-current=step]').textContent()).includes('Health check')));
     status = { ...status, apply: { ...status.apply, phase: 'rolled_back', finishedAt: Date.now(), error: 'healthcheck timed out' } };
-    await p.waitForTimeout(3500);
-    check('rolled back shows the alert with the error', (await p.locator('#updates >> text=was rolled back').count()) === 1 && (await p.locator('#updates >> text=healthcheck timed out').count()) === 1);
+    check('rolled back shows the alert with the error', await until(async () => (await p.locator('#updates >> text=was rolled back').count()) === 1 && (await p.locator('#updates >> text=healthcheck timed out').count()) === 1));
     check('recovery link goes to /recovery', (await p.getAttribute('#updates a:has-text("Open recovery")', 'href')) === '/recovery');
     check('nav shows Failed', (await p.locator('nav[aria-label="Settings sections"] >> text=Failed').count()) === 1);
     await ctx.close();
@@ -302,6 +320,9 @@ try {
     let cancelCalls = 0;
     let createBody = null;
     let promoteCalls = 0;
+    // The server is on the rollout's release here; on an older one (the fixtures' 0.1.14) the rollout stalls, below.
+    const onRelease = { ...fx.updateStatus, current: '0.1.15', updateAvailable: false };
+    await ctx.route('**/update/**', (route) => json(route, onRelease));
     await ctx.route('**/rest/private/agent/v1/rollout**', (route) => {
       const u = new URL(route.request().url());
       const m = route.request().method();
@@ -356,6 +377,18 @@ try {
     await dlg.locator('button:has-text("Finish rollout")').click();
     await p.waitForSelector('text=is ready to roll out');
     check('finish posts cancel and clears the rollout', cancelCalls === 2);
+    await ctx.close();
+  }
+
+  // ---- a rollout newer than the server: stalled, in the section list and on its step ----
+  {
+    const { ctx, p } = await page();
+    await p.goto(`${base}/settings#agent-rollout`);
+    await p.waitForSelector('#agent-rollout >> text=Stalled');
+    check('stalled rollout: nav shows Stalled, not Running',
+      (await p.locator('nav[aria-label="Settings sections"] >> text=Stalled').count()) === 1 &&
+      (await p.locator('nav[aria-label="Settings sections"] >> text=Running').count()) === 0);
+    check('stalled rollout: nothing reads as installing', (await p.locator('#agent-rollout >> text=/installing/').count()) === 0);
     await ctx.close();
   }
 
@@ -461,8 +494,9 @@ try {
       const link = p.locator('#server button:has-text("What’s new")');
       await link.click();
       const dlg = p.getByRole('dialog', { name: 'What’s new in 0.3.7' });
-      await dlg.waitFor({ timeout: 3000 }).catch(() => {});
-      check(`${label}: What's new opens from Settings beside the version`, await dlg.isVisible());
+      // It opens once its notes file has loaded.
+      check(`${label}: What's new opens from Settings beside the version`, await until(() => dlg.isVisible()));
+      await atRest(p);
       // The notes scroll in the dialog's body, under the title, its date line and the close button, above the
       // footer: all of them in view at the top of the notes and at their end.
       const layout = await p.evaluate(() => {
@@ -493,8 +527,7 @@ try {
           return document.activeElement === body && body.getAttribute('tabindex') === '0';
         });
         await p.keyboard.press('PageDown');
-        await p.waitForTimeout(400);
-        const scrolled = await p.evaluate(() => document.querySelector('[role="dialog"] .v2-modal__body').scrollTop > 0);
+        const scrolled = await until(() => p.evaluate(() => document.querySelector('[role="dialog"] .v2-modal__body').scrollTop > 0));
         check(`${label}: Tab reaches the notes after the close button, and PageDown scrolls them`, stop && scrolled, JSON.stringify({ stop, scrolled }));
         await p.evaluate(() => (document.querySelector('[role="dialog"] .v2-modal__body').scrollTop = 0));
       }
@@ -506,8 +539,7 @@ try {
       });
       check(`${label}: the dialog fits the window`, fits);
       await p.keyboard.press('Escape');
-      await p.waitForTimeout(200);
-      check(`${label}: Escape closes it and focus goes back to the link`, (await p.locator(DIALOG).count()) === 0 && (await link.evaluate((el) => el === document.activeElement)));
+      check(`${label}: Escape closes it and focus goes back to the link`, await until(async () => (await p.locator(DIALOG).count()) === 0 && (await link.evaluate((el) => el === document.activeElement))));
       check(`${label}: no page errors`, errors.length === before, errors.slice(before).join(' | '));
       await ctx.close();
     }
@@ -516,8 +548,7 @@ try {
     await at(ctx);
     await p.goto(`${base}/`);
     const dlg = p.getByRole('dialog', { name: 'What’s new in 0.3.7' });
-    await dlg.waitFor({ timeout: 3000 }).catch(() => {});
-    check("What's new opens by itself once after an upgrade", await dlg.isVisible());
+    check("What's new opens by itself once after an upgrade", await until(() => dlg.isVisible()));
     await dlg.getByRole('button', { name: 'Done' }).click();
     await p.reload();
     await p.waitForSelector('.v2-shell');
@@ -537,8 +568,8 @@ try {
       await p.goto(`${base}/`);
       const dlg = p.getByRole('dialog', { name: 'What’s new in 0.6.2' });
       // It opens once the status, the sign-in check and four releases' notes have loaded.
-      await dlg.waitFor({ timeout: 8000 }).catch(() => {});
-      check(`${label}: What's new opens by itself with every release since the one this browser saw`, await dlg.isVisible());
+      check(`${label}: What's new opens by itself with every release since the one this browser saw`, await until(() => dlg.isVisible()));
+      await atRest(p);
       check(`${label}: it says since when`, (await dlg.locator('text=Since 0.5.1 in this browser: 4 releases.').count()) === 1);
       check(`${label}: it lists the release this build has no notes for`, (await dlg.locator('text=Notes for 0.5.2 aren’t in this console.').count()) === 1);
       const tabs = dlg.getByRole('tablist', { name: 'Release notes by section' });
@@ -566,8 +597,7 @@ try {
       });
       check(`${label}: the dialog fits the window, nothing wider than it`, fits);
       await p.keyboard.press('Escape');
-      await p.waitForTimeout(200);
-      check(`${label}: Escape closes it`, (await p.locator(DIALOG).count()) === 0);
+      check(`${label}: Escape closes it`, await until(async () => (await p.locator(DIALOG).count()) === 0));
       check(`${label}: no page errors`, errors.length === before, errors.slice(before).join(' | '));
       await ctx.close();
     }

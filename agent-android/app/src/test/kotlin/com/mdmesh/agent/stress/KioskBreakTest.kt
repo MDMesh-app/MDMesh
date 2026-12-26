@@ -2,9 +2,11 @@ package com.mdmesh.agent.stress
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.provider.Settings
+import com.mdmesh.agent.admin.AdminReceiver
 import com.mdmesh.agent.service.BootReceiver
 import com.mdmesh.core.kiosk.SetupWait
 import com.mdmesh.core.store.SharedPrefsConfigStateStore
@@ -108,6 +110,22 @@ class KioskBreakTest : KioskHarness() {
         launch(grid)
 
         assertEquals(ActivityManager.LOCK_TASK_MODE_LOCKED, lockTaskState())
+    }
+
+    /**
+     * A launcher that locks with its app not allowlisted (a check that failed while the wait had cleared the
+     * allowlist, or a stale kiosk after a racing exit) would start screen pinning, which is no kiosk: it stays
+     * unlocked.
+     */
+    @Test fun launcherNeverPinsWhenItsAppIsNotAllowlisted() {
+        val applier = EntryPointAccessors.fromApplication(app, BootReceiver.Kiosk::class.java).kioskApplier()
+        assertEquals(KioskResult.Ok, runBlocking { applier.enter(grid) }) // on purpose: the check passes at once
+        app.getSystemService(DevicePolicyManager::class.java)
+            .setLockTaskPackages(ComponentName(app, AdminReceiver::class.java), emptyArray())
+
+        launch(grid)
+
+        assertEquals(ActivityManager.LOCK_TASK_MODE_NONE, lockTaskState())
     }
 
     /** `stopLockTask` that leaves the state as it was, like the moment before the system applies it. */

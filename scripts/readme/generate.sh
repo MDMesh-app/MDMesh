@@ -4,7 +4,10 @@
 #   ./generate.sh --build   builds web/ first
 set -e
 cd "$(dirname "$0")"
-if [ "$1" = "--build" ]; then (cd ../../web && npm run build); fi
+if [ "$1" = "--build" ]; then # as release.yml builds the console's image: with the release agent's signing checksum
+  CK=$(../../release/apk-checksum.sh --recorded)
+  (cd ../../web && VITE_AGENT_PACKAGE=com.mdmesh.agent VITE_AGENT_CHECKSUM=$CK VITE_AGENT_APK_URL=/files/agent.apk npm run build)
+fi
 [ -f ../../web/dist/index.html ] || { echo "web/dist not found: run ./generate.sh --build (after npm ci in web/)"; exit 1; }
 [ -d node_modules ] || npm install --no-audit --no-fund
 PY=${PYTHON:-python3}
@@ -24,5 +27,6 @@ export README_NEWEST
 rm -f ../../docs/readme/*
 node capture.mjs        # console crops, 2x, light + dark   -> .cache/shots/
 node compose.mjs        # hero, features, how-it-works parts -> docs/readme/*.webp, .cache/parts/
+node pages.mjs          # whole console pages for the docs -> docs/readme/page-*.webp
 "$PY" svg/build.py      # banner, how-it-works, architecture -> docs/readme/*.svg
 ls -l ../../docs/readme

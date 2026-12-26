@@ -43,6 +43,18 @@ describe('eventDetail: commandResult', () => {
     expect(eventDetail({ type: 'commandResult', detail: '99:failed' })).toBe('Command #99: failed');
   });
 
+  it('names the command by its id and creation time, as a server from 0.7.0 on sends it', () => {
+    const history = [cmd({ id: 1234, type: 'device.lock', createdAt: 1796197387000 })];
+    expect(eventDetail({ type: 'commandResult', detail: '1234-1796197387000:done' }, { commands: history })).toBe('Lock: done');
+  });
+
+  it('doesn’t name an event from before a database restore after the new command with its id', () => {
+    const history = [cmd({ id: 1234, type: 'device.wipe', createdAt: 1796197387000 })];
+    expect(eventDetail({ type: 'commandResult', detail: '1234-1796193787000:done' }, { commands: history })).toBe(
+      'Command #1234: done',
+    );
+  });
+
   it('keeps a detail it can’t parse as it is', () => {
     expect(eventDetail({ type: 'commandResult', detail: 'odd text' }, { commands })).toBe('odd text');
     expect(eventDetail({ type: 'commandResult', detail: null })).toBeUndefined();

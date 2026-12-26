@@ -38,8 +38,9 @@ describe('the device page before its first state report', () => {
     answer();
     await settled();
     expect(rail.getByText('No fix reported yet')).toBeTruthy();
-    // Agent 0.1.0 is too old for it: the button comes, unavailable, rather than available and then not.
-    expect(actions.getByRole('button', { name: 'Clear PIN lockout' }).hasAttribute('disabled')).toBe(true);
+    // Agent 0.1.0 is too old for it: the placeholder goes and the row says why, rather than offering it and then not.
+    expect(actions.queryByRole('button', { name: 'Clear PIN lockout' })).toBeNull();
+    expect(actions.getByText(/Clear PIN lockout needs agent/)).toBeTruthy();
     expect(within(actions.getByRole('radiogroup', { name: 'Connection' })).getByRole('radio', { name: 'Battery-saver' }).getAttribute('aria-checked')).toBe('true');
     expect(document.querySelector('.v2-device-presence .v2-skel')).toBeNull();
   });
@@ -62,8 +63,8 @@ describe('the device page before its first state report', () => {
     });
     renderInConsole(<AppRoutes />, { path: `/devices/${DEVICE.number}` });
     const actions = within(await screen.findByRole('region', { name: 'Remote actions' }, LOAD));
-    // The state round is in: the PIN button has come.
-    await actions.findByRole('button', { name: 'Clear PIN lockout' }, LOAD);
+    // The state round is in: the row says why there is no Clear PIN lockout.
+    await actions.findByText(/Clear PIN lockout needs agent/, undefined, LOAD);
     const rail = within(screen.getByRole('complementary', { name: 'Device' }));
     expect(rail.queryByText('No fix reported yet')).toBeNull();
 

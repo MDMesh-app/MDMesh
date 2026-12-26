@@ -29,7 +29,8 @@ Closes #
 ## How it was tested
 
 <!-- Commands you ran + results. e.g. `mvn -pl common test`, `npx tsc -b --noEmit`,
-     `./gradlew :app:compileDebugKotlin`, `node --test`, manual steps. -->
+     `./gradlew :app:compileDebugKotlin`, `node --test`, manual steps.
+     For a fix, name the test that fails without it. -->
 
 ## Checklist
 

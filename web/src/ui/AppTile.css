@@ -6,7 +6,7 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid var(--line-soft);
   background: var(--surface-2);
   color: var(--text-2);
   font-weight: var(--weight-medium);

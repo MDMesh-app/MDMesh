@@ -96,8 +96,8 @@ public class StartupTaskModule {
 
         @Override
         public void run() {
-            // Rows holding a bare MD5 (32 characters): the changelog's first admin row, and databases from before
-            // passwords were hashed. Stored as bcrypt of it, as a sign-in with it would store it.
+            // Rows holding a bare MD5 (32 characters): databases from before passwords were hashed. Stored as bcrypt
+            // of it, as a sign-in with it would store it.
             List<User> users = unsecureDAO.findAllWithOldPassword();
             for (User user : users) {
                 if (!PasswordUtil.isMd5Hex(user.getPassword())) {
@@ -108,7 +108,7 @@ public class StartupTaskModule {
                         PasswordUtil.getHashFromMd5(user.getPassword()));
             }
             try {
-                new DefaultAdminPasswordCheck(unsecureDAO, commonDAO).run();   // sees what the migration above left
+                new DefaultAdminPasswordCheck(unsecureDAO).run();   // sees what the migration above left
             } catch (RuntimeException e) {
                 logger.warn("Could not check the admin account for the default password", e);   // only a warning
             }

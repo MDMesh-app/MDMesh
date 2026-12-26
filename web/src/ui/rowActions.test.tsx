@@ -28,6 +28,11 @@ describe('loneButtonItem', () => {
     expect(loneButtonItem([edit, 'separator', del] satisfies MenuEntry[])).toBeNull();
     expect(loneButtonItem([])).toBeNull();
   });
+
+  it('keeps a lone entry that can’t run now in the menu, where its reason shows', () => {
+    const edit = { key: 'edit', label: 'Edit', reason: 'Only its owner edits it', onSelect: noop };
+    expect(loneButtonItem([edit])).toBeNull();
+  });
 });
 
 /** A list whose rows' Delete is confirmed (or cancelled) later, like a dialog's. */
@@ -211,6 +216,14 @@ describe('focusPlace', () => {
     expect(document.activeElement).toBe($('a-link'));
   });
 
+  it('passes over an opener its dialog’s action switched off (Return to kiosk while the device enters it), to the page', () => {
+    const $ = dom('<main id="v2-main" tabindex="-1"><button id="return">Return to kiosk</button></main>');
+    const place = placeOf($('return'));
+    $('return').setAttribute('disabled', '');
+    focusPlace(place);
+    expect(document.activeElement).toBe($('v2-main'));
+  });
+
   it('skips hidden inputs', () => {
     const $ = dom(
       '<ul><li id="a"><button id="a-more">More</button></li><li><input type="hidden" /><a id="b" href="#b">B</a></li></ul>',
@@ -231,6 +244,17 @@ describe('focusPlace', () => {
     $('a').remove();
     focusPlace(place);
     expect(document.activeElement).toBe($('search'));
+  });
+
+  it('in a dialog with nothing left in its body, its footer’s first control before the header’s Close', () => {
+    const $ = dom(
+      '<div role="dialog"><button id="close">Close</button><div class="v2-modal__body"><select id="move"></select></div>' +
+        '<div class="v2-modal__foot"><button id="cancel">Cancel</button><button id="delete">Delete</button></div></div>',
+    );
+    const place = placeOf($('move'));
+    $('move').remove();
+    focusPlace(place);
+    expect(document.activeElement).toBe($('cancel'));
   });
 
   it('in a dialog with nothing left in its body, its first control', () => {

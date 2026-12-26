@@ -102,6 +102,20 @@ public class NewDeviceConfigurationTest {
         assertTrue(devices.calls.toString(), devices.callsTo("insertDeviceGroups").size() == 1);
     }
 
+    /**
+     * Failure scenario: without one transaction each statement commits on its own. The lock on the settings or the
+     * configuration ends at once, so a code made meanwhile is missed and enrolls with no configuration, and codes
+     * stopped before a refused delete stay stopped.
+     */
+    @Test
+    public void clearingTheConfigurationForNewDevicesRunsInOneTransaction() {
+        assertTrue("saveNewDeviceConfiguration",
+                Fakes.isTransactional(CommonDAO.class, "saveNewDeviceConfiguration", Integer.class, boolean.class));
+        assertTrue("saveMiscSettings", Fakes.isTransactional(CommonDAO.class, "saveMiscSettings", Settings.class));
+        assertTrue("removeConfigurationById",
+                Fakes.isTransactional(ConfigurationDAO.class, "removeConfigurationById", Integer.class, boolean.class));
+    }
+
     @Test
     public void theDefaultGroupForNewDevicesMustBeOwn() {
         FakeMapper<CommonMapper> common = new FakeMapper<>(CommonMapper.class);

@@ -1,6 +1,7 @@
 package com.mdmesh.core.sync
 
 import com.mdmesh.core.store.DeviceIdentity
+import com.mdmesh.core.store.logRetry
 import com.mdmesh.core.transport.TransportManager
 import com.mdmesh.core.transport.WakeSignal
 import kotlinx.coroutines.CoroutineScope
@@ -9,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 /**
  * The credentials the wake socket dials with, and what keeps them current: the one place that hands them to
@@ -77,5 +79,15 @@ class CredentialsFollower(
         if (hot()) transport.start(saved.deviceId, saved.secret, onWake) else transport.stop()
     }
 
-    private suspend fun read(): Pair<String?, String?> = identity.current() to identity.secret()
+    /**
+     * What is saved. A storage error changes nothing: it reads as what is already held ([current], none before the
+     * first read), is logged rather than left to end the process, and the next check-in, screen or charger change
+     * reads again. Only the socket uses this: whether to enroll is [EnrollmentManager]'s own read, which fails.
+     */
+    private suspend fun read(): Pair<String?, String?> = try {
+        identity.current() to identity.secret()
+    } catch (e: IOException) {
+        logRetry("credentials", e)
+        current?.deviceId to current?.secret
+    }
 }

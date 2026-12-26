@@ -54,6 +54,12 @@
 .v2 .v2-configs-card {
   gap: var(--space-3);
 }
+/* The card just saved settles into place once on the way back to the list: a lift and a fade, no scale. */
+.v2 .v2-configs-card--settle {
+  --pop-from: var(--lift);
+  --scale-in: 1;
+  animation: v2-pop-in var(--dur-enter) var(--ease) both;
+}
 .v2 .v2-configs-card__top {
   display: flex;
   align-items: flex-start;
@@ -69,14 +75,6 @@
   margin-top: auto;
   padding-top: var(--space-1);
 }
-.v2 .v2-configs-card .v2-configs-id__desc {
-  /* Two lines on a card (the full text is on the configuration's page). */
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  white-space: normal;
-}
 .v2 .v2-configs-id {
   display: flex;
   flex-direction: column;
@@ -84,15 +82,15 @@
 }
 .v2 .v2-configs-id__line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
   min-width: 0;
 }
+/* The name, description and sync line wrap in full: no tooltip could show a cut one on a phone. */
 .v2 .v2-configs-id__name {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: var(--weight-medium);
   color: var(--text);
   text-decoration: none;
@@ -110,11 +108,7 @@
 }
 .v2 .v2-configs-id__desc {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.v2 .v2-configs-id__desc {
+  overflow-wrap: anywhere;
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
@@ -133,9 +127,6 @@
   min-width: 0;
 }
 .v2 .v2-configs-sync__text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
 }

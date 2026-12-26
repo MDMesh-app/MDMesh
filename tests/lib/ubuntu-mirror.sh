@@ -4,8 +4,9 @@
 #
 # Why: the stock ubuntu image fetches from archive.ubuntu.com and security.ubuntu.com. When those are slow (30 kB/s at
 # times, against seconds from the runner's own mirror), every Ubuntu suite in CI outruns its timeout and looks hung. A
-# GitHub-hosted runner has Azure's Ubuntu mirror next to it, as an Azure VM does; CI passes it in (t0-fast.yml,
-# t2-native.yml). tests/native/Dockerfile carries the same rewrite inline (its build context is tests/native).
+# GitHub-hosted runner has Azure's Ubuntu mirror next to it, as an Azure VM does, but that one is slow at times too: the
+# suites pass in the faster one (pick-ubuntu-mirror.sh). tests/native/Dockerfile carries the same rewrite inline (its
+# build context is tests/native).
 set -eu
 m=${MDMESH_TEST_UBUNTU_MIRROR:-}
 [ -n "$m" ] || exit 0

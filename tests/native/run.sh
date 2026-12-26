@@ -9,10 +9,12 @@
 #                      supervisor.env, which GitHub refuses), then T2_TO_REF over it (`git pull` + the same command,
 #                      without HTTP_PORT, BASE_URL, GITHUB_REPO or GITHUB_TOKEN:
 #                      the upgrade must keep the port, the base URL and the updater settings the install has). First
-#                      offline, when it moves Tomcat: it must stop, changing nothing. Then a half Tomcat swap is redone
+#                      offline, when it moves Tomcat: it must stop, changing nothing. So must a failing pg_dump, with
+#                      Keep and with Erase. Then a half Tomcat swap is redone, and last an Erase dumps, then replaces
 #             killed   the same upgrade, SIGKILLed at each kill point (tests/native/lib/guest.sh), then re-run: it must
 #                      converge, keep the same settings and pass every check (the re-run also leaves HTTP_PORT and
-#                      BASE_URL out)
+#                      BASE_URL out). Killed before the first write, the old release must still start; killed in the
+#                      deploy, a re-run whose dump fails must leave the server stopped
 #             update   the code under test installed, then `sudo ./setup.sh --update --native` over it as a user runs
 #                      it, without -y (stdin closed: a question stops it): it must ask nothing, say it is an update and
 #                      keep the port, the base URL, the data, the settings for new devices and the updater settings.
@@ -26,8 +28,10 @@
 #                      clone's ("A → 99.0.0", never "99.0.0 → 99.0.0"). Its v99.0.0 carries the rig's release key
 #                      (a clone on it verifies the release with its own key), so its agent APK is not verified
 #             rollback the code under test, then T2_FROM_REF's installer over it: it must keep data, settings, Tomcat
-#             nosystemd  the code under test on a host without systemd (PostgreSQL started first), then a re-run: the
-#                      installer starts Tomcat itself, and Tomcat must not keep the update lock the run holds
+#             nosystemd  the code under test on a host without systemd, first with PostgreSQL stopped (nothing starts
+#                      it there), then read-only, then with template1 busy: each install must stop and say why on
+#                      screen. Then the install and a re-run: the installer starts Tomcat itself, and Tomcat must not
+#                      keep the update lock it holds or the run's screen output
 #
 # Environment (optional unless said):
 #   T2_FROM_REF   the release to upgrade from (required by upgrade, killed and rollback). CI passes the latest release.
@@ -40,7 +44,7 @@
 #                 replaced by the guest's repository after a converged install, which also writes <dir>.t2-saved
 #                 (CI keeps the directory with actions/cache, so a warm guest rarely needs Maven Central).
 #                 Best-effort both ways (tests/native/lib/host.sh)
-#   T2_M2_SAVE=0  with T2_M2_REPO: seed, but never save (CI: the directory came from an exact cache hit)
+#   T2_M2_SAVE=0  with T2_M2_REPO: seed, but never save (CI: off main, or after an exact cache hit)
 #   T2_STRICT=1   build an upgrade's image without the workarounds its from-ref installer needs
 #                 (see tests/native/Dockerfile, layer 3)
 #   T2_HTTP_PORT  the port given to the installer (default 9090); T2_BASE_URL its public URL (default http://mdm.t2.test:<port>)
@@ -48,7 +52,8 @@
 #   T2_MEMORY     the container's memory limit (default 6g); T2_MIN_FREE_GB free space required to start (default 8)
 #   T2_STEP_TIMEOUT  seconds one installer run may take (default 3600)
 #   MDMESH_TEST_UBUNTU_MIRROR  an Ubuntu archive mirror the ubuntu-24.04 guest's apt uses instead of archive.ubuntu.com
-#                 and security.ubuntu.com (default none; CI sets Azure's, http://azure.archive.ubuntu.com/ubuntu/)
+#                 and security.ubuntu.com (default none). Of several, separated by spaces, the fastest when the image
+#                 is built (tests/lib/pick-ubuntu-mirror.sh)
 #
 # Needs: docker (cgroup v2 host), git, curl, python3, md5sum. Every container and image it creates is named
 # mdmesh-t2-<distro>-<scenario>-<random>[...] and removed on exit, whatever happens; nothing else is touched (but
@@ -120,6 +125,8 @@ install_and_sign_in() {
   local label=$1 ref=$2 temp
   run_install "$label" \
     || die "the $label install failed: $(grep -m1 '✗' "$OUT/$label.out" | sed 's/^ *//') (see $OUT/$label.out)"
+  # Counted before the check step's e2e enrolls devices of its own.
+  [ "$label" != fresh ] || check "a fresh install has no devices" "$(guest counts | sed -n 's/.* devices=\([0-9]*\) .*/\1/p')" 0
   temp=$(guest admin-temp-password "/t2/out/$label.out")
   [ -n "$temp" ] || die "the $label install printed no temporary admin password (see $OUT/$label.out)"
   first_login "$temp" || die "the admin's first sign-in failed"
@@ -175,6 +182,12 @@ case "$SCENARIO" in
   fresh)
     start_container "$NAME" "$IMAGE"
     prepare_checkout "$TO_SHA"
+    # A new http:// base URL stops the install, saying why, unless MDMESH_ALLOW_HTTP=1 (the rig's default, below).
+    if [ "${T2_BASE_URL%%://*}" = http ]; then
+      rc=0; ALLOW_HTTP=0 run_install http-refused || rc=$?
+      check "a new http:// base URL without MDMESH_ALLOW_HTTP=1 stops the install" "$([ "$rc" = 0 ] && echo went-on || echo stopped)" stopped
+      check "it says why on screen" "$(grep -qF "Android 9 and later phones can't enroll" "$OUT/http-refused.out" && echo yes || echo no)" yes
+    fi
     install_and_sign_in fresh "$TO_SHA"
     check "a fresh install creates new devices, in its first configuration" "$(guest new-devices)" "true 1"
     verdict=$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)
@@ -185,14 +198,35 @@ case "$SCENARIO" in
     # The installer starts Tomcat with catalina.sh, a daemon: one that kept the run's update lock (fd 9) would refuse
     # every later ./setup.sh for as long as it runs. No admin sign-in or e2e here: check_install reads the units.
     start_container "$NAME" "$IMAGE" nosystemd
-    guest pg-start > "$OUT/pg-start.out" 2>&1 || die "could not start PostgreSQL (see $OUT/pg-start.out)"
     prepare_checkout "$TO_SHA"
+    # apt installs PostgreSQL, and nothing starts it: the install must stop at its Database step and say why on screen.
+    rc=0; run_install pg-stopped || rc=$?
+    check "the install with PostgreSQL stopped exits non-zero" "$([ "$rc" -ne 0 ] && echo yes || echo "no (rc=$rc)")" yes
+    check "it says on screen that PostgreSQL isn't running" "$(on_screen pg-stopped "PostgreSQL isn't running: start it with pg_ctlcluster [0-9]+ main start, then re-run")" yes
+    guest pg-start > "$OUT/pg-start.out" 2>&1 || die "could not start PostgreSQL (see $OUT/pg-start.out)"
+    # A command that fails inside a step whose output goes to the install log (the role's CREATE USER, refused here)
+    # must still show the abort and the error on screen.
+    guest pg-read-only on
+    rc=0; run_install pg-read-only || rc=$?
+    guest pg-read-only off
+    check "the install with PostgreSQL read-only exits non-zero" "$([ "$rc" -ne 0 ] && echo yes || echo "no (rc=$rc)")" yes
+    check "it shows the abort on screen" "$(on_screen pg-read-only '✗ install aborted')" yes
+    check "and the error from the log" "$(on_screen pg-read-only 'read-only transaction')" yes
+    # The same inside a function (as_postgres): CREATE DATABASE, refused while a session holds template1.
+    guest pg-hold-template on || die "could not hold template1"
+    rc=0; run_install pg-template-busy || rc=$?
+    guest pg-hold-template off
+    check "the install with template1 busy exits non-zero" "$([ "$rc" -ne 0 ] && echo yes || echo "no (rc=$rc)")" yes
+    check "it shows the abort on screen" "$(on_screen pg-template-busy '✗ install aborted')" yes
+    check "and the error from the log" "$(on_screen pg-template-busy 'being accessed by other users')" yes
     for label in install rerun; do   # the re-run keeps the port and the base URL the install has
       omit=$([ "$label" = rerun ] && echo 1 || echo 0)
-      rc=0; OMIT_PORT=$omit OMIT_BASE_URL=$omit run_install "$label" || rc=$?
+      # The re-run without MDMESH_ALLOW_HTTP=1 too: the install's own http:// base URL is kept.
+      rc=0; OMIT_PORT=$omit OMIT_BASE_URL=$omit ALLOW_HTTP=$((1 - omit)) run_install "$label" || rc=$?
       check "the $label exits 0" "$rc" 0
       check "Tomcat answers after the $label" "$(wait_api 120 || true; http_code /rest/public/name)" 200
       check_update_lock "after the $label"
+      check "no process keeps the $label's screen output open (Tomcat started without fd 3)" "$(guest out-holders "/t2/out/$label.out")" 0
     done
     result - "$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)" "$(minutes "$T0") min"
     ;;
@@ -227,9 +261,27 @@ case "$SCENARIO" in
       check "with duplicate names, the old server's database password still works" "$(guest db-login)" "ok"
       guest dup-config "$dup"
     fi
+    # A failed database dump, with Keep and with Erase: the run stops before it writes or drops anything, and starts the
+    # old server again.
+    was=$(guest release-state); dumps=$(guest dumps)
+    guest fail-dump on
+    for replace in no yes; do
+      rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 REPLACE_DATA=$replace run_install "dump-fails-$replace" || rc=$?
+      check "a failed dump (REPLACE_DATA=$replace) stops the run, with nothing deployed or dropped" \
+        "$rc $(grep -cE 'server \+ console deployed|Replacing the database' "$OUT/dump-fails-$replace.out" || true)" "1 0"
+      check "it says so, and that the server is starting again" \
+        "$(on_screen "dump-fails-$replace" 'backup failed') $(on_screen "dump-fails-$replace" 'mdmesh-server is starting again')" "yes yes"
+      check "it leaves no dump, whole or half-written" "$(guest dumps)" "$dumps"
+      wait_api 120 || true
+      check "after it (REPLACE_DATA=$replace), the old release answers and signs in" "$(http_code /rest/public/name) $(admin_login_ok)" "200 OK:False"
+      check "after it (REPLACE_DATA=$replace), the enrolled device checks in" "$(checkin_status)" OK
+      check "after it (REPLACE_DATA=$replace), ROOT.xml, the trees and the version record are the old release's" "$(guest release-state)" "$was"
+    done
+    guest fail-dump off
     # Without HTTP_PORT, BASE_URL, GITHUB_REPO and GITHUB_TOKEN: the install is on T2_HTTP_PORT (not 8080), and the
     # upgrade must keep it, the base URL in ROOT.xml and the updater settings (-y never prompts).
-    rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install upgrade || rc=$?
+    # Without MDMESH_ALLOW_HTTP=1 too: the install's own http:// base URL is kept.
+    rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 ALLOW_HTTP=0 run_install upgrade || rc=$?
     check "the upgrade's installer exits 0" "$rc" 0
     check "the upgraded database keeps configuration names unique (its index)" "$(guest dup-config)" indexed
     settings_kept upgrade
@@ -245,6 +297,15 @@ case "$SCENARIO" in
     extras_kept webxml
     guest tc-break conf; rerun partial-conf "losing bin/catalina.sh, conf/web.xml and conf/context.xml"
     check "the missing Tomcat files are back" "$(guest tc-files)" "bin/catalina.sh,conf/context.xml,conf/web.xml"
+    # Erase, last: the data is dumped before it is dropped, and the install starts from an empty seed.
+    rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 REPLACE_DATA=yes run_install erase || rc=$?
+    check "the run with Erase exits 0" "$rc" 0
+    check "Erase dumps first, then replaces the database" \
+      "$(grep -oE 'pg_dump written|Replacing the database' "$OUT/erase.out" | paste -sd, -)" "pg_dump written,Replacing the database"
+    check "Erase's dump holds the erased device" "$(guest dump-has "$DEV_ID")" yes
+    check "after Erase, no device is left" "$(guest counts | grep -o 'devices=.*')" "devices=0 users=1"
+    wait_api 120 || true
+    first_login "$(guest admin-temp-password /t2/out/erase.out)" || true
     verdict=$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)
     result - "$verdict" "before: e2e $before_e2e; after: e2e ${E2E_RESULT}; $(minutes "$T0") min"
     ;;
@@ -324,6 +385,7 @@ case "$SCENARIO" in
     settings_kept rollback
     continuity_after rollback
     extras_kept rollback
+    check "the $T2_FROM_REF installer keeps the error-page valve" "$(guest error-valves)" 1
     check_tomcat
     check_install rollback "$FROM_SHA"
     result - "$([ "$CHECK_FAILS" -eq 0 ] && echo PASS || echo FAIL)" "e2e ${E2E_RESULT}; $(minutes "$T0") min"
@@ -362,6 +424,7 @@ case "$SCENARIO" in
       wait_api 300 || true
       check "the snapshot boots back into $T2_FROM_REF" "$(http_code /rest/public/name)" 200
       guest checkout "$TO_SHA" | while IFS= read -r l; do log "$l"; done
+      was=$(guest release-state)
       rc=0; run_install "kill-$point" "$point" || rc=$?
       if [ "$rc" -eq 3 ]; then
         verdict="NOT-REACHED"; note="$(tail -n 1 "$OUT/kill-$point.result")"
@@ -378,6 +441,22 @@ case "$SCENARIO" in
         # release that writes it, the record is already there before the run starts.
         rec=$(docker exec "$CTR" sh -c 'if [ -e /etc/mdmesh/installed-version ]; then cat /etc/mdmesh/installed-version; else echo absent; fi') || rec=error
         check "the killed upgrade still records the release it started from" "$rec" "$from_ver"
+        # Until the deploy rewrites ROOT.xml, the old server's next connection (a restart, a reboot) must still get in: the
+        # role keeps the password ROOT.xml has. Before the installer kept it, this failed from db-role to mid-deploy.
+        check "after the kill, ROOT.xml's database password still opens a connection" "$(guest db-login)" ok
+        case "$point" in stopping-server|backup|dumped)   # nothing written yet: the old release starts as it was
+          docker exec "$CTR" systemctl start mdmesh-server || true
+          wait_api 300 || true
+          check "after the kill, the old release starts, answers and signs in" "$(http_code /rest/public/name) $(admin_login_ok)" "200 OK:False"
+          check "after the kill, ROOT.xml, the trees and the version record are the old release's" "$(guest release-state)" "$was" ;;
+        mid-deploy)   # half-written: a re-run whose dump fails must not start that server
+          guest fail-dump on
+          rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install "dump-fails-$point" || rc=$?
+          guest fail-dump off
+          check "a re-run whose dump fails leaves the half-deployed server stopped" \
+            "$rc $(docker exec "$CTR" systemctl is-active mdmesh-server || true)" "1 inactive"
+          check "it says why" "$(on_screen "dump-fails-$point" 'mdmesh-server was not running before this run')" yes ;;
+        esac
         rc=0; OMIT_PORT=1 OMIT_BASE_URL=1 run_install "rerun-$point" || rc=$?   # the re-run must find the port and URL itself
         if [ "$rc" -ne 0 ]; then
           note="$note; re-run FAILED (rc=$rc): $(grep -v '^[[:space:]]*$' "$OUT/rerun-$point.out" | grep -m1 '✗' | sed 's/^ *//')"

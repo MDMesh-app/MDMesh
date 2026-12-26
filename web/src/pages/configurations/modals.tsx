@@ -31,6 +31,7 @@ import {
   useStickyValue,
   useToast,
 } from '../../ui';
+import { useRefocusAfterRemove } from '../../ui/useRefocusAfterRemove';
 import { plural } from './sync';
 import './modals.css';
 import { apiErrorText } from '../../api/errorText';
@@ -64,7 +65,7 @@ const deleteRefusals = defineMessages({
 
 /** The rule a save, rename or copy broke when the server says another configuration has the name; null otherwise. */
 export const duplicateName = (intl: IntlShape, e: unknown) =>
-  errMessage(e) === 'error.duplicate.configuration' ? intl.formatMessage(messages.duplicate) : null;
+  e instanceof Error && e.message === 'error.duplicate.configuration' ? intl.formatMessage(messages.duplicate) : null;
 
 /**
  * A name as the server keeps it: spaces at either end removed, and only spaces, as the names' unique index trims. A scan
@@ -211,7 +212,7 @@ function CopyForm({
           disabled={!trimName(name)}
           disabledReason={<FormattedMessage id="configs.duplicate.blocked.name" defaultMessage="Enter a name." />}
           pending={busy}
-          pendingLabel="Duplicating…"
+          pendingLabel="Duplicating"
         >
           Duplicate
         </Button>
@@ -241,7 +242,7 @@ const deleteText = defineMessages({
     defaultMessage: 'Someone who can enroll devices can stop them on Enroll.',
   },
   devicesLink: { id: 'configurations.delete.devices.link', defaultMessage: 'Show them on Devices' },
-  deleting: { id: 'configurations.delete.deleting', defaultMessage: 'Deleting…' },
+  deleting: { id: 'configurations.delete.deleting', defaultMessage: 'Deleting' },
 });
 
 const codesText = defineMessages<{ codes: { codes: number; until: string } }>({
@@ -283,6 +284,8 @@ export function DeleteConfigModal({
   const [others, setOthers] = useState<{ id: number; name: string }[]>([]);
   const [stopCodes, setStopCodes] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Moving new devices away drops their choice from the dialog: focus then moves on to its next control.
+  const moveFocus = useRefocusAfterRemove();
   // Kept mounted with what it last showed, so it plays its exit (useStickyValue).
   const shown = useStickyValue(target);
   const id = target?.id;
@@ -315,10 +318,13 @@ export function DeleteConfigModal({
   }, [load]);
 
   async function moveNewDevices(value: string) {
+    if (moving) return;
     setMoving(true);
     setError(null);
     try {
       await setNewDevicesConfiguration(value ? Number(value) : null);
+      // Taken once it is saved, when focus is back on the choice from its listbox; the reload then drops the choice.
+      moveFocus.remember();
     } catch (e) {
       setError(errMessage(e));
     } finally {
@@ -336,12 +342,13 @@ export function DeleteConfigModal({
       toast.push('ok', 'Configuration deleted', target.name);
       onDeleted(target);
     } catch (e) {
-      // Something started using it meanwhile: the dialog stays open and says what.
-      const msg = errMessage(e);
-      const refusal = Object.prototype.hasOwnProperty.call(deleteRefusals, msg)
-        ? deleteRefusals[msg as keyof typeof deleteRefusals]
+      // Something started using it meanwhile: the dialog stays open and says what. The server's key is looked up
+      // before apiErrorText puts it in words.
+      const key = e instanceof Error ? e.message : '';
+      const refusal = Object.prototype.hasOwnProperty.call(deleteRefusals, key)
+        ? deleteRefusals[key as keyof typeof deleteRefusals]
         : null;
-      setError(refusal ? intl.formatMessage(refusal) : msg);
+      setError(refusal ? intl.formatMessage(refusal) : errMessage(e));
       if (refusal) load();
     } finally {
       setBusy(false);
@@ -397,7 +404,13 @@ export function DeleteConfigModal({
           {others.length === 0 ? <p>{intl.formatMessage(deleteText.onlyOne)}</p> : null}
           {canSetNewDevices ? (
             <Field label={intl.formatMessage(deleteText.newDevicesChoose)}>
-              <Select value={String(id)} disabled={busy || moving} onChange={(e) => void moveNewDevices(e.target.value)}>
+              {/* Not disabled while it saves (aria-busy): focus must stay on it to move on from it. */}
+              <Select
+                value={String(id)}
+                disabled={busy}
+                aria-busy={moving || undefined}
+                onChange={(e) => void moveNewDevices(e.target.value)}
+              >
                 <option value={String(id)} disabled>
                   {shown?.name}
                 </option>

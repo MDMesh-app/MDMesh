@@ -195,11 +195,16 @@ await page.getByRole('radio', { name: 'Use a link' }).click();
 await page.getByLabel('Link to the APK').fill('https://cdn.example.com/thing.apk');
 await page.getByLabel('Package name').fill('com.example.thing');
 check('stepper check details', (await page.locator('.v2-stepper [aria-current="step"]').innerText()).includes('Check details'));
+// A click with the checksum missing or wrong says so under the field and moves focus there.
+const said = (text) => page.getByText(text, { exact: true }).waitFor({ timeout: 5000 }).then(() => true, () => false);
+const shaFocused = () => page.getByLabel('SHA-256 checksum').evaluate((e) => e === document.activeElement);
 await page.getByRole('button', { name: 'Add to library' }).click();
-check('sha required toast', await waitToast('SHA-256 required'));
+check('sha required under the field', await said('Enter the checksum, or upload the file instead.'));
+check('sha required focuses the field', await shaFocused());
 await page.getByLabel('SHA-256 checksum').fill('123');
 await page.getByRole('button', { name: 'Add to library' }).click();
-check('sha invalid toast', await waitToast('Invalid SHA-256'));
+check('sha invalid under the field', await said('Enter the SHA-256 as 64 hex characters (0-9, a-f).'));
+check('sha invalid focuses the field', await shaFocused());
 putBody = null;
 await page.getByLabel('SHA-256 checksum').fill('CD'.repeat(32));
 check('stepper add', (await page.locator('.v2-stepper [aria-current="step"]').innerText()).includes('Add'));
@@ -342,7 +347,7 @@ const linkProbe = /\/rest\/private\/applications\/configurations\/(\d+)$/;
   await p.goto(`${base}/apps`);
   await p.locator('table[aria-label="Library"] tbody tr').first().waitFor();
   await p.getByRole('button', { name: 'Deploy Chrome' }).click();
-  // An icon button now: "Opening…" is its tooltip and aria-busy (it stays enabled so focus can come back to it).
+  // An icon button now: "Opening" is its tooltip and aria-busy (it stays enabled so focus can come back to it).
   check('slow deploy: button says it is opening (aria-busy)', (await p.getByRole('button', { name: 'Deploy Chrome' }).getAttribute('aria-busy')) === 'true');
   await p.getByRole('link', { name: /Custom APK/ }).click();
   await p.waitForTimeout(2000);
@@ -419,8 +424,9 @@ const linkProbe = /\/rest\/private\/applications\/configurations\/(\d+)$/;
   await c.close();
 }
 
-// Keyboard: Tab to the file picker, choose a file; focus stays on the zone while it reads, then lands on the
-// result's "Choose another file" (never on <body>), and the reading state is announced.
+// Keyboard: Tab to the file picker, choose a file; focus stays on the zone's button while it uploads (Cancel while the
+// file is sent, Choose a file once the server reads it), then lands on the result's "Choose another file" (never on
+// <body>), and the state is announced.
 {
   const { c, p } = await freshPage();
   await c.route('**/rest/private/web-ui-files', async (r) => {
@@ -444,8 +450,8 @@ const linkProbe = /\/rest\/private\/applications\/configurations\/(\d+)$/;
     text: document.activeElement?.textContent?.trim().slice(0, 40),
     live: [...document.querySelectorAll('.v2-drop [aria-live]')].map((e) => e.textContent).join(''),
   }));
-  check('keyboard: focus kept on the zone while reading', during.tag === 'BUTTON' && during.text === 'Choose a file', JSON.stringify(during));
-  check('keyboard: reading announced in a live region', /Reading kb-app\.apk/.test(during.live), during.live);
+  check('keyboard: focus kept on the zone while reading', during.tag === 'BUTTON' && ['Cancel', 'Choose a file'].includes(during.text), JSON.stringify(during));
+  check('keyboard: upload announced in a live region', /^(Uploading|Reading) kb-app\.apk$/.test(during.live), during.live);
   await p.locator('.toast', { hasText: 'APK ready' }).waitFor({ timeout: 8000 }).catch(() => {});
   await p.waitForTimeout(300);
   const afterRead = await p.evaluate(() => ({ tag: document.activeElement?.tagName, text: document.activeElement?.textContent?.trim().slice(0, 40) }));

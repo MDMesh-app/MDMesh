@@ -16,14 +16,16 @@
   flex: 0 1 16vh;
 }
 .v2 .v2-auth__card {
+  --surface: var(--surface-raised);
+
   width: 100%;
   max-width: 400px;
   box-sizing: border-box;
   padding: var(--space-8);
   background: var(--surface);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-card);
-  box-shadow: var(--elev-2);
+  box-shadow: var(--elev-float);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);

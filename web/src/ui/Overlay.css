@@ -1,4 +1,5 @@
-/* Floating layers that aren't menus or dialogs: tooltips and popovers. One surface (--elev-2), one motion. */
+/* Floating layers that aren't menus or dialogs: tooltips (ink, --elev-2) and popovers (raised, --elev-float).
+   One motion. */
 .v2 .v2-tooltip {
   z-index: var(--z-tooltip);
   max-width: 280px;
@@ -18,15 +19,30 @@
 .v2 .v2-tooltip[data-state='closed'] {
   animation: v2-fade-out var(--dur-exit) var(--ease);
 }
+/* Opened by the pointer, the tip trails it: useFollowPointer sets its transform, so Radix's placement steps aside.
+   Radix writes both inline (Popper the wrapper's transform; DismissableLayer pointer-events: auto on the tip inside a
+   dialog), hence !important. Neither takes the pointer: the wrapper, set aside at the window's top-left, would be an
+   invisible box there, and a trailing tip under the pointer would close itself. Don't give the tip a transform
+   animation: it would beat the inline transform while it runs. */
+.v2 [data-radix-popper-content-wrapper]:has(> .v2-tooltip--follow) {
+  transform: none !important;
+  pointer-events: none !important;
+}
+.v2 .v2-tooltip--follow {
+  pointer-events: none !important;
+  will-change: transform;
+}
 .v2 .v2-popover {
+  --surface: var(--surface-raised);
+
   z-index: var(--z-overlay);
   min-width: 240px;
   max-width: min(360px, calc(100vw - 16px));
   padding: var(--space-3);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   background: var(--surface);
-  box-shadow: var(--elev-2);
+  box-shadow: var(--elev-float);
   outline: none;
   transform-origin: var(--radix-popover-content-transform-origin);
 }

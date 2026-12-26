@@ -30,7 +30,7 @@ is built from updates them.
 | Base: `tomcat` (`tomcat:9.0.x-jdk17-temurin`, on Ubuntu) | Apache Tomcat: Apache-2.0. The Ubuntu packages: each under its own licence, many GPL or LGPL (bash, coreutils, glibc...); their copyright files are in `/usr/share/doc/<package>/copyright` |
 | Eclipse Temurin JDK 17 (in the base) | GPL-2.0-only WITH Classpath-exception-2.0; its notices are in the JDK's `legal/` folder |
 | MDMesh server (`/usr/local/tomcat/webapps/ROOT.war`) | Apache-2.0; `META-INF/THIRD-PARTY.txt` in the WAR lists its libraries |
-| Build stage, not shipped: `maven` (`maven:3.9-eclipse-temurin-17`) | |
+| Build stage, not shipped: `maven` (`maven:3.9.16-eclipse-temurin-17`, pinned by digest) | |
 
 The Dockerfile installs no packages.
 

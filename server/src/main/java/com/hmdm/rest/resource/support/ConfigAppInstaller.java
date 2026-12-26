@@ -10,6 +10,8 @@
 
 package com.hmdm.rest.resource.support;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hmdm.notification.AgentWakeHub;
 import com.hmdm.rest.json.InstallPayloadBuilder;
 import com.hmdm.persistence.DeviceGoneException;
@@ -19,6 +21,7 @@ import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.ApplicationVersion;
 import com.hmdm.persistence.domain.Device;
+import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.util.DesiredConfigBuilder;
 import com.hmdm.util.RolloutProgress;
 import com.hmdm.util.InstallIntegrity;
@@ -27,6 +30,7 @@ import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -40,6 +44,7 @@ import java.util.List;
 public class ConfigAppInstaller {
 
     private static final Logger logger = LoggerFactory.getLogger(ConfigAppInstaller.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final UnsecureDAO unsecureDAO;
     private final AgentCommandDAO commandDAO;
@@ -73,10 +78,10 @@ public class ConfigAppInstaller {
 
     /**
      * Queue an {@code app.install} for every action=install app of the device's configuration
-     * that has a real hosted APK URL. An app whose SHA-256 is unknown (hosted elsewhere, none stored) is recorded as
-     * a failed command saying so instead of being sent. An install of the app still open on the device is replaced
-     * ({@link AgentCommandDAO#insertNewestInstall}). An app that fails to queue (a lookup or the database) is logged
-     * and counted, and the rest are still queued. Only the admin "sync apps" action calls this.
+     * that has a real hosted APK URL. An app whose SHA-256 is unknown (hosted elsewhere, none stored), or that has no
+     * APK for the device's CPU, is recorded as a failed command saying so instead of being sent. An install of the
+     * app still open on the device is replaced ({@link AgentCommandDAO#insertNewestInstall}). An app that fails to
+     * queue (a lookup or the database) is logged and counted, and the rest are still queued. Only the admin "sync apps" action calls this.
      *
      * @throws com.hmdm.persistence.DeviceGoneException the device was deleted meanwhile
      * @throws RuntimeException the configuration's apps could not be read: nothing was queued
@@ -138,20 +143,39 @@ public class ConfigAppInstaller {
 
     /**
      * The {@code app.install} for one of {@link #installableApps}, not yet inserted: pending, or already failed with
-     * the reason when the APK's SHA-256 can't be had. @throws InstallIntegrity.LookupFailedException when looking a
-     * hash up failed (retry later).
+     * the reason when the APK's SHA-256 can't be had or no APK fits the device's CPU.
+     * @throws InstallIntegrity.LookupFailedException when looking a hash up failed (retry later).
      */
     public AgentCommand installCommand(Device device, Application app, long now) {
-        String url = firstUsableUrl(app);
-        String payload;
+        String url = null;
+        String payload = null;
         String problem = null;
+        List<String> urls;
         try {
-            payload = installPayload(app, url);
+            urls = apkUrls(device, app);
         } catch (IllegalArgumentException e) {
-            // Recorded as an already-failed command, never sent: the device's history shows why, and an
-            // older agent (which ignored a missing sha256) never gets an unverifiable install.
-            payload = InstallPayloadBuilder.build(app.getPkg().trim(), app.getVersionCode(), url, app.getParts());
+            urls = new ArrayList<>();
             problem = e.getMessage();
+        }
+        for (String candidate : urls) {
+            try {
+                payload = installPayload(app, candidate);
+                url = candidate;
+                problem = null;
+                break;
+            } catch (IllegalArgumentException e) {
+                // The APK for the CPU can't be verified: the universal APK, next in line, may be.
+                if (problem == null) {
+                    url = candidate;
+                    problem = e.getMessage();
+                }
+            }
+        }
+        if (problem != null) {
+            // Recorded as an already-failed command, never sent: the device's history shows why, an older agent
+            // (which ignored a missing sha256) never gets an unverifiable install, and no phone gets an APK for
+            // another CPU.
+            payload = InstallPayloadBuilder.build(app.getPkg().trim(), app.getVersionCode(), url, app.getParts());
             logger.warn("Not installing {} on device {}: {}", app.getPkg(), device.getNumber(), problem);
         }
         AgentCommand cmd = new AgentCommand();
@@ -191,15 +215,82 @@ public class ConfigAppInstaller {
      */
     static String firstUsableUrl(Application app) {
         for (String candidate : new String[]{app.getUrl(), app.getUrlArm64(), app.getUrlArmeabi()}) {
-            if (candidate == null) {
-                continue;
-            }
-            String u = candidate.trim();
-            if ((u.startsWith("https://") || u.startsWith("http://")) && !u.contains("_HMDM_") && !isHeadwindHost(u)) {
+            String u = usable(candidate);
+            if (u != null) {
                 return u;
             }
         }
         return null;
+    }
+
+    private static String usable(String candidate) {
+        if (candidate == null) {
+            return null;
+        }
+        String u = candidate.trim();
+        return (u.startsWith("https://") || u.startsWith("http://")) && !u.contains("_HMDM_") && !isHeadwindHost(u)
+                ? u : null;
+    }
+
+    /**
+     * The APK URLs this device may be sent, best first. A version with an APK per CPU (Headwind's split versions)
+     * offers the one for the first of the device's ABIs that has one, then its universal APK; with neither it is
+     * refused rather than send an APK the phone may not run. A bundle's parts install as they are.
+     *
+     * @throws IllegalArgumentException what to upload
+     */
+    private List<String> apkUrls(Device device, Application app) {
+        List<String> out = new ArrayList<>();
+        String universal = usable(app.getUrl());
+        String arm64 = usable(app.getUrlArm64());
+        String armeabi = usable(app.getUrlArmeabi());
+        boolean hasParts = app.getParts() != null && !app.getParts().trim().isEmpty();
+        if (hasParts || (arm64 == null && armeabi == null)) {
+            out.add(universal);
+            return out;
+        }
+        List<String> abis = reportedAbis(device.getNumber());
+        for (String abi : abis) {
+            String url = "arm64-v8a".equals(abi) ? arm64 : "armeabi-v7a".equals(abi) ? armeabi : null;
+            if (url != null) {
+                out.add(url);
+                break;
+            }
+        }
+        if (universal != null) {
+            out.add(universal);
+        }
+        if (!out.isEmpty()) {
+            return out;
+        }
+        if (abis.isEmpty()) {
+            throw new IllegalArgumentException("this version has an APK per CPU and the device hasn't reported its CPU"
+                    + " yet: upload a universal APK, or run Install configuration apps once the device has checked in");
+        }
+        // Only these two CPUs can have an APK of their own; for any other, a universal APK is the way.
+        String abi = abis.contains("arm64-v8a") ? "arm64-v8a" : abis.contains("armeabi-v7a") ? "armeabi-v7a" : null;
+        throw new IllegalArgumentException("this version has no APK for the device's CPU (" + abis.get(0)
+                + "): upload a universal APK" + (abi == null ? "" : " or one for " + abi)
+                + ", then run Install configuration apps");
+    }
+
+    /** The ABIs in the device's last telemetry (hardware.abis, most preferred first); empty when it reported none. */
+    private List<String> reportedAbis(String deviceNumber) {
+        List<String> out = new ArrayList<>();
+        DeviceState state = commandDAO.getState(deviceNumber);
+        if (state == null || state.getTelemetry() == null) {
+            return out;
+        }
+        try {
+            for (JsonNode abi : JSON.readTree(state.getTelemetry()).path("hardware").path("abis")) {
+                if (abi.isTextual()) {
+                    out.add(abi.asText());
+                }
+            }
+        } catch (IOException e) {
+            logger.warn("Device {} has unreadable telemetry: its CPU is taken as unknown", deviceNumber);
+        }
+        return out;
     }
 
     private static boolean isHeadwindHost(String url) {

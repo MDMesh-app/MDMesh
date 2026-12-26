@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useIntl } from 'react-intl';
-import { forceSync } from '../api/commands';
+import { FormattedMessage, defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import type { DeviceView } from '../api/devices';
 import { LOAD_DEVICES_FAILED, useDevices } from '../data/useDevices';
 import { useNow } from '../data/useNow';
+import { field, readStorage, useSavedView } from '../data/useSavedView';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { withCoreDevicesParts } from '../ext/core/lists';
 import { ORDER } from '../ext/core/order';
@@ -59,7 +59,6 @@ import {
   deriveDeviceKind,
   useMediaQuery,
   useStickyValue,
-  useToast,
   type DeviceKind,
   type SortDir,
   type TableProps,
@@ -69,9 +68,10 @@ import {
   shiftSpace,
 } from '../ui';
 import { ChangeConfigurationModal, DeleteDevicesModal, RunActionModal } from '../ui/BulkModals';
-import { ISSUE_ORDER, ISSUE_REASON, issueKind, type IssueKind, type Presence } from '../data/fleetHealth';
-import { notConnected } from '../data/presence';
+import { ISSUE_ORDER, ISSUE_REASON, checkedCount, countFleet, issueKind, type IssueKind, type Presence } from '../data/fleetHealth';
+import { useSyncNow } from '../data/useSyncNow';
 import { useFleetSync } from '../data/useFleetSync';
+import { useLanding } from '../data/useLanding';
 import { ISSUE_CHIP, syncKind, syncLabel } from './devicesStatus';
 import './DevicesPage.css';
 import { apiErrorText, asSentence } from '../api/errorText';
@@ -85,8 +85,10 @@ interface Sort {
   dir: SortDir;
 }
 
-const VIEW_KEY = 'mdmesh-v2-devices-view';
-const PAGE_SIZE_KEY = 'mdmesh-v2-devices-page-size';
+/** Written, unscoped, by consoles up to 0.6: the first user with nothing saved takes them (useSavedView). */
+const OLD_VIEW_KEY = 'mdmesh-v2-devices-view';
+const OLD_PAGE_SIZE_KEY = 'mdmesh-v2-devices-page-size';
+const OLD_KEYS = [OLD_VIEW_KEY, OLD_PAGE_SIZE_KEY];
 const TABLE_PAGE_SIZES = [10, 50, 100] as const;
 /** Cards page: 12 fills 2-, 3- and 4-column grids evenly (shows 9 at 3 columns). */
 const CARDS_PAGE_SIZE = 12;
@@ -107,26 +109,60 @@ const SORT_LABEL: Record<SortKey, string> = {
   config: 'Configuration',
   android: 'Android version',
 };
-const VIEW_DEFAULT_SORT: Record<View, Sort> = {
-  table: { key: 'lastSeen', dir: 'descending' },
-  cards: { key: 'attention', dir: 'ascending' },
-};
+/** The Sort picker's value for a sort it doesn't list (a reversed column, an extension column). */
+const CURRENT_SORT = '';
+const messages = defineMessages<{
+  reversed: { sort: string };
+  otherColumn: NoMessageValues;
+  filtersOn: { count: number };
+  sortedBy: { sort: string };
+  checking: NoMessageValues;
+  checkFailed: NoMessageValues;
+  noneNeedAttention: NoMessageValues;
+  notAllChecked: NoMessageValues;
+  nameUnknown: { name: string };
+  nameAtLeast: { name: string; count: number };
+  show: NoMessageValues;
+  stateChecking: NoMessageValues;
+  stateNotChecked: NoMessageValues;
+}>({
+  reversed: { id: 'devices.sort.reversed', defaultMessage: '{sort}, reversed' },
+  otherColumn: { id: 'devices.sort.otherColumn', defaultMessage: 'Another column' },
+  filtersOn: { id: 'devices.filter.on', defaultMessage: '{count} on' },
+  sortedBy: { id: 'devices.filter.sortedBy', defaultMessage: 'sorted by {sort}' },
+  checking: { id: 'devices.check.pending', defaultMessage: 'Checking which need attention' },
+  checkFailed: { id: 'devices.check.failed', defaultMessage: 'Couldn’t check which need attention' },
+  noneNeedAttention: { id: 'devices.check.none', defaultMessage: 'None need attention' },
+  notAllChecked: { id: 'devices.check.partial', defaultMessage: 'Not all devices were checked' },
+  nameUnknown: { id: 'devices.filter.notKnown', defaultMessage: '{name}, not known' },
+  nameAtLeast: { id: 'devices.filter.atLeast', defaultMessage: '{name}, at least {count}' },
+  show: { id: 'devices.check.show', defaultMessage: 'Show' },
+  stateChecking: { id: 'devices.state.checking', defaultMessage: 'Checking' },
+  stateNotChecked: { id: 'devices.state.notChecked', defaultMessage: 'Not checked' },
+});
+/** Table and cards: needs attention first, then the most recently seen. */
+const DEFAULT_SORT: Sort = { key: 'attention', dir: SORT_DEFAULT_DIR.attention };
 const PRESENCE_RANK: Record<Presence, number> = { attention: 0, online: 1, offline: 2, wiped: 3 };
 const isCoreSort = (key: string): key is SortKey => Object.prototype.hasOwnProperty.call(SORT_LABEL, key);
 
-function readStorage(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
+/** What Devices saves (data/useSavedView.ts). `sort` null is the default; an extension column's key is checked at use. */
+interface DevicesLook {
+  sort: Sort | null;
+  view: View;
+  pageSize: number;
 }
-function writeStorage(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* private mode: the choice lasts for this visit only */
-  }
+function parseLook(raw: unknown): DevicesLook {
+  const stored = raw ?? { view: readStorage(OLD_VIEW_KEY), pageSize: Number(readStorage(OLD_PAGE_SIZE_KEY)) };
+  const sort = field(stored, 'sort');
+  const key = field(sort, 'key');
+  const dir = field(sort, 'dir');
+  const view = field(stored, 'view');
+  const pageSize = field(stored, 'pageSize');
+  return {
+    sort: typeof key === 'string' && key !== '' && (dir === 'ascending' || dir === 'descending') ? { key, dir } : null,
+    view: view === 'cards' ? 'cards' : 'table',
+    pageSize: (TABLE_PAGE_SIZES as readonly unknown[]).includes(pageSize) ? (pageSize as number) : TABLE_PAGE_SIZES[0],
+  };
 }
 
 const deviceName = (d: DeviceView) => d.description?.trim() || d.number;
@@ -137,9 +173,8 @@ const errText = apiErrorText;
 
 /** Devices, table and cards. Classic: pages/DevicesPage.tsx. */
 export function DevicesPage() {
-  const navigate = useNavigate();
   const intl = useIntl();
-  const toast = useToast();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { devices, total, configurations, loading, error, known, query: serverQuery, reload } = useDevices();
   // Sync now and Enroll write to devices (ext/core/access.ts); the row and bulk actions say so themselves
@@ -148,14 +183,16 @@ export function DevicesPage() {
   const extensionColumns = useListColumns('devices');
   const bulkActions = useBulkActions();
 
-  // ---- view: URL ?view=cards wins, then the remembered choice; narrow screens always get cards ----
+  // The sort, view and page size this user left the page with.
+  const [look, saveLook] = useSavedView('devices', parseLook, OLD_KEYS);
+
+  // ---- view: URL ?view=cards wins, then the saved choice; narrow screens always get cards ----
   const narrow = useMediaQuery(NARROW_QUERY);
   const urlView = params.get('view');
-  const chosenView: View =
-    urlView === 'cards' || urlView === 'table' ? urlView : readStorage(VIEW_KEY) === 'cards' ? 'cards' : 'table';
+  const chosenView: View = urlView === 'cards' || urlView === 'table' ? urlView : look.view;
   const view: View = narrow ? 'cards' : chosenView;
   const setView = (v: View) => {
-    writeStorage(VIEW_KEY, v);
+    saveLook({ view: v });
     setParams(
       (p) => {
         const next = new URLSearchParams(p);
@@ -202,18 +239,16 @@ export function DevicesPage() {
       { replace: true },
     );
 
-  const [sortChoice, setSortChoice] = useState<Sort | null>(null);
   // An extension column's sort applies to the table; the cards then sort as they do by default, and so does the
   // table once that column is gone (a role refresh, a plugin turned off).
   const sortable = (key: string) =>
     isCoreSort(key) || (view === 'table' && extensionColumns.compare(key, 'ascending') !== undefined);
-  const sort = sortChoice && sortable(sortChoice.key) ? sortChoice : VIEW_DEFAULT_SORT[view];
+  const sort = look.sort && sortable(look.sort.key) ? look.sort : DEFAULT_SORT;
+  const isDefaultSort = sort.key === DEFAULT_SORT.key && sort.dir === DEFAULT_SORT.dir;
+  // The default is saved as null, so a user who never changed it follows the default if it ever changes.
+  const setSort = (s: Sort) => saveLook({ sort: s.key === DEFAULT_SORT.key && s.dir === DEFAULT_SORT.dir ? null : s });
 
-  const [tablePageSize, setTablePageSize] = useState<number>(() => {
-    const n = Number(readStorage(PAGE_SIZE_KEY));
-    return (TABLE_PAGE_SIZES as readonly number[]).includes(n) ? n : TABLE_PAGE_SIZES[0];
-  });
-  const pageSize = view === 'cards' ? CARDS_PAGE_SIZE : tablePageSize;
+  const pageSize = view === 'cards' ? CARDS_PAGE_SIZE : look.pageSize;
   const [page, setPage] = useState(1);
 
   // ---- selection + dialogs ----
@@ -225,7 +260,6 @@ export function DevicesPage() {
   >(null);
   const [allConfigs, setAllConfigs] = useState<ConfigurationSummary[] | null>(null);
   const [allConfigsError, setAllConfigsError] = useState<string | null>(null);
-  const [syncing, setSyncing] = useState<Set<number>>(new Set());
 
   useEffect(() => {
     listConfigurations()
@@ -314,34 +348,43 @@ export function DevicesPage() {
   );
 
   const [visible, setVisible] = useState<DeviceView[]>([]);
-  const { syncOf, presenceOf, check, refresh } = useFleetSync(devices, loading, visible);
+  const { syncOf, askFailed, presenceOf, check, asking, refresh } = useFleetSync(devices, loading, visible);
   const presence = useCallback((d: DeviceView) => presenceOf(d, now), [presenceOf, now]);
 
   // The first load lands in one piece: the list, its counts, the attention strip and the subtitle appear together
-  // once the sync check has settled (or after 2s, whichever comes first), instead of the strip popping in above a
-  // table that is already showing. Later refreshes keep what is on screen.
-  const [settled, setSettled] = useState(false);
-  const listReady = !loading || devices.length > 0;
-  useEffect(() => {
-    if (settled || !listReady) return;
-    if (check !== 'pending') {
-      setSettled(true);
-      return;
-    }
-    const t = window.setTimeout(() => setSettled(true), 2000);
-    return () => window.clearTimeout(t);
-  }, [settled, listReady, check]);
+  // once the sync check has settled (or after a second, whichever comes first), instead of the strip popping in above
+  // a table that is already showing. A failed load hasn't landed: its retry does. Later refreshes keep what is on
+  // screen.
+  const { landed: settled, late, release } = useLanding(known, check);
+  // Landed without the answers: they fill in where they belong, but rows don't move under the reader and the strip
+  // keeps its one line, until the user asks for something else. A later check that knows nothing yet (a search, all of
+  // whose results are new) holds the rows only until it has answered.
+  const waiting = check === 'pending';
+  const held = (late || waiting) && status !== 'attention' && issue === null;
+  // The last finished check left devices out: the strip says so, and still does while the next one runs.
+  const [gap, setGap] = useState(false);
+  const incomplete = check === 'partial' || check === 'failed';
+  if (!asking && gap !== incomplete) setGap(incomplete);
 
-  const counts = useMemo(() => {
-    const c = { online: 0, attention: 0, offline: 0, wiped: 0 };
-    for (const d of devices) c[presence(d)]++;
-    return c;
-  }, [devices, presence]);
+  const counts = useMemo(() => countFleet(devices, presence, (d) => syncOf(d) !== undefined), [devices, presence, syncOf]);
   // What "All" shows: a wiped device erased itself and no longer reports, so it shows under Wiped only (#137).
   const active = devices.length - counts.wiped;
   // The counts are known once a load has landed, and not after a failed one, nor while its retry runs: "—", never 0.
   const countsKnown = settled && known;
-  const countOf = (n: number) => (countsKnown ? n : DASH);
+  // Online (and healthy) and Needs attention also rest on the sync check: "—" until it has answered, "3+" when it
+  // couldn't cover every device.
+  const checkedOf = (n: number) => (countsKnown ? (checkedCount(n, check) ?? DASH) : DASH);
+  const statusOption = (value: StatusFilter, label: string, n: number, checked = false) => {
+    const count = checked ? checkedOf(n) : countsKnown ? n : DASH;
+    // "—" and "3+" in words, for a screen reader.
+    const ariaLabel =
+      count === DASH
+        ? intl.formatMessage(messages.nameUnknown, { name: label })
+        : checked && check === 'partial'
+          ? intl.formatMessage(messages.nameAtLeast, { name: label, count: n })
+          : undefined;
+    return { value, label, count, ariaLabel };
+  };
   // No devices at all: the status and view choices have nothing to sort, so only the empty state shows.
   const noDevices = countsKnown && devices.length === 0 && !serverQuery;
 
@@ -374,8 +417,10 @@ export function DevicesPage() {
       if (byExtension) return byExtension(a, b) || byName(a, b);
       switch (sort.key) {
         case 'attention': {
-          const diff = PRESENCE_RANK[presence(a)] - PRESENCE_RANK[presence(b)];
+          const rank = (d: DeviceView) => PRESENCE_RANK[held && presence(d) === 'attention' ? 'online' : presence(d)];
+          const diff = rank(a) - rank(b);
           if (diff !== 0) return sign * diff;
+          if (held) return bySeen(a, b) || byName(a, b);
           // Failed applies before other problems, then the most recently seen.
           const fa = syncOf(a)?.tone === 'alert' ? 0 : 1;
           const fb = syncOf(b)?.tone === 'alert' ? 0 : 1;
@@ -394,14 +439,15 @@ export function DevicesPage() {
       }
     };
     return [...filtered].sort(cmp);
-  }, [filtered, sort, presence, syncOf, configName, extensionColumns]);
+  }, [filtered, sort, held, presence, syncOf, configName, extensionColumns]);
 
   const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const current = Math.min(page, pages);
   const pageRows = useMemo(() => sorted.slice((current - 1) * pageSize, current * pageSize), [sorted, current, pageSize]);
 
-  // The sync probe asks about the page on screen; keyed by ids so a re-render alone does not refire it.
-  const pageKey = pageRows.map((d) => d.id).join(',');
+  // The sync probe asks about the page on screen; keyed by what it asks, so a re-render alone does not refire it but a
+  // row that stays and has moved to another configuration does.
+  const pageKey = pageRows.map((d) => `${d.id}:${d.configurationId}`).join(',');
   useEffect(() => {
     setVisible(pageRows);
     // pageKey stands in for pageRows
@@ -409,9 +455,13 @@ export function DevicesPage() {
   }, [pageKey]);
 
   // Back to the first page when the question changes.
+  // Then the list may also be laid out in full, unless the answers are still on their way.
+  const answered = useRef(false);
+  answered.current = check !== 'pending';
   useEffect(() => {
     setPage(1);
-  }, [q, status, issue, type, configFilter, android, dupOnly, sort.key, sort.dir, view, pageSize]);
+    if (answered.current) release();
+  }, [release, q, status, issue, type, configFilter, android, dupOnly, sort.key, sort.dir, view, pageSize]);
 
   // ---- options for the selects (values present in the list) ----
   const typeOptions = useMemo(() => {
@@ -520,22 +570,9 @@ export function DevicesPage() {
   const listHelpers = useDeviceActionHelpers(refreshList);
 
   // ---- per-device actions ----
+  const { sending, sync } = useSyncNow();
   async function syncNow(d: DeviceView) {
-    setSyncing((s) => new Set(s).add(d.id));
-    try {
-      const { connected, powerMode } = await forceSync(d.number);
-      if (connected === false) toast.push('warn', ...notConnected(intl, d.number, 'sync', powerMode));
-      else toast.push('ok', 'Sync requested', d.number);
-      refresh(d);
-    } catch (e) {
-      toast.push('err', 'Sync failed', errText(e));
-    } finally {
-      setSyncing((s) => {
-        const next = new Set(s);
-        next.delete(d.id);
-        return next;
-      });
-    }
+    if (await sync(d.number)) refresh(d);
   }
 
   // The row menu and the bulk bar come from the registry: core's actions (ext/core/lists.tsx) pick the page's dialogs
@@ -574,7 +611,7 @@ export function DevicesPage() {
             <IconButton
               label={`Sync now: ${d.number}`}
               size={size === 'sm' ? 'sm' : 'xs'}
-              disabled={syncing.has(d.id) || wiped}
+              disabled={sending(d.number) || wiped}
               onClick={() => void syncNow(d)}
             >
               <IconSync size={14} />
@@ -594,24 +631,16 @@ export function DevicesPage() {
     if (p === 'attention' && k) reason = ISSUE_REASON[k];
     else if (p === 'offline' && !d.lastUpdate) reason = 'Never checked in';
     else if (p === 'wiped') reason = <RelativeTime value={d.wipedAt} prefix="Wiped " />;
-    return { p, reason };
+    return { status: p, unchecked: syncOf(d) === undefined, reason };
   };
 
   const configCell = (d: DeviceView, layout: 'stack' | 'row') => {
     const s = syncOf(d);
     const name = configName(d);
     if (s) return <ConfigSync layout={layout} name={name} sync={syncKind(s)} syncLabel={syncLabel(s)} />;
-    // Sync state unknown (summary unavailable, or the per-device check failed): the name alone.
-    return layout === 'row' ? (
-      <div className="v2-cfgsync v2-cfgsync--row">
-        <span className="v2-cfgsync__key">Configuration</span>
-        <span className="v2-cfgsync__name">{name}</span>
-      </div>
-    ) : (
-      <span className="v2-cfgsync v2-cfgsync--line">
-        <span className="v2-cfgsync__name">{name}</span>
-      </span>
-    );
+    // Not known: still being asked, or the question failed.
+    const why = intl.formatMessage(askFailed(d) ? messages.stateNotChecked : messages.stateChecking);
+    return <ConfigSync layout={layout} name={name} sync="notReported" syncLabel={why} />;
   };
 
   const identity = (d: DeviceView, variant: 'row' | 'card') => (
@@ -636,10 +665,7 @@ export function DevicesPage() {
       header: 'Status',
       sortable: true,
       className: 'v2-devices-status',
-      cell: (d) => {
-        const s = statusOf(d);
-        return <PresenceStatus status={s.p} reason={s.reason} />;
-      },
+      cell: (d) => <PresenceStatus {...statusOf(d)} />,
     },
     { key: 'config', order: C.configuration, header: 'Configuration', sortable: true, cell: (d) => configCell(d, 'stack') },
     { key: 'android', order: C.android, header: 'Android', sortable: true, mono: true, cell: (d) => orDash(d.androidVersion) },
@@ -658,7 +684,7 @@ export function DevicesPage() {
   );
 
   const onSort = (key: string) => {
-    setSortChoice(
+    setSort(
       sort.key === key
         ? { key, dir: sort.dir === 'ascending' ? 'descending' : 'ascending' }
         : { key, dir: isCoreSort(key) ? SORT_DEFAULT_DIR[key] : 'ascending' },
@@ -666,22 +692,38 @@ export function DevicesPage() {
   };
 
   // ---- header text ----
-  const partial = check === 'partial';
-  const attentionKnown = check === 'partial' || check === 'complete';
-  const attentionText = `${counts.attention}${partial ? '+' : ''}`;
+  const attentionText = checkedCount(counts.attention, check);
+  // "1 needs attention", "2 need attention", and "1+ need attention": there may be more.
+  const needAttention = (shown: ReactNode) => (
+    <FormattedMessage
+      id="devices.check.found"
+      defaultMessage="{count, plural, one {{shown} needs attention} other {{shown} need attention}}"
+      values={{ count: check === 'partial' ? 2 : counts.attention, shown }}
+    />
+  );
   const mono = (v: number | string) => <span className="v2-num">{v}</span>;
-  // Written once every count is in (the sync check settled), so it never rewrites itself as data arrives; its line
-  // is reserved meanwhile.
+  // Written once the page lands (its line is reserved meanwhile); how many are online and healthy only once the sync
+  // check has answered.
   let subtitle: ReactNode = null;
   if (settled && !error && active > 0) {
     subtitle = (
       <>
         {/* A capped list (over 1000) counts only the loaded devices: say so next to the server total. */}
         {total > devices.length ? <>{mono(total)} devices; </> : null}
-        {mono(counts.online)} of {total > devices.length ? 'the first ' : ''}
-        {mono(active)} online now
-        {attentionKnown && counts.attention > 0 ? <>, {mono(attentionText)} need attention</> : null}
-        {counts.offline > 0 ? <>, {mono(counts.offline)} offline</> : null}.
+        {attentionText === null ? (
+          <FormattedMessage
+            id="devices.subtitle.offline"
+            defaultMessage="{offline} of {active} offline."
+            values={{ offline: mono(counts.offline), active: mono(active) }}
+          />
+        ) : (
+          <>
+            {mono(checkedOf(counts.online))} of {total > devices.length ? 'the first ' : ''}
+            {mono(active)} online now
+            {counts.attention > 0 ? <>, {needAttention(mono(attentionText))}</> : null}
+            {counts.offline > 0 ? <>, {mono(counts.offline)} offline</> : null}.
+          </>
+        )}
       </>
     );
   }
@@ -714,6 +756,18 @@ export function DevicesPage() {
 
   // The filters behind the Filter button: how many are on, and clearing just them.
   const filterCount = [type !== 'all', configFilter !== 'all', android !== 'all', dupOnly].filter(Boolean).length;
+  // The Sort picker offers each core sort in its usual direction. A column header can also reverse one, or sort by an
+  // extension column: the picker then names that too, as its current choice.
+  const sortPicked = isCoreSort(sort.key) && sort.dir === SORT_DEFAULT_DIR[sort.key];
+  const sortName = isCoreSort(sort.key)
+    ? intl.formatMessage(messages.reversed, { sort: SORT_LABEL[sort.key] })
+    : (extensionColumns.headerText(sort.key) ?? intl.formatMessage(messages.otherColumn));
+  // The Filter button counts a sort other than the default as one more choice on, so the way back is findable.
+  const menuCount = filterCount + (isDefaultSort ? 0 : 1);
+  const menuLabel = [
+    filterCount ? intl.formatMessage(messages.filtersOn, { count: filterCount }) : null,
+    isDefaultSort ? null : intl.formatMessage(messages.sortedBy, { sort: sortPicked ? SORT_LABEL[sort.key as SortKey] : sortName }),
+  ].filter(Boolean);
   const clearMenuFilters = () => {
     setType('all');
     setConfigFilter('all');
@@ -755,10 +809,7 @@ export function DevicesPage() {
         pageSizeOptions={view === 'table' ? TABLE_PAGE_SIZES : undefined}
         onPageSizeChange={
           view === 'table'
-            ? (s) => {
-                setTablePageSize(s);
-                writeStorage(PAGE_SIZE_KEY, String(s));
-              }
+            ? (s) => saveLook({ pageSize: s })
             : undefined
         }
         suffix={view === 'cards' && isCoreSort(sort.key) ? `· ${SORT_LABEL[sort.key].toLowerCase()}` : undefined}
@@ -791,7 +842,7 @@ export function DevicesPage() {
         {status === 'attention' && check === 'failed'
           ? 'The configuration sync state could not be loaded, so devices that need attention can’t be found.'
           : status === 'attention' && check === 'pending'
-            ? 'Still checking which devices need attention…'
+            ? 'Still checking which devices need attention'
             : status === 'all' && baseFiltered.some((d) => presence(d) === 'wiped')
               ? 'Wiped devices show under Wiped.'
               : undefined}
@@ -816,11 +867,69 @@ export function DevicesPage() {
       }
     : undefined;
 
+  // Needs attention: under the toolbar, at the top of the list, so the toolbar stays put when the first load lands.
+  const issueEntries = ISSUE_ORDER.filter((k) => (issues[k] ?? 0) > 0);
+  const found = counts.attention > 0 && attentionText !== null;
+  const lateText = () => {
+    if (waiting || (check === 'partial' && asking)) return messages.checking;
+    if (check === 'failed') return messages.checkFailed;
+    return check === 'partial' ? messages.notAllChecked : messages.noneNeedAttention;
+  };
+  // One line, about the check: kept from a late landing, where it says what was found; when devices went unchecked; and
+  // while Online lists devices that aren't known to be healthy yet.
+  const line = active > 0 && ((late && held) || (gap && !found) || (waiting && status === 'online'));
+  const strip = !settled ? null : line ? (
+      <Notice
+        className="v2-devices-attn"
+        tone={found || check === 'failed' ? 'warn' : 'idle'}
+        aria-label="Needs attention"
+        icon={found || check === 'failed' ? <IconWarning /> : <IconDevices />}
+      >
+        <div className="v2-notice__row">
+          {/* Read out as it changes; not a second role=status beside the selection's count. */}
+          <span className="v2-devices-attn__title" aria-live="polite">
+            {found ? needAttention(attentionText) : intl.formatMessage(lateText())}
+          </span>
+          {found ? (
+            <Button size="sm" onClick={() => setStatus('attention')}>
+              {intl.formatMessage(messages.show)}
+            </Button>
+          ) : null}
+        </div>
+      </Notice>
+    ) : found ? (
+      <Notice
+        className="v2-devices-attn"
+        aria-label="Needs attention"
+        icon={<IconWarning />}
+        action={
+          (issues.agentTooOld ?? 0) > 0 ? (
+            <ButtonLink to={`${paths.settings}#agent-rollout`} size="sm">
+              Roll out an agent update
+            </ButtonLink>
+          ) : undefined
+        }
+      >
+        <div className="v2-notice__row">
+          <span className="v2-devices-attn__title">{needAttention(attentionText)}</span>
+          {issueEntries.length > 0 ? (
+            <span className="v2-devices-attn__chips">
+              {issueEntries.map((k) => (
+                <Chip key={k} tone={ISSUE_CHIP[k].tone} pressed={issue === k} onClick={() => pickIssue(k)}>
+                  {ISSUE_CHIP[k].text(issues[k] ?? 0)}
+                </Chip>
+              ))}
+            </span>
+          ) : null}
+        </div>
+      </Notice>
+    ) : null;
+
   let body: ReactNode;
   if (!settled && !(error && devices.length === 0)) {
     body = (
       <Card padding="none" clip aria-busy="true">
-        <SkeletonRows count={view === 'table' ? Math.min(pageSize, 10) : 6} label="Loading devices…" />
+        <SkeletonRows count={view === 'table' ? Math.min(pageSize, 10) : 6} label="Loading devices" />
       </Card>
     );
   } else if (error && devices.length === 0) {
@@ -828,6 +937,7 @@ export function DevicesPage() {
   } else if (view === 'table') {
     body = (
       <Card as="section" padding="none" clip aria-label="Device list" aria-busy={loading || undefined}>
+        {strip}
         {bulkBar}
         {pageRows.length === 0 ? (
           <div className="v2-devices-empty">{empty}</div>
@@ -849,13 +959,13 @@ export function DevicesPage() {
   } else {
     body = (
       <>
+        {strip}
         {bulkBar}
         {pageRows.length === 0 ? (
           <Card>{empty}</Card>
         ) : (
           <ul className="v2-devices-cards" aria-label="Devices" aria-busy={loading || undefined}>
             {pageRows.map((d) => {
-              const s = statusOf(d);
               const on = selected.has(d.id);
               return (
                 <li
@@ -878,7 +988,7 @@ export function DevicesPage() {
                         onKeyUp={(e) => shiftSpace(e)}
                       />
                     ) : null}
-                    <PresenceStatus layout="inline" status={s.p} reason={s.reason} />
+                    <PresenceStatus layout="inline" {...statusOf(d)} />
                     {hasRowActions ? rowActions(d, 'sm') : null}
                   </div>
                   <div className="v2-devices-card__config">{configCell(d, 'row')}</div>
@@ -904,7 +1014,6 @@ export function DevicesPage() {
     );
   }
 
-  const issueEntries = ISSUE_ORDER.filter((k) => (issues[k] ?? 0) > 0);
   const shown = useStickyValue(dialog);
   // Counts openings (a dialog after none): each opening's dialog is a fresh one. State updated while rendering, from
   // `dialog`: React renders again at once.
@@ -937,31 +1046,6 @@ export function DevicesPage() {
         </Callout>
       ) : null}
 
-      {settled && attentionKnown && counts.attention > 0 ? (
-        <Notice
-          aria-label="Needs attention"
-          icon={<IconWarning />}
-          action={
-            (issues.agentTooOld ?? 0) > 0 ? (
-              <ButtonLink to={`${paths.settings}#agent-rollout`} size="sm">
-                Roll out an agent update
-              </ButtonLink>
-            ) : undefined
-          }
-        >
-          <span className="v2-devices-attn__title">{attentionText} need attention</span>
-          {issueEntries.length > 0 ? (
-            <span className="v2-devices-attn__chips">
-              {issueEntries.map((k) => (
-                <Chip key={k} tone={ISSUE_CHIP[k].tone} pressed={issue === k} onClick={() => pickIssue(k)}>
-                  {ISSUE_CHIP[k].text(issues[k] ?? 0)}
-                </Chip>
-              ))}
-            </span>
-          ) : null}
-        </Notice>
-      ) : null}
-
       <div className="v2-devices-toolbar">
         <SearchInput
           className="v2-devices-search"
@@ -979,14 +1063,12 @@ export function DevicesPage() {
               setIssue(null);
             }}
             options={[
-              { value: 'all', label: 'All', count: countOf(active) },
-              { value: 'online', label: 'Online', count: countOf(counts.online) },
-              { value: 'attention', label: 'Needs attention', count: countsKnown && attentionKnown ? attentionText : DASH },
-              { value: 'offline', label: 'Offline', count: countOf(counts.offline) },
+              statusOption('all', 'All', active),
+              statusOption('online', 'Online', counts.online, true),
+              statusOption('attention', 'Needs attention', counts.attention, true),
+              statusOption('offline', 'Offline', counts.offline),
               // Only once there is one (or a link asks for it), like Duplicates.
-              ...(counts.wiped > 0 || status === 'wiped'
-                ? [{ value: 'wiped' as const, label: 'Wiped', count: countOf(counts.wiped) }]
-                : []),
+              ...(counts.wiped > 0 || status === 'wiped' ? [statusOption('wiped', 'Wiped', counts.wiped)] : []),
             ]}
           />
         )}
@@ -994,9 +1076,9 @@ export function DevicesPage() {
           label="Filters"
           align="start"
           trigger={
-            <Button icon={<IconFilter />} aria-label={filterCount ? `Filter, ${filterCount} on` : 'Filter'}>
+            <Button icon={<IconFilter />} aria-label={['Filter', ...menuLabel].join(', ')}>
               Filter
-              {filterCount ? <span className="v2-devices-filtercount">{filterCount}</span> : null}
+              {menuCount ? <span className="v2-devices-filtercount">{menuCount}</span> : null}
             </Button>
           }
         >
@@ -1032,23 +1114,22 @@ export function DevicesPage() {
                 ))}
               </Select>
             </Field>
-            {view === 'cards' ? (
-              <Field label="Sort">
-                <Select
-                  value={sort.key}
-                  onChange={(e) => {
-                    const k = e.target.value as SortKey;
-                    setSortChoice({ key: k, dir: SORT_DEFAULT_DIR[k] });
-                  }}
-                >
-                  {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => (
-                    <option key={k} value={k}>
-                      {SORT_LABEL[k]}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            ) : null}
+            <Field label="Sort">
+              <Select
+                value={sortPicked ? sort.key : CURRENT_SORT}
+                onChange={(e) => {
+                  const k = e.target.value;
+                  if (isCoreSort(k)) setSort({ key: k, dir: SORT_DEFAULT_DIR[k] });
+                }}
+              >
+                {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => (
+                  <option key={k} value={k}>
+                    {SORT_LABEL[k]}
+                  </option>
+                ))}
+                {sortPicked ? null : <option value={CURRENT_SORT}>{sortName}</option>}
+              </Select>
+            </Field>
             {dupTotal > 0 ? (
               <Checkbox
                 label={

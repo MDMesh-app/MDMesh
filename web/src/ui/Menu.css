@@ -1,4 +1,4 @@
-/* Dropdown menu (Radix): r8 popover on the --elev-2 shadow, 32px items (40 on touch), an optional 16px icon column,
+/* Dropdown menu (Radix): r8 popover on the --elev-float shadow, 32px items (40 on touch), an optional 16px icon column,
    the shared pop motion in and out. */
 .v2 .v2-menu {
   display: inline-flex;
@@ -7,14 +7,16 @@
   padding-inline: var(--space-2);
 }
 .v2 .v2-menu__popup {
+  --surface: var(--surface-raised);
+
   z-index: var(--z-overlay);
   min-width: 200px;
   max-width: min(320px, calc(100vw - 16px));
   padding: var(--space-1);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   background: var(--surface);
-  box-shadow: var(--elev-2);
+  box-shadow: var(--elev-float);
   transform-origin: var(--radix-dropdown-menu-content-transform-origin);
 }
 .v2 .v2-menu__popup[data-state='open'] {
@@ -70,6 +72,22 @@
 .v2 .v2-menu__item[data-disabled] {
   opacity: var(--disabled-opacity);
   cursor: default;
+}
+/* An item that can't run now, with its reason under the label (MenuItem.reason): quiet text, full contrast, no red. */
+.v2 .v2-menu__item.is-unavailable {
+  padding-block: var(--space-1);
+  color: var(--secondary);
+  white-space: normal;
+  cursor: default;
+}
+.v2 .v2-menu__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.v2 .v2-menu__reason {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
 }
 .v2 .v2-menu__sep {
   height: var(--hairline);

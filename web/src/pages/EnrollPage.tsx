@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ApiError } from '../api/client';
+import { ApiError, isUnreachable } from '../api/client';
 import { getConfigurations, getNewDevicesSetting, type Configuration, type NewDevicesSetting } from '../api/configurations';
 import { mintEnrollToken, revokeAllEnrollTokens } from '../api/enroll';
-import { getUpdateStatus, type UpdateStatus } from '../api/updates';
+import { getUpdateStatus, isPublic, type UpdateStatus } from '../api/updates';
 import { agentUnavailable } from '../data/updateStatus';
 import { useNow } from '../data/useNow';
 import { Link } from 'react-router';
@@ -136,7 +136,7 @@ const serverDefaultText = defineMessages<{ named: { name: string } }>({
 
 /** Sentences for the token errors the server is known to send; anything else is shown as it comes (classic). */
 function tokenError(err: unknown, intl: IntlShape): string {
-  if (err instanceof ApiError && err.httpStatus === 0) return 'Cannot reach the server.';
+  if (isUnreachable(err)) return apiErrorText(err);
   if (err instanceof ApiError) {
     if (err.message === 'error.configuration.not.found')
       return "That configuration doesn't exist any more, or your account can't use it. Pick another one.";
@@ -245,7 +245,7 @@ const setupMessages = defineMessages({
   mobileData: { id: 'enroll.setup.mobileData', defaultMessage: 'mobile data' },
   hiddenWifi: { id: 'enroll.setup.hiddenWifi', defaultMessage: 'hidden Wi-Fi' },
   nothing: { id: 'enroll.setup.nothing', defaultMessage: 'Nothing added' },
-  loading: { id: 'enroll.setup.loading', defaultMessage: 'Loading the configurations…' },
+  loading: { id: 'enroll.setup.loading', defaultMessage: 'Loading the configurations' },
 });
 const setupWifiLeftOut = defineMessage<{ count: number }>({
   id: 'enroll.setup.wifiLeftOut',
@@ -294,6 +294,8 @@ export function EnrollPage() {
   const intl = useIntl();
   const toast = useToast();
   const mobile = useMediaQuery(MOBILE_QUERY);
+  // Phones put the code first (below), so the cards drop their step numbers rather than show 2 above 1.
+  const step = (n: number) => (mobile ? undefined : n);
 
   const [method, setMethod] = useState<Method>('qr');
   const [cfgId, setCfgId] = useState('');
@@ -361,7 +363,7 @@ export function EnrollPage() {
     if (!RELEASE_BUILD) return;
     let cancelled = false;
     void getUpdateStatus().then((s) => {
-      if (!cancelled) setUpdate(s);
+      if (!cancelled) setUpdate(isPublic(s) ? null : s);
     });
     return () => {
       cancelled = true;
@@ -552,7 +554,7 @@ export function EnrollPage() {
   let expiresValue: ReactNode = busy ? (
     <>
       <Skeleton width="12em" />
-      <span className="v2-visually-hidden">Making a code…</span>
+      <span className="v2-visually-hidden">Making a code</span>
     </>
   ) : (
     '—'
@@ -616,11 +618,11 @@ export function EnrollPage() {
 
   const chooseCard = (
     <Card gap={16} aria-labelledby="v2-enroll-choose" className="v2-enroll__choose">
-      <CardHeader number={1} title="Choose what the device gets" titleId="v2-enroll-choose" />
+      <CardHeader number={step(1)} title="Choose what the device gets" titleId="v2-enroll-choose" />
       <Field label="Configuration" help={configHelp}>
         <Select value={cfgId} onChange={(e) => setCfgId(e.target.value)} disabled={configs === null}>
           {configs === null ? (
-            <option value={cfgId}>Loading configurations…</option>
+            <option value={cfgId}>Loading configurations</option>
           ) : (
             <>
               <option value="" disabled={noServerDefault}>
@@ -762,7 +764,7 @@ export function EnrollPage() {
           {busy ? (
             <>
               <Skeleton height="100%" className="v2-enroll__qrskel" />
-              <span className="v2-visually-hidden">Making a code…</span>
+              <span className="v2-visually-hidden">Making a code</span>
             </>
           ) : expired ? (
             'This code has expired.'
@@ -771,7 +773,7 @@ export function EnrollPage() {
           )}
         </div>
         <div className="v2-qr__actions">
-          <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a code…">
+          <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a code">
             New code
           </Button>
         </div>
@@ -781,7 +783,7 @@ export function EnrollPage() {
   const enrollCard = (
     <Card gap={16} aria-labelledby="v2-enroll-device" className="v2-enroll__device">
       <CardHeader
-        number={2}
+        number={step(2)}
         title="Enroll the device"
         titleId="v2-enroll-device"
         actions={
@@ -858,7 +860,7 @@ export function EnrollPage() {
             ) : busy ? (
               <div role="status" className="v2-enroll__tokenwait">
                 <Skeleton height="control" />
-                <span className="v2-visually-hidden">Making a token…</span>
+                <span className="v2-visually-hidden">Making a token</span>
               </div>
             ) : (
               <span className="v2-enroll__tokenwait" role="status">
@@ -866,7 +868,7 @@ export function EnrollPage() {
               </span>
             )}
             <div>
-              <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a token…">
+              <Button icon={<IconSync size={14} />} onClick={newCode} pending={busy} pendingLabel="Making a token">
                 New token
               </Button>
             </div>
@@ -1001,7 +1003,7 @@ export function EnrollPage() {
               size="lg"
               variant="danger-primary"
               pending={stopping}
-              pendingLabel="Stopping…"
+              pendingLabel="Stopping"
               onClick={() => void stopAll()}
             >
               Stop all codes

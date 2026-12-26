@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, postFormWithProgress } from './client';
 import { apiErrorText } from './errorText';
 
 // Applications library — see com.hmdm.rest.resource.ApplicationResource (@Path /private/applications).
@@ -19,6 +19,7 @@ export interface Application {
   /** "app" | "web" */
   type?: string;
   system?: boolean;
+  /** The latest version's applicationVersions.id, not a version code: a list row's `versionCode` is that version's. */
   latestVersion?: number;
   runAfterInstall?: boolean;
   /** Library list only: whether the latest version has a stored APK SHA-256. */
@@ -141,11 +142,21 @@ export interface UploadedFileView {
   fileName?: string;
 }
 
-/** Upload an APK; the server parses it and returns its package/version details. */
-export async function uploadApk(file: File): Promise<FileUploadResult> {
+/** How far an upload has got and how to stop it: `onProgress` gets the fraction sent, 0 to 1. */
+export interface UploadOptions {
+  onProgress?: (sent: number) => void;
+  signal?: AbortSignal;
+}
+
+function postFile<T>(path: string, file: File, { onProgress, signal }: UploadOptions = {}): Promise<T> {
   const form = new FormData();
   form.append('file', file, file.name);
-  return apiClient.postForm<FileUploadResult>('/private/web-ui-files', form);
+  return postFormWithProgress<T>(path, form, onProgress, signal);
+}
+
+/** Upload an APK; the server parses it and returns its package/version details. */
+export async function uploadApk(file: File, options?: UploadOptions): Promise<FileUploadResult> {
+  return postFile<FileUploadResult>('/private/web-ui-files', file, options);
 }
 
 /** Upload a non-APK file into the server's temporary customer-owned area. */
@@ -180,10 +191,8 @@ export function bundleErrorText(e: unknown): string {
 }
 
 /** Upload a split-APK bundle; the server unpacks it and returns the hosted parts. */
-export async function uploadBundle(file: File): Promise<BundleUploadResult> {
-  const form = new FormData();
-  form.append('file', file, file.name);
-  return apiClient.postForm<BundleUploadResult>('/private/web-ui-files/bundle', form);
+export async function uploadBundle(file: File, options?: UploadOptions): Promise<BundleUploadResult> {
+  return postFile<BundleUploadResult>('/private/web-ui-files/bundle', file, options);
 }
 
 /** Commit a just-uploaded temp file into the served files area; returns its url. */

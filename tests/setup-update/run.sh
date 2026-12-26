@@ -118,14 +118,14 @@ clone() {
   "${G[@]}" clone -q "${3:-$O}" "$WORK/$1"
   [ -z "${2:-}" ] || "${G[@]}" -C "$WORK/$1" checkout -q --detach "$2"
 }
-# upd NAME RELEASES [NAME=VALUE...] -- [ARGS...]: ./setup.sh --update ARGS in clone NAME, the releases served from
-# $R/RELEASES. Sets RC; output in $WORK/out.
+# upd NAME RELEASES [NAME=VALUE...] -- [ARGS...]: ./setup.sh --update ARGS in clone NAME (with PLAIN=1, ./setup.sh ARGS:
+# a re-run of the clone's checkout), the releases served from $R/RELEASES. Sets RC; output in $WORK/out.
 upd() {
-  local name=$1 rel=$2; shift 2
+  local name=$1 rel=$2 up=(--update); shift 2; [ "${PLAIN:-}" != 1 ] || up=()
   local envs=(); while [ "$#" -gt 0 ] && [ "$1" != -- ]; do envs+=("$1"); shift; done; [ "$#" = 0 ] || shift
   RC=0; : > "$WORK/env.log"; rm -f -- "$WORK/env.log.flaky"
   (cd "$WORK/$name" && env -i PATH="$WORK/stubs:$PATH" HOME="$WORK" GITHUB_REPO=test/repo REL_DIR="$R/$rel" WORK_ENV_LOG="$WORK/env.log" \
-    "${envs[@]}" bash ./setup.sh --update "$@" < /dev/null > "$WORK/out" 2>&1) || RC=$?
+    "${envs[@]}" bash ./setup.sh "${up[@]}" "$@" < /dev/null > "$WORK/out" 2>&1) || RC=$?
 }
 head_is() { [ "$(git -C "$WORK/$1" rev-parse HEAD)" = "$2" ]; }
 show() { sed 's/^/    | /' "$WORK/out" >&2; }
@@ -353,7 +353,7 @@ declined_newer=$'Aborted. The install is unchanged: this host still runs v9.0.0.
 expect_lib "$declined_newer" "declining with the clone ahead" mdm_native_declined 9.0.0 9.1.0
 for c in "9.1.0 9.1.0" "9.1.0 9.0.0" "'' 9.1.0" "9.0.0 ''" "'' ''"; do
   eval "set -- $c"
-  expect_lib "Aborted — nothing on this host was changed." "declining with install '$1', clone '$2'" mdm_native_declined "$1" "$2"
+  expect_lib "Aborted before installing: the installer changed no packages, services or data on this host." "declining with install '$1', clone '$2'" mdm_native_declined "$1" "$2"
 done
 # The supervisor.env fallback is read once: over an install without the record, the installer writes what it read
 # (mdm_installed_version) as the record before its first change, so a run that then fails after rewriting CURRENT_VERSION
@@ -504,7 +504,7 @@ upd ports ok PATH="$WORK/stubs-ports:$WORK/stubs:$PATH" --
 ok
 grep -o "COMPOSE_FILE='.*'" "$WORK/out" >> "$WORK/ports/.env" || true
 upd ports ok PATH="$WORK/stubs-ports:$WORK/stubs:$PATH" --
-{ head_is ports "$c910" && grep -q '^up .* up -d --build COMPOSE_FILE=docker-compose.yml:mine.yml:docker-compose.domain.yml$' "$WORK/env.log"; } \
+{ head_is ports "$c910" && grep -q '^up .* up -d COMPOSE_FILE=docker-compose.yml:mine.yml:docker-compose.domain.yml$' "$WORK/env.log"; } \
   || { fail "--update at the same tag, with the line it showed in .env, does not go on with it"; show; }
 ok
 
@@ -526,41 +526,65 @@ bk_upd() {
   local n=$1; shift; : > "$WORK/docker.log"
   upd "$n" ok PATH="$WORK/stubs-stack:$WORK/stubs:$PATH" STUB_LOG="$WORK/docker.log" STUB_UP_FAIL=1 PG18_IMAGE="$PG18_IMAGE" "$@" --
 }
-# bk_steps: what the last bk_upd did to the stack, in order: start (postgres, for the dump), dump, up (the stack).
+# bk_steps: what the last bk_upd did to the stack, in order: build (the images), start (postgres, for the dump), dump,
+# up (the stack).
 bk_steps() {
-  sed -nE -e 's/^docker compose .*up -d (--no-recreate )?--wait postgres$/start/p' -e 's/^docker compose exec -T postgres pg_dump .*/dump/p' \
-    -e 's/^docker compose .*up -d --build$/up/p' "$WORK/docker.log" | tr '\n' ' '
+  sed -nE -e 's/^docker compose (.* )?build$/build/p' -e 's/^docker compose .*up -d (--no-recreate )?--wait postgres$/start/p' \
+    -e 's/^docker compose exec -T postgres pg_dump .*/dump/p' -e 's/^docker compose .*up -d$/up/p' "$WORK/docker.log" | tr '\n' ' '
 }
+# pins NAME: the release and QR keys in NAME's .env, which only a run that reaches `up` writes.
+pins() { grep -E '^(CURRENT|SERVER|WEB|SUPERVISOR)_VERSION=|^VITE_AGENT_' "$WORK/$1/.env" || true; }
 # dumps NAME: the backups NAME's setup.sh left, one per line (none without backups/).
 dumps() { [ ! -d "$WORK/$1/backups" ] || (cd "$WORK/$1" && find backups -name 'pre-update-*.dump' | sort); }
 bk_clone bk-ok 9.0.0; bk_upd bk-ok PGDATA_VOL=mdmesh_pgdata
 bk=$(dumps bk-ok)
-{ [ "$(bk_steps)" = "dump up " ] \
+{ [ "$(bk_steps)" = "build dump up " ] \
   && [[ "$bk" == backups/pre-update-[0-9]*T[0-9]*Z-from-9.0.0.dump ]] && [ "$(cat "$WORK/bk-ok/$bk")" = PGDMP ] \
   && [ "$(stat -c %a "$WORK/bk-ok/$bk" "$WORK/bk-ok/backups" | tr '\n' ' ')" = "600 700 " ] \
   && grep -qF "Backed up to $bk." "$WORK/out"; } \
   || { fail "--update over an install does not leave one owner-only dump in an owner-only backups/ before up ($bk)"; show; }
 ok
-# A pg_dump that fails part way stops the run before up, saying why and in what state, and leaves no file (nor its
-# temporary one).
+# A pg_dump that fails part way stops the run before up and before .env's versions change, saying why and in what
+# state, and leaves no file (nor its temporary one).
 bk_clone bk-fail 9.0.0; bk_upd bk-fail PGDATA_VOL=mdmesh_pgdata DUMP_FAIL=1
-{ [ "$RC" = 1 ] && [ "$(bk_steps)" = "dump " ] \
+{ [ "$RC" = 1 ] && [ "$(bk_steps)" = "build dump " ] && [ "$(pins bk-fail)" = CURRENT_VERSION=9.0.0 ] \
   && grep -qF 'pg_dump: error: connection to server failed' "$WORK/out" \
   && grep -qF 'The database backup failed (above), and this run does not update without one.' "$WORK/out" \
-  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
+  && grep -qF 'The install was not changed: it is still on 9.0.0. This clone is on 9.1.0' "$WORK/out" \
   && [ -z "$(ls -A "$WORK/bk-fail/backups")" ]; } \
   || { fail "a failing pg_dump does not stop --update before up, saying so, with nothing left in backups/"; show; }
 ok
-# Too little space for it: stops before the dump, giving the numbers.
+# An .env that can't be written once the dump is there: stops before up, saying so, with every version as it was.
+bk_clone bk-envro 9.0.0; bk_upd bk-envro PGDATA_VOL=mdmesh_pgdata DUMP_LOCKS=1; chmod u+w "$WORK/bk-envro"
+{ [ "$RC" = 1 ] && [ "$(bk_steps)" = "build dump " ] && [ "$(pins bk-envro)" = CURRENT_VERSION=9.0.0 ] \
+  && grep -qF 'Could not write .env (above). The stack was not changed: re-run ./setup.sh once fixed.' "$WORK/out"; } \
+  || { fail "an .env that can't be written does not stop --update before up, saying so"; show; }
+ok
+# Too little space for it: stops after the build and before the dump, giving the numbers.
 bk_clone bk-full 9.0.0; bk_upd bk-full PGDATA_VOL=mdmesh_pgdata DB_SIZE=$((1 << 62))
-{ [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] && grep -qF 'MiB free, and the database takes' "$WORK/out" \
+{ [ "$RC" = 1 ] && [ "$(bk_steps)" = "build " ] && grep -qF 'MiB free, and the database takes' "$WORK/out" \
   && [ -z "$(ls -A "$WORK/bk-full/backups")" ]; } \
   || { fail "a database larger than the free space does not stop --update before the dump"; show; }
+ok
+# The install's address is kept, with a warning, when only the host rule new in 0.7.0 refuses it: its devices use it. One
+# the server doesn't start on stops the run before the dump, .env and up, with the way back and where to read first.
+bk_clone bk-oldurl 9.0.0; sed -i 's#^BASE_URL=.*#BASE_URL=https://mdm-.example.com#' "$WORK/bk-oldurl/.env"
+bk_upd bk-oldurl PGDATA_VOL=mdmesh_pgdata
+{ [ "$(bk_steps)" = "build dump up " ] && grep -qF 'Warning: keeping the current base URL' "$WORK/out" \
+  && grep -qxF 'BASE_URL=https://mdm-.example.com' "$WORK/bk-oldurl/.env"; } \
+  || { fail "--update over an install on https://mdm-.example.com does not keep the address and go on"; show; }
+ok
+bk_clone bk-badurl 9.0.0; sed -i 's#^BASE_URL=.*#BASE_URL=https://[1:2]#' "$WORK/bk-badurl/.env"; before=$(cat "$WORK/bk-badurl/.env")
+bk_upd bk-badurl PGDATA_VOL=mdmesh_pgdata
+{ [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] && [ "$(cat "$WORK/bk-badurl/.env")" = "$before" ] && head_is bk-badurl "$c910" \
+  && grep -qF 'before you change it, read docs/UPGRADING.md' "$WORK/out" && grep -qF '(git checkout -)' "$WORK/out" \
+  && grep -qF 'The install was not changed: it is still on 9.0.0. This clone is on 9.1.0' "$WORK/out"; } \
+  || { fail "--update over https://[1:2] does not stop before the dump, with the way back"; show; }
 ok
 # No pgdata volume yet (nothing installed to keep), or the same version (no migration): no dump, and on to up.
 for c in "bk-novol 9.0.0 PGDATA_VOL=" "bk-same 9.1.0 PGDATA_VOL=mdmesh_pgdata"; do
   read -r n cur vol <<< "$c"; bk_clone "$n" "$cur"; bk_upd "$n" "$vol"
-  { [ "$(bk_steps)" = "up " ] && [ ! -e "$WORK/$n/backups" ] \
+  { [ "$(bk_steps)" = "build up " ] && [ ! -e "$WORK/$n/backups" ] \
     && { [ "$n" != bk-novol ] || grep -qF 'No database volume for project mdmesh was found' "$WORK/out"; }; } \
     || { fail "--update ($c) takes a dump, or skips one without saying so"; show; }
   ok
@@ -571,19 +595,19 @@ for d in 1 2 3 4; do : > "$WORK/bk-keep/backups/pre-update-2000010${d}T000000Z-f
 : > "$WORK/bk-keep/backups/.pre-update.aaaaaa"
 bk_upd bk-keep PGDATA_VOL=mdmesh_pgdata
 bk=$(dumps bk-keep)
-{ [ "$(bk_steps)" = "dump up " ] && [ "$(wc -l <<< "$bk")" = 5 ] && [[ "$(tail -n 1 <<< "$bk")" == *-from-9.0.0.dump ]] \
+{ [ "$(bk_steps)" = "build dump up " ] && [ "$(wc -l <<< "$bk")" = 5 ] && [[ "$(tail -n 1 <<< "$bk")" == *-from-9.0.0.dump ]] \
   && [ ! -e "$WORK/bk-keep/backups/.pre-update.aaaaaa" ]; } \
   || { fail "an earlier backup is deleted, or a leftover temporary file stays ($bk)"; show; }
 ok
 # A stopped postgres is started (and waited for) for the dump, then the update goes on.
 bk_clone bk-start 9.0.0; bk_upd bk-start PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1
-[ "$(bk_steps)" = "start dump up " ] \
+[ "$(bk_steps)" = "build start dump up " ] \
   || { fail "--update with postgres stopped does not start it, then dump, then go on"; show; }
 ok
 # A stopped postgres container from before the move to 18 (its data on /var/lib/postgresql/data) is made anew, not
 # started as it was.
 bk_clone bk-recreate 9.0.0; bk_upd bk-recreate PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 PG_MOUNTS=/var/lib/postgresql/data
-{ [ "$(bk_steps)" = "start dump up " ] && grep -qE '^docker compose .*up -d --wait postgres$' "$WORK/docker.log"; } \
+{ [ "$(bk_steps)" = "build start dump up " ] && grep -qE '^docker compose .*up -d --wait postgres$' "$WORK/docker.log"; } \
   || { fail "--update with a stopped pre-18 postgres container does not make it anew for the dump"; show; }
 ok
 # A PostgreSQL 14 database still to move to 18 (scripts/pg-upgrade-18.sh --check): the run stops before it starts
@@ -591,7 +615,7 @@ ok
 bk_clone bk-pg14 9.0.0; before=$(cat "$WORK/bk-pg14/.env")
 bk_upd bk-pg14 PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 PG14=1
 { [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] && grep -qF 'Move it once with scripts/pg-upgrade-18.sh' "$WORK/out" \
-  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
+  && grep -qF 'The install was not changed: it is still on 9.0.0. This clone is on 9.1.0' "$WORK/out" \
   && [ "$(cat "$WORK/bk-pg14/.env")" = "$before" ] && [ ! -e "$WORK/bk-pg14/backups" ]; } \
   || { fail "--update over a PostgreSQL 14 database does not stop before the start, the dump and .env"; show; }
 ok
@@ -601,12 +625,12 @@ bk_clone bk-pgfail 9.0.0; before=$(cat "$WORK/bk-pgfail/.env")
 bk_upd bk-pgfail PGDATA_VOL=mdmesh_pgdata PG14=fail
 { [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] \
   && grep -qF "Could not check whether this install's database still has to move from PostgreSQL 14 to 18" "$WORK/out" \
-  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
+  && grep -qF 'The install was not changed: it is still on 9.0.0. This clone is on 9.1.0' "$WORK/out" \
   && [ "$(cat "$WORK/bk-pgfail/.env")" = "$before" ] && [ ! -e "$WORK/bk-pgfail/backups" ]; } \
   || { fail "--update with a PostgreSQL 18 check that can't tell does not stop before the start, the dump and .env"; show; }
 ok
 bk_clone bk-pgfail-novol 9.0.0; bk_upd bk-pgfail-novol PGDATA_VOL= PG14=fail
-{ [ "$(bk_steps)" = "up " ] && grep -qF 'but this install has no pgdata volume: nothing to move' "$WORK/out"; } \
+{ [ "$(bk_steps)" = "build up " ] && grep -qF 'but this install has no pgdata volume: nothing to move' "$WORK/out"; } \
   || { fail "--update with a check that can't tell and no pgdata volume does not say so and go on"; show; }
 ok
 # Configuration names that break the rule (configuration-names-check.sql, psql exit 3): the run stops before the dump,
@@ -617,7 +641,7 @@ bk_upd bk-cfgnames PGDATA_VOL=mdmesh_pgdata STUB_NAMES=dup
 { [ "$RC" = 1 ] && [ -z "$(bk_steps)" ] \
   && grep -qF 'Configurations were not changed: some have the same name. Acme: #12 "Kiosk", #31 "[2Jkiosk ".' "$WORK/out" \
   && ! grep -qE 'CONTEXT|psql:' "$WORK/out" && ! grep -qF $'\033[2J' "$WORK/out" \
-  && grep -qF 'The install was not changed: it still runs 9.0.0. This clone is on 9.1.0' "$WORK/out" \
+  && grep -qF 'The install was not changed: it is still on 9.0.0. This clone is on 9.1.0' "$WORK/out" \
   && [ "$(cat "$WORK/bk-cfgnames/.env")" = "$before" ] && [ ! -e "$WORK/bk-cfgnames/backups" ]; } \
   || { fail "--update over duplicate configuration names does not stop before the dump, up and .env, listing them"; show; }
 ok
@@ -627,13 +651,13 @@ bk_clone bk-cfgnames-many 9.0.0; bk_upd bk-cfgnames-many PGDATA_VOL=mdmesh_pgdat
   || { fail "--update over more duplicate names than the check lists does not say how many more"; show; }
 ok
 bk_clone bk-cfgnames-down 9.0.0; bk_upd bk-cfgnames-down PGDATA_VOL=mdmesh_pgdata STUB_NAMES=down
-{ [ "$(bk_steps)" = "dump up " ] && grep -qF "Couldn't check configuration names before the update" "$WORK/out"; } \
+{ [ "$(bk_steps)" = "build dump up " ] && grep -qF "Couldn't check configuration names before the update" "$WORK/out"; } \
   || { fail "--update with a names check that can't run does not say so and go on"; show; }
 ok
 # PostgreSQL 18's data on a directory instead of pgdata18 (an install moved by hand, as the script's stop asks): the
 # check has nothing for the script, and the run goes on.
 bk_clone bk-pg18bind 9.0.0; bk_upd bk-pg18bind PGDATA_VOL=mdmesh_pgdata PG18_BIND=1
-{ [ "$(bk_steps)" = "dump up " ] && ! grep -qF 'Could not check' "$WORK/out"; } \
+{ [ "$(bk_steps)" = "build dump up " ] && ! grep -qF 'Could not check' "$WORK/out"; } \
   || { fail "--update over an install with PostgreSQL 18 on a directory does not go on"; show; }
 ok
 # No working python3 on the host: the check still tells (here: the move is due), as compose's JSON is read in the image.
@@ -656,10 +680,46 @@ ok
 # Untagged (on v9.1.0's commit, its tags not fetched): no version change can be shown, so no dump, and it says so.
 bk_clone bk-untagged 9.0.0; "${G[@]}" -C "$WORK/bk-untagged" checkout -q --detach v9.1.0
 "${G[@]}" -C "$WORK/bk-untagged" for-each-ref --format='delete %(refname)' refs/tags | "${G[@]}" -C "$WORK/bk-untagged" update-ref --stdin
+# A one-click update pinned its images by digest, which can't be a build tag: the versions lose it, once built.
+printf '%s_VERSION=9.0.0@sha256:0123\n' SERVER WEB SUPERVISOR >> "$WORK/bk-untagged/.env"
+before=$(pins bk-untagged); bk_upd bk-untagged PGDATA_VOL=mdmesh_pgdata STUB_BUILD_FAIL=1
+{ [ "$RC" = 1 ] && [ "$(bk_steps)" = "build " ] && [ "$(pins bk-untagged)" = "$before" ]; } \
+  || { fail "a failed build of an untagged checkout changes the digest pins in .env"; show; }
+ok
 bk_upd bk-untagged PGDATA_VOL=mdmesh_pgdata
-{ [ "$(bk_steps)" = "up " ] && [ ! -e "$WORK/bk-untagged/backups" ] \
+{ [ "$(bk_steps)" = "build up " ] && [ ! -e "$WORK/bk-untagged/backups" ] \
+  && [ "$(pins bk-untagged | grep '^[A-Z]*_VERSION=' | sort | tr '\n' ' ')" = "CURRENT_VERSION=9.0.0 SERVER_VERSION=9.0.0 SUPERVISOR_VERSION=9.0.0 WEB_VERSION=9.0.0 " ] \
   && grep -qF 'No automatic backup: this checkout has no release tag' "$WORK/out"; } \
-  || { fail "an untagged run takes a dump, or doesn't say it took none"; show; }
+  || { fail "an untagged run takes a dump, or doesn't say it took none, or keeps a digest in a version"; show; }
+ok
+# A build that fails stops the update before the dump and before .env names the new release. On a registry IMAGE_OWNER
+# (a local one is never refused as a downgrade), going back to the code the install runs (git checkout -) then builds,
+# rather than being refused as older than a release that never ran.
+clone bk-build v9.0.0
+printf '%s\n' DB_PASSWORD=x HASH_SECRET=y BASE_URL=https://mdm.example.com IMAGE_OWNER=mdmesh-app \
+  CURRENT_VERSION=9.0.0 SERVER_VERSION=9.0.0 WEB_VERSION=9.0.0 SUPERVISOR_VERSION=9.0.0 > "$WORK/bk-build/.env"
+before=$(pins bk-build); bk_upd bk-build PGDATA_VOL=mdmesh_pgdata STUB_BUILD_FAIL=1
+{ [ "$RC" = 1 ] && head_is bk-build "$c910" && [ "$(bk_steps)" = "build " ] && [ "$(pins bk-build)" = "$before" ] \
+  && [ ! -e "$WORK/bk-build/backups" ] && grep -qF 'docker compose build failed (above).' "$WORK/out" \
+  && grep -qF 'The install was not changed: it is still on 9.0.0. This clone is on 9.1.0' "$WORK/out"; } \
+  || { fail "a failed build does not stop --update before the dump and .env, saying the install was not changed"; show; }
+ok
+# The same over a stopped stack, as scripts/pg-upgrade-18.sh leaves it: nothing is started, and it says it stays stopped.
+bk_clone bk-build-stopped 9.0.0; bk_upd bk-build-stopped PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 STUB_BUILD_FAIL=1
+{ [ "$RC" = 1 ] && [ "$(bk_steps)" = "build " ] \
+  && grep -qF 'it stays stopped until ./setup.sh gets through.' "$WORK/out"; } \
+  || { fail "a failed build over a stopped stack starts something, or does not say the stack stays stopped"; show; }
+ok
+"${G[@]}" -C "$WORK/bk-build" checkout -q --detach v9.0.0
+# On the release the install runs, a failed build just stops: there is no other code to go back to.
+PLAIN=1 bk_upd bk-build PGDATA_VOL=mdmesh_pgdata STUB_BUILD_FAIL=1
+{ [ "$RC" = 1 ] && [ "$(bk_steps)" = "build " ] && [ "$(pins bk-build)" = "$before" ] \
+  && grep -qF 'Then re-run ./setup.sh' "$WORK/out" && ! grep -qF 'git checkout -' "$WORK/out"; } \
+  || { fail "a failed build on the release the install runs points back to other code, or writes .env"; show; }
+ok
+PLAIN=1 bk_upd bk-build PGDATA_VOL=mdmesh_pgdata
+{ [ "$(bk_steps)" = "build up " ] && ! grep -qF 'Refusing to build' "$WORK/out"; } \
+  || { fail "after a failed build, ./setup.sh on the release the install runs is refused or doesn't build"; show; }
 ok
 
 # Which tree ran, and a floor on how many checks did (a few depend on the host), so a section that silently ran
@@ -667,5 +727,5 @@ ok
 TREE=$(git -c safe.directory='*' -C "$REPO" describe --always --dirty 2>&1) || TREE='?'
 TREE="$REPO at $TREE"
 if [ "$FAILS" != 0 ]; then echo "setup --update: $FAILS failure(s) ($TREE)" >&2; exit 1; fi
-if [ "$CHECKS" -lt 86 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 86 ($TREE)" >&2; exit 1; fi
+if [ "$CHECKS" -lt 92 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 92 ($TREE)" >&2; exit 1; fi
 echo "setup --update: all $CHECKS checks passed ($TREE)"

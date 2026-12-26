@@ -75,6 +75,8 @@ export interface ListColumns<Row> {
    * way, and equal values compare 0 (the page breaks ties).
    */
   compare(key: string, dir: SortDir): ((a: Row, b: Row) => number) | undefined;
+  /** An extension column's header as text (a sort picker names it), or undefined: not one, or an element header. */
+  headerText(key: string): string | undefined;
 }
 
 /**
@@ -109,7 +111,7 @@ export function useListColumns<L extends ListId>(list: L): ListColumns<ListRows[
           const v: unknown = c.sortValue ? safeCall(c.sortValue, [row], null, `${entry.key}.sortValue`) : null;
           return typeof v === 'number' ? (Number.isNaN(v) ? null : v) : typeof v === 'string' ? v : null;
         };
-        return { column, value };
+        return { column, value, text: typeof c.header === 'string' ? c.header : undefined };
       }),
     [entries],
   );
@@ -132,6 +134,7 @@ export function useListColumns<L extends ListId>(list: L): ListColumns<ListRows[
           return va === null || vb === null ? compareValues(va, vb) : sign * compareValues(va, vb);
         };
       },
+      headerText: (key) => extensionColumns.find((x) => x.column.key === key)?.text,
     }),
     [extensionColumns],
   );
@@ -159,6 +162,7 @@ function checkedItem(entry: SlotEntry, value: unknown): MenuItem | null {
     ) : undefined,
     danger: item.danger === true,
     disabled: item.disabled === true,
+    reason: typeof item.reason === 'string' && item.reason.trim() !== '' ? item.reason : undefined,
     onSelect: () => safeCall(onSelect, [], undefined, `${entry.key}.onSelect`),
   };
 }
@@ -201,7 +205,10 @@ export function useBulkActions(): readonly SlotEntry<ListBulkActionContribution>
   return useListEntries('list.bulkAction', 'devices') as readonly SlotEntry<ListBulkActionContribution>[];
 }
 
-/** One bulk-bar button: disabled while its `run` is in flight, its icon in its own boundary. */
+/**
+ * One bulk-bar button: pending (aria-disabled, still focusable) while its `run` is in flight, its icon in its own
+ * boundary.
+ */
 function BulkButton({
   entry,
   rows,
@@ -231,7 +238,7 @@ function BulkButton({
           </ExtensionBoundary>
         ) : undefined
       }
-      disabled={running}
+      pending={running}
       onClick={click}
     >
       {label}

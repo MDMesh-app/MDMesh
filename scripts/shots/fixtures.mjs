@@ -69,7 +69,7 @@ export function buildFixtures(now = Date.now()) {
       location: { lat: 37.7793, lon: -122.4192, accuracyM: 12, provider: 'fused', capturedAt: now - 4 * min },
     },
     hardware: { osRelease: '13', storage: '64 GB', storageFree: '41 GB', localIp: '10.20.4.51' },
-    identity: { serial: 'ZX1G42・8K', imei: '35 902 108 447 201' },
+    identity: { serial: 'ZX1G42W8K', imei: '35 902 108 447 201' },
     security: { isDeviceOwner: true },
   };
 
@@ -229,7 +229,7 @@ export function buildDeviceDetailFixtures(base, now = Date.now()) {
         revision: '8b04d7aa5c1e9f3b2d7a6c4e1f0b9a8d7c6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a',
         outcomes: {
           kiosk: 'applied', 'policies.kioskHome': 'applied', 'policies.iconSize': 'applied',
-          'policies.disableScreenshots': 'applied', 'policies.usbStorage': 'failed: permission denied',
+          'policies.screenshots': 'applied', 'policies.usbStorage': 'failed: permission denied',
           'policies.bluetooth': 'unsupported',
         },
       }),

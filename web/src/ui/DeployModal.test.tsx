@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ONLINE_WINDOW_MS } from '../data/presence';
 import { settled, stubApi } from '../test/console';
 import { render } from '../test/render';
+import type { DeployModes, DeploySubject } from '../data/apps';
 import { DeployModal } from './DeployModal';
 import { ToastProvider } from './toast';
 
@@ -18,19 +19,50 @@ const DEVICES = [
 
 afterEach(() => vi.restoreAllMocks());
 
-function open() {
-  stubApi((path) =>
-    new URL(path, 'http://console').pathname.endsWith('/devices/search') ? { devices: { items: DEVICES } } : null,
+const SCANNER: DeploySubject = {
+  label: 'Scanner',
+  packageName: 'com.acme.scanner',
+  url: 'https://cdn.example.com/scanner.apk',
+};
+const PUSH_ONLY: DeployModes = { devices: true, configuration: false };
+const ERROR = (message: string) => ({ status: 'ERROR', message, data: null });
+
+/**
+ * The dialog for `subject` with the role's `modes`, over `routes` (path to data; a function's own Response wins) and
+ * the device list. Returns the fetch mock.
+ */
+function open(
+  { subject = SCANNER, modes = PUSH_ONLY }: { subject?: DeploySubject; modes?: DeployModes } = {},
+  routes: (path: string) => unknown = () => null,
+) {
+  const fetch = stubApi((path) =>
+    new URL(path, 'http://console').pathname.endsWith('/devices/search')
+      ? { devices: { items: DEVICES } }
+      : routes(path),
   );
+  const base = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (input, init) => {
+    const own = routes(String(input));
+    return own instanceof Response ? own : base(input, init);
+  });
   render(
     <ToastProvider>
-      <DeployModal
-        subject={{ label: 'Scanner', packageName: 'com.acme.scanner', url: 'https://cdn.example.com/scanner.apk' }}
-        modes={{ devices: true, configuration: false }}
-        onClose={() => undefined}
-      />
+      <DeployModal subject={subject} modes={modes} onClose={() => undefined} />
     </ToastProvider>,
   );
+  return fetch;
+}
+
+const json = (body: unknown) =>
+  new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+async function toast() {
+  const region = await screen.findByRole('region', { name: 'Notifications' });
+  return waitFor(() => {
+    const el = region.querySelector('.toast');
+    expect(el).toBeTruthy();
+    return el!;
+  });
 }
 
 describe('DeployModal device presence', () => {
@@ -62,52 +94,110 @@ describe('DeployModal device presence', () => {
   });
 });
 
-describe('DeployModal results', () => {
-  it('says why devices failed, each reason its own sentence, and is amber when some were queued', async () => {
-    const items = [...DEVICES, { id: 4, number: 'WH-4', description: 'Dock', lastUpdate: NOW - 60_000 }];
-    const fetch = stubApi((path) =>
-      new URL(path, 'http://console').pathname.endsWith('/devices/search') ? { devices: { items } } : null,
-    );
-    const base = fetch.getMockImplementation()!;
-    // Two different refusals, one a server key the console says in words; the server's own text has no full stop.
-    const refusals: Record<string, string> = {
-      'WH-2': "Cannot install: the APK's SHA-256 could not be looked up; try again",
-      'WH-4': 'error.permission.denied',
-    };
-    fetch.mockImplementation(async (input, init) => {
-      const refusal = Object.entries(refusals).find(([n]) => String(input).includes(`/devices/${n}/commands`));
-      return refusal
-        ? new Response(JSON.stringify({ status: 'ERROR', message: refusal[1], data: null }), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          })
-        : base(input, init);
-    });
-    render(
-      <ToastProvider>
-        <DeployModal
-          subject={{ label: 'Scanner', packageName: 'com.acme.scanner', url: 'https://cdn.example.com/scanner.apk' }}
-          modes={{ devices: true, configuration: false }}
-          onClose={() => undefined}
-        />
-      </ToastProvider>,
-    );
+describe('DeployModal install once', () => {
+  it('queues the install for every picked device in one request, by device id, and counts the skipped', async () => {
+    const result = { queued: 1, skipped: [2], withoutCapability: [] };
+    const fetch = open({}, (path) => (path.endsWith('/bulk/commands') ? result : null));
     await screen.findByText('WH-1');
     await settled();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all 3 shown' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Deploy to 3 devices' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all 2 shown' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Deploy to 2 devices' }));
 
-    const region = await screen.findByRole('region', { name: 'Notifications' });
-    const t = await waitFor(() => {
-      const el = region.querySelector('.toast');
-      expect(el).toBeTruthy();
-      return el!;
-    });
+    const t = await toast();
+    // One request for every device, none of the per-device /devices/{id}/commands.
+    const sends = fetch.mock.calls.filter(([input]) => String(input).includes('/commands'));
+    expect(sends.map(([input]) => new URL(String(input), 'http://console').pathname)).toEqual([
+      '/rest/private/agent/v1/bulk/commands',
+    ]);
+    const body = JSON.parse(String(sends[0][1]!.body));
+    expect(body.deviceIds).toEqual([1, 2]);
+    expect(body.command.type).toBe('app.install');
     expect(t.className).toContain('warn');
+    expect(t.textContent).toContain('Install queued');
+    expect(t.textContent).toContain('Scanner → 1 device (1 skipped).');
+    await settled();
+  });
+
+  it('says why when the server refuses the install', async () => {
+    open({}, (path) => (path.endsWith('/bulk/commands') ? json(ERROR('error.permission.denied')) : null));
+    await screen.findByText('WH-1');
+    await settled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all 2 shown' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Deploy to 2 devices' }));
+
+    const t = await toast();
+    expect(t.className).toContain('err');
+    expect(t.textContent).toContain('Install failed');
+    expect(t.textContent).toContain('You don’t have permission to do this.');
+    await settled();
+  });
+
+  it('opens an app outside the library on Install once, and says it is not part of a configuration', async () => {
+    open({ modes: { devices: true, configuration: true } });
+    await screen.findByText('WH-1');
+    await settled();
+    expect(screen.getByRole('tab', { name: 'Install once' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole<HTMLButtonElement>('tab', { name: 'Add to a configuration' }).disabled).toBe(true);
+    expect(screen.getByText(/^Not part of a configuration: a kiosk won’t show it/)).toBeTruthy();
+  });
+});
+
+describe('DeployModal add to a configuration', () => {
+  const LIBRARY = { ...SCANNER, applicationId: 7, versionCode: 135, versionName: '1.63.6' };
+  const BOTH = { devices: true, configuration: true };
+
+  it('opens a library app on Add to a configuration, with its version name', async () => {
+    open({ subject: LIBRARY, modes: BOTH }, (path) => (path.endsWith('/configurations/list') ? [] : null));
+    const dialog = await screen.findByRole('dialog', { name: 'Deploy Scanner' });
+    await settled();
+    expect(screen.getByRole('tab', { name: 'Add to a configuration' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('list', { name: 'Devices' })).toBeNull();
+    expect(dialog.textContent).toContain('com.acme.scanner · version 1.63.6');
+    expect(dialog.textContent).not.toContain('135');
+  });
+
+  it('says when the configuration’s devices get the app', async () => {
+    const fetch = open({ subject: LIBRARY, modes: BOTH }, (path) => {
+      if (path.endsWith('/configurations/list')) return [{ id: 5, name: 'Warehouse' }];
+      if (path.endsWith('/applications/configurations/7')) return [];
+      return null;
+    });
+    const dialog = within(await screen.findByRole('dialog', { name: 'Deploy Scanner' }));
+    await settled();
+    expect(dialog.getByText(/^Devices on it with a live connection install the app within seconds/)).toBeTruthy();
+    fireEvent.click(dialog.getByRole('combobox'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Warehouse' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Add to configuration' }));
+
+    const t = await toast();
+    expect(t.className).toContain('ok');
     expect(t.textContent).toContain(
-      "1 device queued, 2 failed. Cannot install: the APK's SHA-256 could not be looked up; try again. "
-        + 'You don’t have permission to do this.',
+      'Warehouse: devices with a live connection get it within seconds, the others at their next check-in, '
+        + 'usually within 10 minutes.',
     );
+    const post = fetch.mock.calls.find(
+      ([input, init]) => init?.method === 'POST' && String(input).endsWith('/applications/configurations'),
+    );
+    expect(JSON.parse(String(post![1]!.body)).configurations).toEqual([
+      { configurationId: 5, applicationId: 7, action: 1, showIcon: true, remove: false, notify: true },
+    ]);
+    await settled();
+  });
+
+  it('says when the configuration list failed to load, and Retry loads it', async () => {
+    let fail = true;
+    const list = () => (fail ? json(ERROR('error.internal.server')) : [{ id: 5, name: 'Warehouse' }]);
+    open({ subject: LIBRARY, modes: BOTH }, (path) => (path.endsWith('/configurations/list') ? list() : null));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Deploy Scanner' }));
+    const alert = await dialog.findByRole('alert');
+    expect(alert.textContent).toContain('Couldn’t load configurations.');
+    expect(dialog.queryByRole('combobox')).toBeNull();
+
+    fail = false;
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    fireEvent.click(await dialog.findByRole('combobox'));
+    expect(await screen.findByRole('option', { name: 'Warehouse' })).toBeTruthy();
+    expect(dialog.queryByRole('alert')).toBeNull();
     await settled();
   });
 });

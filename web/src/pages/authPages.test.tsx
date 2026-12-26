@@ -2,13 +2,14 @@
 // limit (LoginThrottle) says so instead of "Wrong username or password." (the current-password check of a password change
 // counts too), and a reset token the server no longer takes (it works once, for 24 hours) sends the flagged session
 // back to sign in, which issues a fresh one.
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
-import { Route, Routes } from 'react-router';
+import { Navigate, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../api/auth';
 import { renderInConsole, settled } from '../test/console';
-import { UNREACHABLE } from './authCommon';
+import { sshTunnel, UNREACHABLE } from './authCommon';
+import { ProtectedRoute } from '../auth/ProtectedRoute';
 import { LoginPage } from './LoginPage';
 import { SetPasswordPage } from './SetPasswordPage';
 import { ChangePasswordModal } from './settings/ChangePasswordModal';
@@ -82,7 +83,7 @@ describe('Sign in', () => {
 
     signInWith('admin', 'wrong');
     // A disabled button drops focus to the page, so Tab would start over from the top.
-    const button = screen.getByRole('button', { name: 'Signing in…' });
+    const button = screen.getByRole('button', { name: 'Signing in' });
     expect(button.hasAttribute('disabled')).toBe(false);
     expect(button.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(button);
@@ -132,6 +133,150 @@ describe('Sign in: after a failure', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(UNREACHABLE);
     await waitFor(() => expect(connection()).toMatch(/ · Can’t reach the server$/));
     await settled();
+  });
+});
+
+describe('Sign in: over plain http', () => {
+  /** The page as the console reaches it after a lost session (ProtectedRoute's redirect), on a server whose
+   *  options answer `https`. jsdom has no isSecureContext, so each test sets it. */
+  function renderAfterLostSession(https: boolean | undefined, secureContext: boolean) {
+    vi.stubGlobal('isSecureContext', secureContext);
+    const fetch = stubServer((p) => (p.includes('/public/auth/options') ? { data: { recover: false, https } } : {}));
+    renderInConsole(
+      <Routes>
+        <Route path="/" element={<Navigate to="/login" replace state={{ sessionExpired: true }} />} />
+        <Route path="/login" element={<LoginPage />} />
+      </Routes>,
+      { user: null, path: '/' },
+    );
+    return fetch;
+  }
+
+  it('explains that sign-in needs https or an SSH tunnel, instead of "Your session expired"', async () => {
+    renderAfterLostSession(true, false);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/^This console needs https\./);
+    expect(alert.textContent).toContain(sshTunnel(window.location.hostname, window.location.port).command);
+    // The tunnel works in Chrome and Firefox only: Safari keeps no Secure cookie on http://localhost.
+    expect(alert.textContent).toContain('In Chrome or Firefox, an SSH tunnel also works');
+    expect(alert.textContent).toMatch(/Safari needs the https address\.$/);
+    expect(screen.queryByText(/Your session expired/)).toBeNull();
+  });
+
+  it('says nothing over https or on localhost (a secure context)', async () => {
+    renderAfterLostSession(true, true);
+
+    expect((await screen.findByRole('status')).textContent).toMatch(/^Your session expired\./);
+    await settled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says nothing when the server is on http (its cookie works over http), or is too old to say', async () => {
+    for (const https of [false, undefined]) {
+      const fetch = renderAfterLostSession(https, false);
+      await waitFor(() =>
+        expect(fetch.mock.calls.filter(([input]) => String(input).includes('/public/auth/options')).length).toBe(2),
+      );
+      await settled();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByRole('status').textContent).toMatch(/^Your session expired\./);
+      cleanup();
+    }
+  });
+});
+
+describe('Sign in: the SSH tunnel', () => {
+  it('names the host without the brackets a URL puts round an IPv6 address (ssh refuses them)', () => {
+    expect(sshTunnel('[2001:db8::1]', '8080').command).toBe('ssh -L 8080:localhost:8080 2001:db8::1');
+    expect(sshTunnel('mdm.lan', '').command).toBe('ssh -L 8080:localhost:80 mdm.lan');
+  });
+});
+
+describe('Sign in: a session the browser didn\'t keep, on localhost', () => {
+  const admin: AuthUser = { id: 1, login: 'admin', userRole: { id: 1, permissions: [] } };
+
+  /** Sign in on http://localhost (jsdom's page; a secure context), where the role refresh answers `session.status`:
+   *  Safari keeps no Secure cookie there, so the server refuses the session at once. `user` is already signed in. */
+  function signInOnLocalhost(https: boolean, session: { status: number }, user: AuthUser | null = null) {
+    vi.stubGlobal('isSecureContext', true);
+    const nextCurrent = () => (session.status === 200 ? { data: admin } : session.status);
+    stubServer((p) =>
+      p.includes('/public/auth/options')
+        ? { data: { recover: false, https } }
+        : p.includes('/public/auth/login')
+          ? { data: admin }
+          : p.includes('/private/users/current')
+            ? nextCurrent()
+            : {},
+    );
+    renderInConsole(
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route element={<ProtectedRoute />}>
+          <Route path="/" element={<p>Overview</p>} />
+        </Route>
+      </Routes>,
+      { user, path: '/login' },
+    );
+    signInWith('admin', 'admin');
+  }
+
+  /** The tab comes back later, and the refresh then finds the session gone. */
+  async function sessionEndsLater(session: { status: number }) {
+    await screen.findByText('Overview');
+    await settled();
+    session.status = 401;
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  }
+
+  it('says this browser keeps the sign-in only over https, instead of "Your session expired"', async () => {
+    signInOnLocalhost(true, { status: 401 });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/^This browser didn’t keep the sign-in\./);
+    expect(alert.textContent).toContain('Open the console’s https address, or use Chrome or Firefox.');
+    expect(screen.queryByText(/Your session expired/)).toBeNull();
+  });
+
+  it('says "Your session expired" when the server is on http (its cookie isn\'t Secure)', async () => {
+    signInOnLocalhost(false, { status: 401 });
+
+    expect((await screen.findByRole('status')).textContent).toMatch(/^Your session expired\./);
+    await settled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says "Your session expired" for a session the server accepted first', async () => {
+    const session = { status: 200 };
+    signInOnLocalhost(true, session);
+    await sessionEndsLater(session);
+
+    expect((await screen.findByRole('status')).textContent).toMatch(/^Your session expired\./);
+    await settled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says "Your session expired" after signing in again as the same user', async () => {
+    const session = { status: 200 };
+    signInOnLocalhost(true, session, admin); // the sign-in page opened while signed in
+    await sessionEndsLater(session);
+
+    expect((await screen.findByRole('status')).textContent).toMatch(/^Your session expired\./);
+    await settled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says "Your session expired" when the first refresh failed for another reason (a 502 while restarting)', async () => {
+    const session = { status: 502 };
+    signInOnLocalhost(true, session);
+    await sessionEndsLater(session);
+
+    expect((await screen.findByRole('status')).textContent).toMatch(/^Your session expired\./);
+    await settled();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

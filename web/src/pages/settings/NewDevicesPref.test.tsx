@@ -207,6 +207,22 @@ describe('Settings: the configuration for new devices', () => {
     await settled();
   });
 
+  it('ignores the browser’s old pick while another choice saves', async () => {
+    localStorage.setItem(OLD_PICK, '8');
+    let release!: () => void;
+    saving = new Promise<void>((r) => (release = r));
+    const fetch = open('/settings', { configurationId: 7, name: 'Warehouse' });
+    const nudge = await screen.findByText(/This browser used to pre-select Lobby on Enroll/, undefined, LOAD);
+    const box = await select();
+    chooseOption(box, 'None (codes must name a configuration)');
+    await waitFor(() => expect(box.getAttribute('aria-busy')).toBe('true'));
+    fireEvent.click(within(nudge.parentElement!).getByRole('button', { name: 'Use Lobby for new devices' }));
+    release();
+    await waitFor(() => expect(selectValue(box)).toBe(''));
+    await settled();
+    expect(puts(fetch)).toEqual([{ configurationId: null }]);
+  });
+
   it('forgets the browser’s old pick without a word when the server has the same one', async () => {
     localStorage.setItem(OLD_PICK, '7');
     open('/settings', { configurationId: 7, name: 'Warehouse' });

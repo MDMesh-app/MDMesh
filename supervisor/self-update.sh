@@ -78,7 +78,7 @@ fail() {
     *) record failed "$1, and the previous supervisor ($old_image) could not be put back"; exit 1 ;;
   esac
   if set_env SUPERVISOR_VERSION "${old_image#"$REPO"}" \
-     && timeout 300 docker compose up -d --no-deps --pull never --wait --wait-timeout 90 supervisor; then
+     && dc_within "$UPD_UP_LIMIT" up -d --no-deps --pull never --wait --wait-timeout 90 supervisor; then
     record failed "$1; $from was put back"
   else
     record failed "$1, and the previous supervisor could not be started"
@@ -97,7 +97,7 @@ exec > "$LOG" 2>&1 || { record failed "supervisor-update.log in the install dire
 [ "$EUID" != 0 ] || chown "$(stat -c %u:%g "$PROJECT_DIR")" /dev/fd/1
 record running
 echo "$(date -u +%FT%TZ) updating the supervisor from $from to $to"
-timeout 600 docker compose pull --quiet supervisor || fail "the supervisor $to could not be pulled"
+dc_within "$UPD_PULL_LIMIT" pull --quiet supervisor || fail "the supervisor $to could not be pulled"
 waited=0
 until update_lock "$PROJECT_DIR"; do
   if [ $? != 75 ] || [ "$waited" -ge "${SU_LOCK_WAIT:-1800}" ]; then
@@ -108,7 +108,7 @@ done; locked=1
 settled; c=$?
 [ "$c" = 0 ] && { echo "already updated"; rm -f "$RECORD"; exit 0; }
 [ "$c" = 1 ] || { record failed "the supervisor could not be read"; exit 1; }
-timeout 300 docker compose up -d --no-deps --pull never --wait --wait-timeout 90 supervisor || fail "the supervisor $to did not start"
+dc_within "$UPD_UP_LIMIT" up -d --no-deps --pull never --wait --wait-timeout 90 supervisor || fail "the supervisor $to did not start"
 sleep "${SU_SETTLE:-15}"
 new="$(dc ps -a -q supervisor)"
 case "$(docker container inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.RestartCount}}' "$new")" in

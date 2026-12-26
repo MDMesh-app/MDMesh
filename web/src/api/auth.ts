@@ -69,6 +69,8 @@ export interface AuthOptions {
   recover: boolean;
   /** Base64 RSA public key, present only when transmit.password mode is on. */
   publicKey?: string;
+  /** The server's address (BASE_URL) is https, so its session cookie is Secure (servers before 0.7.0 leave it out). */
+  https?: boolean;
 }
 
 export function hashPassword(plain: string): string {

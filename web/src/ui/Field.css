@@ -6,6 +6,7 @@
   min-width: 0;
 }
 .v2 .v2-field__label {
+  color: var(--text);
   font-size: var(--text-ui);
   line-height: var(--lh-ui);
   font-weight: var(--weight-medium);
@@ -28,8 +29,11 @@
   color: var(--alert-ink);
 }
 
-/* ---- setting row: label and help on the left, the control on the right ---- */
+/* ---- setting row: label and help on the left, the control on the right ----
+   Where the row is narrow (a container query, so it follows the row), the control goes under the text, full width
+   from the left edge rather than alone at the right; a switch stays on the label line. */
 .v2 .v2-fieldrow {
+  container: v2-fieldrow / inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -57,6 +61,7 @@
   gap: var(--space-1) var(--space-2);
 }
 .v2 .v2-fieldrow__label {
+  color: var(--text);
   font-size: var(--text-ui);
   line-height: var(--lh-ui);
   font-weight: var(--weight-medium);
@@ -66,6 +71,7 @@
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
+  text-wrap: pretty;
 }
 .v2 .v2-fieldrow__control {
   flex: 0 1 auto;
@@ -77,6 +83,20 @@
 }
 .v2 .v2-fieldrow__below {
   flex: 1 1 100%;
+}
+@container v2-fieldrow (width < 480px) {
+  .v2 .v2-fieldrow__control {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+  .v2 .v2-fieldrow__text:has(+ .v2-fieldrow__control > .v2-toggle) {
+    flex-basis: 0;
+    align-self: flex-start;
+  }
+  .v2 .v2-fieldrow__control:has(> .v2-toggle) {
+    flex-basis: auto;
+    align-self: flex-start;
+  }
 }
 /* A disabled row: its control is disabled by the fieldset and dims (exempt as an inactive control). The label and
    help stay readable at 4.5:1, since they say what the setting does and why it's off; the label drops to secondary. */
@@ -95,7 +115,7 @@
   height: 20px;
   padding: 0 var(--space-2);
   border-radius: var(--radius-full);
-  background: var(--surface-2);
+  background: var(--fill);
   font-size: var(--text-caps);
   line-height: var(--lh-caps);
   font-weight: var(--weight-medium);

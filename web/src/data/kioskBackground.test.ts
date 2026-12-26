@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError } from '../api/client';
+import { ApiError, UNREACHABLE } from '../api/client';
 import {
   KIOSK_IMAGE_MAX_BYTES,
   KIOSK_IMAGE_MAX_EDGE,
@@ -57,6 +57,10 @@ describe('kioskImageErrorText', () => {
     expect(kioskImageErrorText(new ApiError('error.permission.denied', 'ERROR', 200))).toMatch(/permission/);
     expect(kioskImageErrorText(new ApiError('error.file.save', 'ERROR', 200))).toBe('The server could not save the image.');
     expect(kioskImageErrorText('nope')).toBe('The server could not save the image.');
+  });
+
+  it('says the server can’t be reached rather than that it couldn’t save the image', () => {
+    expect(kioskImageErrorText(new ApiError(UNREACHABLE, 'ERROR', 0))).toBe('The server can’t be reached.');
   });
 
   it('keeps a readable message', () => {

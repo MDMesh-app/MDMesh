@@ -1,8 +1,14 @@
-// A pending Button keeps focus and its label's width and ignores clicks; a disabled one can say why.
+// A pending Button keeps focus and its label's width and ignores clicks; a disabled one can say why; one with the
+// console's `v2-btn--wrap` class wraps its label instead of widening the page. An IconButton is bare unless it stands
+// alone beside text buttons.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { useState } from 'react';
+import { MemoryRouter } from 'react-router';
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { Button } from './Button';
+import { Button, ButtonLink, IconButton } from './Button';
+import { Menu } from './Menu';
 import { render } from '../test/render';
 
 /** A form whose Save goes pending until the test answers it, as a page's save does. */
@@ -17,7 +23,7 @@ function SaveForm({ onSubmit }: { onSubmit: () => void }) {
       }}
     >
       <input aria-label="Name" />
-      <Button type="submit" pending={busy} pendingLabel="Saving…">
+      <Button type="submit" pending={busy} pendingLabel="Saving">
         Save
       </Button>
       <Button onClick={() => setBusy(false)}>Done</Button>
@@ -39,9 +45,9 @@ describe('Button pending', () => {
   it('names itself by the label it shows: the pending one while pending', () => {
     render(<SaveForm onSubmit={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    const pending = screen.getByRole('button', { name: 'Saving…' });
+    const pending = screen.getByRole('button', { name: 'Saving' });
     // Both labels stay in the button (one hidden), so it keeps the wider one's width.
-    expect(pending.textContent).toBe('SaveSaving…');
+    expect(pending.textContent).toBe('SaveSaving');
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.getByRole('button', { name: 'Save' })).toBe(pending);
   });
@@ -83,5 +89,42 @@ describe('Button disabledReason', () => {
   it('says nothing once the button is enabled', () => {
     render(<Button disabledReason="Pick a configuration.">Move</Button>);
     expect(screen.getByRole('button', { name: 'Move' }).hasAttribute('aria-describedby')).toBe(false);
+  });
+});
+
+describe('IconButton filled', () => {
+  it('is bare by default and filled only when asked, also as a menu trigger', () => {
+    render(
+      <>
+        <IconButton label="Rename">x</IconButton>
+        <IconButton label="Sync" filled>x</IconButton>
+        <Menu label="More actions" iconFilled items={[{ key: 'ring', label: 'Ring', onSelect: () => {} }]} />
+      </>,
+    );
+    expect(screen.getByRole('button', { name: 'Rename' }).classList.contains('v2-iconbtn--filled')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Sync' }).classList.contains('v2-iconbtn--filled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'More actions' }).classList.contains('v2-iconbtn--filled')).toBe(true);
+  });
+});
+
+describe('Button v2-btn--wrap', () => {
+  it('wraps a label that holds a typed name, and grows from its height; other buttons stay on one line', () => {
+    const style = document.createElement('style');
+    style.textContent = readFileSync(resolve(import.meta.dirname, 'Button.css'), 'utf8');
+    document.head.append(style);
+    render(
+      <MemoryRouter>
+        <div className="v2">
+          <ButtonLink to="/configurations/4" className="v2-btn--wrap">
+            Edit Warehouse scanners for the north distribution centre
+          </ButtonLink>
+          <Button>Cancel</Button>
+        </div>
+      </MemoryRouter>,
+    );
+    const link = getComputedStyle(screen.getByRole('link', { name: /^Edit Warehouse/ }));
+    expect([link.whiteSpace, link.height, link.overflowWrap]).toEqual(['normal', 'auto', 'anywhere']);
+    expect(getComputedStyle(screen.getByRole('button', { name: 'Cancel' })).whiteSpace).toBe('nowrap');
+    style.remove();
   });
 });

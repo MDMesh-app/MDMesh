@@ -115,6 +115,8 @@ export function NewDevicesPref() {
   }, [setting, oldPick, oldName, forgetOldPick]);
 
   async function choose(value: string, stopCodes = false) {
+    // One at a time: another choice (the select, or the browser's old pick) waits for this one.
+    if (saving) return;
     setSaving(true);
     setError(null);
     try {
@@ -182,9 +184,9 @@ export function NewDevicesPref() {
           aria-labelledby="v2-settings-new-devices"
           aria-describedby="v2-settings-new-devices-help"
           value={current == null ? '' : String(current)}
-          // Not disabled while a choice saves, only deaf to another: focus must stay on it so the question about live
-          // codes can return it there, and a disabled control would drop it to the page.
-          onChange={(e) => !saving && void choose(e.target.value)}
+          // Not disabled while a choice saves (choose ignores another then): focus must stay on it so the question
+          // about live codes can return it there, and a disabled control would drop it to the page.
+          onChange={(e) => void choose(e.target.value)}
           aria-busy={saving || undefined}
           disabled={!canSet}
         >

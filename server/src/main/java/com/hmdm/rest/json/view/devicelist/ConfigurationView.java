@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -86,16 +87,6 @@ public class ConfigurationView implements Serializable {
     @ApiModelProperty("A unique name of configuration")
     public String getName() {
         return configuration.getName();
-    }
-
-    @ApiModelProperty("QR code to enroll the configuration")
-    public String getQrCodeKey() {
-        return configuration.getQrCodeKey();
-    }
-
-    @ApiModelProperty(hidden = true)
-    public String getBaseUrl() {
-        return configuration.getBaseUrl();
     }
 
     @ApiModelProperty("Whether the configuration has a permissive mode")

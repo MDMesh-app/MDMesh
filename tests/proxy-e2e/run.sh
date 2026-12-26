@@ -316,6 +316,7 @@ install_proxy_mode() {
   ) >>"$LOG" 2>&1 || { fail "seeding"; return 1; }
   q "UPDATE users SET passwordreset = false WHERE login = 'admin'" >>"$LOG"
   pass "installed and seeded"
+  check "the seed leaves no devices" test "$(q 'SELECT count(*) FROM devices')" = 0
   front_files
   nginx_front
   wait_web || { fail "the console never answered through nginx"; return 1; }
@@ -380,7 +381,7 @@ phase_tls() {
     dc cp caddy:/data/caddy/pki/authorities/local/root.crt "/root/front/origin-ca.crt" >>"$LOG" 2>&1 && { ok=1; break; }
     sleep 2
   done
-  check "docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt (as DEPLOY.md says)" test "$ok" = 1
+  check "docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt (as docs/PROXY.md says)" test "$ok" = 1
   in_dind chmod 644 /root/front/origin-ca.crt
   nginx_front tls
   wait_web || fail "the console never answered through nginx with the HTTPS origin"

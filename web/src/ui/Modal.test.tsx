@@ -82,3 +82,34 @@ describe('Modal: a body that scrolls', () => {
     expect(body().hasAttribute('tabindex')).toBe(false);
   });
 });
+
+describe('Modal: a refusal', () => {
+  it('is scrolled into view as it appears in the body, and again when the next try is refused', async () => {
+    const scrolled: { text: string | null; to: unknown }[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element, to) {
+      scrolled.push({ text: this.textContent, to });
+    });
+    const form = (refusal: string) => (
+      <Modal open onClose={() => {}} title="New user" footer={<button>Save</button>}>
+        {refusal ? (
+          <div>
+            <p role="alert">{refusal}</p>
+          </div>
+        ) : null}
+        <input aria-label="Login" />
+      </Modal>
+    );
+    const { rerender } = render(form(''));
+    const show = async (refusal: string) => {
+      rerender(form(refusal));
+      await act(async () => {});
+    };
+    await show('');
+    expect(scrolled).toEqual([]);
+    await show('That login is taken.');
+    expect(scrolled).toEqual([{ text: 'That login is taken.', to: { block: 'nearest' } }]);
+    await show('');
+    await show('That login is taken.');
+    expect(scrolled).toHaveLength(2);
+  });
+});

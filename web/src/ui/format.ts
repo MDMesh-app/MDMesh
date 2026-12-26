@@ -2,6 +2,9 @@
 
 export const DASH = '—';
 
+/** A position as "lat, lon", to about a metre. */
+export const fmtCoords = (p: { lat: number; lon: number }) => `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
+
 export function fmtDateTime(ms?: number): string {
   if (!ms) return DASH;
   const d = new Date(ms);

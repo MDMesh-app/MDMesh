@@ -10,6 +10,13 @@
 # And an install is reported up only once its edge stays up (mdm_edge_up).
 
 # >>> stack.sh functions (quickstart.sh keeps a verbatim copy) >>>
+# mdm_docker_down WHAT COMMAND: stops the installer when COMMAND, run to WHAT, failed, with the two usual causes.
+mdm_docker_down() {
+  err "Could not $1 ($2 failed, above): not starting anything. Nothing was changed."
+  err "Is Docker running? Start it (sudo systemctl start docker, or open Docker Desktop). If it said permission denied,"
+  err "add yourself to the docker group (sudo usermod -aG docker \"\$USER\"), log out and back in, then re-run."
+  exit 1
+}
 # mdm_stack_guard PROJECT NEW: stops the installer when Docker already has a stack of PROJECT that is not this
 # directory's. Its containers' com.docker.compose.project.working_dir labels name their directory: any other than this
 # one is refused, naming it. (Containers the updater recreated say /project, its own mount of the install directory:
@@ -21,7 +28,7 @@ mdm_stack_guard() {
   here=$(pwd -P)
   dirs=$(docker ps -a --filter "label=com.docker.compose.project=$project" \
     --format 'dir:{{.Label "com.docker.compose.project.working_dir"}}') \
-    || { err "Could not list Docker's containers (docker ps failed, above): not starting anything. Nothing was changed."; exit 1; }
+    || mdm_docker_down "list Docker's containers" "docker ps"
   while IFS= read -r d; do
     [ -n "$d" ] || continue
     n=$((n + 1)); d=${d#dir:}
@@ -55,7 +62,7 @@ EOF
   fi
   [ "$new" = 1 ] || return 0
   vols=$(docker volume ls -q --filter "label=com.docker.compose.project=$project") \
-    || { err "Could not list Docker's volumes (docker volume ls failed, above): not starting anything. Nothing was changed."; exit 1; }
+    || mdm_docker_down "list Docker's volumes" "docker volume ls"
   vols=$(printf '%s' "$vols" | tr '\n' ' ' | sed 's/ *$//')
   if [ -n "$vols" ]; then
     err "Docker still has the data of an MDMesh install (volumes: $vols), with none of its containers. Its database"

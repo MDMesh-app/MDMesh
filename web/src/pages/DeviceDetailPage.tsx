@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import {
   getDeviceByNumber,
@@ -28,8 +28,10 @@ import { getEvents, type DeviceEvent } from '../api/events';
 import { listLocations, type LocationFix } from '../api/deviceLocations';
 import { getConfiguration, getConfigurationApps, type ConfigApp, type Configuration } from '../api/configurations';
 import { listApplications, type Application } from '../api/applications';
-import { ApiError } from '../api/client';
-import { fmtDateTime } from '../ui/format';
+import { isUnreachable } from '../api/client';
+import { fmtCoords, fmtDateTime } from '../ui/format';
+import { cx } from '../ui/cx';
+import { revealAndFocus } from '../ui/scrollToProblem';
 import { paths } from '../routes';
 import {
   Breadcrumb,
@@ -41,10 +43,10 @@ import {
   Skeleton,
   SkeletonFacts,
   Tooltip,
-  useMediaQuery,
   IconControl,
   IconLock,
   IconPencil,
+  IconCheck,
   IconPower,
   IconRing,
   IconSync,
@@ -90,6 +92,7 @@ import {
 import { ISSUE_REASON, issueKind, presenceOf } from '../data/fleetHealth';
 import { notConnected } from '../data/presence';
 import { useNow } from '../data/useNow';
+import { SYNC_STAGES, useSyncProgress } from '../data/useSyncNow';
 import {
   DASH,
   cleanFixes,
@@ -111,9 +114,6 @@ import './DeviceDetailPage.css';
 import { apiErrorText, asSentence } from '../api/errorText';
 
 const POLL_MS = 5000;
-/** The page stacks into one column at this width (DeviceDetailPage.css). */
-const DEVICE_ONE_COLUMN = '(max-width: 960px)';
-const DAY = 24 * 3600 * 1000;
 
 /* ===============================================================================================================
    Name (description) editing, in the rail header
@@ -201,7 +201,7 @@ function DeviceName({
         />
         <div className="v2-device-rename__actions">
           <Button type="submit" variant="primary" size="md" disabled={saving}>
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? 'Saving' : 'Save'}
           </Button>
           <Button size="md" disabled={saving} onClick={cancel}>
             Cancel
@@ -330,9 +330,7 @@ export function DeviceDetailPage() {
     allActionsAsked.current = false;
     const card = document.getElementById(REMOTE_ACTIONS_ID);
     if (card) {
-      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      card.scrollIntoView?.({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
-      card.focus({ preventScroll: true });
+      revealAndFocus(card, 'start');
       return;
     }
     const tab = document.querySelector<HTMLElement>('.v2-device-main [role="tab"][aria-selected="true"]');
@@ -380,7 +378,7 @@ export function DeviceDetailPage() {
         ),
         searchDevices({ value: id, pageSize: 100 }),
       ]);
-      if (!lookupResult.ok && lookupResult.e instanceof ApiError && lookupResult.e.httpStatus === 0) throw lookupResult.e;
+      if (!lookupResult.ok && isUnreachable(lookupResult.e)) throw lookupResult.e;
       const exact = lookupResult.ok ? lookupResult.d : null;
       const row = (res.devices?.items ?? []).find((d) => d.number === id);
       let found: DeviceView | null = row && (!exact || exact.id === row.id) ? row : exact ?? row ?? null;
@@ -412,7 +410,7 @@ export function DeviceDetailPage() {
     } catch (err) {
       if (!current()) return;
       setDevice(null);
-      if (err instanceof ApiError && err.httpStatus === 0) setError('Cannot reach the server.');
+      if (isUnreachable(err)) setError(apiErrorText(err));
       else setError('Failed to load device.');
     } finally {
       if (current() && !redirected) setLoading(false);
@@ -426,8 +424,9 @@ export function DeviceDetailPage() {
   const number = device?.number;
 
   const fixesSeq = useRef(0);
-  // A different device: forget the previous one's data (and drop its answers still in flight).
-  useEffect(() => {
+  // A different device: forget the previous one's data (and drop its answers still in flight). In the commit that shows
+  // the device: a plain effect can run after a first click on it, and would close the dialog that click opened.
+  useLayoutEffect(() => {
     fixesSeq.current++;
     setTele(null);
     setTeleLoaded(false);
@@ -654,10 +653,9 @@ export function DeviceDetailPage() {
   }, [ds?.powerMode, powerRequested]);
 
   /* ---- document title ---- */
-  // A device that can't be shown still names the page (2.4.2).
-  const docName = device ? device.description || device.number : error ? `Device ${id}` : null;
+  // A device still loading, or one that can't be shown, still names the page (2.4.2).
+  const docName = device ? device.description || device.number : `Device ${id}`;
   useEffect(() => {
-    if (!docName) return;
     const prev = document.title;
     document.title = `${docName} · MDMesh`;
     return () => {
@@ -666,16 +664,13 @@ export function DeviceDetailPage() {
   }, [docName]);
 
   /* ---- actions ---- */
+  // Sync now walks what really happens: the request, the device's check-in, then the configuration it was sent.
+  const sync = useSyncProgress(number, { updatedAt: ds?.updatedAt, config: cfgStatus }, refresh);
   async function syncNow() {
-    if (!number) return;
+    // Commands wait while the request is out (it wakes the device for them too); the wait after it is Sync now's own.
     setBusy(true);
     try {
-      const { connected, powerMode } = await forceSync(number);
-      refresh();
-      if (connected === false) toast.push('warn', ...notConnected(intl, number, 'sync', powerMode));
-      else toast.push('ok', 'Sync requested', '');
-    } catch (e) {
-      toast.push('err', 'Sync failed', apiErrorText(e));
+      await sync.start();
     } finally {
       setBusy(false);
     }
@@ -811,16 +806,6 @@ export function DeviceDetailPage() {
   }
 
   /* ---- derived ---- */
-  // Activity owns the command history (I12); a quiet way there, under Control's actions. On one column (phones) it
-  // comes after the facts instead, rather than between Control and them.
-  const oneColumn = useMediaQuery(DEVICE_ONE_COLUMN);
-  const allActivity = (
-    <div className="v2-device-allact">
-      <LinkButton tone="quiet" onClick={() => deviceTabs.select('activity')}>
-        View all activity
-      </LinkButton>
-    </div>
-  );
   const hw = teleObj(tele?.hardware);
   const idn = teleObj(tele?.identity);
   const sec = teleObj(tele?.security);
@@ -834,6 +819,8 @@ export function DeviceDetailPage() {
   const presence = device ? presenceOf(lastSeen, issue !== null, now, device.wipedAt) : 'offline';
   // It erased itself, so no command reaches it: the page's own ones are greyed out (extensions' tabs decide theirs).
   const wiped = presence === 'wiped';
+  // Its configuration check has never answered (a skeleton covers the first try), so nothing says it is healthy.
+  const unchecked = presence === 'online' && !cfgLoaded;
 
   const kind = deriveDeviceKind({
     ...kindInputFromTelemetry(tele),
@@ -846,11 +833,6 @@ export function DeviceDetailPage() {
       ? configs[String(device.configurationId)]?.name ??
         (configuration?.id === device.configurationId ? configuration.name : undefined)
       : undefined;
-
-  const counts24h = useMemo(() => {
-    const since = now - DAY;
-    return events.filter((e) => e.ts >= since).length + history.filter((c) => (c.createdAt ?? 0) >= since).length;
-  }, [events, history, now]);
 
   // Location mode: the agent doesn't report it. The configuration sets it on config.apply, so it is known
   // only while no device-level change was ever sent; a change sent from this page is shown as requested.
@@ -908,7 +890,7 @@ export function DeviceDetailPage() {
       ),
     };
   } else if (!kiosk) {
-    kioskReturn = { offered: true, disabled: true, onReturn: openReturn, hint: `Loading the kiosk that ${cfgMid} defines…` };
+    kioskReturn = { offered: true, disabled: true, onReturn: openReturn, hint: `Loading the kiosk that ${cfgMid} defines` };
   } else if (kiosk.apps.length === 0) {
     kioskReturn = {
       offered: true,
@@ -935,13 +917,20 @@ export function DeviceDetailPage() {
   }
 
   /* ---- states without a device ---- */
+  // The page has its h1 while it loads and when the device can’t be shown, as once it has loaded.
+  const placeholderHead = (
+    <>
+      <Breadcrumb items={[{ label: 'Devices', to: paths.devices }, { label: id, mono: true }]} />
+      <h1 className="v2-visually-hidden">Device {id}</h1>
+    </>
+  );
   if (loading) {
     return (
       <>
-        <Breadcrumb items={[{ label: 'Devices', to: paths.devices }, { label: id, mono: true }]} />
+        {placeholderHead}
         {/* The page's own shape at its own size, so nothing moves when the device arrives. */}
         <div className="v2-device-cols" role="status" aria-busy="true">
-          <span className="v2-visually-hidden">Loading device…</span>
+          <span className="v2-visually-hidden">Loading device</span>
           <Card className="v2-device-id">
             <Skeleton width="60%" />
             <Skeleton width="80%" height="var(--lh-page)" />
@@ -965,8 +954,7 @@ export function DeviceDetailPage() {
   if (!device) {
     return (
       <>
-        <Breadcrumb items={[{ label: 'Devices', to: paths.devices }, { label: id, mono: true }]} />
-        <h1 className="v2-visually-hidden">Device {id}</h1>
+        {placeholderHead}
         {error && error !== 'Device not found.' ? (
           <ErrorState
             thing="this device"
@@ -1017,7 +1005,7 @@ export function DeviceDetailPage() {
   const fixIso = isoTime(loc?.capturedAt);
   const locationItems: KeyValueItem[] = loc
     ? [
-        { key: 'coords', label: 'Coordinates', value: `${loc.lat.toFixed(5)}, ${loc.lon.toFixed(5)}`, mono: true },
+        { key: 'coords', label: 'Coordinates', value: fmtCoords(loc), mono: true },
         { key: 'acc', label: 'Accuracy', value: loc.accuracyM != null ? `±${Math.round(loc.accuracyM)} m` : DASH },
         {
           key: 'src',
@@ -1149,7 +1137,6 @@ export function DeviceDetailPage() {
                 settling={firstRound}
               />
             ) : null}
-            {oneColumn ? null : allActivity}
           </>
         ),
         telemetry: <TelemetryTab telemetry={tele} loaded={teleLoaded} reportedAt={ds?.telemetryAt ?? ds?.updatedAt} waitsForSetup={waitsForSetup} />,
@@ -1184,7 +1171,8 @@ export function DeviceDetailPage() {
         network: networkItems,
         management: managementItems,
       },
-      activityCount: counts24h > 0 ? String(counts24h) : undefined,
+      // What the tab lists: its events and commands.
+      activityCount: events.length + history.length > 0 ? String(events.length + history.length) : undefined,
     },
   );
 
@@ -1208,10 +1196,15 @@ export function DeviceDetailPage() {
             <span className="v2-device-presence">
               <Tooltip content={reasonText}>
                 <span>
-                  {firstRound && !wiped ? <Skeleton width="6em" /> : <StatusText variant="meta" status={presence} />}
+                  {firstRound && !wiped ? <Skeleton width="6em" /> : <StatusText variant="meta" status={unchecked ? 'onlineUnchecked' : presence} />}
                 </span>
               </Tooltip>
               {reasonText ? <span className="v2-visually-hidden">: {reasonText}</span> : null}
+              {unchecked && !firstRound ? (
+                <span>
+                  <FormattedMessage id="device.presence.syncUnchecked" defaultMessage="configuration sync could not be checked" />
+                </span>
+              ) : null}
               <span aria-hidden="true">·</span>
               <span>
                 checked in{' '}
@@ -1247,16 +1240,32 @@ export function DeviceDetailPage() {
             <div ref={quickActionsRef} role="toolbar" aria-label="Quick actions" className="v2-device-id__actions">
               <Button
                 variant="primary"
-                icon={<IconSync />}
+                icon={sync.stage === 'checkedIn' ? <IconCheck /> : <IconSync />}
                 className="v2-device-id__sync"
-                disabled={busy || wiped}
+                data-stage={sync.stage ?? undefined}
+                disabled={wiped}
+                pending={busy || !!sync.stage}
+                pendingLabel={
+                  // Every stage in one cell, so the button keeps one width as the words change.
+                  <span className="v2-btn__swap">
+                    {/* null: held by another action, it is still Sync now. */}
+                    {[null, ...SYNC_STAGES].map((s) => (
+                      <span key={s} className={cx(s !== sync.stage && 'is-off')} aria-hidden={s !== sync.stage || undefined}>
+                        {sync.label(s)}
+                      </span>
+                    ))}
+                  </span>
+                }
                 onClick={() => void syncNow()}
               >
-                Sync now
+                {sync.label(null)}
               </Button>
+              <span className="v2-visually-hidden" aria-live="polite">
+                {sync.stage ? sync.label(sync.stage) : ''}
+              </span>
               <div className="v2-device-id__more">
                 <Tooltip content={TEMPLATE.lock.description}>
-                  <Button icon={<IconLock />} disabled={busy || wiped} onClick={() => runAction(TEMPLATE.lock)}>
+                  <Button icon={<IconLock />} disabled={wiped} pending={busy} onClick={() => runAction(TEMPLATE.lock)}>
                     Lock
                   </Button>
                 </Tooltip>
@@ -1264,6 +1273,7 @@ export function DeviceDetailPage() {
                 <Menu
                   label="More actions"
                   iconSize="md"
+                  iconFilled
                   disabled={wiped}
                   items={[
                     // While a command is sending, only the commands wait: All actions is navigation.
@@ -1316,7 +1326,6 @@ export function DeviceDetailPage() {
             </a>
           ) : null}
         </aside>
-        {oneColumn && deviceTabs.active === 'control' ? allActivity : null}
       </div>
 
       {shownDialog ? (

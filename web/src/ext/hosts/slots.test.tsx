@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../../api/auth';
 import { AppRoutes } from '../../App';
-import { ROLES, registryOf, renderInConsole, settled, stubApi } from '../../test/console';
+import { ROLES, registryOf, renderInConsole, settled, stubApi, usable } from '../../test/console';
 import demo from '../__fixtures__/demo';
 import { CORE_EXTENSION } from '../core';
 import { ORDER } from '../core/order';
@@ -196,6 +196,23 @@ describe('overview.card', () => {
     expect(columns()[0]).toEqual([['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['Demo card', 'v2-ov-cfg', 'v2-ov-srv']]]);
   });
 
+  it('keeps the fleet summary above Needs attention while a device needs it', async () => {
+    const silent = (path: string, init?: RequestInit): unknown =>
+      new URL(path, 'http://console').pathname.endsWith('/devices/search')
+        ? {
+            devices: { items: [{ ...DEVICES[0], lastUpdate: NOW - 3 * 24 * 3600_000 }, DEVICES[1]], totalItemsCount: 2 },
+            configurations: { 3: { id: 3, name: 'Warehouse' } },
+          }
+        : api(path, init);
+    open('/', { registry: registryOf(), server: silent });
+    await main().findByRole('link', { name: /Back office/ });
+    await settled();
+    const attention = document.querySelector('[aria-labelledby="v2-ov-att"]')!;
+    const fleet = document.getElementById('v2-ov-fleet')!;
+    expect(fleet.compareDocumentPosition(attention) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(columns()).toEqual([[['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['v2-ov-cfg', 'v2-ov-srv']]]]);
+  });
+
   it('drops a core card when it leaves the registry', async () => {
     open('/', { registry: coreWithout('overview.card:recent-activity') });
     await main().findByText('Configuration in sync');
@@ -279,7 +296,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     open('/devices', { registry: registryOf() });
     await main().findByRole('link', { name: /Front desk/ });
     await settled();
-    expect(headers()).toEqual(['', 'Device', 'Status', 'Configuration', 'Android', 'Last seen ↓', 'Actions']);
+    expect(headers()).toEqual(['', 'Device', 'Status ↑', 'Configuration', 'Android', 'Last seen', 'Actions']);
     const menu = await openMenu('WH-1');
     expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock', 'Ring', 'Change configuration', 'Delete']);
     expect(menu.getAllByRole('separator')).toHaveLength(1);
@@ -293,8 +310,8 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     open('/devices');
     await main().findByRole('link', { name: /Front desk/ });
     await settled();
-    expect(headers()).toEqual(['', 'Device', 'Status', 'Configuration', 'Android', 'Demo id', 'Last seen ↓', 'Actions']);
-    expect(firstColumn('Demo id')).toEqual(['#7', '#8']); // last seen first, the default
+    expect(headers()).toEqual(['', 'Device', 'Status ↑', 'Configuration', 'Android', 'Demo id', 'Last seen', 'Actions']);
+    expect(firstColumn('Demo id')).toEqual(['#7', '#8']); // needs attention first, then last seen: the default
     fireEvent.click(table().getByRole('button', { name: 'Demo id' }));
     expect(firstColumn('Demo id ↑')).toEqual(['#7', '#8']);
     fireEvent.click(table().getByRole('button', { name: /Demo id/ }));
@@ -320,7 +337,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     current = { ...ROLES.user, id: ROLES.admin.id, login: ROLES.admin.login };
     act(() => void document.dispatchEvent(new Event('visibilitychange')));
     await waitFor(() => expect(headers()).not.toContain('Num ↓'));
-    expect(headers()).toContain('Last seen ↓');
+    expect(headers()).toContain('Status ↑');
     expect(firstColumn('Device')).toEqual([expect.stringContaining('Front desk'), expect.stringContaining('Back office')]);
   });
 
@@ -418,9 +435,29 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     fireEvent.click(main().getByRole('button', { name: 'Throws' }));
     const rejects = main().getByRole('button', { name: 'Rejects' });
     fireEvent.click(rejects);
-    await waitFor(() => expect((rejects as HTMLButtonElement).disabled).toBe(false)); // settled, not stuck busy
+    await waitFor(() => expect(usable(rejects)).toBe(true)); // settled, not stuck busy
     fireEvent.click(main().getByRole('button', { name: 'Run action' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
+  it('keeps a bulk action focusable while its run is in flight (pending, not disabled)', async () => {
+    let finish = () => {};
+    const slow = ext('slow', [
+      { slot: 'list.bulkAction', id: 'slow', list: 'devices', order: 1000, label: 'Slow', run: () => new Promise<void>((r) => (finish = r)) },
+    ]);
+    open('/devices', { registry: registryOf(slow) });
+    await main().findByRole('link', { name: /Front desk/ });
+    await settled();
+    fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
+    await screen.findByRole('region', { name: 'Selection' });
+    const button = main().getByRole('button', { name: 'Slow' });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(document.activeElement).toBe(button);
+    await act(async () => finish());
+    await waitFor(() => expect(usable(button)).toBe(true));
   });
 
   it('puts an extension row action among core’s, and hands it that row’s device', async () => {
@@ -624,5 +661,29 @@ describe('list.column and list.rowAction on Apps', () => {
     expect(within(await screen.findByRole('menu')).getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
       'SHA-256 checksum', 'Pin Notes', 'Remove from library',
     ]);
+  });
+
+  it.each([
+    ['with a reason', {}],
+    ['with a reason and disabled, where the reason wins', { disabled: true }],
+  ])('shows an extension row action %s under its label, reachable but doing nothing', async (_, extra) => {
+    const onSelect = vi.fn();
+    const pin = ext('pin', [
+      {
+        slot: 'list.rowAction', id: 'pin', list: 'apps', order: ORDER.appsRowAction.checksum + 50,
+        item: () => ({ key: 'pin', label: 'Pin', reason: 'Pinned apps are full', onSelect, ...extra }),
+      },
+    ]);
+    open('/apps', { registry: registryOf(pin) });
+    await main().findByText('com.acme.scanner');
+    await settled();
+    fireEvent.click(main().getByRole('button', { name: 'More for Notes' }));
+    const item = within(await screen.findByRole('menu')).getByRole('menuitem', { name: /^Pin/ });
+    expect(item.textContent).toBe('PinPinned apps are full');
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    // Radix leaves a disabled item out of the arrow keys; this one stays in, so its reason can be read.
+    expect(item.hasAttribute('data-disabled')).toBe(false);
+    fireEvent.click(item);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

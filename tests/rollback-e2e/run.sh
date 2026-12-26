@@ -11,18 +11,18 @@
 #   040     v0.4.0 quick start (its published images, its supervisor) updated to this branch (0.5.1) by v0.4.0's own
 #           apply.sh. v0.4.0's rollback.sh fails over the new schema (it can't drop a constraint that newer tables
 #           depend on, such as configurations_pr_key or devices_number_unique) and must change nothing; the updated
-#           supervisor's Roll back refuses that backup (taken before 0.6.3), and UPGRADING's "Restoring by hand"
+#           supervisor's Roll back refuses that backup (taken before 0.6.3), and RECOVERY's "Restoring by hand"
 #           finishes: the 0.4.0 console, sign-in, the devices and an enrollment code made before the update all work,
 #           what was written after the update is gone. Then the same database is updated again (no leftovers), and the
-#           docs' Docker restores (OPERATIONS "Backups and restore", UPGRADING "Restoring by hand") are run as written;
-#           UPGRADING's first with the backup cut short, which must leave the database exactly as it was.
+#           docs' Docker restores (RECOVERY "Restore a dump on Docker" and "Restoring by hand") are run as written;
+#           the by-hand one first with the backup cut short, which must leave the database exactly as it was.
 #   main    origin/main (0.5.0) updated to this branch (0.5.1) by main's apply.sh; the new supervisor refuses that backup
 #           if main's apply.sh predates 0.6.3, and it is restored by hand, else its Roll back uses it. Then the new
 #           supervisor updates again: a restore that fails at its very end, and a backup cut short, must leave the
 #           database exactly as it was; then the real Roll back works.
-#   native  the native restore command from docs/OPERATIONS.md, as the mdmesh role (not a superuser) on PostgreSQL 16,
+#   native  the native restore command from docs/RECOVERY.md, as the mdmesh role (not a superuser) on PostgreSQL 16,
 #           onto a 0.5.1 database (dumps taken by the 040 run), and with a damaged dump.
-#   v064    a 0.6.4 quick start (its published images) and the supervisor moving itself (docs/UPGRADING.md): 0.6.4's
+#   v064    a 0.6.4 quick start (its published images) and the supervisor moving itself (docs/UPDATING.md): 0.6.4's
 #           apply.sh to 0.7.0 leaves it on 0.6.4, UPGRADING's "Updating from 0.6.x" moves it; then each update moves it
 #           through the helper container (with a SIGTERM stop), an unpullable pin changes nothing, Roll back still works,
 #           and a supervisor that never gets healthy is put back. Releases 0.7.x are this branch's supervisor with 0.6.4's
@@ -234,10 +234,10 @@ this_supervisor() {
 }
 no_latest() { ! dc "$1" exec -T supervisor test -e /backups/latest; }   # no backup armed for Roll back
 
-# by_hand DIR STAMP OUT: docs/UPGRADING.md "Restoring by hand", its restore block as written, with STAMP set.
+# by_hand DIR STAMP OUT: docs/RECOVERY.md "Restoring by hand", its restore block as written, with STAMP set.
 by_hand() {
   awk '/^### Restoring by hand/{f=1} f && /^```bash$/{n++; b=(n==2); next} f && b && /^```$/{exit} f && b' \
-    "$ROOT/docs/UPGRADING.md" > "$WORK/by-hand.sh"
+    "$ROOT/docs/RECOVERY.md" > "$WORK/by-hand.sh"
   docker cp "$WORK/by-hand.sh" "$DIND:$1/by-hand.sh" >>"$LOG"
   docker exec -i -w "$1" -e STAMP="$2" "$DIND" sh by-hand.sh > "$3" 2>&1
   sed 's/^/      by hand: /' "$3" | grep -v 'drop cascades to' | head -4
@@ -388,7 +388,14 @@ phase_first() {
   # /recovery (this branch's supervisor serves it) rendered from it.
   check "after Roll back: the supervisor moved to the 0.5.1 pin, healthy, and no helper is left" \
     sup_settles "$d" "ghcr.io/$OWNER/mdmesh-supervisor:$(pin_of 0.5.1 supervisor)"
-  dc "$d" exec -T supervisor curl -sS -m 30 http://caddy:80/update/status > "$WORK/first-rb-status.json" 2>>"$LOG"
+  # Without a session the whole status needs the recovery token; without either, no run error or missed release.
+  dc "$d" exec -T supervisor curl -sS -m 30 -H "X-Recovery-Token: $tok" http://caddy:80/update/status \
+    > "$WORK/first-rb-status.json" 2>>"$LOG"
+  dc "$d" exec -T supervisor curl -sS -m 30 http://caddy:80/update/status > "$WORK/first-rb-public.json" 2>>"$LOG"
+  check "signed out, /update/status shows no missed releases and no run error ($(head -c 160 "$WORK/first-rb-public.json"))" \
+    node -e 'const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      process.exit(s.view === "public" && !("missedSecurity" in s) && !(s.apply && "error" in s.apply) ? 0 : 1)' \
+    "$WORK/first-rb-public.json"
   dc "$d" exec -T supervisor curl -sS -m 30 http://caddy:80/recovery > "$WORK/first-rb-recovery.html" 2>>"$LOG"
   check "the Roll back's record: trigger rollback, from 0.5.1 to 0.4.0, the version now current ($(grep -o '"apply":{[^}]*}' "$WORK/first-rb-status.json"))" \
     node -e 'const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")), a = s.apply;
@@ -417,7 +424,7 @@ phase_040() {
   r="$(enroll "$d" "$t1")"; d1="$(device_of "$r")"
   check "0.4.0: a device enrolls (${d1:-$r})" test -n "$d1"
   n0="$(q "$d" "SELECT count(*) FROM devices")"
-  # The OPERATIONS.md pre-upgrade dump, as written there.
+  # The RECOVERY.md pre-upgrade dump, as written there.
   dc "$d" exec -T postgres pg_dump -U mdmesh -Fc mdmesh > "$WORK/pre040.dump" 2>>"$LOG"
   docker cp "$WORK/pre040.dump" "$DIND:$d/mdmesh-pre-upgrade.dump" >>"$LOG"
 
@@ -458,7 +465,7 @@ phase_040() {
   f2="$(fingerprint "$d")"
   check "the refused Roll back left the database exactly as it was ($f1 = $f2)" test "$f1" = "$f2"
 
-  echo "-- docs/UPGRADING.md, Restoring by hand, as written, with that backup"
+  echo "-- docs/RECOVERY.md, Restoring by hand, as written, with that backup"
   by_hand "$d" "$stamp" "$WORK/040-by-hand.out"
   check "Restoring by hand prints Restored." grep -qx 'Restored.' "$WORK/040-by-hand.out"
   by_hand_then "$d" "$stamp"
@@ -478,20 +485,27 @@ phase_040() {
   check "0.4.0 -> 0.5.1 again: OK" grep -qx 'OK 0.5.1' "$WORK/040-apply2.out"
   check "0.5.1 again: admin signs in" grep -q '^200 .*"status":"OK"' <<< "$(login "$d")"
 
-  echo "-- docs/OPERATIONS.md, Docker restore, as written (the 0.4.0 pre-upgrade dump onto the 0.5.1 database)"
-  awk '/^To go back to it, stop the server, restore/{f=1} f && /^```bash$/{b=1; next} b && /^```$/{exit} b' "$ROOT/docs/OPERATIONS.md" \
-    | grep -v '^git checkout' > "$WORK/ops-docker.sh"
+  echo "-- docs/RECOVERY.md, Docker restore, as written (the 0.4.0 pre-upgrade dump onto the 0.5.1 database)"
+  # The code blocks of the steps before step 3 (stop, restore), unindented. Step 3 builds the old release.
+  awk '/^To go back to it/{f=1} f && (/^3\. / || /^\*\*Native\.\*\*/){exit}
+       f && /^ *```bash$/{b=1; next} b && /^ *```$/{b=0; next} b {sub(/^   /, ""); print}' \
+    "$ROOT/docs/RECOVERY.md" > "$WORK/ops-docker.sh"
   sed 's/^/      | /' "$WORK/ops-docker.sh"
+  check "RECOVERY Docker restore: the steps before step 3 restore the dump" grep -q 'pg_restore' "$WORK/ops-docker.sh"
+  if grep -qE 'setup\.sh|git checkout' "$WORK/ops-docker.sh"; then
+    fail "RECOVERY Docker restore: the steps before step 3 build no release (no setup.sh, no git checkout)"; teardown "$d"; return
+  fi
+  pass "RECOVERY Docker restore: the steps before step 3 build no release (no setup.sh, no git checkout)"
   docker cp "$WORK/ops-docker.sh" "$DIND:$d/ops-docker.sh" >>"$LOG"
   in_dir "$d" sh ops-docker.sh > "$WORK/ops-docker.out" 2>&1
   sed 's/^/      out: /' "$WORK/ops-docker.out" | grep -v 'drop cascades to' | head -8
-  check "OPERATIONS Docker restore prints Restored." grep -qx 'Restored.' "$WORK/ops-docker.out"
-  check "OPERATIONS Docker restore: the 0.4.0 database is back (no configurationAppPermissions; $n0 device(s))" \
+  check "RECOVERY Docker restore prints Restored." grep -qx 'Restored.' "$WORK/ops-docker.out"
+  check "RECOVERY Docker restore: the 0.4.0 database is back (no configurationAppPermissions; $n0 device(s))" \
     test "$(q "$d" "SELECT (to_regclass('configurationapppermissions') IS NULL)::text || (SELECT count(*) FROM devices)")" = "true$n0"
   dc "$d" up -d server >>"$LOG" 2>&1
   check "the 0.5.1 server migrates that restored database up again" wait_healthy "$d"
 
-  echo "-- docs/UPGRADING.md, Restoring by hand, as written (the backup the second update took: 0.4.0)"
+  echo "-- docs/RECOVERY.md, Restoring by hand, as written (the backup the second update took: 0.4.0)"
   echo "-- first with that backup cut short: nothing may change"
   stamp="$(dc "$d" exec -T supervisor cat /backups/latest | tr -d '\r')"
   dc "$d" stop server >>"$LOG" 2>&1; f1="$(fingerprint "$d")"
@@ -540,7 +554,7 @@ phase_main() {
   else
     refused_legacy "$d" "$WORK/main-rb-legacy.out"
     check "the refused Roll back left the server running" server_running "$d"
-    echo "-- docs/UPGRADING.md, Restoring by hand, as written, with that backup"
+    echo "-- docs/RECOVERY.md, Restoring by hand, as written, with that backup"
     by_hand "$d" "$stamp" "$WORK/main-by-hand.out"
     check "Restoring by hand prints Restored." grep -qx 'Restored.' "$WORK/main-by-hand.out"
     by_hand_then "$d" "$stamp"
@@ -593,7 +607,7 @@ phase_main() {
 
 # ---------------------------------------------------------------------------------------------------------------------
 phase_native() {
-  say "native: docs/OPERATIONS.md's native restore, as the mdmesh role (not a superuser) on PostgreSQL 16"
+  say "native: docs/RECOVERY.md's native restore, as the mdmesh role (not a superuser) on PostgreSQL 16"
   if [ ! -s "$WORK/pre040.dump" ] || [ ! -s "$WORK/post051.dump" ]; then fail "native needs the 040 run's dumps"; return; fi
   docker run -d --name "$PG16" --network "$NET" -e POSTGRES_PASSWORD=pg --tmpfs /var/lib/postgresql/data postgres:16 >>"$LOG" || { fail "postgres:16"; return; }
   local _
@@ -607,7 +621,7 @@ phase_native() {
   check "a 0.5.1 database (configurationAppPermissions present)" test "$(nq "SELECT to_regclass('configurationapppermissions') IS NOT NULL")" = t
   # The command from the docs, as written, with only the parts that need a native install swapped: the dump file, and
   # PGPASSWORD (from ROOT.xml there) and the binaries run in the container. The systemctl lines have nothing to stop.
-  awk '/^\*\*Native\.\*\* The installer writes a dump/{f=1} f && /^```bash$/{b=1; next} f && b && /^```$/{exit} f && b' "$ROOT/docs/OPERATIONS.md" > "$WORK/native-doc.sh"
+  awk '/^\*\*Native\.\*\* The installer writes a dump/{f=1} f && /^```bash$/{b=1; next} f && b && /^```$/{exit} f && b' "$ROOT/docs/RECOVERY.md" > "$WORK/native-doc.sh"
   sed 's/^/      | /' "$WORK/native-doc.sh"
   run_native() {  # run_native DUMP: the doc's restore pipeline with DUMP
     { docker exec -i "$PG16" pg_restore -f - < "$1" && printf 'COMMIT;\n\\echo Restored.\n'; } \
@@ -656,7 +670,7 @@ sup_settles() {
 kick() { dc "$1" restart supervisor >>"$LOG" 2>&1; }
 
 phase_v064() {
-  local d=/root/rr-v064 r t1 d1 d2 n0 n t0 gap sv0 ids0 _
+  local d=/root/rr-v064 r t1 d1 d2 n0 n t0 gap sv0 ids0 tok _
   local sup="ghcr.io/$OWNER/mdmesh-supervisor"
   say "v064: a 0.6.4 quick start; the supervisor moved once by hand (UPGRADING), then by each update"
   for n in server web; do in_dind docker tag "ghcr.io/mdmesh-app/mdmesh-$n:0.6.4" "ghcr.io/local/mdmesh-$n:v064mix"; done
@@ -681,15 +695,16 @@ phase_v064() {
     pass "0.6.4's /update/status has no supervisorUpdate (the console's cue for its banner)"
   else fail "0.6.4's /update/status: ${r:0:120}"; fi
 
-  echo "-- docs/UPGRADING.md, Updating from 0.6.x, as written"
+  echo "-- docs/UPDATING.md, Updating from 0.6.x, as written"
   awk '/^### Updating from 0.6.x/{f=1} f && /^```bash$/{b=1; next} f && b && /^```$/{exit} f && b' \
-    "$ROOT/docs/UPGRADING.md" > "$WORK/v064-by-hand.sh"
+    "$ROOT/docs/UPDATING.md" > "$WORK/v064-by-hand.sh"
   sed 's/^/      | /' "$WORK/v064-by-hand.sh"
   docker cp "$WORK/v064-by-hand.sh" "$DIND:$d/by-hand.sh" >>"$LOG"
   in_dir "$d" sh by-hand.sh >>"$LOG" 2>&1
   check "the supervisor runs the 0.7.0 pin, healthy" sup_settles "$d" "$sup:$(pin_of 0.7.0 supervisor)"
   check "the running supervisor is this branch's" this_supervisor "$d"
-  r="$(http "$d" GET /update/status)"
+  tok="$(dc "$d" exec -T supervisor cat /backups/recovery.token | tr -d '\r\n')"
+  r="$(http "$d" GET /update/status '' "X-Recovery-Token: $tok")"
   check "/update/status carries supervisorUpdate: null (${r:0:80})" grep -q '^200 .*"supervisorUpdate":null' <<< "$r"
 
   echo "-- update to 0.7.1: the supervisor moves itself through the helper"

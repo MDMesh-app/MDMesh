@@ -5,6 +5,7 @@ import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -20,16 +21,25 @@ fun BroadcastReceiver.keepAlive(): () -> Unit {
 /** Runs [work] off the main thread, keeping this receiver alive until it ends; a failure is logged as [what]. */
 fun BroadcastReceiver.runAsync(what: String, work: suspend () -> Unit) {
     val release = keepAlive()
-    val tag = javaClass.simpleName
-    CoroutineScope(Dispatchers.IO).launch {
+    CoroutineScope(Dispatchers.IO).launchLogged(javaClass.simpleName, what) {
         try {
             work()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            Log.w(tag, "$what failed", e)
         } finally {
             release()
         }
+    }
+}
+
+/**
+ * Launches [work] whose failure is logged as [what] under [tag] rather than left uncaught, which would end the
+ * process (a launch on a scope without a handler, the agent's own scope included).
+ */
+fun CoroutineScope.launchLogged(tag: String, what: String, work: suspend () -> Unit): Job = launch {
+    try {
+        work()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+        Log.w(tag, "$what failed", e)
     }
 }

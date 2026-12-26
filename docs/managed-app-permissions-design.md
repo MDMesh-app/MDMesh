@@ -134,8 +134,8 @@ must distinguish *requested*, *configured*, and *Android currently granted* stat
 4. Live S8 validation passed for Samsung Camera: Deny blocked Camera as administrator, Grant restored use, and Default
    released the explicit MDMesh restriction. A representative media/files Deny → Default validation on File Manager
    also passed; app-specific handling after denial may return directly to launcher rather than opening Settings.
-5. Still to check on a device: the apply right after a new app's install, and Android 12+ behavior for sensor
-   permissions (location, camera, microphone, body sensors).
+5. Still to check on a device: the apply right after a new app's install, and the behavior on Android 12 or later for
+   sensor permissions (location, camera, microphone, body sensors).
 
 ## Decision
 

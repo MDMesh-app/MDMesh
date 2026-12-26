@@ -104,7 +104,8 @@ public class AppReconciler {
                 if (state == AppReconcileDecision.State.QUEUE) {
                     AgentCommand cmd = installer.installCommand(device, app, now);
                     if (!"pending".equals(cmd.getStatus())) {
-                        // No SHA-256: recorded failed, never sent, and not tried again (AppReconcileDecision).
+                        // No SHA-256 or no APK for the CPU: recorded failed, never sent, and not tried again
+                        // (AppReconcileDecision).
                         commandDAO.insert(cmd);
                         continue;
                     }

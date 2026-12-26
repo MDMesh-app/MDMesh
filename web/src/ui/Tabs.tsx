@@ -58,8 +58,12 @@ function useIndicator(list: RefObject<HTMLElement | null>) {
         el.removeAttribute('data-indicator');
         return;
       }
-      el.style.setProperty('--tab-x', `${on.offsetLeft}px`);
-      el.style.setProperty('--tab-w', `${on.offsetWidth}`);
+      // Under the label only: the tab's padding is the room its hover wash takes on either side.
+      const style = getComputedStyle(on);
+      const left = parseFloat(style.paddingLeft) || 0;
+      const right = parseFloat(style.paddingRight) || 0;
+      el.style.setProperty('--tab-x', `${on.offsetLeft + left}px`);
+      el.style.setProperty('--tab-w', `${on.offsetWidth - left - right}`);
       // The first placement doesn't animate; later ones slide.
       if (!el.hasAttribute('data-indicator')) {
         el.setAttribute('data-indicator', 'placed');

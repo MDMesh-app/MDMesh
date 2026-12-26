@@ -59,8 +59,9 @@ public class ApplicationSha256InputTest {
     @Test
     public void aVersionHashMustBe64Hex() {
         String truncated = HEX.substring(0, 43);
-        assertEquals(Response.ResponseStatus.ERROR,
-                resource.setApplicationVersionSha256(5, Collections.singletonMap("sha256", truncated)).getStatus());
+        Response bad = resource.setApplicationVersionSha256(5, Collections.singletonMap("sha256", truncated));
+        assertEquals(Response.ResponseStatus.ERROR, bad.getStatus());
+        assertEquals("error.application.sha256.invalid", bad.getMessage());
         assertTrue(writes.toString(), writes.isEmpty());
         assertEquals(Response.ResponseStatus.OK,
                 resource.setApplicationVersionSha256(5, Collections.singletonMap("sha256", HEX)).getStatus());
@@ -72,7 +73,23 @@ public class ApplicationSha256InputTest {
         Application app = new Application();
         app.setPkg("com.example.app");
         app.setSha256(HEX.substring(0, 43));
-        assertEquals(Response.ResponseStatus.ERROR, resource.updateApplication(app).getStatus());
+        Response bad = resource.updateApplication(app);
+        assertEquals(Response.ResponseStatus.ERROR, bad.getStatus());
+        assertEquals("error.application.sha256.invalid", bad.getMessage());
         assertTrue(writes.toString(), writes.isEmpty());
+    }
+
+    @Test
+    public void aVersionHashForAnUnknownVersionReturnsNotFoundKey() {
+        ApplicationDAO missingDao = new ApplicationDAO(null, null, "files", "https://mdm.example.com", "", null) {
+            @Override public boolean saveApkHash(Integer versionId, String apkHash) {
+                return false;
+            }
+        };
+        ApplicationResource missingResource =
+                new ApplicationResource(missingDao, null, null, null, tmp.getRoot().getAbsolutePath());
+        Response r = missingResource.setApplicationVersionSha256(99, Collections.singletonMap("sha256", HEX));
+        assertEquals(Response.ResponseStatus.ERROR, r.getStatus());
+        assertEquals("error.application.version.not.found", r.getMessage());
     }
 }

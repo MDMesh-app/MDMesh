@@ -76,6 +76,9 @@ public class AuthResource {
     /** The message of a sign-in refused because of too many failed ones (LoginThrottle); the console shows it. */
     public static final String TOO_MANY_ATTEMPTS = "error.auth.too.many.attempts";
 
+    /** The message of a sign-in refused because the credentials were not accepted. */
+    public static final String INVALID_CREDENTIALS = "error.auth.invalid";
+
     /** Standard base64 characters, without padding. */
     private static final java.util.regex.Pattern BASE64 = java.util.regex.Pattern.compile("[A-Za-z0-9+/]*");
 
@@ -125,7 +128,7 @@ public class AuthResource {
                            @Context HttpServletRequest req,
                            @Context HttpServletResponse resp ) {
         if ( credentials.getLogin() == null || credentials.getPassword() == null ) {
-            return Response.ERROR();
+            return Response.ERROR(INVALID_CREDENTIALS);
         }
         req.setAttribute(UserCredentials.REQUEST_LOGIN, credentials.getLogin());   // for the audit record
 
@@ -140,7 +143,7 @@ public class AuthResource {
         if (user == null) {
             // As long as a check for a real account (one bcrypt), so the time taken does not tell it is unknown
             PasswordUtil.passwordMatch(credentials.getPassword(), null);
-            return Response.ERROR();
+            return Response.ERROR(INVALID_CREDENTIALS);
         }
 
         String password = null;
@@ -150,7 +153,7 @@ public class AuthResource {
                 // As long as a check for a real password (one bcrypt), as for an unknown account above, so the time
                 // taken does not tell the account exists
                 PasswordUtil.passwordMatch(credentials.getPassword(), null);
-                return Response.ERROR();
+                return Response.ERROR(INVALID_CREDENTIALS);
             }
             password = rsaKeyService.decrypt(passEnc);
         } else {
@@ -159,7 +162,7 @@ public class AuthResource {
 
         // Web app sends MD5 hash, we need to re-hash it to compare with the DB value
         if (!authEngine.authenticate(user, password)) {
-            return Response.ERROR();
+            return Response.ERROR(INVALID_CREDENTIALS);
         }
         loginThrottle.succeeded(verdict.attempt());
 

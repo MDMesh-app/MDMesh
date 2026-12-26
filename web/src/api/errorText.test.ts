@@ -64,6 +64,16 @@ describe('apiErrorText', () => {
     expect(apiErrorText(refused('error.agent.command.invalid'))).toBe(
       'The command was incomplete, so it wasn’t queued. Reload the page and try again.',
     );
+    expect(apiErrorText(refused('error.application.version.last'))).toBe(
+      'This is the only version of the application. Delete the application instead.',
+    );
+    expect(apiErrorText(refused('error.application.config.reference.exists'))).toBe(
+      'This application version is still used by one or more configurations.',
+    );
+    expect(apiErrorText(refused('error.file.apk.invalid'))).toBe('That file is not a valid Android APK.');
+    expect(apiErrorText(refused('error.device.limit.exceeded'))).toBe('Device limit reached for this account.');
+    expect(managementError(refused('error.user.remove.self'))).toBe('You can’t delete your own account.');
+    expect(managementError(refused("Can't remove self"))).toBe('You can’t delete your own account.');
   });
 
   it('shows anything else as it is, and nothing for what isn’t an error', () => {

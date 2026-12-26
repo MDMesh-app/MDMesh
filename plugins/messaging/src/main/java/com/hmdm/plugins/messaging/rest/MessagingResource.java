@@ -217,7 +217,7 @@ public class MessagingResource {
             return Response.OK();
         } catch (Exception e) {
             logger.error("Unexpected error when sending a message", e);
-            return Response.ERROR();
+            return Response.INTERNAL_ERROR();
         }
     }
 
@@ -287,7 +287,7 @@ public class MessagingResource {
             return Response.OK();
         } catch (Exception e) {
             logger.error("Unexpected error when purging old messages", e);
-            return Response.ERROR();
+            return Response.INTERNAL_ERROR();
         }
     }
 
@@ -302,7 +302,7 @@ public class MessagingResource {
     public Response setMessageStatus(@PathParam("id") Integer id, @PathParam("status") Integer status) {
         if (status == null || status < 0 || status > Message.STATUS_READ) {
             logger.error("Wrong status " + status + " for message id " + id);
-            return Response.ERROR();
+            return Response.ERROR("error.params.invalid");
         }
         try {
             // Only a launcher device's message: the launcher names the message by its id alone.
@@ -315,7 +315,7 @@ public class MessagingResource {
             return Response.OK();
         } catch (Exception e) {
             logger.error("Unexpected error when marking the message " + id + " as read", e);
-            return Response.ERROR();
+            return Response.INTERNAL_ERROR();
         }
     }
 }

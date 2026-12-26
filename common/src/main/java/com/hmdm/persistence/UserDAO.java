@@ -447,7 +447,7 @@ public class UserDAO extends AbstractDAO<User> {
     public void deleteUser(int id) {
         SecurityContext.get().getCurrentUser().ifPresent(current -> {
             if (current.getId() == id) {
-                throw new IllegalArgumentException("Can't remove self");
+                throw new IllegalArgumentException("error.user.remove.self");
             } else {
                 requireConfirmedPassword("delete user " + id);
                 requireStillManageable(lockAndRead(id));

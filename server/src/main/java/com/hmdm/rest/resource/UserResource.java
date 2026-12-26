@@ -408,7 +408,7 @@ public class UserResource {
                     return Response.ERROR("error.user.not.found");
                 }
                 if (target.getId().equals(u.getId())) {
-                    return Response.ERROR("Can't remove self");
+                    return Response.ERROR("error.user.remove.self");
                 }
                 // Deleting an account takes the caller's current password
                 Response refused = currentPassword.refused(u, body == null ? null : body.getOldPassword(), req);
@@ -423,8 +423,8 @@ public class UserResource {
                 logger.warn("Failed to delete user {}: not allowed for {}", id, u.getLogin());
                 return Response.PERMISSION_DENIED();
             } catch (Exception e) {
-                logger.warn("Failed to delete user", e);
-                return Response.ERROR(e.getMessage());
+                logger.error("Failed to delete user {}", id, e);
+                return Response.INTERNAL_ERROR();
             }
         }).orElse(Response.PERMISSION_DENIED());
     }
@@ -516,8 +516,8 @@ public class UserResource {
             List<UserRole> roles = userDAO.findAllUserRoles();
             return Response.OK(roles);
         } catch (Exception e) {
-            e.printStackTrace();
-            return Response.ERROR(e.getMessage());
+            logger.error("Failed to list user roles", e);
+            return Response.INTERNAL_ERROR();
         }
     }
 
@@ -593,7 +593,7 @@ public class UserResource {
             }
             if (user == null) {
                 logger.warn("Failed to impersonate as user {}: user not found", id);
-                return Response.INTERNAL_ERROR();
+                return Response.ERROR("error.user.not.found");
             }
             if (u.getCustomerId() != user.getCustomerId() && !u.getUserRole().isSuperAdmin()) {
                 logger.warn("Failed to impersonate as user {}: belongs to another customer {}", id, u.getCustomerId());

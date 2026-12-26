@@ -226,7 +226,7 @@ public class ApplicationResource {
         }
         if (application.getSha256() != null && !application.getSha256().trim().isEmpty()
                 && InstallIntegrity.hexOnly(application.getSha256()) == null) {
-            return Response.ERROR("The APK's SHA-256 must be 64 hex characters");
+            return Response.ERROR("error.application.sha256.invalid");
         }
         try {
             if (application.getId() == null) {
@@ -399,7 +399,7 @@ public class ApplicationResource {
                 return Response.OK();
             } else {
                 logger.error("Cannot find application by id #{}", id);
-                return Response.INTERNAL_ERROR();
+                return Response.APPLICATION_NOT_FOUND_ERROR();
             }
         } catch (SecurityException e) {
             logger.error("Prohibited to delete application #{} by current user", id, e);
@@ -431,11 +431,11 @@ public class ApplicationResource {
         }
         String sha = body == null ? null : body.get("sha256");
         if (InstallIntegrity.hexOnly(sha) == null) {
-            return Response.ERROR("The APK's SHA-256 must be 64 hex characters");
+            return Response.ERROR("error.application.sha256.invalid");
         }
         try {
             if (!this.applicationDAO.saveApkHash(id, InstallIntegrity.toApkHash(sha))) {
-                return Response.ERROR("No such application version");
+                return Response.ERROR("error.application.version.not.found");
             }
             logger.info("APK SHA-256 of application version #{} set by user {}", id,
                     SecurityContext.get().getCurrentUserName());
@@ -478,7 +478,7 @@ public class ApplicationResource {
                 return Response.OK();
             } else {
                 logger.error("Cannot find application version by id #{}", id);
-                return Response.INTERNAL_ERROR();
+                return Response.ERROR("error.application.version.not.found");
             }
         } catch (SecurityException e) {
             logger.error("Prohibited to delete application version #{} by current user", id, e);
@@ -486,6 +486,9 @@ public class ApplicationResource {
         } catch (ApplicationReferenceExistsException e) {
             logger.error("Prohibited to delete application version #{} as it is still referenced in configurations", id, e);
             return Response.APPLICATION_CONFIG_REFERENCE_EXISTS();
+        } catch (ApplicationDAO.LastApplicationVersionException e) {
+            logger.warn("Prohibited to delete sole remaining application version #{}", id);
+            return Response.ERROR(ApplicationDAO.LastApplicationVersionException.ERROR_KEY);
         } catch (Exception e) {
             logger.error("Failed to delete application version #{} due to unexpected error", id, e);
             return Response.INTERNAL_ERROR();

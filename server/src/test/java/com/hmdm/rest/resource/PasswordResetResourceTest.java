@@ -288,6 +288,17 @@ public class PasswordResetResourceTest {
                 mailed.size());
     }
 
+    @Test
+    public void canRecoverReturnsNamedKeyWhenEmailIsNotConfigured() {
+        EmailService unconfigured = new EmailService("", 0, false, false, "", "", "", "", "", "", "", "", "");
+        PasswordResetResource noMail = new PasswordResetResource(null, null, unconfigured, "https://mdm.example.com");
+
+        Response response = noMail.canRecover();
+
+        assertEquals(Response.ResponseStatus.ERROR, response.getStatus());
+        assertEquals("error.password.reset.unavailable", response.getMessage());
+    }
+
     // ---- helpers -----------------------------------------------------------------------------------------------------
 
     private void issue(long when) {

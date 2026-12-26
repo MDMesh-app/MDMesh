@@ -407,7 +407,7 @@ public class FilesResource {
     private Response createExternalFileInternal(UploadedFile uploadedFile) {
         if (uploadedFile.getExternalUrl() == null || uploadedFile.getExternalUrl().trim().equals("")) {
             logger.warn("While creating external file: empty URL");
-            return Response.ERROR();
+            return Response.ERROR("error.file.url.empty");
         }
         if (!HostedFiles.isHttpUrl(uploadedFile.getExternalUrl())) {
             logger.warn("Refused to create an external file with a non-http(s) URL");
@@ -723,7 +723,13 @@ public class FilesResource {
 
             if (parseFile && fileName.endsWith("apk")) {
                 final APKFileDetails apkFileDetails;
-                apkFileDetails = this.apkFileAnalyzer.analyzeFile(uploadFile.getAbsolutePath());
+                try {
+                    apkFileDetails = this.apkFileAnalyzer.analyzeFile(uploadFile.getAbsolutePath());
+                } catch (Exception e) {
+                    uploadFile.delete();
+                    logger.warn("Uploaded file {} is not a valid APK: {}", fileName, e.getMessage());
+                    return Response.ERROR("error.file.apk.invalid");
+                }
                 result.setFileDetails(apkFileDetails);
 
                 ApplicationVersion version;
@@ -774,7 +780,7 @@ public class FilesResource {
             return Response.OK(result);
         } catch (Exception e) {
             logger.error("Unexpected error when handling file upload", e);
-            return Response.ERROR();
+            return Response.INTERNAL_ERROR();
         }
     }
 

@@ -4,6 +4,7 @@ import {
   ApiError,
   getSlow,
   postFormWithProgress,
+  REFUSED,
   REQUEST_TIMEOUT_MS,
   SERVER_FAILED,
   SLOW_REQUEST_TIMEOUT_MS,
@@ -268,5 +269,33 @@ describe('updater calls', () => {
     await vi.waitFor(() => expect(budgets).toEqual([SLOW_REQUEST_TIMEOUT_MS]));
     timeUp();
     expect(await call).toBeNull();
+  });
+});
+
+describe('HTTP 409 conflict responses', () => {
+  it('surfaces the server error key and status 409 from an ERROR envelope', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ status: 'ERROR', message: 'error.configuration.conflict', data: null }),
+            { status: 409, headers: { 'Content-Type': 'application/json' } },
+          ),
+      ),
+    );
+    const e = await failure(apiClient.put('/private/configurations', { id: 7, version: 1 }));
+    expect(e).toBeInstanceOf(ApiError);
+    expect((e as ApiError).message).toBe('error.configuration.conflict');
+    expect((e as ApiError).httpStatus).toBe(409);
+    expect((e as ApiError).status).toBe('ERROR');
+  });
+
+  it('falls back to REFUSED when a 409 carries no JSON envelope', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('Conflict', { status: 409 })));
+    const e = await failure(apiClient.put('/private/configurations', { id: 7, version: 1 }));
+    expect(e).toBeInstanceOf(ApiError);
+    expect((e as ApiError).message).toBe(REFUSED);
+    expect((e as ApiError).httpStatus).toBe(409);
   });
 });

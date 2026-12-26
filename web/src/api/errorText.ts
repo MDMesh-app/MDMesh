@@ -33,6 +33,12 @@ const common = defineMessages({
     defaultMessage:
       'The server has no such configuration, or your account can’t use it. It may have been deleted. Reload the page.',
   },
+  // Optimistic-lock conflict: another save or app link change bumped the configuration's version first.
+  'error.configuration.conflict': {
+    id: 'api.error.configurationConflict',
+    defaultMessage:
+      'This configuration was changed elsewhere since you opened it. Reload to see the latest version before saving.',
+  },
   'error.enrollment.default.codes': {
     id: 'api.error.defaultCodes',
     defaultMessage: 'Enrollment codes made with the server default still work. Clear it on Settings → Enrollment.',

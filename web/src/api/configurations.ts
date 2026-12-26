@@ -108,6 +108,8 @@ export interface Configuration {
   name: string;
   description?: string;
   qrCodeKey?: string;
+  /** Optimistic-lock counter bumped on every save; sent back on update so a stale editor cannot overwrite newer edits. */
+  version?: number;
   /** The server answers null (getConfigurationApps reads them); a save with null keeps the stored ones, [] removes them. */
   applications?: ConfigApp[] | null;
   /**

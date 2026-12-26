@@ -155,6 +155,18 @@ const qrUnchecked = defineMessage<{ keys: string }>({
   defaultMessage:
     "{keys}: added to the code as typed. MDMesh doesn't know these entries, so it can't check them: a wrong name or value can stop the device's setup.",
 });
+const conflictMessages = defineMessages({
+  body: {
+    id: 'configEditor.conflict.body',
+    defaultMessage:
+      'This configuration was changed elsewhere since you opened it. Reload to see the latest version before saving.',
+  },
+  reload: { id: 'configEditor.conflict.reload', defaultMessage: 'Reload latest' },
+  dismiss: { id: 'configEditor.conflict.dismiss', defaultMessage: 'Dismiss' },
+  reloading: { id: 'configEditor.conflict.reloading', defaultMessage: 'Reloading' },
+  toastTitle: { id: 'configEditor.conflict.toastTitle', defaultMessage: 'Configuration changed elsewhere' },
+  reloadFailedTitle: { id: 'configEditor.conflict.reloadFailed', defaultMessage: 'Couldn’t reload configuration' },
+});
 
 /** Configuration editor; `:id` is a configuration id or "new" (optionally `?from=<id>`). */
 export function ConfigEditorPage() {
@@ -467,6 +479,8 @@ function Editor({
   // endpoint omits `applications`: once the real assigned apps load, both draft and baseline get them.
   const [baseline, setBaseline] = useState<Configuration>(() => ({ ...initial }));
   const [busy, setBusy] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [confirmKeys, setConfirmKeys] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -691,7 +705,17 @@ function Editor({
       // unreadable text for the Enroll page to leave out and say so.
       const qrObject = qrEdited || !String(draft.qrParameters ?? '').trim().startsWith('{') ? storedQrParameters(draft.qrParameters) : null;
       const qrParameters = qrObject == null ? draft.qrParameters : qrObject || null;
-      await saveConfiguration({ ...draft, name, qrParameters, extensions: baseline.extensions }, host.changed);
+      await saveConfiguration(
+        {
+          ...draft,
+          name,
+          qrParameters,
+          extensions: baseline.extensions,
+          ...(isNew ? {} : { version: baseline.version }),
+        },
+        host.changed,
+      );
+      setConflict(false);
       // A new configuration has no devices yet.
       if (isNew) toast.push('ok', 'Configuration created', name);
       else toast.push('ok', 'Configuration saved', intl.formatMessage(configReachMessages.saved, { name }));
@@ -699,6 +723,12 @@ function Editor({
         initial.id != null ? { id: initial.id, until: Date.now() + WATCH_MS } : undefined;
       guard.exit(paths.configurations, watch ? { watch } : undefined);
     } catch (e) {
+      if (!isNew && e instanceof ApiError && e.message === 'error.configuration.conflict') {
+        setConflict(true);
+        saving.fail(intl.formatMessage(conflictMessages.toastTitle), apiErrorText(e));
+        setBusy(false);
+        return;
+      }
       // A plugin's validator (or core's own checks) refused the sections' data: say why, in the toast and the sections.
       const refused = extensionErrorsOf(e);
       if (refused) {
@@ -714,11 +744,35 @@ function Editor({
     }
   }
 
+  async function reloadLatest() {
+    const configId = initial.id;
+    if (configId == null || reloading) return;
+    setReloading(true);
+    try {
+      const [fresh, assigned] = await Promise.all([getConfiguration(configId), getConfigurationApps(configId)]);
+      const nextBaseline: Configuration = { ...fresh, applications: assigned.map((a) => ({ ...a })) };
+      const nextDraft: Configuration = { ...fresh, applications: assigned.map((a) => ({ ...a })) };
+      setBaseline(nextBaseline);
+      setDraft(nextDraft);
+      setDiscards((n) => n + 1);
+      setNameError(null);
+      setAppsError(false);
+      setAppsReady(true);
+      host.reset();
+      setConflict(false);
+    } catch (e) {
+      toast.push('err', intl.formatMessage(conflictMessages.reloadFailedTitle), apiErrorText(e));
+    } finally {
+      setReloading(false);
+    }
+  }
+
   function discard() {
     // Back to the loaded values; the leave guard then drops its extra history entry by itself.
     setDraft(baseline);
     setDiscards((n) => n + 1);
     setNameError(null);
+    setConflict(false);
     host.reset();
   }
 
@@ -1317,6 +1371,28 @@ function Editor({
 
       <SectionLayout nav={<SectionNav aria-label="Sections" items={host.nav} />}>
         <CoreConfigProvider parts={coreParts}>{host.sections}</CoreConfigProvider>
+
+        {conflict && !readOnly ? (
+          <Callout tone="alert" role="alert" icon={<IconWarning size={16} />} className="v2-cfged-conflict">
+            <div className="v2-cfged-conflict__body">
+              <p className="v2-cfged-conflict__text">{intl.formatMessage(conflictMessages.body)}</p>
+              <div className="v2-cfged-conflict__actions">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => void reloadLatest()}
+                  pending={reloading}
+                  pendingLabel={intl.formatMessage(conflictMessages.reloading)}
+                >
+                  {intl.formatMessage(conflictMessages.reload)}
+                </Button>
+                <Button size="sm" onClick={() => setConflict(false)} disabled={reloading}>
+                  {intl.formatMessage(conflictMessages.dismiss)}
+                </Button>
+              </div>
+            </div>
+          </Callout>
+        ) : null}
 
         {readOnly ? null : (
           <StickySaveBar

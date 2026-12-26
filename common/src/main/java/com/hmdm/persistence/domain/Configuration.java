@@ -45,6 +45,8 @@ public class Configuration implements CustomerData, Serializable {
     // This group of settings corresponds to common settings
     @ApiModelProperty("A configuration ID")
     private Integer id;
+    @ApiModelProperty("Monotonic optimistic-lock version incremented on every save")
+    private Integer version;
     @ApiModelProperty("A unique name of configuration")
     private String name;
     @ApiModelProperty("A description of configuration")
@@ -1073,6 +1075,14 @@ public class Configuration implements CustomerData, Serializable {
 
     public void setExtensions(ObjectNode extensions) {
         this.extensions = extensions;
+    }
+
+    public Integer getVersion() {
+        return version;
+    }
+
+    public void setVersion(Integer version) {
+        this.version = version;
     }
 
     public Configuration newCopy() {

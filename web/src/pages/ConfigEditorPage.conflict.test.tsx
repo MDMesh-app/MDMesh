@@ -1,0 +1,158 @@
+// Optimistic-concurrency conflict handling in ConfigEditorPage: sends baseline.version, surfaces HTTP 409 conflict
+// banner with Reload latest and Dismiss, and reloads the latest server state + apps cleanly.
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Configuration } from '../api/configurations';
+import { AppRoutes } from '../App';
+import { ROLES, renderInConsole } from '../test/console';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function setupServer(initial: Configuration) {
+  let current: Configuration = { ...initial };
+  let currentApps: Array<Record<string, unknown>> = [];
+  const puts: Record<string, unknown>[] = [];
+  let configGets = 0;
+  let appGets = 0;
+
+  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const p = new URL(String(input), 'http://console').pathname.replace('/rest', '');
+    if (p === '/private/configurations' && init?.method === 'PUT') {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      puts.push(body);
+      if (body.version != null && body.version !== current.version) {
+        return new Response(
+          JSON.stringify({ status: 'ERROR', message: 'error.configuration.conflict', data: null }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      current = { ...current, ...body, version: (current.version ?? 1) + 1 } as Configuration;
+      return new Response(JSON.stringify({ status: 'OK', message: null, data: current }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (p === '/private/configurations/search') {
+      return new Response(JSON.stringify({ status: 'OK', message: null, data: [current] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (p === `/private/configurations/${current.id}`) {
+      configGets++;
+      return new Response(JSON.stringify({ status: 'OK', message: null, data: current }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (p === `/private/configurations/applications/${current.id}`) {
+      appGets++;
+      return new Response(JSON.stringify({ status: 'OK', message: null, data: currentApps }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (p.startsWith('/private/applications/search')) {
+      return new Response(JSON.stringify({ status: 'OK', message: null, data: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (p === '/private/agent/v1/configurations/syncSummary') {
+      return new Response(
+        JSON.stringify({
+          status: 'OK',
+          message: null,
+          data: [{ configurationId: current.id, total: 0, inSync: 0, outOfSync: 0, unsupported: 0, neverSeen: 0 }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response(JSON.stringify({ status: 'OK', message: null, data: null }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  });
+
+  vi.stubGlobal('fetch', fetch);
+
+  return {
+    puts,
+    get configGets() {
+      return configGets;
+    },
+    get appGets() {
+      return appGets;
+    },
+    advanceRemote(patch: Partial<Configuration>, apps: Array<Record<string, unknown>> = []) {
+      current = { ...current, ...patch };
+      currentApps = apps;
+    },
+  };
+}
+
+describe('ConfigEditorPage optimistic-lock conflicts', () => {
+  it('sends baseline.version, shows the conflict banner on 409, supports Dismiss, and reloads the latest version', async () => {
+    const server = setupServer({
+      id: 7,
+      name: 'Warehouse',
+      description: 'Initial note',
+      kioskMode: false,
+      version: 3,
+      extensions: {},
+    });
+
+    renderInConsole(<AppRoutes />, { path: '/configurations/7', user: ROLES.superAdmin });
+
+    const nameInput = (await screen.findByLabelText(/^Name/)) as HTMLInputElement;
+    expect(nameInput.value).toBe('Warehouse');
+
+    // Another operator saves the configuration first, bumping its version to 4.
+    server.advanceRemote(
+      { name: 'Warehouse North', description: 'Updated elsewhere', version: 4 },
+      [{ id: 11, name: 'Scanner', pkg: 'com.example.scanner', selected: true, action: 1, showIcon: true }],
+    );
+
+    // Edit in this stale tab and try to save.
+    fireEvent.change(nameInput, { target: { value: 'Warehouse Stale' } });
+    const saveBar = await screen.findByRole('region', { name: 'Unsaved changes' });
+    const saveBtn = within(saveBar).getByRole('button', { name: 'Save and apply' }) as HTMLButtonElement;
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+
+    // Sent version 3 and got 409 -> conflict banner appears.
+    await waitFor(() => expect(server.puts).toHaveLength(1));
+    expect(server.puts[0].version).toBe(3);
+
+    const banner = await screen.findByRole('alert');
+    expect(banner.textContent).toContain('This configuration was changed elsewhere since you opened it.');
+
+    // Dismiss hides the banner while preserving the user's draft text so they can copy it.
+    fireEvent.click(within(banner).getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(nameInput.value).toBe('Warehouse Stale');
+
+    // Trying to save again triggers the conflict banner again.
+    fireEvent.click(within(screen.getByRole('region', { name: 'Unsaved changes' })).getByRole('button', { name: 'Save and apply' }));
+    const bannerAgain = await screen.findByRole('alert');
+
+    // Reload latest re-fetches configuration + assigned apps, resets draft/baseline, and clears the banner.
+    fireEvent.click(within(bannerAgain).getByRole('button', { name: 'Reload latest' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    await waitFor(() => expect(nameInput.value).toBe('Warehouse North'));
+    expect(server.configGets).toBe(2);
+    expect(server.appGets).toBe(2);
+    expect(await screen.findByText('Scanner')).toBeTruthy();
+
+    // Subsequent edit saves with the refreshed version (4) and succeeds.
+    fireEvent.change(nameInput, { target: { value: 'Warehouse North v2' } });
+    const saveBarAfter = await screen.findByRole('region', { name: 'Unsaved changes' });
+    fireEvent.click(within(saveBarAfter).getByRole('button', { name: 'Save and apply' }));
+    await waitFor(() => expect(server.puts).toHaveLength(3));
+    expect(server.puts[2].version).toBe(4);
+  });
+});

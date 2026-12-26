@@ -32,6 +32,7 @@ public class ConfigurationLegacyFileUrlTest {
     @Before
     public void setUp() throws Exception {
         configs = new FakeMapper<>(ConfigurationMapper.class)
+                .answer("updateConfiguration", a -> 1)
                 .answer("getConfigurationById", a -> {
                     Configuration c = new Configuration();
                     c.setId((Integer) a[0]);

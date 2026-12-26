@@ -141,6 +141,9 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
     public void insertConfiguration(Configuration config) {
         insertRecord(config, configuration -> {
             this.mapper.insertConfiguration(configuration);
+            if (configuration.getVersion() == null) {
+                configuration.setVersion(1);
+            }
             insertApplications(configuration);
             if (configuration.getApplicationSettings() != null && !configuration.getApplicationSettings().isEmpty()) {
                 this.mapper.insertConfigurationApplicationSettings(configuration.getId(), configuration.getApplicationSettings());
@@ -185,11 +188,29 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
 
     @Transactional
     public void updateConfiguration(Configuration config) {
+        final Integer[] storedVersion = new Integer[1];
         updateRecord(
                 config,
-                this.mapper::getConfigurationById,
+                id -> {
+                    Configuration existing = this.mapper.getConfigurationById(id);
+                    if (existing != null) {
+                        storedVersion[0] = existing.getVersion();
+                    }
+                    return existing;
+                },
                 configuration -> {
-                    this.mapper.updateConfiguration(configuration);
+                    // Run the conditional UPDATE before mutating child tables so a version conflict causes zero
+                    // child-table churn and rolls back cleanly.
+                    int updated = this.mapper.updateConfiguration(configuration);
+                    if (updated == 0) {
+                        throw new ConfigurationConflictException(configuration.getId());
+                    }
+                    Integer baseVersion = configuration.getVersion() != null
+                            ? configuration.getVersion()
+                            : storedVersion[0];
+                    if (baseVersion != null) {
+                        configuration.setVersion(baseVersion + 1);
+                    }
                     // A list the request leaves out (null) keeps what is stored; an empty list clears it. A client that
                     // sends a configuration without its apps, files or app settings must not delete them.
                     if (configuration.getApplications() != null) {
@@ -359,6 +380,7 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                 this.mapper::getConfigurationById,
                 configuration -> {
                     this.mapper.upgradeConfigurationApplication(configuration.getId(), applicationId);
+                    this.mapper.bumpVersion(configuration.getId());
                     log.debug("Upgraded application #{} to most recent version for configuration #{}",
                             applicationId, configurationId);
                 },

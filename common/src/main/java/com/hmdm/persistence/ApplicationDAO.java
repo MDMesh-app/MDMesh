@@ -581,7 +581,11 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         this.mapper.recheckConfigurationContentApplications(customerId);
         // Kiosk mode is left as the configuration was saved, as on the configuration page: MDMesh kiosk runs the main
         // app, not the legacy content app.
-        return changedConfigurations(before, configurationLinkStates(customerId, applicationId));
+        Set<Integer> changed = changedConfigurations(before, configurationLinkStates(customerId, applicationId));
+        if (!changed.isEmpty()) {
+            this.mapper.bumpConfigurationVersions(changed);
+        }
+        return changed;
     }
 
     /** @return the ids of the configurations whose links changed, see {@link #updateApplicationConfigurations} */
@@ -622,7 +626,11 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         this.mapper.recheckConfigurationMainApplications(user.getCustomerId());
         this.mapper.recheckConfigurationContentApplications(user.getCustomerId());
         // No kiosk mode re-check, see updateApplicationConfigurations.
-        return changedConfigurations(before, configurationLinkStates(user.getCustomerId(), applicationId));
+        Set<Integer> changed = changedConfigurations(before, configurationLinkStates(user.getCustomerId(), applicationId));
+        if (!changed.isEmpty()) {
+            this.mapper.bumpConfigurationVersions(changed);
+        }
+        return changed;
     }
 
     private Map<Integer, String> configurationLinkStates(int customerId, int applicationId) {

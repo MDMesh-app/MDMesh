@@ -21,7 +21,7 @@ describe('saveConfiguration', () => {
 
   it('keeps a template’s extensions in the new configuration made from it, as a copy does', async () => {
     const fetch = stubApi(() => ({ id: 4, name: 'Warehouse copy' }));
-    const template = { id: 3, name: 'Warehouse', qrCodeKey: 'k', applications: [], extensions: { demo: { on: true } } };
+    const template = { id: 3, name: 'Warehouse', qrCodeKey: 'k', version: 7, applications: [], extensions: { demo: { on: true } } };
     await saveConfiguration(cloneForNew(template));
     expect(sent(fetch)).toEqual({
       name: 'Warehouse copy',

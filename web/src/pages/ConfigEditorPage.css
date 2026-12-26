@@ -418,3 +418,21 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
 }
+
+.v2 .v2-cfged-conflict__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.v2 .v2-cfged-conflict__text {
+  margin: 0;
+  flex: 1 1 260px;
+}
+.v2 .v2-cfged-conflict__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

@@ -500,6 +500,11 @@ public interface ApplicationMapper {
     @Select("SELECT id FROM configurations WHERE customerId = #{customerId}")
     List<Integer> getCustomerConfigurationIds(@Param("customerId") int customerId);
 
+    /** Bumps the optimistic-lock version of configurations whose app links changed, so open editors see the conflict. */
+    @Update({"<script>UPDATE configurations SET version = version + 1 WHERE id IN " +
+            "<foreach item='id' collection='ids' open='(' separator=',' close=')'>#{id}</foreach></script>"})
+    int bumpConfigurationVersions(@Param("ids") Collection<Integer> configurationIds);
+
     /**
      * Per configuration of the customer, as text: its main app, content app and kiosk flag, and its links to the
      * applications with this application's package (every column but the link id, which a re-link renews). Compared

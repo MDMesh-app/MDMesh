@@ -1,7 +1,8 @@
 // The Location tab (note 10a and the map's key, note 9): no Refresh, the count under the title, the map's tiles
 // switched under the range and saved per user, and every fix as text beside the map.
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LocationFix } from '../api/deviceLocations';
 import { savedViewKey } from '../data/useSavedView';
 import { ROLES, renderInConsole } from '../test/console';
@@ -107,5 +108,44 @@ describe('Location tab', () => {
     tab([]);
     expect(tiles()).toBeNull();
     expect(screen.getByRole('radiogroup', { name: 'Time range' })).toBeTruthy();
+  });
+
+  it('passes each time range label’s hour value to onRangeChange', () => {
+    const onRangeChange = vi.fn();
+    function Harness() {
+      const [range, setRange] = useState(0);
+      return (
+        <LocationTab
+          fixes={FIXES}
+          error={null}
+          doNotTrack={false}
+          onRefresh={() => {}}
+          refreshing={false}
+          range={range}
+          onRangeChange={(hours) => {
+            onRangeChange(hours);
+            setRange(hours);
+          }}
+        />
+      );
+    }
+    renderInConsole(<Harness />, { user: ROLES.admin });
+    const picker = screen.getByRole('radiogroup', { name: 'Time range' });
+    const expected: Array<[string, number]> = [
+      ['30m', 0.5],
+      ['1h', 1],
+      ['6h', 6],
+      ['12h', 12],
+      ['24h', 24],
+      ['3d', 72],
+      ['7d', 168],
+      ['All', 0],
+    ];
+    expect(within(picker).getAllByRole('radio').map((r) => r.textContent)).toEqual(expected.map(([label]) => label));
+    for (const [label, hours] of expected) {
+      onRangeChange.mockClear();
+      fireEvent.click(within(picker).getByRole('radio', { name: label }));
+      expect(onRangeChange).toHaveBeenCalledWith(hours);
+    }
   });
 });

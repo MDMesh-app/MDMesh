@@ -61,7 +61,9 @@ release](#how-a-deployment-trusts-a-release) · [Verifying a published release](
    - **Older upgrade notes.** When vX.Y.0 ships, UPGRADING keeps its notes and those of the minor release line before
      it. Move the notes of older lines, as they are, to the top of
      [docs/UPGRADING_OLDER.md](docs/UPGRADING_OLDER.md), and update the version in that page's title and opening. In
-     UPGRADING, update "Older releases", and add each moved heading's anchor to "On other pages".
+     UPGRADING, update "Older releases", and add each moved heading's anchor to "On other pages". In the moved notes,
+     point each link to a section that stays behind (such as `#quick-start-installs` or `#native-installs`) at
+     `UPGRADING.md#…`.
 
    Check the Security section against the repository's advisories, published and draft. Every advisory patched in
    this version needs its line under Security:

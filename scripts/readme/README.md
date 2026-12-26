@@ -41,6 +41,7 @@ workflow token, so CI doesn't run on it until a maintainer closes and reopens it
 | `hero-{light,dark}.webp` | The Overview screen as a flat cutout, with two floating status cards | `compose.mjs` |
 | `features-{light,dark}.webp` | The bento grid: six tiles, each a crop of one real card (the website's enroll page) | `compose.mjs` |
 | `feature-<name>-{light,dark}.webp` | One tile per README feature, in the bento's style: `devices`, `enroll`, `configurations`, `remote`, `apps` and `rollout` | `compose.mjs` |
+| `page-<name>-{light,dark}.webp` | One whole console page per picture in the docs, as `PAGES` in the script lists them | `pages.mjs` |
 | `how-it-works-{light,dark}.svg` | A configuration change travelling from "Save and apply" to a device; loops (6.15 s) | `compose.mjs` (raster parts) + `svg/howitworks.py` |
 | `architecture-{light,dark}.svg` | The system diagram | `svg/architecture.py` |
 
@@ -54,7 +55,9 @@ The steps, in `generate.sh`:
 2. **`compose.mjs`** lays out the hero, the bento and the feature tiles in HTML and encodes them as WebP. It also
    renders the two "How it works" parts, the console panel and the phone, tilted toward each other with CSS 3D, and
    measures where the line attaches (`.cache/parts/`).
-3. **`svg/build.py`** writes the three SVGs. `svg/kit.py` has the shared pieces: outlined text, the console's colour
+3. **`pages.mjs`** shoots the whole pages the docs show, from the same build and sample data. It also runs alone, to
+   redo or add one: `node pages.mjs enroll`.
+4. **`svg/build.py`** writes the three SVGs. `svg/kit.py` has the shared pieces: outlined text, the console's colour
    tokens, its status components (StatusDot, StatusPill, Card) drawn as vectors, the engraved background grid and a
    keyframe helper.
 

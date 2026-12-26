@@ -6,7 +6,19 @@ The installer ends by printing the console's address and a temporary password fo
 
 1. Open the console at that address.
 2. Sign in as **admin** with the temporary password.
+
+   <picture>
+     <source media="(prefers-color-scheme: dark)" srcset="readme/page-sign-in-dark.webp">
+     <img src="readme/page-sign-in-light.webp" alt="The Sign in page: Username, Password and the Sign in button">
+   </picture>
+
 3. Choose a new password of at least 8 characters, then select **Set password**.
+
+   <picture>
+     <source media="(prefers-color-scheme: dark)" srcset="readme/page-set-password-dark.webp">
+     <img src="readme/page-set-password-light.webp" alt="The Choose a new password page: the new password twice, and the Set password button">
+   </picture>
+
 4. Sign in once more with the new password.
 
 ## If you don't have the password

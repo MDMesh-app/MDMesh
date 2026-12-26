@@ -14,7 +14,10 @@ can factory-reset, and the console open at the address your phones will use.
 4. Scan the code, and connect to Wi-Fi if the device asks.
 5. Wait a few minutes while the agent installs. The device then appears on the **Enroll** page and under **Devices**.
 
-![The Enroll page: the QR code, with its configuration, how many devices it can enroll and when it expires](readme/feature-enroll-light.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="readme/page-enroll-dark.webp">
+  <img src="readme/page-enroll-light.webp" alt="The Enroll page: choose the configuration, the number of devices and how long the code is valid on the left, scan the QR code on the right">
+</picture>
 
 The device enrolls as Device Owner, so MDMesh manages the whole device.
 

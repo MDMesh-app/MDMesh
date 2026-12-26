@@ -28,28 +28,41 @@
 MDMesh manages the phones and tablets your organization owns: kiosks, scanners, field devices. MDMesh runs on your own
 server, and a device enrolls by scanning a QR code.
 
+**MDMesh fits if** the devices belong to your organization, run Android 7.0 or later, and can be factory-reset to
+enroll. MDMesh doesn't support personal phones, work profiles or Google Play management.
+
 <table>
 <tr>
 <td width="33%" align="center" valign="top">
-<img src="docs/icons/code.svg" width="43" height="32" alt=""><br>
-<b>Open source, no paid edition</b><br>
-Licensed under Apache-2.0. Kiosk mode, app installs, location and the installers are all included.
-</td>
-<td width="33%" align="center" valign="top">
 <img src="docs/icons/shield-check.svg" width="43" height="32" alt=""><br>
 <b>Signed updates, with rollback</b><br>
-Releases are signed. On quick-start installs, you update with one click. The updater backs up the database first and rolls back automatically if the update fails.
+On quick-start installs, you update with one click. If the update fails, it rolls back by itself.
 </td>
 <td width="33%" align="center" valign="top">
 <img src="docs/icons/history.svg" width="43" height="32" alt=""><br>
 <b>Older agents keep working</b><br>
-New versions of the agent protocol only add fields, and a CI test checks that. Devices on an older agent keep working after a server update.
+Devices keep working after a server update. You roll out the new agent separately.
+</td>
+<td width="33%" align="center" valign="top">
+<img src="docs/icons/code.svg" width="43" height="32" alt=""><br>
+<b>Open source, no paid edition</b><br>
+Every feature is included, under Apache-2.0.
 </td>
 </tr>
 </table>
 
-**MDMesh fits if** the devices belong to your organization, run Android 7.0 or later, and can be factory-reset to
-enroll. MDMesh doesn't support personal phones, work profiles or Google Play management.
+## <a id="enroll-a-device"></a>■ Quick start
+
+On a Linux host with Docker and a domain:
+
+```bash
+bash <(curl -fsSL https://github.com/MDMesh-app/MDMesh/releases/latest/download/quickstart.sh)
+```
+
+The script asks how your phones will reach the server, starts MDMesh, and prints the console's address and a temporary
+admin password. Then [enroll your first device](docs/ENROLL.md).
+
+[Install MDMesh](docs/INSTALL.md) lists what you need, and covers installing from source or without Docker.
 
 ## ■ Features
 
@@ -80,19 +93,13 @@ enroll. MDMesh doesn't support personal phones, work profiles or Google Play man
 </picture>
 </p>
 
-You supply the apps as APKs. The Play Store stays on the devices, but to install a Play Store app from MDMesh, you add
-its APK. The guides to [devices](docs/DEVICES.md), [configurations](docs/CONFIGURATIONS.md) and
+You supply the apps as APKs. The guides to [devices](docs/DEVICES.md), [configurations](docs/CONFIGURATIONS.md) and
 [kiosk mode](docs/KIOSK.md) cover each feature in full.
 
 ## ■ How it works
 
-1. **Enroll the device.** Factory-reset it and scan the QR code from the console's **Enroll** page. The device installs
-   the MDMesh agent and connects to your server.
-2. **Send it a configuration.** Choose its settings and apps in the console, then select **Save and apply**. The server
-   wakes every device that uses the configuration. A device that is offline or asleep gets the change at its next
-   check-in.
-3. **See what happened.** The device applies each setting and reports it as applied, failed, deferred or not supported.
-   If a setting failed, the device's page shows why.
+Change a configuration in the console and select **Save and apply**. Each device that uses it applies the change and
+reports the result of each setting. A device that is offline or asleep gets the change at its next check-in.
 
 <p align="center">
 <picture>
@@ -101,7 +108,7 @@ its APK. The guides to [devices](docs/DEVICES.md), [configurations](docs/CONFIGU
 </picture>
 </p>
 
-<p align="center"><a href="docs/CONFIGURATIONS.md#how-a-configuration-reaches-devices">How a configuration reaches devices</a> explains the timing and each sync status.</p>
+<p align="center"><a href="docs/WHAT_IS_MDMESH.md">What is MDMesh</a> explains the parts, and <a href="docs/CONFIGURATIONS.md#how-a-configuration-reaches-devices">How a configuration reaches devices</a> has the timing.</p>
 
 ## ■ Architecture
 
@@ -110,42 +117,20 @@ its APK. The guides to [devices](docs/DEVICES.md), [configurations](docs/CONFIGU
   <img src="docs/readme/architecture-light.svg" alt="Architecture diagram: the console and the agents reach the server through Caddy or a Cloudflare Tunnel; the server keeps its data in PostgreSQL; the updater verifies minisign-signed releases from GitHub and applies them" width="100%">
 </picture>
 
-The server is a Java (Jersey) REST API with a PostgreSQL database. Agents check in over REST and keep a WebSocket open,
-so the server can wake them.
-
-On a Docker install, Caddy serves the React console, passes API requests to the server and gets the TLS certificate,
-unless a Cloudflare Tunnel or your own proxy handles TLS. A native install serves the console from Tomcat, behind your
-own TLS proxy.
+On a Docker install, Caddy serves the console. On a native install, Tomcat serves it, behind your own TLS proxy.
 
 <p align="center"><a href="STRUCTURE.md">STRUCTURE.md</a> maps the code, and the <a href="docs/agent-architecture.md">agent architecture</a> page describes the agent on the device.</p>
 
-## <a id="enroll-a-device"></a>■ Quick start
-
-On a Linux host with Docker and a domain:
-
-```bash
-bash <(curl -fsSL https://github.com/MDMesh-app/MDMesh/releases/latest/download/quickstart.sh)
-```
-
-The script asks how your phones will reach the server: through a Cloudflare Tunnel, on your own domain, or behind a
-proxy you already run. Then it starts MDMesh and prints the console's address and a temporary admin password.
-
-Sign in, open **Enroll** and scan the QR code it shows from a factory-reset phone.
-[Install MDMesh](docs/INSTALL.md) covers the other installs, and [Enroll your first device](docs/ENROLL.md) goes step by
-step.
-
 ## <a id="-roadmap"></a><a id="start-here"></a><a id="documentation"></a>■ Documentation
 
-| Running MDMesh | Using MDMesh | Developing |
-|---|---|---|
-| [What is MDMesh](docs/WHAT_IS_MDMESH.md) · [Install](docs/INSTALL.md) · [Your own proxy](docs/PROXY.md) | [Devices](docs/DEVICES.md) | [Contributing](CONTRIBUTING.md) |
-| [Upgrading](docs/UPGRADING.md) · [PostgreSQL 18](docs/POSTGRESQL_18.md) | [Configurations](docs/CONFIGURATIONS.md) | [Development](docs/DEV.md) |
-| [Backups and recovery](docs/RECOVERY.md) | [Kiosk mode](docs/KIOSK.md) | [Structure](STRUCTURE.md) · [Protocol](proto/README.md) |
-| [Operations](docs/OPERATIONS.md) · [Settings](docs/SETTINGS.md) · [Security](docs/SERVER_SECURITY.md) | [Users and roles](docs/USER_MANAGEMENT.md) | [Extending](web/EXTENDING.md) · [Releasing](RELEASING.md) |
-| [Moving from the legacy launcher](docs/LEGACY_LAUNCHER.md) | | |
-| [Testing a release candidate](docs/TESTING-RC.md) | | |
-
-Planned work is on the [roadmap](ROADMAP.md).
+| Topic | Pages |
+|---|---|
+| **Getting started** | [What is MDMesh](docs/WHAT_IS_MDMESH.md) · [Install](docs/INSTALL.md) · [How phones reach it](docs/HOSTING.md) · [First sign-in](docs/FIRST_SIGN_IN.md) · [Enroll a device](docs/ENROLL.md) |
+| **Devices and people** | [Devices](docs/DEVICES.md) · [Configurations](docs/CONFIGURATIONS.md) · [Kiosk mode](docs/KIOSK.md) · [Users and roles](docs/USER_MANAGEMENT.md) |
+| **Self-hosting** | [Upgrading](docs/UPGRADING.md) · [Backups and recovery](docs/RECOVERY.md) · [Your own proxy](docs/PROXY.md) · [Server security](docs/SERVER_SECURITY.md) · [PostgreSQL 18](docs/POSTGRESQL_18.md) · [Operations](docs/OPERATIONS.md) |
+| **Troubleshooting** | [Install problems](docs/INSTALL_PROBLEMS.md) · [Moving from the legacy launcher](docs/LEGACY_LAUNCHER.md) |
+| **Reference** | [Settings](docs/SETTINGS.md) · [Extending](web/EXTENDING.md) · [Protocol](proto/README.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) |
+| **Helping out** | [Contributing](CONTRIBUTING.md) · [Development](docs/DEV.md) · [Structure](STRUCTURE.md) · [Releasing](RELEASING.md) · [Testing a release candidate](docs/TESTING-RC.md) |
 
 <br>
 

@@ -23,8 +23,8 @@ shows what they reported on a map.
 
 ## See where a device has been
 
-Open the device's **Location** tab. The map shows its location history for the last hour, 24 hours, 7 days or all of
-it.
+Open the device's **Location** tab. The map shows its location history for a time range from the last 30 minutes to the
+last 7 days, or all of it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="readme/page-location-dark.webp">

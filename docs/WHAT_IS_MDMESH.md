@@ -25,7 +25,7 @@ reach over HTTPS.
 
 | Part | Where it runs | What it does |
 |---|---|---|
-| **Server** | Your machine, with Docker or without | Keeps the devices, configurations and apps in a PostgreSQL database |
+| **Server** | Your machine, with Docker or without | Keeps the devices, configurations and app list in a PostgreSQL database, and the APKs you upload on its disk |
 | **Console** | Your browser | Where you enroll devices, change their settings and see what each one reports |
 | **Agent** | Each device | Applies the settings, installs the apps and reports back. It is the device's **Device Owner**, the Android role that lets it do this |
 

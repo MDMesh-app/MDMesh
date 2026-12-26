@@ -24,7 +24,8 @@ uses `scripts/readme/.venv` when it exists, otherwise `$PYTHON` or `python3`.
 
 The output is byte-for-byte reproducible: `generate.sh` starts the console's clock at the commit's time
 (`SHOTS_EPOCH`), the browser runs in en-US and UTC, and capture serves the console on a fixed port, so the same
-commit gives the same files. It empties `docs/readme/` first, so the folder holds exactly what it makes.
+commit gives the same files. The one exception is `page-location-*.webp`: its map comes from OpenStreetMap, so it needs
+the network and changes when the map does. It empties `docs/readme/` first, so the folder holds exactly what it makes.
 
 ## Automatic updates
 

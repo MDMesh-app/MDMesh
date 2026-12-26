@@ -14,7 +14,7 @@ shows what they reported on a map.
    |---|---|
    | **Do not track** | Nothing (agent 0.3.4 or later; the server drops what an older agent still reports). |
    | **Last known (passive)** | The location the device already has. |
-   | **GPS (fresh fix)** | A new fix each time: more accurate, and more battery. |
+   | **GPS (fresh fix)** | A new fix each time: more accurate, and more battery. Without one (indoors, say), and always before Android 11, the last known location. |
 
 3. Select **Save and apply**.
 

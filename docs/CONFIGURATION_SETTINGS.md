@@ -4,7 +4,7 @@
 
 A configuration covers device settings from kiosk options to Wi-Fi, camera, factory reset and Safe Mode. This page
 explains the **Network**, **Security** and **Enrollment** sections of the editor. The others are on
-[Create a configuration](CONFIGURATIONS.md#apps) (apps and their permissions) and [Kiosk settings](KIOSK.md#kiosk-settings).
+[Create a configuration](CONFIGURATIONS.md#apps) (apps and their permissions) and [Kiosk settings](KIOSK_SETTINGS.md).
 
 ## Network and Security
 
@@ -39,7 +39,7 @@ The exceptions:
 ### Factory reset in kiosk
 
 From agent 0.6.0, a device in kiosk can't be factory reset from its settings, whatever this setting says. **Allow**
-takes effect when kiosk ends ([Kiosk mode](KIOSK.md#while-a-device-is-in-kiosk)).
+takes effect when kiosk ends ([Kiosk mode](KIOSK_SETTINGS.md#while-a-device-is-in-kiosk)).
 
 A configuration applied in kiosk reports it as deferred. The result shown refreshes with the next configuration change,
 not when a device enters or leaves kiosk by itself. The console's Wipe still works.

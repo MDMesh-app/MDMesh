@@ -13,7 +13,7 @@ are on its **Control** tab.
 
 - Passcode reset and factory reset are under **Reset and wipe**, at the end of the card, and ask you to confirm.
 - An alert that can't show, because notifications are off on the device, is reported as failed.
-- The kiosk actions are explained in [Leaving kiosk mode](KIOSK.md#from-the-console).
+- The kiosk actions are explained in [Leaving kiosk mode](KIOSK_EXIT.md#from-the-console).
 
 To act on many devices, select them on **Devices** and choose **Run action**.
 

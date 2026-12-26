@@ -1,6 +1,6 @@
 # PostgreSQL 18
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **PostgreSQL 18**</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Updating](UPDATING.md) · [Operations](OPERATIONS.md) · **PostgreSQL 18**</sub>
 
 From 0.7.0 the Docker stack runs PostgreSQL 18 (PostgreSQL 14, which earlier releases ran, reached its end of life in
 November 2026). A new major version can't open an older one's data, so an existing install moves its database once,

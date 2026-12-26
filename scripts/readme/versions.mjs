@@ -39,7 +39,7 @@ export function applyReadmeVersions(fx, appsFx) {
   fx.state.agentVersion = AGENT.version;
   // The Apps page's own library (harness appsFx), with one version per app.
   for (const a of [...fx.applications, ...appsFx.applications, ...Object.values(appsFx.versions).flat()]) {
-    if (a.pkg === 'com.lunacy.mdm.agent' || a.applicationId === 1) Object.assign(a, { version: AGENT.version, versionCode: AGENT.build });
+    if (a.pkg === 'com.lunacy.mdm.agent' || a.applicationId === 1) Object.assign(a, { pkg: 'com.mdmesh.agent', version: AGENT.version, versionCode: AGENT.build });
   }
 }
 

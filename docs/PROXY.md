@@ -1,16 +1,17 @@
 # Your own proxy and edge rules
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Your own proxy and edge rules**</sub>
+<sub>[← README](../README.md) · [Install](INSTALL.md) · [Updating](UPDATING.md) · [Operations](OPERATIONS.md) · **Your own proxy and edge rules**</sub>
 
 For a server whose HTTPS is done by a proxy you run, and for adding rules of your own to MDMesh's edge (Caddy). To
-install MDMesh, start at [Deploy](../DEPLOY.md) and choose **3 Behind your own proxy**: this page has the answers to its
-questions. To move an install that already runs, see [Changing the hosting mode](#changing-the-hosting-mode).
+install MDMesh, start at [Install MDMesh](INSTALL.md) and choose **3 Behind your own proxy**: this page has the answers
+to its questions. To move an install that already runs, see [Changing the hosting mode](#changing-the-hosting-mode).
 
 A native install has no edge and always runs behind your own proxy: see
-[Put a TLS proxy in front](../DEPLOY.md#put-a-tls-proxy-in-front) and
+[Put a TLS proxy in front](#put-a-tls-proxy-in-front-of-a-native-install) and
 [Set the headers at your proxy](#set-the-headers-at-your-proxy).
 
-**On this page:** [Put MDMesh behind your own proxy](#put-mdmesh-behind-your-own-proxy) · [Changing the hosting
+**On this page:** [Put MDMesh behind your own proxy](#put-mdmesh-behind-your-own-proxy) · [Put a TLS proxy in front
+of a native install](#put-a-tls-proxy-in-front-of-a-native-install) · [Changing the hosting
 mode](#changing-the-hosting-mode) · [Your own edge rules](#your-own-edge-rules) · [Device public
 address](#device-public-address)
 
@@ -89,7 +90,7 @@ Replace `mdm.example.com` and the certificate paths. Whatever the proxy, it must
 ### HTTPS between your proxy and MDMesh
 
 For a proxy on another machine. Set `MDMESH_ORIGIN_TLS=1` in `.env` (or [answer it in
-advance](../DEPLOY.md#answering-the-questions-in-advance)), then `docker compose up -d caddy`.
+advance](SETTINGS.md#answering-the-questions-in-advance)), then `docker compose up -d caddy`.
 
 MDMesh's edge then speaks HTTPS on `MDMESH_BIND`, with a certificate for your public hostname from its own CA (Caddy's
 internal CA, kept in the `caddy_data` volume). Copy the CA's root certificate to your proxy and have it check MDMesh's
@@ -120,10 +121,24 @@ Keep the `caddy_data` volume: a new one makes a new CA, which your proxy would h
 - Traefik with the Docker provider: run Traefik with `network_mode: host`, or point its file provider at
   `MDMESH_BIND`, as in the example.
 
+## Put a TLS proxy in front of a native install
+
+The native installer doesn't open ports 80/443, so put your own TLS proxy in front. Tomcat serves plain HTTP on its
+port, on every network interface, and the installer leaves it that way because a proxy on another machine must reach it.
+
+Let only your proxy reach the port: firewall it, or, with the proxy on the same machine, bind Tomcat to loopback
+([how](#on-a-native-install)).
+
+With the proxy on another machine, run the installer with `PROXY_ADDRESSES=<its address>` (comma-separated for several),
+or every client behind it shares one sign-in limit ([details](SERVER_SECURITY.md#the-client-address)). The
+installer doesn't ask for it, a re-run keeps the current list, and an answers file that sets it stops the installer.
+
+Then [set the headers at your proxy](#set-the-headers-at-your-proxy).
+
 ## Changing the hosting mode
 
 Updates, rollbacks and `setup.sh` re-runs keep the mode an install was set up with ([the three
-modes](../DEPLOY.md#how-phones-reach-mdmesh)); `--proxy` or `MDMESH_MODE` on a re-run doesn't change it.
+modes](HOSTING.md)); `--proxy` or `MDMESH_MODE` on a re-run doesn't change it.
 
 To move an install, edit `.env` in the install directory, when no update or rollback is running. The database, devices
 and secrets stay as they are.
@@ -198,7 +213,7 @@ editor's lock file or a rule you set aside as `.office.caddy`) are skipped.
 
 `.env`'s `MDMESH_SITE_DIR` names the directory (an absolute path, so the updater mounts the same one). An install from
 before 0.6.0 gets it at its first `./setup.sh` run (from source), or as in
-[Upgrading, v0.6.0](UPGRADING.md#v060) (quick start).
+[Version notes, v0.6.0](UPGRADING.md#v060) (quick start).
 
 Updates and rollbacks never touch `site.d`, and the installers create it (with a short README). For example,
 `site.d/office-only.caddy`:

@@ -22,7 +22,7 @@
 #           database exactly as it was; then the real Roll back works.
 #   native  the native restore command from docs/RECOVERY.md, as the mdmesh role (not a superuser) on PostgreSQL 16,
 #           onto a 0.5.1 database (dumps taken by the 040 run), and with a damaged dump.
-#   v064    a 0.6.4 quick start (its published images) and the supervisor moving itself (docs/UPGRADING.md): 0.6.4's
+#   v064    a 0.6.4 quick start (its published images) and the supervisor moving itself (docs/UPDATING.md): 0.6.4's
 #           apply.sh to 0.7.0 leaves it on 0.6.4, UPGRADING's "Updating from 0.6.x" moves it; then each update moves it
 #           through the helper container (with a SIGTERM stop), an unpullable pin changes nothing, Roll back still works,
 #           and a supervisor that never gets healthy is put back. Releases 0.7.x are this branch's supervisor with 0.6.4's
@@ -695,9 +695,9 @@ phase_v064() {
     pass "0.6.4's /update/status has no supervisorUpdate (the console's cue for its banner)"
   else fail "0.6.4's /update/status: ${r:0:120}"; fi
 
-  echo "-- docs/UPGRADING.md, Updating from 0.6.x, as written"
+  echo "-- docs/UPDATING.md, Updating from 0.6.x, as written"
   awk '/^### Updating from 0.6.x/{f=1} f && /^```bash$/{b=1; next} f && b && /^```$/{exit} f && b' \
-    "$ROOT/docs/UPGRADING.md" > "$WORK/v064-by-hand.sh"
+    "$ROOT/docs/UPDATING.md" > "$WORK/v064-by-hand.sh"
   sed 's/^/      | /' "$WORK/v064-by-hand.sh"
   docker cp "$WORK/v064-by-hand.sh" "$DIND:$d/by-hand.sh" >>"$LOG"
   in_dir "$d" sh by-hand.sh >>"$LOG" 2>&1

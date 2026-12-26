@@ -13,7 +13,7 @@
 #     release workflow's check refuses a manifest whose list differs, and the rule itself holds on a fixture changelog;
 #   - the manifest records quickstart.sh's own SHA-256, and release.yml publishes quickstart.sh as a release asset;
 #   - docs/POSTGRESQL_18.md's block runs scripts/pg-upgrade-18.sh only when it matches the signed manifest;
-#   - DEPLOY.md carries the one install block and shortcut, with release/minisign.pub's key, and the manifest's
+#   - docs/INSTALL.md carries the one install block and shortcut, with release/minisign.pub's key, and the manifest's
 #     version line is what that block checks; README.md runs the latest release's quickstart.sh asset, never main's;
 #   - each host kind's signature check: install/lib/release.sh and setup.sh's release check with minisign, with only
 #     the supervisor image's (OpenSSL 1.1.1, apt failing) or none, and quickstart.sh's with OpenSSL 3, 1.1.1 or none.
@@ -310,25 +310,25 @@ grep -q '^  "files": {$' "$T/manifest.json" || fail "quickstart.sh would not fin
 for f in $MDM_QUICKSTART_FILES quickstart.sh scripts/pg-upgrade-18.sh; do
   [ "$(mdm_manifest_field "$T/manifest.json" "$f" "$MDM_SHA256_ERE")" = "$(mdm_sha256 "$ROOT/$f")" ] || fail "sha256 of $f not read or wrong"
 done
-# The release asset quickstart.sh, which README.md and DEPLOY.md's install block download, is in the files: list of
+# The release asset quickstart.sh, which README.md and docs/INSTALL.md's checked block download, is in the files: list of
 # release.yml's GitHub Release step.
 awk '/^ +files: \|$/ { on = 1; next } on && /^ +[a-z0-9._-]+$/ { print $1; next } { on = 0 }' \
     "$ROOT/.github/workflows/release.yml" | grep -qx 'quickstart\.sh' \
   || fail "release.yml no longer uploads quickstart.sh as a release asset"
-# DEPLOY.md's install block greps this exact version line (grep -qxF '  "version": "X.Y.Z",').
+# docs/INSTALL.md's checked block greps this exact version line (grep -qxF '  "version": "X.Y.Z",').
 grep -qxF '  "version": "9.8.7",' "$T/manifest.json" || fail "the manifest's version line is not what the install block greps for"
-# DEPLOY.md has the install block and the unchecked shortcut once each, and the block's key is the release key.
+# docs/INSTALL.md has the checked install block and the unchecked one once each, and the block's key is the release key.
 # README.md's quick start is the one-line command that runs the latest release's quickstart.sh asset (never main's).
-python3 - "$ROOT" "$(sed -n 2p "$ROOT/release/minisign.pub")" <<'PY' || fail "README.md / DEPLOY.md install commands (details above)"
+python3 - "$ROOT" "$(sed -n 2p "$ROOT/release/minisign.pub")" <<'PY' || fail "README.md / docs/INSTALL.md install commands (details above)"
 import re, sys
 root, key = sys.argv[1], sys.argv[2]
 def bash_blocks(name):
     return re.findall(r"```bash\n(.*?)```", open(f"{root}/{name}").read(), re.S)
-found = bash_blocks("DEPLOY.md")
+found = bash_blocks("docs/INSTALL.md")
 checked = [b for b in found if "minisign -V -m" in b]
 shortcut = [b for b in found if "/refs/tags/$t/quickstart.sh" in b]
 if len(checked) != 1 or len(shortcut) != 1:
-    sys.exit(f"DEPLOY.md: expected one install block and one shortcut, found {len(checked)} and {len(shortcut)}")
+    sys.exit(f"docs/INSTALL.md: expected one install block and one shortcut, found {len(checked)} and {len(shortcut)}")
 keys = re.findall(r"-P (\S+)", checked[0])
 if keys != [key]: sys.exit(f"install block key {keys} is not release/minisign.pub's {key}")
 pg = [b for b in bash_blocks("docs/POSTGRESQL_18.md") if "minisign -V -m" in b]

@@ -10,6 +10,9 @@ console crops come from the built SPA answered by the screenshot harness's sampl
 scripts/readme/generate.sh --build     # builds web/ first; without --build it uses the existing web/dist
 ```
 
+`--build` leaves a console in `web/dist` whose enrollment QR is for the release agent. Build `web/` again before you
+preview it with a debug agent.
+
 One-time setup:
 
 ```bash
@@ -24,7 +27,8 @@ uses `scripts/readme/.venv` when it exists, otherwise `$PYTHON` or `python3`.
 
 The output is byte-for-byte reproducible: `generate.sh` starts the console's clock at the commit's time
 (`SHOTS_EPOCH`), the browser runs in en-US and UTC, and capture serves the console on a fixed port, so the same
-commit gives the same files. It empties `docs/readme/` first, so the folder holds exactly what it makes.
+commit gives the same files. The one exception is `page-location-*.webp`: its map comes from OpenStreetMap, so it needs
+the network and changes when the map does. It empties `docs/readme/` first, so the folder holds exactly what it makes.
 
 ## Automatic updates
 
@@ -41,6 +45,7 @@ workflow token, so CI doesn't run on it until a maintainer closes and reopens it
 | `hero-{light,dark}.webp` | The Overview screen as a flat cutout, with two floating status cards | `compose.mjs` |
 | `features-{light,dark}.webp` | The bento grid: six tiles, each a crop of one real card (the website's enroll page) | `compose.mjs` |
 | `feature-<name>-{light,dark}.webp` | One tile per README feature, in the bento's style: `devices`, `enroll`, `configurations`, `remote`, `apps` and `rollout` | `compose.mjs` |
+| `page-<name>-{light,dark}.webp` | One whole console page per picture in the docs, as `PAGES` in the script lists them | `pages.mjs` |
 | `how-it-works-{light,dark}.svg` | A configuration change travelling from "Save and apply" to a device; loops (6.15 s) | `compose.mjs` (raster parts) + `svg/howitworks.py` |
 | `architecture-{light,dark}.svg` | The system diagram | `svg/architecture.py` |
 
@@ -54,7 +59,9 @@ The steps, in `generate.sh`:
 2. **`compose.mjs`** lays out the hero, the bento and the feature tiles in HTML and encodes them as WebP. It also
    renders the two "How it works" parts, the console panel and the phone, tilted toward each other with CSS 3D, and
    measures where the line attaches (`.cache/parts/`).
-3. **`svg/build.py`** writes the three SVGs. `svg/kit.py` has the shared pieces: outlined text, the console's colour
+3. **`pages.mjs`** shoots the whole pages the docs show, from the same build and sample data. It also runs alone, to
+   redo or add one: `node pages.mjs enroll`.
+4. **`svg/build.py`** writes the three SVGs. `svg/kit.py` has the shared pieces: outlined text, the console's colour
    tokens, its status components (StatusDot, StatusPill, Card) drawn as vectors, the engraved background grid and a
    keyframe helper.
 

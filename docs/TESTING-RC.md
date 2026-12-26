@@ -1,6 +1,6 @@
 # Testing a release candidate
 
-<sub>[← README](../README.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Releasing](../RELEASING.md)</sub>
+<sub>[← README](../README.md) · [Updating](UPDATING.md) · [Operations](OPERATIONS.md) · [Releasing](../RELEASING.md)</sub>
 
 Before each feature release, a release candidate `vX.Y.0-rc.N` goes out as a GitHub pre-release for testing on real
 devices. It is built and signed like the release. Its testing issue, "Testing vX.Y.0", lists the checks for that
@@ -14,8 +14,8 @@ release and collects the reports.
 
 ## Get the release candidate
 
-Before you update an existing server, follow the steps for the release in [Upgrading](UPGRADING.md#version-notes),
-under **Unreleased** until the release is out: the release candidate needs them too.
+Before you update an existing server, follow the steps for the release in the [version
+notes](UPGRADING.md#version-notes), under **Unreleased** until the release is out: the release candidate needs them too.
 
 The console's What's new is empty on a release candidate: the notes come with the release.
 

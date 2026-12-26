@@ -1,22 +1,16 @@
-# Console users and roles
+# Accounts
 
-<sub>[← README](../README.md) · [Deploy](../DEPLOY.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · **Users and roles** · [Devices](DEVICES.md) · [Configurations](CONFIGURATIONS.md) · [Kiosk mode](KIOSK.md) · [Structure](../STRUCTURE.md) · [Contributing](../CONTRIBUTING.md) · [Releasing](../RELEASING.md)</sub>
+<sub>[← README](../README.md) · **Accounts** · [Roles](ROLES.md)</sub>
 
-Open **Settings → Users & roles** (`/settings#users`). The section needs the server and console from the same
-release; it uses the existing database tables and needs no schema migration or agent update.
+<a id="console-users-and-roles"></a>Each person who uses the console has an account, with a [role](ROLES.md) that says what they can do. Open
+**Settings → Users & roles** (`/settings#users`).
 
-## Who can manage accounts
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="readme/page-users-dark.webp">
+  <img src="readme/page-users-light.webp" alt="Users and roles: the accounts, each with its role and what it can reach, and a New user button">
+</picture>
 
-Super-admins and organization admins can create, edit and delete accounts within the server's existing organization
-boundaries.
-
-The section and its Settings navigation link appear only for account administrators: a role with the `settings`
-permission alone does not grant account administration. The server reports administration capabilities through
-`GET /rest/private/users/management`; the console does not assume an admin role ID.
-
-## Accounts
-
-### Create or edit an account
+## Create or edit an account
 
 Create an account with a unique login, a password, a role and optionally a name and email. The console asks for a
 password of at least 8 characters, as Change password does.
@@ -31,7 +25,7 @@ password, on the server too.
 API clients send its MD5 (hex) as `oldPassword` in the body of `PUT /rest/private/users` or
 `DELETE /rest/private/users/other/{id}`.
 
-### Limit what an account reaches
+## Limit what an account reaches
 
 Access can cover all devices/configurations, or selected device groups/configurations. A restricted list with nothing
 selected grants access to none, and a new account starts that way.
@@ -43,7 +37,7 @@ Nobody but a super-admin can give access they don't have themselves: the "All" o
 limited to a selection. An account that reaches more than you do is marked "Beyond your access" and can't be opened,
 edited, deleted or signed in as.
 
-### Accounts you can't change here
+## Accounts you can't change here
 
 - Your own account cannot be edited or deleted here; change your password in **Settings**.
 - Only a super-admin can edit or delete a super-admin account. The console shows no Delete button for super-admin
@@ -51,30 +45,29 @@ edited, deleted or signed in as.
 
 The console submits explicit account fields only, never account secrets or role permission objects.
 
-## Roles
+## Who can manage accounts
 
-### Who can manage roles
+Super-admins and organization admins can create, edit and delete accounts within the server's existing organization
+boundaries.
 
-| Installation | Who manages roles |
-|---|---|
-| Single-customer | An organization admin or super-admin can create roles and choose their permissions. |
-| Multi-customer | Global role management is reserved for super-admins. Organization admins can still assign the available roles to accounts in their organization. |
+The section and its Settings navigation link appear only for account administrators: a role with the `settings`
+permission alone does not grant account administration. The server reports administration capabilities through
+`GET /rest/private/users/management`; the console does not assume an admin role ID.
 
-### What the role editor allows
-
-The role editor lists only editable roles. The built-in organization-admin and super-admin roles are protected on the
-server, including against direct API calls.
-
-Only permission IDs from the server's assignable permission list are accepted, and an organization admin can add only
-permissions their own role holds.
-
-A role assigned to any account cannot be deleted: reassign the accounts first. Role and permission changes are
-transactional and recorded in the audit log. Role descriptions survive list/edit/save round trips.
-
-Permission checks run on every server request. An open console refreshes its role when the tab becomes visible again
-or the page is reloaded, as in v0.4.0.
+The section needs the server and console from the same release; it uses the existing database tables and needs no schema
+migration or agent update.
 
 ## Related
 
 [Sign-in limits](SERVER_SECURITY.md#sign-in-limits) per browser, address and account, and the [audit
 log](OPERATIONS.md#server-logs) of who did what, and from where.
+
+**Next:** [Roles](ROLES.md)
+
+## On other pages
+
+These sections moved. Old links to them land here.
+
+<a id="roles"></a>[Roles](ROLES.md) ·
+<a id="who-can-manage-roles"></a>[Who can manage roles](ROLES.md#who-can-manage-roles) ·
+<a id="what-the-role-editor-allows"></a>[What the role editor allows](ROLES.md#what-the-role-editor-allows)

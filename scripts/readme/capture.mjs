@@ -8,37 +8,16 @@
 // The sample versions are overridden for the README (versions.mjs); a page that still shows an old one fails.
 import fs from 'node:fs';
 import path from 'node:path';
-import { fx, appsFx, newContext, startServer, DIST } from '../shots/harness.mjs';
+import { startServer, DIST } from '../shots/harness.mjs';
 import { SHOTS, THEMES, launch, closeBrowser } from './common.mjs';
-import { applyReadmeVersions, STALE } from './versions.mjs';
-
-applyReadmeVersions(fx, appsFx); // README-only sample versions (see versions.mjs)
-
-if (!fs.existsSync(path.join(DIST, 'index.html'))) {
-  console.error('web/dist not found: run `npm run build` in web/ first (or ./generate.sh --build).');
-  process.exit(1);
-}
+import { openConsole } from './console.mjs';
 
 const cards = {};
 
 // Whole screens: the Overview for the hero, the rest for the README's feature tiles (compose.mjs FEATURES).
 const SCREENS = [['overview', '/'], ['devices', '/devices'], ['apps', '/apps']];
 
-async function open(browser, theme, route, height) {
-  const ctx = await newContext(browser, fx.user, { theme, viewport: { width: 1440, height }, deviceScaleFactor: 2, blockGoogleFonts: true });
-  const page = await ctx.newPage();
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(base + route, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('.v2-shell', { timeout: 15000 });
-  await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
-  await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(1000);
-  if (errors.length) throw new Error(`${route}: ${errors.join('; ')}`);
-  const stale = (await page.evaluate(() => document.body.innerText)).match(STALE);
-  if (stale) throw new Error(`${route}: shows the fixtures' own version ${stale[0]} (extend versions.mjs)`);
-  return { ctx, page };
-}
+const open = (browser, theme, route, height) => openConsole(browser, base + route, { theme, height });
 
 /** Page-coordinate box of the card (rounded, bordered ancestor) that holds the heading with exactly `title`. */
 function cardBox(page, title) {

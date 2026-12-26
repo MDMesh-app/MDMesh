@@ -73,18 +73,30 @@ export interface UpdateStatus {
   release: { notes: string | null; url: string | null; publishedAt: string | null } | null;
 }
 
+/** What /update/status answers a caller with neither a session nor the recovery token (0.7.0 on; older ones answer
+ *  everyone in full): the running version and the last run's progress, while it runs and for 15 minutes after it
+ *  ends, without its error. A Docker update recreates the server, so an open console gets this until it signs in again. */
+export interface PublicStatus {
+  view: 'public';
+  applySupported?: boolean;
+  current: string;
+  apply: Omit<ApplyState, 'error'> | null;
+}
+
+export const isPublic = (s: UpdateStatus | PublicStatus | null): s is PublicStatus => !!s && 'view' in s && s.view === 'public';
+
 /** Phases that mean an apply has settled and the UI should stop spinning. */
 export const APPLY_TERMINAL = ['done', 'rolled_back', 'failed'];
 export const isApplyTerminal = (p?: string | null): boolean => !!p && APPLY_TERMINAL.includes(p);
 
-export async function getUpdateStatus(): Promise<UpdateStatus | null> {
+export async function getUpdateStatus(): Promise<UpdateStatus | PublicStatus | null> {
   try {
     const r = await fetch('/update/status', {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!r.ok) return null;
-    return (await r.json()) as UpdateStatus;
+    return (await r.json()) as UpdateStatus | PublicStatus;
   } catch {
     return null; // supervisor not reachable (e.g. dev without the stack) → no banner
   }

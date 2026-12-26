@@ -133,7 +133,7 @@ start_container() {
 # written, for the next run (CI keeps the directory with actions/cache, so a warm guest rarely needs Maven Central).
 # Copied with `docker cp`, never mounted; the kill-point containers inherit it from the snapshot. Both directions are
 # best-effort: a seed that fails leaves the guest to download everything, and a save that fails leaves the directory
-# as it was, without the marker. T2_M2_SAVE=0 seeds but never saves (CI: the directory came from an exact cache hit).
+# as it was, without the marker. T2_M2_SAVE=0 seeds but never saves (CI: off main, or after an exact cache hit).
 M2_GUEST=/root/.m2/repository
 M2_SEEDED=""; M2_SAVED=""
 m2_seed() {
@@ -246,7 +246,8 @@ prepare_checkout() {   # prepare_checkout SHA
 # Returns the installer's exit code (0 after a kill: the kill point itself succeeded). With OMIT_PORT=1 / OMIT_BASE_URL=1
 # the command leaves HTTP_PORT / BASE_URL out, as a re-run or upgrade may: the installer must keep the port and the base
 # URL the install has. INSTALL_GITHUB_REPO / INSTALL_GITHUB_TOKEN, when set, are passed as GITHUB_REPO / GITHUB_TOKEN.
-# MDMESH_ALLOW_HTTP=1 is passed too (the rig's base URL is http://), except with ALLOW_HTTP=0.
+# REPLACE_DATA (yes: Erase), when set, is passed as it is. MDMESH_ALLOW_HTTP=1 is passed too (the rig's base URL is
+# http://), except with ALLOW_HTTP=0.
 run_install() {
   local label=$1 point=${2:-} rc=0 t0 port=$T2_HTTP_PORT url=$T2_BASE_URL shown=""
   local -a gh=()
@@ -255,11 +256,12 @@ run_install() {
   [ "${ALLOW_HTTP:-1}" != 1 ] || shown+="MDMESH_ALLOW_HTTP=1 "
   if [ -n "${INSTALL_GITHUB_REPO+x}" ]; then gh+=(-e "T2_GITHUB_REPO=$INSTALL_GITHUB_REPO"); shown+="GITHUB_REPO=$INSTALL_GITHUB_REPO "; fi
   if [ -n "${INSTALL_GITHUB_TOKEN+x}" ]; then gh+=(-e "T2_GITHUB_TOKEN=$INSTALL_GITHUB_TOKEN"); shown+="GITHUB_TOKEN=… "; fi
+  [ -z "${REPLACE_DATA:-}" ] || shown+="REPLACE_DATA=$REPLACE_DATA "
   t0=$(date +%s)
   log "install [$label]${point:+ (kill at $point)}: sudo ${url:+BASE_URL=$url }${port:+HTTP_PORT=$port }${shown}./setup.sh --native -y"
   # Bounded: a hung install must end in a failure with logs, not run into the CI job timeout.
   timeout "${T2_STEP_TIMEOUT:-3600}" docker exec -e T2_BASE_URL="$url" -e T2_HTTP_PORT="$port" \
-    -e T2_ALLOW_HTTP="${ALLOW_HTTP:-1}" "${gh[@]}" "$CTR" \
+    -e T2_ALLOW_HTTP="${ALLOW_HTTP:-1}" -e T2_REPLACE_DATA="${REPLACE_DATA:-}" "${gh[@]}" "$CTR" \
     bash /t2/guest.sh install "/t2/out/$label.out" ${point:+"$point"} > "$OUT/$label.result" 2>&1 || rc=$?
   [ "$rc" -ne 124 ] || echo "T2 install timed out after ${T2_STEP_TIMEOUT:-3600}s" >> "$OUT/$label.result"
   docker cp "$CTR:/t2/out/$label.out" "$OUT/$label.out" > /dev/null 2>&1 || true

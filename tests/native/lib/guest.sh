@@ -7,8 +7,8 @@
 #   install <out> [kill-point]     the documented command, as t2user: `sudo BASE_URL=… HTTP_PORT=… ./setup.sh --native -y`
 #                                  (T2_BASE_URL, T2_HTTP_PORT from the environment; an empty one leaves BASE_URL or
 #                                  HTTP_PORT out; T2_GITHUB_REPO / T2_GITHUB_TOKEN, when set, add GITHUB_REPO= /
-#                                  GITHUB_TOKEN=), output to <out>. With a kill point,
-#                                  SIGKILLs the installer's process group when the point is reached (see KILL POINTS).
+#                                  GITHUB_TOKEN=, and T2_REPLACE_DATA adds REPLACE_DATA=), output to <out>. With a kill
+#                                  point, SIGKILLs the installer's process group when the point is reached (see KILL POINTS).
 #   update-release <sha> <version> [rig-key]  a signed release v<version> of <sha> that `./setup.sh --update` finds (a
 #                                  local origin, a throwaway release key committed into the checkout, a curl stub for
 #                                  the manifest); with rig-key the release itself carries that key too
@@ -19,6 +19,11 @@
 #   pg-read-only on|off            every new PostgreSQL session read-only (on) or not (off), so that a write the
 #                                  installer makes fails where it makes it
 #   pg-hold-template on|off        a session held open on template1 (on), so CREATE DATABASE fails, or none (off)
+#   fail-dump on|off               every pg_dump fails after a few bytes (a stub in /usr/local/bin), or works again
+#   dumps                          the names in the backups directory, half-written ones too, comma-separated
+#   dump-has <text>                "yes" when the newest pre-upgrade dump restores to SQL holding <text>, else "no"
+#   release-state                  the installed release: its version and a fingerprint of its ROOT.xml, Tomcat, webapps,
+#                                  supervisor code and units (owners, modes, contents)
 #   out-holders <file>             how many processes still have <file> open
 #   update-locked <out> <repo>     the same update while another updater holds the install's update lock
 #   update-lock                    the update lock (the checkout's .update.lock): its owner and mode, then "free" when no
@@ -98,14 +103,14 @@ KILL_POINTS=(
   # mid console build (npm ci / tsc / vite)
   "npm|· npm ci + vite build|npm_running|1|✓ npm ci + vite build"
   # while systemd stops the old server (the installer waits in `systemctl stop`; hold_stop keeps it there)
-  "stopping-server|▸ Tomcat 9 + app deploy|server_deactivating|0|· HTTP port set to"
+  "stopping-server|▸ Backing up the database|server_deactivating|0|pg_dump written"
+  # during the pre-upgrade pg_dump (hold_at keeps it there), nothing written yet
+  "backup|▸ Backing up the database|held|0|pg_dump written"
+  # the dump written, before the deploy's first write: heal_trees' chown -R (hold_at keeps it there)
+  "dumped|pg_dump written|held|0|· HTTP port set to"
   # server.xml rewritten, webapps about to be replaced
   "mid-deploy|· HTTP port set to||0|server + console deployed"
-  # new code + ROOT.xml in place, no pre-upgrade dump yet
-  "deployed|server + console deployed||0|pg_dump written"
-  # during the pre-upgrade pg_dump
-  "backup|▸ Backing up the database before upgrading||0|pg_dump written"
-  # supervisor files and unit being rewritten
+  # new code + ROOT.xml in place, supervisor files and unit being rewritten
   "supervisor|▸ Updater supervisor||0|▸ Starting the server"
   # the new server booting (Liquibase migrations)
   "migrating|▸ Starting the server|server_booting|3|✓ database schema ready"
@@ -140,6 +145,39 @@ release_stop() {
   systemctl daemon-reload
 }
 
+# hold_at POINT / held / release_hold: a stub in /usr/local/bin, first on the installer's PATH, stops the run at POINT for
+# up to 120 s (then the too-late line fails it): in the middle of pg_dump, or at heal_trees' chown -R, before it runs.
+HELD=/run/t2-held
+hold_at() {
+  local cmd=pg_dump when='*' out=PGDMP
+  if [ "$1" = dumped ]; then cmd='chown'; out=; when="\"-R mdmesh:mdmesh $CATALINA\""; fi
+  rm -f "$HELD"
+  printf '#!/bin/sh\ncase "$*" in %s) printf "%s"; touch %s; exec sleep 120 ;; esac\nexec /usr/bin/%s "$@"\n' \
+    "$when" "$out" "$HELD" "$cmd" > "/usr/local/bin/$cmd"
+  chmod 755 "/usr/local/bin/$cmd"
+}
+held() { [ -e "$HELD" ]; }
+release_hold() { rm -f "$HELD" /usr/local/bin/pg_dump /usr/local/bin/chown; }
+
+cmd_fail_dump() {
+  if [ "$1" = off ]; then rm -f /usr/local/bin/pg_dump; return; fi
+  printf '#!/bin/sh\nprintf PGDMP\necho "pg_dump: error: t2: the dump fails" >&2\nexit 1\n' > /usr/local/bin/pg_dump
+  chmod 755 /usr/local/bin/pg_dump
+}
+cmd_dumps() { { ls -A "$BASE_DIR/backups" 2>/dev/null || true; } | paste -sd, -; }
+cmd_dump_has() {
+  local f
+  f=$(find "$BASE_DIR/backups" -name 'mdmesh-pre-upgrade-*.dump' | sort | tail -n 1)
+  if [ -n "$f" ] && pg_restore -f - "$f" | grep -F -- "$1" > /dev/null; then echo yes; else echo no; fi
+}
+cmd_release_state() {
+  echo "$(cat /etc/mdmesh/installed-version 2>/dev/null || sup_param CURRENT_VERSION)" "$(
+    { find "$ROOT_XML" "$CATALINA/conf/server.xml" "$CATALINA/bin" "$CATALINA/lib" "$CATALINA/webapps" "$BASE_DIR/supervisor" \
+        "$BASE_DIR/files/agent.apk" /etc/mdmesh/supervisor.env /etc/systemd/system/mdmesh-*.service \
+        -type f ! -path '*/apk/*' ! -name '*.json' \
+        -exec stat -c '%U %a %n' {} + -exec md5sum {} + 2>/dev/null || true; } | sort | md5sum | cut -c1-16)"
+}
+
 cmd_kill_points() { local p; for p in "${KILL_POINTS[@]}"; do printf '%s\n' "${p%%|*}"; done; }
 
 # The pgid of the installer (the oldest process running install-native.sh), or nothing.
@@ -161,11 +199,15 @@ cmd_install() {
   [ "${T2_ALLOW_HTTP:-1}" != 1 ] || env_args+="MDMESH_ALLOW_HTTP=1 "   # the rig's lab URL is http://
   [ -z "${T2_GITHUB_REPO+x}" ] || env_args+="GITHUB_REPO='$T2_GITHUB_REPO' "
   [ -z "${T2_GITHUB_TOKEN+x}" ] || env_args+="GITHUB_TOKEN='$T2_GITHUB_TOKEN' "
+  [ -z "${T2_REPLACE_DATA:-}" ] || env_args+="REPLACE_DATA='$T2_REPLACE_DATA' "
   if [ -n "$point" ]; then
     for spec in "${KILL_POINTS[@]}"; do [ "${spec%%|*}" = "$point" ] && break; spec=""; done
     [ -n "$spec" ] || { echo "unknown kill point: $point (known: $(cmd_kill_points | tr '\n' ' '))" >&2; return 2; }
     IFS='|' read -r _ marker cond delay late <<< "$spec"
-    if [ "$point" = stopping-server ]; then hold_stop; trap release_stop EXIT; fi
+    case "$point" in
+      stopping-server) hold_stop; trap release_stop EXIT ;;
+      backup|dumped) hold_at "$point"; trap release_hold EXIT ;;
+    esac
   fi
   : > "$out"
   # The user's shell: a login shell of the sudo user in the checkout, running the documented command. setsid gives the
@@ -522,7 +564,7 @@ cmd_collect() {
 
 cmd=${1:?usage: guest.sh <subcommand> ...}; shift
 case "$cmd" in
-  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|pg-read-only|pg-hold-template|out-holders|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|new-devices|dup-config|db-login|deployed|port|error-valves|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
+  clone|checkout|install|update-release|update|update-locked|update-lock|pg-start|pg-read-only|pg-hold-template|fail-dump|dumps|dump-has|release-state|out-holders|move-clone|decline|admin-temp-password|secrets|settings|set-token|set-proxy|counts|new-devices|dup-config|db-login|deployed|port|error-valves|base64-flag|tomcat|plant-extras|extras|block-apache|old-jars|tc-break|tc-files|initialized|units|state|collect|install-log|mark-install-log) "cmd_${cmd//-/_}" "$@" ;;
   kill-points) cmd_kill_points ;;
   *) echo "unknown subcommand: $cmd" >&2; exit 2 ;;
 esac

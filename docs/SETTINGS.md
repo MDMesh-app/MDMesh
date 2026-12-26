@@ -32,7 +32,7 @@ there. A hand-edited `GITHUB_REPO` also needs `GITHUB_REPO_FROM=setting`, or the
 | `BASE_URL` | `.env`; native: env or prompt → `ROOT.xml` | none | Public address of the server ([rules](#base-url-and-hostname-rules)). Open the console there to make enrollment QR codes: a code carries the address the console is open at, and Enroll warns when that isn't `BASE_URL`. |
 | `AGENT_ADDRESSES` | `.env`; native env → `ROOT.xml` `agent.addresses` | empty: `BASE_URL` only | Up to 2 more addresses devices may use to reach this server, comma-separated ([more](#agent_addresses)). |
 | `HTTP_PORT` | native env | current port; fresh install `8080` | Tomcat's HTTP port. |
-| `REPLACE_DATA` | native env | asks; `-y`: keep | `yes` erases existing data on a re-run. |
+| `REPLACE_DATA` | native env | asks; `-y`: keep | `yes` erases existing data on a re-run, after a dump to `/opt/mdmesh/backups/`. |
 | `DB_PASSWORD`, `HASH_SECRET` | `.env`; native: `ROOT.xml` | generated | Don't change them: the database keeps its original password, and a new `HASH_SECRET` breaks devices running the legacy launcher (MDMesh agents don't use it). |
 | `SERVER_JWT_SECRET` | `.env`; native: `ROOT.xml` `jwt.secretkey` | generated | API token signing key ([details](SERVER_SECURITY.md#api-signing-key-jwt)). |
 | `SERVER_JAVA_OPTS` | `.env` (native: `JAVA_OPTS` in a `systemctl edit mdmesh-server` drop-in) | empty | Extra JVM flags, e.g. `-Xmx1g`. The server always adds `-XX:-UseBASE64Intrinsics` after them (CVE-2026-114938, OpenJDK). A quick start set up before v0.3.2 needs a line in its compose file first ([Older installs](OPERATIONS.md#older-installs)). |

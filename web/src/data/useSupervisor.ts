@@ -12,7 +12,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { getUpdateStatus, isApplyTerminal, type UpdateStatus } from '../api/updates';
+import { compareVersions } from './releaseNotes';
+import { getUpdateStatus, isApplyTerminal, isPublic, type PublicStatus, type UpdateStatus } from '../api/updates';
 
 /** Poll cadence while an apply runs (as the the v0.3 console's UpdateBanner). */
 const APPLY_POLL_MS = 3000;
@@ -25,6 +26,21 @@ export const applyRunning = (s: UpdateStatus | null | undefined): boolean =>
  *  deciding whether to, right after a run). */
 const busy = (s: UpdateStatus | null): boolean =>
   applyRunning(s) || ['pending', 'running'].includes(s?.supervisorUpdate?.state ?? '');
+
+/** A public answer (the session ended: a Docker update recreates the server) moves the last status on by what it
+ *  carries: the version and the run. A new version at the latest release leaves nothing on offer; below it (a Roll
+ *  back), the release it left is offered again, as the supervisor does. The same run keeps its error; another
+ *  replaces it. A finished run it no longer shows (15 minutes on) stays; one still running gives way. */
+function withRun(last: UpdateStatus | null, x: PublicStatus): UpdateStatus | null {
+  if (!last) return null;
+  const a = x.apply, l = last.apply;
+  const v = x.current;
+  const above = (r: string) => !!v && compareVersions(r, v) > 0;
+  const moved = { current: v, updateAvailable: !!last.latest && above(last.latest), blocked: null, blockedCode: null };
+  const s = !v || v === last.current ? last : { ...last, ...moved, missedSecurity: last.missedSecurity?.filter(above) };
+  if (l && isApplyTerminal(l.phase) && (!a || a.startedAt < l.startedAt)) return s;
+  return { ...s, apply: !a ? null : l?.startedAt === a.startedAt ? { ...l, ...a } : { ...a, error: null } };
+}
 
 export interface SupervisorState {
   /** Last good status (kept while the supervisor is briefly unreachable during an apply). */
@@ -80,9 +96,10 @@ export function SupervisorProvider({ children }: { children: ReactNode }) {
     const id = ++seq.current;
     const x = await getUpdateStatus();
     if (!on.current || id !== seq.current) return;
-    if (x) {
-      last.current = x;
-      setStatusState(x);
+    const s = isPublic(x) ? withRun(last.current, x) : x;
+    if (s) {
+      last.current = s;
+      setStatusState(s);
     }
     setReachable(!!x);
     setLoaded(true);

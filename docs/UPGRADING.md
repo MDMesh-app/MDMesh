@@ -40,7 +40,8 @@ Say this server runs 0.5.0, 0.5.1 fixed a security issue, and 0.6.0 is on offer.
 - Settings → Updates names the releases and links their notes.
 
 The list is the signed manifest's `securityReleases` (every release whose changelog has a Security section), read only
-from a manifest that verified; the supervisor reports the skipped ones as `missedSecurity` in `/update/status`.
+from a manifest that verified; the supervisor reports the skipped ones as `missedSecurity` in `/update/status` (signed
+in, or with the recovery token).
 
 Installing the offered release brings those fixes. It needs a 0.5.0 or later supervisor and releases from 0.5.0 on, so
 a 0.4.x server sees no warning on its way to 0.5.0.
@@ -56,7 +57,8 @@ console's server-update card, then **Update server and console**. A failed updat
 
 Once `/backups/auto.json` exists (the Settings switch, or any failed or rolled-back update, creates it), it wins over
 `AUTO_UPDATE`; change it in Settings. A release that failed, or that you rolled back from, is never applied
-automatically again (`autoSkipped` in `/update/status`). **Update** still applies it by hand.
+automatically again (`autoSkipped` in `/update/status`, signed in or with the recovery token). **Update** still applies
+it by hand.
 
 ### What an update runs
 
@@ -189,9 +191,16 @@ again to finish.
 
 ### A run without --update
 
-Run without `--update` (`sudo ./setup.sh --native`), the installer asks you to type `yes`, then for the base URL and the
-port, then to choose **Keep** (the default) or **Erase** (type `ERASE`). Keep runs migrations and leaves all data and
-the enrollment secret alone, after a `pg_dump` to `/opt/mdmesh/backups/` ([restore](RECOVERY.md#backups-and-restore)).
+Run without `--update` (`sudo ./setup.sh --native`), the installer asks you to type `yes`, then for the base URL and
+the port, then to choose **Keep** (the default) or **Erase** (type `ERASE`). Keep runs migrations and leaves all data
+and the enrollment secret alone. Erase starts from an empty database.
+
+### The backup before an update
+
+Every run over existing data, Erase included, stops the server and writes a `pg_dump` to `/opt/mdmesh/backups/`
+([restore](RECOVERY.md#backups-and-restore)) before it changes the install. If the backup fails, nothing is updated or
+erased, and the server is started again if it was running (the installer says so when it isn't). The updater supervisor
+stays stopped until a re-run finishes. Fix the cause, such as a full disk, and run the installer again.
 
 ### What carries over
 
@@ -291,6 +300,12 @@ From 0.6.x, in this order:
   that file's postgres line is PostgreSQL 18, which does not start on a PostgreSQL 14 volume: copy the `cloudflared`
   line only. `scripts/pg-upgrade-18.sh` writes the postgres line when it moves the database; once it has, a later
   release's `postgres:18.x` line can be copied again.
+- **`/update/status` shows the details only to signed-in users.** Without a session it answers the running version and
+  an update's progress, without errors, the rollback state or missed releases.
+
+  A script or monitor that reads it without a session sends the recovery token in an `X-Recovery-Token` header. Read
+  the token with `docker compose exec supervisor cat /backups/recovery.token`, or on a native install with
+  `sudo cat /opt/mdmesh/supervisor/recovery.token`.
 - **New: the edge's access log**, off until you turn it on ([OPERATIONS, Access log](OPERATIONS.md#access-log)). A
   quick start keeps the compose file it was set up with: on one from before 0.7.0, add the two `EDGE_ACCESS_LOG` lines
   ([Older installs](OPERATIONS.md#older-installs)) before you turn it on.
@@ -310,6 +325,9 @@ From 0.6.x, in this order:
 - **Kiosk devices with an unfinished setup wizard leave the kiosk after the agent update**, for 30 to about 45 minutes
   or until their third restart, then return by themselves (devices kiosked over the wizard by agent 0.6.1 or earlier,
   or 0.6.2).
+
+  During the wait the device works as it does outside kiosk, except that a volume lock and the Safe Mode block stay:
+  Android asks for permissions, the kiosk apps can be removed, and Factory reset follows the configuration.
 
   While setup reads unfinished, every restart, even after **Enter kiosk** or **Exit kiosk**, waits again. With an
   agent 0.6.2, its **deferred: setup wizard not finished** outcome stays until the next configuration change or agent

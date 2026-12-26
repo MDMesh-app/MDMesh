@@ -33,9 +33,12 @@ restore](#commands-after-a-restore)
 ### The recovery page
 
 With one-click updates (`APPLY_SUPPORTED=1`), `https://<host>/recovery` shows the update status and a **Roll back**
-button. Signed in as an admin who can update, you need no token.
+button.
 
-If the server is down, use the recovery token instead:
+Signed out, the status is only the running version and an update's progress. Signed in to the console, you see all of
+it, and as an admin who can update, you need no token for **Roll back**.
+
+If the server is down, enter the recovery token instead:
 
 ```bash
 docker compose exec supervisor cat /backups/recovery.token
@@ -169,7 +172,7 @@ Updates and the uninstaller dump the database first:
 |---|---|---|
 | Docker, one-click update | The updater, before each update. A rollback restores it. | [Recovery and rollback](#recovery-and-rollback) |
 | Docker from source | `./setup.sh` (and so `--update`), before it moves the install to another version | `backups/pre-update-<time>-from-<version>.dump` in the clone |
-| Native | The installer, before each upgrade | `/opt/mdmesh/backups/` |
+| Native | The installer, before each upgrade or Erase | `/opt/mdmesh/backups/` |
 | Native | The uninstaller | `/root` |
 
 ### The dump setup.sh takes
@@ -243,8 +246,8 @@ Without a transaction, it stops halfway.
 
 ### Restore a dump on a native install
 
-**Native.** The installer writes a dump before each upgrade, and the uninstaller writes a final one. Both print the
-command below next to the dump.
+**Native.** The installer writes a dump before each upgrade or Erase, and the uninstaller writes a final one. Both
+print the command below next to the dump.
 
 > [!WARNING]
 > Restore **as the `mdmesh` role, never as `postgres`**. A superuser restore runs any function defined in the dump,
@@ -281,10 +284,11 @@ Before you start:
 
 - If an update stopped part way, run it again until it finishes. If it can't finish, look at what its runs printed:
   - If one of them printed `pg_dump written`, follow the steps below.
-  - If none did, this update left no dump: do only step 2, and restore nothing.
-  - Don't go back if the server started between a run that reached `Tomcat 9 + app deploy` and the first
-    `pg_dump written`, for example because the host restarted. The newer release may then have upgraded the database
-    before any dump. Get the update to finish instead.
+  - If none did, the update changed nothing in the install: the old release is still there, so there is nothing to go
+    back from. If its server is stopped, start it with `sudo systemctl start mdmesh-server`. If the installer said the
+    server lacks the new database password, do step 2 instead, and restore nothing.
+  - Both hold only if every run was of 0.7.0 or later. An older installer put the new release in place before it wrote
+    the dump: if one of the runs was older and stopped, don't go back. Get the update to finish instead.
 - The restore needs PostgreSQL 15 or newer.
 
 1. Find the dump from before the update, and note its name:

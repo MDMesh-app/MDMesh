@@ -333,9 +333,9 @@ answers Keep on an upgrade), and so does `--update` over an install. `-v` shows 
 `--reset` is Docker-only, and `--native` ignores it. So is `--allow-downgrade`, except with `--update`, where it lets
 the clone go back to the newest release ([Upgrading](docs/UPGRADING.md#from-source-docker-installs)).
 
-To wipe a native install, choose Erase or set `MDMESH_REPLACE_DATA=yes`. In Docker mode, setup.sh rejects options it
-doesn't know. The older names `BASE_URL`, `HTTP_PORT`, `REPLACE_DATA` and `ASSUME_YES` still work
-([all the answers](#answering-the-questions-in-advance)).
+To wipe a native install, choose Erase or set `MDMESH_REPLACE_DATA=yes`: it backs up the database first. In Docker
+mode, setup.sh rejects options it doesn't know. The older names `BASE_URL`, `HTTP_PORT`, `REPLACE_DATA` and
+`ASSUME_YES` still work ([all the answers](#answering-the-questions-in-advance)).
 
 Pass other settings, such as SMTP and `LEGACY_DEVICE_API`, in the installer's environment
 ([configuration reference](docs/SETTINGS.md#configuration-reference)).

@@ -2,20 +2,24 @@
 // tests/rollback-e2e on the page and the status a real stack served (`node recovery-vm.js PAGE STATUS` prints the
 // update card's title, then its HTML).
 
-/** `html` is recovery.html. /update/status answers `status()`; POST /update/rollback runs `onRollback()` and answers
- *  202. `el(id)` is the element with that id; `settle()` lets the page's fetches finish. */
+/** `html` is recovery.html. /update/status answers `status()` (the whole status or the public view, as the caller
+ *  chooses); POST /update/rollback runs `onRollback()` and answers 202. `el(id)` is the element with that id;
+ *  `settle()` lets the page's fetches finish; `fetches` lists each one's [url, options]; `tick()` polls again. */
 function recoveryVm(html, status, onRollback = () => {}) {
   const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
   const els = {};
   const el = (id) => (els[id] ||= { id, value: '', disabled: false, textContent: '', innerHTML: '', className: '', style: {} });
+  const fetches = [];
   const fetch = async (url, opt) => {
+    fetches.push([url, opt]);
     if (url === '/update/rollback' && opt && opt.method === 'POST') { onRollback(); return { status: 202, json: async () => ({}) }; }
     return { status: 200, json: async () => status() };
   };
   const document = { getElementById: el, body: { setAttribute() {} } };
-  require('vm').runInNewContext(script, { document, fetch, confirm: () => true, setInterval: () => 0 });
+  const page = { document, fetch, confirm: () => true, setInterval: () => 0 };
+  require('vm').runInNewContext(script, page);
   const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
-  return { el, settle };
+  return { el, settle, fetches, tick: () => page.tick() };
 }
 
 module.exports = { recoveryVm };

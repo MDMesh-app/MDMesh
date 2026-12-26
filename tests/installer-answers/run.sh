@@ -1444,7 +1444,7 @@ qs_full MDMESH_NONINTERACTIVE=1 COMPOSE_ENV_FILES="$WORK/other.env"
   || { fail "a headless resume with only MDMESH_NONINTERACTIVE=1 doesn't finish, or COMPOSE_ENV_FILES reaches compose"; show; }
 ok
 # Two at once in one directory (a resume after a hang-up, run twice): the second is refused while the first runs.
-qs_unfinished; flock "$WORK/qs7/mdmesh/.quickstart.lock" sleep 30 & held=$!
+qs_unfinished; flock "$WORK/qs7/mdmesh/.quickstart.lock" sleep 30 > /dev/null 2>&1 & held=$!
 for _ in $(seq 1 50); do ! flock -n "$WORK/qs7/mdmesh/.quickstart.lock" true || { sleep 0.1; continue; }; break; done
 qs_full
 kill "$held" > "$WORK/kill.log" 2>&1 || true; wait "$held" > "$WORK/kill.log" 2>&1 || true
@@ -1467,7 +1467,8 @@ kill "$other_pid" > "$WORK/kill.log" 2>&1 || true; wait "$other_pid" > "$WORK/ki
   || { fail "without flock, a stale PID (no quick start) in .quickstart.lock refuses a resume"; show; }
 ok
 if [ -n "$(command -v ps || true)" ]; then
-qs_unfinished; bash -c 'sleep 60; true' quickstart.sh & qs_pid=$!; echo "$qs_pid" > "$WORK/qs7/mdmesh/.quickstart.lock"
+# Its output goes nowhere: `kill` leaves the inner sleep running, and that would hold open a pipe this suite prints to.
+qs_unfinished; bash -c 'sleep 60; true' quickstart.sh > /dev/null 2>&1 & qs_pid=$!; echo "$qs_pid" > "$WORK/qs7/mdmesh/.quickstart.lock"
 qs_noflock
 kill "$qs_pid" > "$WORK/kill.log" 2>&1 || true; wait "$qs_pid" > "$WORK/kill.log" 2>&1 || true
 { grep -qF "Another quick start is running in $WORK/qs7/mdmesh (PID $qs_pid)" "$WORK/out/e" && grep -qF '.quickstart.lock' "$WORK/out/e" \

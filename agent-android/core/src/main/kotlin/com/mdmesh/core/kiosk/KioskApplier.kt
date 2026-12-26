@@ -15,10 +15,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.withLock
 
 /**
@@ -34,7 +36,8 @@ import kotlinx.coroutines.sync.withLock
  * after kiosk only if the configuration blocks it. [syncSafeMode] is how `config.apply` re-checks it last.
  *
  * The [guard] ([KioskGuard]) is armed before every lock and kept armed while lock task may be active: it is
- * disarmed only once an exit has observed lock task ended and the allowlist empty. [reconcileGuard] makes it match
+ * disarmed only once an exit, or a kiosk's wait for the setup wizard, has observed lock task ended and the allowlist
+ * empty. [reconcileGuard] makes it match
  * the device again whenever the device may have changed under it (boot, an agent update, the kiosk HOME's start, lock
  * task entered or left).
  *
@@ -369,7 +372,9 @@ class KioskApplier(
         if (r is KioskResult.Failed) warn("kiosk HOME claim failed: ${r.reason}; claimed again at the next lock change")
     }
 
-    private fun setupHolds(): Boolean = waitsForSetup() && !enteredThisRun()
+    /** An entry mark that can't be read counts as entered: not held, so the guard stays armed and the kiosk enters. */
+    private fun setupHolds(): Boolean =
+        waitsForSetup() && !runCatching { userSetup.enteredThisRun() }.getOrDefault(true)
 
     /** An exit not superseded by an entry ([supersede] marks those failed): [resumeInterruptedExit] finishes it. */
     private suspend fun exitPending(): Boolean = withContext(io) { journal.pending() }?.failed == false
@@ -490,19 +495,21 @@ class KioskApplier(
 
     /**
      * Makes the guard match the device: armed while a kiosk is saved, lock task is active, or the allowlist is set
-     * (any allowlisted app can start lock task again); disarmed otherwise. Run at boot, after an agent update, when the
-     * kiosk HOME starts, when lock task is entered or left (whatever started or stopped it), after an app is
-     * installed, and by `config.apply`.
+     * (any allowlisted app can start lock task again); disarmed otherwise. A saved kiosk that waits for the setup
+     * wizard with lock task off is outside kiosk: its allowlist is cleared first, and only a clear that took disarms.
+     * Run at boot, after an agent update, when the kiosk HOME starts, when lock task is entered or left (whatever
+     * started or stopped it), after an app is installed, and by `config.apply`.
      */
     suspend fun reconcileGuard(): KioskResult = withContext(io) { mutex.withLock { reconcileGuardLocked() } }
 
     private suspend fun reconcileGuardLocked(): KioskResult {
         val saved = store.load()
+        val held = heldForSetup(saved) && clearedForSetup()
         val allowlist = kiosk.allowedPackages()
         // An allowlist that can't be read (null) is no evidence either way: the guard stays as it is.
-        val wanted = saved != null || isLockTaskActive() || allowlist.orEmpty().isNotEmpty() ||
-            (allowlist == null && guard.armed())
-        if (!wanted) return firstFailure(guarded { settleOutsideKiosk() }, baseline())
+        val wanted = !held && (saved != null || isLockTaskActive() || allowlist.orEmpty().isNotEmpty() ||
+            (allowlist == null && guard.armed()))
+        if (!wanted) return firstFailure(guarded { settleOutsideKiosk() }, baseline(held))
         // With no kiosk saved either, which apps are the kiosk's is unknown: none is let go.
         val known = saved != null || allowlist != null
         return guardFor(saved?.let(::targetOf).orEmpty() + allowlist.orEmpty(), saved?.pinPackage, known)
@@ -542,8 +549,11 @@ class KioskApplier(
 
     /**
      * The launcher's check before it locks a saved kiosk, even one the system locked at boot: true when it waits for
-     * the setup wizard. Then [unlock] stops lock task and HOME is released, under the lock an entry takes: an entry
-     * meanwhile comes after, and locks again. A kiosk the launcher is about to lock is marked entered.
+     * the setup wizard. Then [unlock] stops lock task and, once that reads off ([unlockSeen]), the kiosk is held
+     * ([holdForSetupLocked]), under the lock an entry takes: an entry meanwhile comes after, and locks again. A kiosk
+     * the launcher is about to lock gets the guard armed and its allowlist set again (a wait cleared it), in that
+     * order, and is marked entered. Unlock, wait and hold aren't cancellable: a launcher stopped in between would
+     * leave lock task off with the guard armed. Its cancellation is thrown once the hold is done.
      */
     suspend fun armSetupWait(unlock: suspend () -> Unit = {}): Boolean = withContext(io) {
         // An entry under way locks on purpose, and holds the lock until it is saved.
@@ -551,13 +561,32 @@ class KioskApplier(
         mutex.withLock {
             waitsForSetup().also { waits ->
                 if (waits) {
-                    unlock()
-                    holdForSetupLocked()
-                } else if (store.load() != null) {
-                    markEntered()
+                    withContext(NonCancellable) {
+                        unlock()
+                        if (!unlockSeen()) {
+                            warn("lock task still on after the launcher's stop: its exit settles the guard")
+                        }
+                        holdForSetupLocked()
+                    }
+                } else {
+                    store.load()?.takeUnless { enteredThisRun() }?.let { relockLocked(it) }
                 }
             }
         }
+    }
+
+    /**
+     * Lock task reads off a moment after the launcher's stop returns: waits for it, at most [UNLOCK_WAIT_MS], so the
+     * hold settles the guard now rather than on lock task's exit callback, which can come many seconds late at boot.
+     */
+    private suspend fun unlockSeen(): Boolean =
+        withTimeoutOrNull(UNLOCK_WAIT_MS) { while (isLockTaskActive()) delay(UNLOCK_POLL_MS) } != null
+
+    /** The guard armed first, as [lockIn] does, then the allowlist; marked entered only once that is set. */
+    private suspend fun relockLocked(saved: KioskApplyPayload) {
+        reconcileGuardLocked() // not held now: arms
+        val r = lockTo(saved)
+        if (r == KioskResult.Ok) markEntered() else warn("kiosk allowlist not set before the lock: $r")
     }
 
     /**
@@ -569,11 +598,29 @@ class KioskApplier(
         mutex.withLock { if (!isLockTaskActive()) holdForSetupLocked() } // a locked kiosk: the launcher's check decides
     }
 
+    /**
+     * HOME released, then, with lock task off, the allowlist cleared and the guard settled ([reconcileGuardLocked]).
+     * A lock that still reads on is left to lock task's exit callback, which reconciles too.
+     */
     private suspend fun holdForSetupLocked() {
         if (store.load() == null || enteredThisRun()) return
         warn("kiosk saved but the setup wizard isn't finished: HOME released, the kiosk waits for it")
         home.setClaimEnabled(false)
+        if (!isLockTaskActive()) reconcileGuardLocked()
     }
+
+    /** A saved kiosk held for the setup wizard, lock task off: read first, so a locked kiosk never starts a wait. */
+    private fun heldForSetup(saved: KioskApplyPayload?): Boolean =
+        !isLockTaskActive() && saved != null && setupHolds()
+
+    /**
+     * The allowlist cleared for a kiosk held for the setup wizard, so nothing can lock while the guard is off. True
+     * only when the clear returned Ok (below API 26 the allowlist always reads empty) and nothing reads allowlisted.
+     */
+    private fun clearedForSetup(): Boolean =
+        (kiosk.exit() == KioskResult.Ok && kiosk.allowedPackages().isNullOrEmpty()).also {
+            if (!it) warn("kiosk guard kept: the allowlist wasn't cleared for the setup wait")
+        }
 
     /** Whether a kiosk operation is running now (tests wait for it rather than for a fixed time). */
     val busy: Boolean get() = mutex.isLocked
@@ -619,9 +666,13 @@ class KioskApplier(
         return firstFailure(guarded { disarm(kioskApps) }, baseline())
     }
 
-    /** [KioskGuard.settleBaseline], only with no kiosk saved, lock task off, and the allowlist read and empty. */
-    private suspend fun baseline(): KioskResult {
-        val outside = store.load() == null && !isLockTaskActive() && kiosk.allowedPackages()?.isEmpty() == true
+    /**
+     * [KioskGuard.settleBaseline], only with no kiosk saved (or one [held] for the setup wizard), lock task off, and
+     * the allowlist read and empty.
+     */
+    private suspend fun baseline(held: Boolean = false): KioskResult {
+        val outside = (held || store.load() == null) && !isLockTaskActive() &&
+            kiosk.allowedPackages()?.isEmpty() == true
         return if (outside) guarded { settleBaseline() } else KioskResult.Ok
     }
 
@@ -726,6 +777,8 @@ class KioskApplier(
 
     companion object {
         private const val TAG = "KioskApplier"
+        internal const val UNLOCK_WAIT_MS = 2_000L
+        private const val UNLOCK_POLL_MS = 50L
 
         /** [exit]'s reason when the kiosk it was asked for was replaced before it ran: nothing was changed. */
         const val EXIT_SUPERSEDED = "kiosk replaced before the exit ran"

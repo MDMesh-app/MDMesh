@@ -29,6 +29,10 @@ secure.enrollment=0
 # MQTT broker. The MDMesh agent never uses them; 0 or empty answers them with 404.
 legacy.device.api=0
 
+# 1 turns on Swagger (/rest/swagger.json and /rest/swagger.yaml, still requiring authentication).
+# 0 or empty answers them with 404.
+swagger.enabled=0
+
 # A hash secret used for validating the device IDs provided by requests
 # from devices
 hash.secret=changeme-C3z9vi54

@@ -20,6 +20,7 @@ rm -f /opt/mdmesh/initialized.txt
 : "${DB_PASSWORD:?DB_PASSWORD is required}"
 : "${SECURE_ENROLLMENT:=0}"
 : "${LEGACY_DEVICE_API:=0}"
+: "${SWAGGER_ENABLED:=0}"
 : "${SMTP_HOST:=}"
 : "${SMTP_PORT:=25}"
 : "${SMTP_FROM:=mdm@localhost}"
@@ -125,8 +126,8 @@ cat > "$_root_xml_tmp" <<EOF
                value="com.hmdm.plugins.devicelog.persistence.postgres.DeviceLogPostgresPersistenceConfiguration"/>
     <Parameter name="role.orgadmin.id" value="2"/>
 
-    <Parameter name="swagger.host"      value=""/>
-    <Parameter name="swagger.base.path" value="/rest"/>
+    <!-- Swagger (/rest/swagger.{json,yaml}): off unless 1; auth-filtered even when on. -->
+    <Parameter name="swagger.enabled"   value="$(xml_attr "${SWAGGER_ENABLED}")"/>
 
     <Parameter name="initialization.completion.signal.file" value="/opt/mdmesh/initialized.txt"/>
     <Parameter name="aapt.command" value="aapt"/>

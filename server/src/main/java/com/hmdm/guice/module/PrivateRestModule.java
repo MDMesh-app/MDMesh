@@ -22,21 +22,39 @@
 
 package com.hmdm.guice.module;
 
-import com.google.inject.Scopes;
 import com.google.inject.servlet.ServletModule;
+import com.hmdm.HMDMApplication;
 import com.hmdm.rest.filter.PrivateIPFilter;
 import com.hmdm.rest.resource.*;
 import com.hmdm.rest.filter.AuthFilter;
 import com.hmdm.security.jwt.JWTFilter;
 
+import javax.servlet.ServletContext;
+
 public class PrivateRestModule extends ServletModule {
+    private final ServletContext context;
+
     public PrivateRestModule() {
+        this(null);
+    }
+
+    public PrivateRestModule(ServletContext context) {
+        this.context = context;
     }
 
     protected void configureServlets() {
         this.filter("/rest/private/*").through(JWTFilter.class);
         this.filter("/rest/private/*").through(AuthFilter.class);
         this.filter("/rest/private/*").through(PrivateIPFilter.class);
+        ServletContext servletContext = this.context != null ? this.context : this.getServletContext();
+        if (HMDMApplication.isSwaggerEnabled(servletContext)) {
+            this.filter("/rest/swagger.json", "/rest/swagger.json/*", "/rest/swagger.yaml", "/rest/swagger.yaml/*")
+                    .through(JWTFilter.class);
+            this.filter("/rest/swagger.json", "/rest/swagger.json/*", "/rest/swagger.yaml", "/rest/swagger.yaml/*")
+                    .through(AuthFilter.class);
+            this.filter("/rest/swagger.json", "/rest/swagger.json/*", "/rest/swagger.yaml", "/rest/swagger.yaml/*")
+                    .through(PrivateIPFilter.class);
+        }
         this.bind(DeviceResource.class);
         this.bind(GroupResource.class);
         this.bind(ConfigurationResource.class);

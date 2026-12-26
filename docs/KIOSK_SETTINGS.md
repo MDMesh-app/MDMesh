@@ -1,6 +1,6 @@
 # Kiosk settings
 
-<sub>[← README](../README.md) · [Set up a kiosk](KIOSK.md) · **Kiosk settings** · [Leaving kiosk mode](KIOSK_EXIT.md) · [Kiosk problems](KIOSK_PROBLEMS.md)</sub>
+<sub>[← README](../README.md) · [Set up kiosk mode](KIOSK.md) · **Kiosk settings** · [Leaving kiosk mode](KIOSK_EXIT.md) · [Kiosk problems](KIOSK_PROBLEMS.md)</sub>
 
 These settings are in the **Kiosk** section of a [configuration](CONFIGURATIONS.md), and apply while **Kiosk mode** is
 on. This page also covers what a kiosk changes on the device while it runs. The exit PIN has its own page: [Leaving

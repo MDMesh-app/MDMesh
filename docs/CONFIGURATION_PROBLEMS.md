@@ -56,4 +56,4 @@ Each device shows one of these:
 | **Configurations** | Each card shows how many of its devices are in sync, applying, on too old an agent or not reported yet. After a save the cards update for about two minutes. |
 | **The device page**, **Control** tab | The configuration's status, each setting's result, and the reason a setting failed or was deferred. |
 
-**Next:** [Set up a kiosk](KIOSK.md)
+**Next:** [Set up kiosk mode](KIOSK.md)

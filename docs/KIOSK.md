@@ -1,6 +1,6 @@
-# Set up a kiosk
+# Set up kiosk mode
 
-<sub>[← README](../README.md) · **Set up a kiosk** · [Kiosk settings](KIOSK_SETTINGS.md) · [Leaving kiosk mode](KIOSK_EXIT.md) · [Kiosk problems](KIOSK_PROBLEMS.md)</sub>
+<sub>[← README](../README.md) · **Set up kiosk mode** · [Kiosk settings](KIOSK_SETTINGS.md) · [Leaving kiosk mode](KIOSK_EXIT.md) · [Kiosk problems](KIOSK_PROBLEMS.md)</sub>
 
 <a id="kiosk-mode"></a>Kiosk mode locks a device to the apps you choose. People on the device can't open other apps, and the device comes
 back to the kiosk after a restart. You turn it on in a [configuration](CONFIGURATIONS.md), so every device that uses

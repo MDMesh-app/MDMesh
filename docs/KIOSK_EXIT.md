@@ -1,6 +1,6 @@
 # Leaving kiosk mode
 
-<sub>[← README](../README.md) · [Set up a kiosk](KIOSK.md) · [Kiosk settings](KIOSK_SETTINGS.md) · **Leaving kiosk mode** · [Kiosk problems](KIOSK_PROBLEMS.md)</sub>
+<sub>[← README](../README.md) · [Set up kiosk mode](KIOSK.md) · [Kiosk settings](KIOSK_SETTINGS.md) · **Leaving kiosk mode** · [Kiosk problems](KIOSK_PROBLEMS.md)</sub>
 
 Staff leave a kiosk on the device with the exit PIN. You can also end it from the console, for one device, for many, or
 for good.

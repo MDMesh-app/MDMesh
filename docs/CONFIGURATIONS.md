@@ -17,7 +17,7 @@ setting.
   <img src="readme/page-configuration-light.webp" alt="The configuration editor: its sections on the left, then the name, the apps to install and the kiosk switch">
 </picture>
 
-The editor has these sections: **Identity**, **Apps**, **Kiosk**, **Network**, **Security**, **Enrollment** and
+<a id="what-a-configuration-contains"></a>The editor has these sections: **Identity**, **Apps**, **Kiosk**, **Network**, **Security**, **Enrollment** and
 **Legacy launcher settings**. A setting you change is marked **Changed** until you save.
 
 ## Apps
@@ -72,7 +72,7 @@ limited to selected configurations in **Settings → Users & roles**
 
 These sections moved. Old links to them land here.
 
-<a id="what-a-configuration-contains"></a><a id="network-and-security"></a>[Network and Security](CONFIGURATION_SETTINGS.md#network-and-security) ·
+<a id="network-and-security"></a>[Network and Security](CONFIGURATION_SETTINGS.md#network-and-security) ·
 <a id="lift-a-block"></a>[Lift a block](CONFIGURATION_SETTINGS.md#lift-a-block) ·
 <a id="factory-reset-in-kiosk"></a>[Factory reset in kiosk](CONFIGURATION_SETTINGS.md#factory-reset-in-kiosk) ·
 <a id="location-reporting-and-connectivity"></a>[Location reporting and Connectivity](CONFIGURATION_SETTINGS.md#location-reporting-and-connectivity) ·

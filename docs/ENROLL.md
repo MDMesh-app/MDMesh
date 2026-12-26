@@ -46,7 +46,7 @@ If the page says no agent is served, the phone has nothing to install:
 You have a server and a managed device. From here:
 
 - [Configurations](CONFIGURATIONS.md): choose the apps and settings your devices get.
-- [Set up a kiosk](KIOSK.md): lock a device to one app, or a few.
+- [Set up kiosk mode](KIOSK.md): lock a device to one app, or a few.
 - [Devices](DEVICES.md): see what a device reports, and ring, lock or reset it.
 - [Backups and recovery](RECOVERY.md): be ready before you depend on it.
 

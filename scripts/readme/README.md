@@ -10,6 +10,9 @@ console crops come from the built SPA answered by the screenshot harness's sampl
 scripts/readme/generate.sh --build     # builds web/ first; without --build it uses the existing web/dist
 ```
 
+`--build` leaves a console in `web/dist` whose enrollment QR is for the release agent. Build `web/` again before you
+preview it with a debug agent.
+
 One-time setup:
 
 ```bash

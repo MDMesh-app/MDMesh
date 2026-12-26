@@ -29,6 +29,14 @@ const USERS = {
 };
 const DEVICE = '/devices/WH-SCAN-07';
 const tab = (name) => (p) => p.getByRole('tab', { name }).click();
+/** The Location tab, once every map tile is in: a map with holes must not become the docs' picture. */
+async function map(page) {
+  await tab('Location')(page);
+  await page.waitForFunction(() => {
+    const tiles = [...document.querySelectorAll('.leaflet-tile')];
+    return tiles.length > 0 && tiles.every((t) => t.classList.contains('leaflet-tile-loaded'));
+  }, null, { timeout: 20000 });
+}
 const ONE_CARD = { width: 1440, height: 1400 };
 
 const PAGES = [
@@ -38,7 +46,7 @@ const PAGES = [
   },
   { name: 'devices', route: '/devices', width: 1280, height: 800 },
   { name: 'remote-actions', route: DEVICE, setup: tab('Control'), card: 'Remote actions', ...ONE_CARD },
-  { name: 'location', route: DEVICE, setup: tab('Location'), card: 'Location history', ...ONE_CARD },
+  { name: 'location', route: DEVICE, setup: map, card: 'Location history', ...ONE_CARD },
   { name: 'agent-rollout', route: '/settings', card: 'Agent rollout', ...ONE_CARD },
   { name: 'configuration', route: '/configurations/4', width: 1280, height: 900 },
   { name: 'configuration-status', route: DEVICE, setup: tab('Control'), card: /^Configuration/, ...ONE_CARD },
@@ -54,8 +62,8 @@ if (pages.length < only.length) throw new Error(`pages.mjs knows ${PAGES.map((p)
 const { server, base } = await startServer(DIST);
 const browser = await launch();
 try {
-  // One theme beside the other, a page at a time in each.
-  await Promise.all(THEMES.map(async (theme) => {
+  // One at a time: the sample enrollment tokens are numbered, so the order decides which QR a picture shows.
+  for (const theme of THEMES) {
     for (const { name, route, setup, crop, card, cut = 720, ...options } of pages) {
       const { ctx, page } = await openConsole(browser, HOST + route, { theme, from: base, ...options });
       await setup?.(page);
@@ -72,7 +80,7 @@ try {
       await ctx.close();
       console.log(`wrote page-${name}-${theme}.webp`, `${Math.round(size / 1024)} KB`);
     }
-  }));
+  }
 } finally {
   await closeBrowser();
   server.close();

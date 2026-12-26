@@ -1,6 +1,6 @@
 # Kiosk problems
 
-<sub>[← README](../README.md) · [Set up a kiosk](KIOSK.md) · [Kiosk settings](KIOSK_SETTINGS.md) · [Leaving kiosk mode](KIOSK_EXIT.md) · **Kiosk problems**</sub>
+<sub>[← README](../README.md) · [Set up kiosk mode](KIOSK.md) · [Kiosk settings](KIOSK_SETTINGS.md) · [Leaving kiosk mode](KIOSK_EXIT.md) · **Kiosk problems**</sub>
 
 Find what you see on the device or in the console, then check what's next to it.
 

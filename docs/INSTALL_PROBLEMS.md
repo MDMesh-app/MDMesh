@@ -25,7 +25,8 @@ A native install, or one you started with `./setup.sh`, continues when you run t
 run had already seeded the database but stopped before it showed the admin password, the next run says the login is
 unchanged, and nobody has seen that password. **If this is a new install with nothing in it yet,** start over:
 
-- **Native:** run the installer again and answer **Erase** when it finds existing data. It backs the database up first.
+- **Native:** run `sudo ./setup.sh --native`, without `--update` (which never asks and keeps the data), and choose
+  **Erase** when it finds existing data. It backs the database up first.
 - **`./setup.sh`:** run `docker compose down -v`, which deletes all of this install's data, then `./setup.sh --reset`.
 
 ## The install directory is refused

@@ -623,6 +623,9 @@
 }
 
 /* ---- location tab: the header, the map's placeholder, and the map with its fixes as a list ---- */
+.v2 .v2-device-loc {
+  container: v2-device-loc / inline-size;
+}
 /* Title and range on the first line, the count and the tiles switch under them, the switch at the right. */
 .v2 .v2-device-loc__head {
   display: grid;
@@ -649,6 +652,24 @@
 .v2 .v2-device-loc__head .v2-cardhead__actions > :nth-child(2) {
   grid-area: 2 / 2;
   justify-self: end;
+}
+/* Where the card is too narrow for the title and the eight-option range on one line (1024 with the rail, and phones),
+   the range takes its own row and scrolls inside itself when narrower still; the count stays beside the tiles switch. */
+@container v2-device-loc (width < 540px) {
+  .v2 .v2-device-loc__head .v2-cardhead__title {
+    grid-column: 1 / -1;
+  }
+  .v2 .v2-device-loc__head .v2-cardhead__actions > :first-child {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-self: start;
+    min-width: 0;
+  }
+  .v2 .v2-device-loc__head .v2-cardhead__sub {
+    grid-area: 3 / 1;
+  }
+  .v2 .v2-device-loc__head .v2-cardhead__actions > :nth-child(2) {
+    grid-area: 3 / 2;
+  }
 }
 .v2 .v2-device-loc .v2-device-loc__skel {
   height: clamp(280px, 50vh, 460px);

@@ -22,16 +22,41 @@ describe('the agent’s storage events (#220)', () => {
 describe('the location history range', () => {
   const now = Date.UTC(2026, 10, 4, 12);
 
+  it('maps each range label to its hour value in order', () => {
+    expect(LOCATION_RANGES.map((r) => [r.label.id, r.label.defaultMessage, r.value])).toEqual([
+      ['device.location.range30m', '30m', 0.5],
+      ['device.location.range1h', '1h', 1],
+      ['device.location.range6h', '6h', 6],
+      ['device.location.range12h', '12h', 12],
+      ['device.location.range24h', '24h', 24],
+      ['device.location.range3d', '3d', 72],
+      ['device.location.range7d', '7d', 168],
+      ['device.location.rangeAll', 'All', 0],
+    ]);
+  });
+
   it('asks for every fix for All, and for the fixes since `hours` ago otherwise', () => {
+    const hour = 3600 * 1000;
     expect(locationSince(0, now)).toBe(0);
-    expect(locationSince(1, now)).toBe(now - 3600 * 1000);
-    expect(locationSince(168, now)).toBe(now - 7 * 24 * 3600 * 1000);
+    expect(locationSince(0.5, now)).toBe(now - 30 * 60 * 1000);
+    expect(locationSince(1, now)).toBe(now - hour);
+    expect(locationSince(6, now)).toBe(now - 6 * hour);
+    expect(locationSince(12, now)).toBe(now - 12 * hour);
+    expect(locationSince(24, now)).toBe(now - 24 * hour);
+    expect(locationSince(72, now)).toBe(now - 3 * 24 * hour);
+    expect(locationSince(168, now)).toBe(now - 7 * 24 * hour);
+    // Every range produces a whole-millisecond timestamp (the server parses `since` as Long).
+    for (const r of LOCATION_RANGES) expect(Number.isInteger(locationSince(r.value, now))).toBe(true);
   });
 
   it('names each range in a sentence, and none for All', () => {
     expect(LOCATION_RANGES.map((r) => rangePhrase(r.value))).toEqual([
+      'the last 30 minutes',
       'the last hour',
+      'the last 6 hours',
+      'the last 12 hours',
       'the last 24 hours',
+      'the last 3 days',
       'the last 7 days',
       undefined,
     ]);

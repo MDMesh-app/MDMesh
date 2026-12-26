@@ -562,7 +562,13 @@ export function LocationTab({
         }
         actions={
           <>
-            <Segmented size="sm" aria-label="Time range" options={LOCATION_RANGES} value={range} onChange={onRangeChange} />
+            <Segmented
+              size="sm"
+              aria-label="Time range"
+              options={LOCATION_RANGES.map((r) => ({ value: r.value, label: intl.formatMessage(r.label) }))}
+              value={range}
+              onChange={onRangeChange}
+            />
             {map ? (
               <Segmented
                 size="sm"

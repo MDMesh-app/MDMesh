@@ -1,4 +1,5 @@
 // Pure display helpers for the device detail page. No React here.
+import { defineMessages, type MessageDescriptor } from 'react-intl';
 import { DEVICE_RESET_REVISION, type ConfigStatus } from '../api/configSync';
 import type { Outcome } from '../data/configOutcomes';
 import { LOCATION_HISTORY_LIMIT, type LocationFix } from '../api/deviceLocations';
@@ -122,12 +123,35 @@ export function cleanFixes(list: unknown): LocationFix[] {
   return out;
 }
 
+const rangeLabels = defineMessages({
+  m30: {
+    id: 'device.location.range30m',
+    defaultMessage: '30m',
+    description: 'Location time range: the last 30 minutes',
+  },
+  h1: { id: 'device.location.range1h', defaultMessage: '1h', description: 'Location time range: the last hour' },
+  h6: { id: 'device.location.range6h', defaultMessage: '6h', description: 'Location time range: the last 6 hours' },
+  h12: { id: 'device.location.range12h', defaultMessage: '12h', description: 'Location time range: the last 12 hours' },
+  h24: { id: 'device.location.range24h', defaultMessage: '24h', description: 'Location time range: the last 24 hours' },
+  d3: { id: 'device.location.range3d', defaultMessage: '3d', description: 'Location time range: the last 3 days' },
+  d7: { id: 'device.location.range7d', defaultMessage: '7d', description: 'Location time range: the last 7 days' },
+  all: {
+    id: 'device.location.rangeAll',
+    defaultMessage: 'All',
+    description: 'Location time range: every fix, however old',
+  },
+});
+
 /** The Location tab's time ranges, in hours back from now. 0 is All: the newest fixes, however old. */
-export const LOCATION_RANGES: ReadonlyArray<{ value: number; label: string }> = [
-  { value: 1, label: '1h' },
-  { value: 24, label: '24h' },
-  { value: 168, label: '7d' },
-  { value: 0, label: 'All' },
+export const LOCATION_RANGES: ReadonlyArray<{ value: number; label: MessageDescriptor }> = [
+  { value: 0.5, label: rangeLabels.m30 },
+  { value: 1, label: rangeLabels.h1 },
+  { value: 6, label: rangeLabels.h6 },
+  { value: 12, label: rangeLabels.h12 },
+  { value: 24, label: rangeLabels.h24 },
+  { value: 72, label: rangeLabels.d3 },
+  { value: 168, label: rangeLabels.d7 },
+  { value: 0, label: rangeLabels.all },
 ];
 
 /** The `since` of a range (listLocations): `hours` before `now`, or 0 for All. */
@@ -135,9 +159,10 @@ export function locationSince(hours: number, now: number): number {
   return hours > 0 ? now - hours * 3600 * 1000 : 0;
 }
 
-/** "the last hour", "the last 24 hours", "the last 7 days"; undefined for All. */
+/** "the last 30 minutes", "the last hour", "the last 24 hours", "the last 7 days"; undefined for All. */
 export function rangePhrase(hours: number): string | undefined {
   if (hours <= 0) return undefined;
+  if (hours < 1) return `the last ${Math.round(hours * 60)} minutes`;
   if (hours === 1) return 'the last hour';
   return hours > 24 && hours % 24 === 0 ? `the last ${hours / 24} days` : `the last ${hours} hours`;
 }

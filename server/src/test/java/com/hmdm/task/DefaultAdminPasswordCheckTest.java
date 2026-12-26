@@ -46,8 +46,17 @@ public class DefaultAdminPasswordCheckTest {
     }
 
     @Test
-    public void warnsForTheDefaultPasswordStoredAsBcrypt() {
+    public void warnsForTheDefaultPasswordStoredAsV2() {
         admin = admin(PasswordUtil.getHashFromRaw("admin"));
+        assertTrue(PasswordUtil.isV2(admin.getPassword()));
+        check.run();
+        assertWarned();
+    }
+
+    @Test
+    public void warnsForTheDefaultPasswordStoredAsV1Bcrypt() {
+        admin = admin(PasswordUtil.getHashFromMd5(ADMIN_MD5));
+        assertTrue(PasswordUtil.isBcrypt(admin.getPassword()));
         check.run();
         assertWarned();
     }

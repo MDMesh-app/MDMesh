@@ -24,10 +24,8 @@ const account: ManagedUser = {
   configurations: [{ id: 4, name: 'Kiosk' }],
   editable: true,
 };
-/** MD5 of "password" and of the caller's own "my-own-secret", as the console sends them. */
-const PASSWORD_MD5 = '5F4DCC3B5AA765D61D8327DEB882CF99';
+/** The caller's own password used to confirm user administration changes (sent raw under Auth v2). */
 const MY_SECRET = 'my-own-secret';
-const MY_SECRET_MD5 = 'CE92A62EEF7AC5BD657D8E82E613F1C7';
 function open(
   {
     user = ROLES.admin,
@@ -185,7 +183,7 @@ describe('Users & roles administration', () => {
     expect(items).toEqual(['Edit', 'Delete']);
   });
 
-  it('creates an account with a wire-compatible hashed password and the selected access scopes', async () => {
+  it('creates an account with Auth v2 raw passwords and the selected access scopes', async () => {
     const fetch = open();
     fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
     const dialog = within(await screen.findByRole('dialog'));
@@ -204,8 +202,9 @@ describe('Users & roles administration', () => {
         name: '',
         email: '',
         userRole: { id: 7 },
-        newPassword: PASSWORD_MD5,
-        oldPassword: MY_SECRET_MD5,
+        newPassword: 'password',
+        oldPassword: MY_SECRET,
+        authVersion: 2,
         allDevicesAvailable: false,
         allConfigAvailable: false,
         groups: [{ id: 9 }],
@@ -390,7 +389,7 @@ describe('Users & roles administration', () => {
     fireEvent.change(dialog.getByLabelText('Your current password'), { target: { value: MY_SECRET } });
     expect(save).toHaveProperty('disabled', false);
     fireEvent.submit(form);
-    await waitFor(() => expect(body(fetch, '/private/users')?.oldPassword).toBe(MY_SECRET_MD5));
+    await waitFor(() => expect(body(fetch, '/private/users')).toMatchObject({ oldPassword: MY_SECRET, authVersion: 2 }));
     expect(await screen.findByText('User saved')).toBeTruthy();
     await settled();
   });
@@ -411,7 +410,7 @@ describe('Users & roles administration', () => {
     fireEvent.change(dialog.getByLabelText('Your current password'), { target: { value: MY_SECRET } });
     fireEvent.submit(email.closest('form')!);
     await waitFor(() =>
-      expect(body(fetch, '/private/users')).toMatchObject({ newPassword: PASSWORD_MD5, oldPassword: MY_SECRET_MD5 }),
+      expect(body(fetch, '/private/users')).toMatchObject({ newPassword: 'password', oldPassword: MY_SECRET, authVersion: 2 }),
     );
     expect(await screen.findByText('User saved')).toBeTruthy();
     await settled();
@@ -472,7 +471,7 @@ describe('Users & roles administration', () => {
     expect(remove).toHaveProperty('disabled', false);
     fireEvent.click(remove);
     await waitFor(() =>
-      expect(body(fetch, '/private/users/other/8', 'DELETE')).toEqual({ oldPassword: MY_SECRET_MD5 }),
+      expect(body(fetch, '/private/users/other/8', 'DELETE')).toEqual({ oldPassword: MY_SECRET, authVersion: 2 }),
     );
     expect(await screen.findByText('User deleted')).toBeTruthy();
     await settled();
@@ -588,7 +587,7 @@ describe('Users & roles administration', () => {
     const base = fetch.getMockImplementation()!;
     fetch.mockImplementation(async (input, init) => {
       if (init?.method === 'DELETE') {
-        if (JSON.parse(String(init.body)).oldPassword !== MY_SECRET_MD5)
+        if (JSON.parse(String(init.body)).oldPassword !== MY_SECRET)
           return new Response(JSON.stringify({ status: 'ERROR', message: 'error.password.wrong', data: null }));
         others.splice(0, 1);
       }

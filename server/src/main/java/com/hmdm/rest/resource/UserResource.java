@@ -270,9 +270,9 @@ public class UserResource {
             if (user.getId() == null && !passwordGiven) {
                 return Response.ERROR("error.password.empty");      // required for a new account, optional for an edit
             }
-            if (passwordGiven && !PasswordUtil.isMd5Hex(user.getNewPassword())) {
-                // Clients send MD5(password) in hex; anything else is refused before anything is written
-                logger.warn("Failed to update user {}: the new password is not an MD5 in hex", user.getLogin());
+            if (passwordGiven && !PasswordUtil.isValidNewPassword(user.getNewPassword(), user.getAuthVersion())) {
+                logger.warn("Failed to update user {}: the new password is invalid for authVersion {}",
+                        user.getLogin(), user.getAuthVersion());
                 return Response.ERROR("error.password.empty");
             }
             try {
@@ -287,7 +287,7 @@ public class UserResource {
                 }
                 if (user.getId() == null) {
                     // Creating an account takes the caller's current password
-                    Response refused = currentPassword.refused(u, user.getOldPassword(), req);
+                    Response refused = currentPassword.refused(u, user.getOldPassword(), user.getAuthVersion(), req);
                     if (refused != null) {
                         logger.warn("Failed to create user {}: current password of {} not accepted",
                                 user.getLogin(), u.getLogin());
@@ -303,7 +303,7 @@ public class UserResource {
                     user.setPasswordReset(target.isPasswordReset());
                     if (passwordGiven || UserDAO.isEmailChange(target.getEmail(), user.getEmail())) {
                         // Either change takes the caller's current password
-                        Response refused = currentPassword.refused(u, user.getOldPassword(), req);
+                        Response refused = currentPassword.refused(u, user.getOldPassword(), user.getAuthVersion(), req);
                         if (refused != null) {
                             logger.warn("Failed to update user {}: current password of {} not accepted",
                                     target.getLogin(), u.getLogin());
@@ -327,7 +327,7 @@ public class UserResource {
                         return Response.ERROR("error.duplicate.login");
                     }
                     user.setCustomerId(SecurityContext.get().getCurrentUser().get().getCustomerId());
-                    updatePasswordWithReset(user, user.getNewPassword(), settings.isPasswordReset());
+                    updatePasswordWithReset(user, user.getNewPassword(), user.getAuthVersion(), settings.isPasswordReset());
                     this.userDAO.insert(user);
                 } else {
                     User dbUser = unsecureDAO.findByLogin(user.getLogin());
@@ -338,7 +338,7 @@ public class UserResource {
                     this.userDAO.updateUserMainDetails(user);
                     // Update password only if it's specified
                     if (passwordGiven) {
-                        updatePasswordWithReset(user, user.getNewPassword(), settings.isPasswordReset());
+                        updatePasswordWithReset(user, user.getNewPassword(), user.getAuthVersion(), settings.isPasswordReset());
                         this.userDAO.updatePassword(user);
                     }
                 }
@@ -368,10 +368,10 @@ public class UserResource {
         }
     }
 
-    private User updatePasswordWithReset(User user, String password, boolean reset) {
+    private User updatePasswordWithReset(User user, String password, Integer authVersion, boolean reset) {
         user.setTwoFactorSecret(null);
         user.setTwoFactorAccepted(false);
-        user.setPassword(PasswordUtil.getHashFromMd5(password));
+        user.setPassword(PasswordUtil.hashForStorage(password, authVersion));
         user.setAuthToken(PasswordUtil.generateToken());
         if (reset) {
             user.setPasswordReset(true);
@@ -411,7 +411,9 @@ public class UserResource {
                     return Response.ERROR("Can't remove self");
                 }
                 // Deleting an account takes the caller's current password
-                Response refused = currentPassword.refused(u, body == null ? null : body.getOldPassword(), req);
+                Response refused = currentPassword.refused(u,
+                        body == null ? null : body.getOldPassword(),
+                        body == null ? null : body.getAuthVersion(), req);
                 if (refused != null) {
                     logger.warn("Failed to delete user {}: current password of {} not accepted",
                             target.getLogin(), u.getLogin());
@@ -464,7 +466,7 @@ public class UserResource {
             // the DAO checks again.
             boolean changing = UserDAO.isEmailChange(dbUser.getEmail(), email) && (!blank || !self);
             if (changing) {
-                Response refused = currentPassword.refused(u, user.getOldPassword(), req);
+                Response refused = currentPassword.refused(u, user.getOldPassword(), user.getAuthVersion(), req);
                 if (refused != null) {
                     logger.warn("Failed to update email of user {}: current password of {} not accepted",
                             dbUser.getLogin(), u.getLogin());
@@ -544,17 +546,17 @@ public class UserResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response updatePasswordBySuperAdmin(User user, @Context HttpServletRequest req) {
         if (SecurityContext.get().isSuperAdmin()) {
-            if (!PasswordUtil.isMd5Hex(user.getNewPassword())) {
+            if (!PasswordUtil.isValidNewPassword(user.getNewPassword(), user.getAuthVersion())) {
                 return Response.ERROR("error.password.empty");
             }
             Response refused = currentPassword.refused(SecurityContext.get().getCurrentUser().orElse(null),
-                    user.getOldPassword(), req);
+                    user.getOldPassword(), user.getAuthVersion(), req);
             if (refused != null) {
                 logger.warn("Failed to update password of user {}: current password of {} not accepted", user.getId(),
                         SecurityContext.get().getCurrentUserName());
                 return refused;
             }
-            user.setNewPassword(PasswordUtil.getHashFromMd5(user.getNewPassword()));
+            user.setNewPassword(PasswordUtil.hashForStorage(user.getNewPassword(), user.getAuthVersion()));
             userDAO.updatePasswordBySuperAdmin(user);
             return Response.OK("success.operation.completed");
         } else {
@@ -618,19 +620,19 @@ public class UserResource {
             logger.warn("Failed to update password for {}: current password not match", user.getLogin());
             return Response.ERROR("error.password.wrong");
         }
-        Response refused = currentPassword.refused(dbUser, user.getOldPassword(), req);
+        Response refused = currentPassword.refused(dbUser, user.getOldPassword(), user.getAuthVersion(), req);
         if (refused != null) {
             logger.warn("Failed to update password for {}: current password not accepted", user.getLogin());
             return refused;
         }
 
-        if (!PasswordUtil.isMd5Hex(user.getNewPassword())) {
-            // The clients send the new password's MD5 in hex, as at sign-in; that is all a password is stored from
-            logger.warn("Failed to update password for {}: new password is empty or not an MD5", user.getLogin());
+        if (!PasswordUtil.isValidNewPassword(user.getNewPassword(), user.getAuthVersion())) {
+            logger.warn("Failed to update password for {}: new password is invalid for authVersion {}",
+                    user.getLogin(), user.getAuthVersion());
             return Response.ERROR("error.password.empty");
         }
 
-        dbUser.setPassword(PasswordUtil.getHashFromMd5(user.getNewPassword()));
+        dbUser.setPassword(PasswordUtil.hashForStorage(user.getNewPassword(), user.getAuthVersion()));
         dbUser.setPasswordReset(false);
         PasswordResetTokens.clear(dbUser);
         userDAO.updatePassword(dbUser);     // also issues the new authToken

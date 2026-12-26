@@ -111,8 +111,8 @@ try {
     await submit.click();
     await dlg.locator('text=That isn’t your current password.').waitFor();
     check('wrong current password shows a field error', true);
-    check('PUT body hashes both passwords (MD5, upper hex) and sends the user id',
-      putBody && putBody.id === 1 && /^[0-9A-F]{32}$/.test(putBody.oldPassword) && /^[0-9A-F]{32}$/.test(putBody.newPassword) && putBody.oldPassword !== putBody.newPassword,
+    check('PUT body sends Auth v2 raw passwords and user id',
+      putBody && putBody.id === 1 && putBody.authVersion === 2 && putBody.oldPassword === 'oldpass1' && putBody.newPassword === 'newpass123',
       JSON.stringify(putBody));
     wrong = false;
     await dlg.getByLabel('Current password', { exact: true }).fill('oldpass2');

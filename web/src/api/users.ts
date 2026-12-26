@@ -1,4 +1,4 @@
-import { hashPassword, IMPERSONATED_MESSAGE, isTooManyAttempts, TOO_MANY_MESSAGE } from './auth';
+import { IMPERSONATED_MESSAGE, isTooManyAttempts, passwordFields, TOO_MANY_MESSAGE } from './auth';
 import { apiClient, deleteWithBody } from './client';
 import { apiErrorText } from './errorText';
 
@@ -61,13 +61,15 @@ export async function saveUser(user: ManagedUser, password: string, currentPassw
     allConfigAvailable: user.allConfigAvailable,
     groups: user.groups.map(({ id }) => ({ id })),
     configurations: user.configurations.map(({ id }) => ({ id })),
-    ...(password ? { newPassword: hashPassword(password) } : {}),
-    ...(currentPassword ? { oldPassword: hashPassword(currentPassword) } : {}),
+    ...passwordFields({
+      ...(password ? { newPassword: password } : {}),
+      ...(currentPassword ? { oldPassword: currentPassword } : {}),
+    }),
   });
 }
 /** Deleting an account takes the caller's own current password; it goes with this request only. */
 export const deleteUser = (id: number, currentPassword: string) =>
-  deleteWithBody<void>(`/private/users/other/${id}`, { oldPassword: hashPassword(currentPassword) });
+  deleteWithBody<void>(`/private/users/other/${id}`, passwordFields({ oldPassword: currentPassword }));
 export const saveRole = (role: UserRole) =>
   apiClient.put<void>('/private/roles', {
     id: role.id,

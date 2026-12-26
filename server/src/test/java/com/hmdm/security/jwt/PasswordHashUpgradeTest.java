@@ -206,7 +206,107 @@ public class PasswordHashUpgradeTest {
     @Test
     public void theDaoCheckRefusesAMissingAccount() {
         assertFalse(dao.checkPasswordUnsecure(null, MD5));
+        assertFalse(dao.checkPasswordUnsecure(null, "password", PasswordUtil.AUTH_VERSION_V2));
         assertTrue(users.calls.isEmpty());
+    }
+
+    // ---- Auth v2 (raw TLS-protected passwords, retiring client-side MD5) --------------------------------------------
+
+    @Test
+    public void v2HashCreationAndVerificationAcceptsRawPasswordAndRejectsWrongPassword() {
+        row = PasswordUtil.getHashFromRaw("password");
+        String before = row;
+
+        assertTrue(PasswordUtil.isV2(row));
+        assertTrue(consoleSignInV2("password"));
+        assertEquals(200, apiSignInV2("password"));
+        assertFalse(consoleSignInV2("wrong-password"));
+        assertEquals(401, apiSignInV2("wrong-password"));
+        assertEquals(before, row);
+        assertTrue("already v2 at current cost: no write", users.callsTo("upgradePasswordHash").isEmpty());
+    }
+
+    @Test
+    public void v2ConsoleSignInVerifiesV1BcryptAndUpgradesToV2() {
+        String v1Bcrypt = PasswordUtil.getHashFromMd5(MD5);
+        row = v1Bcrypt;
+
+        assertTrue(consoleSignInV2("password"));
+
+        assertTrue(row, row.startsWith(PasswordUtil.V2_PREFIX + "$2a$" + PasswordUtil.BCRYPT_COST + "$"));
+        assertTrue(PasswordUtil.passwordMatchRaw("password", row));
+        List<Fakes.Call> upgrades = users.callsTo("upgradePasswordHash");
+        assertEquals(1, upgrades.size());
+        assertEquals(1, upgrades.get(0).args[0]);
+        assertEquals("CAS expects the v1 bcrypt hash checked", v1Bcrypt, upgrades.get(0).args[1]);
+        assertNoOtherPasswordWrite();
+
+        // Subsequent v2 sign-in verifies directly against v2 and writes nothing; MD5 never works again
+        assertTrue(consoleSignInV2("password"));
+        assertEquals(200, apiSignInV2("password"));
+        assertFalse("MD5 hex does not match a v2 hash under v2", consoleSignInV2(MD5));
+        assertEquals("legacy v1 MD5 caller is refused after upgrade to v2", 401, apiSignIn(MD5));
+        assertEquals(1, users.callsTo("upgradePasswordHash").size());
+    }
+
+    @Test
+    public void v2ApiSignInVerifiesLegacySha1AndUpgradesToV2() {
+        row = LEGACY;
+
+        assertEquals(200, apiSignInV2("password"));
+
+        assertTrue(row, PasswordUtil.isV2(row));
+        assertTrue(PasswordUtil.passwordMatchRaw("password", row));
+        List<Fakes.Call> upgrades = users.callsTo("upgradePasswordHash");
+        assertEquals(1, upgrades.size());
+        assertEquals(LEGACY, upgrades.get(0).args[1]);
+        assertNoOtherPasswordWrite();
+
+        assertEquals(200, apiSignInV2("password"));
+        assertEquals(401, apiSignInV2("wrong-password"));
+        assertEquals(1, users.callsTo("upgradePasswordHash").size());
+    }
+
+    @Test
+    public void wrongRawPasswordAgainstLegacyOrV1FailsWithoutUpgrading() {
+        for (String initial : new String[]{LEGACY, PasswordUtil.getHashFromMd5(MD5)}) {
+            users.calls.clear();
+            row = initial;
+
+            assertFalse(consoleSignInV2("wrong-password"));
+            assertEquals(401, apiSignInV2("wrong-password"));
+            assertFalse("sending the MD5 hex under v2 does not match", consoleSignInV2(MD5));
+            assertEquals(initial, row);
+            assertTrue(users.calls.isEmpty());
+        }
+    }
+
+    @Test
+    public void legacyV1ClientStillWorksAgainstLegacyAndV1HashesAndFailsOnWrongPassword() {
+        row = PasswordUtil.getHashFromMd5(MD5);
+        assertEquals(200, apiSignIn(MD5));
+        assertEquals(401, apiSignIn(WRONG_MD5));
+        assertTrue("v1 caller stays on v1 bcrypt", PasswordUtil.isBcrypt(row));
+        assertTrue(users.callsTo("upgradePasswordHash").isEmpty());
+    }
+
+    @Test
+    public void unsupportedAuthVersionFailsCleanlyWithoutWriting() {
+        row = PasswordUtil.getHashFromRaw("password");
+        String before = row;
+
+        UserCredentials c = new UserCredentials();
+        c.setLogin("admin");
+        c.setPassword("password");
+        c.setAuthVersion(99);
+        HttpServletResponse response = (HttpServletResponse) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{HttpServletResponse.class}, (p, m, a) -> null);
+
+        assertEquals(com.hmdm.rest.json.Response.ResponseStatus.ERROR,
+                console.login(c, request(new FakeSessions()), response).getStatus());
+        assertEquals(401, api.login(c, request(new FakeSessions())).getStatus());
+        assertEquals(before, row);
+        assertTrue(users.callsTo("upgradePasswordHash").isEmpty());
     }
 
     // -----------------------------------------------------------------------------------------------------------------
@@ -230,9 +330,18 @@ public class PasswordHashUpgradeTest {
     }
 
     private boolean consoleSignIn(String md5) {
+        return consoleSignIn(md5, null);
+    }
+
+    private boolean consoleSignInV2(String rawPassword) {
+        return consoleSignIn(rawPassword, PasswordUtil.AUTH_VERSION_V2);
+    }
+
+    private boolean consoleSignIn(String password, Integer authVersion) {
         UserCredentials c = new UserCredentials();
         c.setLogin("admin");
-        c.setPassword(md5);
+        c.setPassword(password);
+        c.setAuthVersion(authVersion);
         HttpServletResponse response = (HttpServletResponse) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{HttpServletResponse.class}, (p, m, a) -> null);
         return console.login(c, request(new FakeSessions()), response).getStatus()
@@ -240,9 +349,18 @@ public class PasswordHashUpgradeTest {
     }
 
     private int apiSignIn(String md5) {
+        return apiSignIn(md5, null);
+    }
+
+    private int apiSignInV2(String rawPassword) {
+        return apiSignIn(rawPassword, PasswordUtil.AUTH_VERSION_V2);
+    }
+
+    private int apiSignIn(String password, Integer authVersion) {
         UserCredentials c = new UserCredentials();
         c.setLogin("admin");
-        c.setPassword(md5);
+        c.setPassword(password);
+        c.setAuthVersion(authVersion);
         return api.login(c, request(new FakeSessions())).getStatus();
     }
 

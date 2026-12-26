@@ -154,13 +154,38 @@ public class CustomerResourceTest {
     public void theCurrentPasswordNeverLeavesInACustomer() throws Exception {
         Customer customer = edit("a@example.com");
         customer.setOldPassword(CALLER_MD5);
+        customer.setAuthVersion(PasswordUtil.AUTH_VERSION_V2);
 
         String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(customer);
 
-        assertTrue(json, !json.contains("oldPassword") && !json.contains(CALLER_MD5));
+        assertTrue(json, !json.contains("oldPassword") && !json.contains(CALLER_MD5) && !json.contains("authVersion"));
         assertTrue(customer.toString(), !customer.toString().contains(CALLER_MD5));
-        assertEquals(CALLER_MD5, new com.fasterxml.jackson.databind.ObjectMapper()
-                .readValue("{\"oldPassword\":\"" + CALLER_MD5 + "\"}", Customer.class).getOldPassword());
+        Customer parsed = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readValue("{\"oldPassword\":\"" + CALLER_MD5 + "\",\"authVersion\":2}", Customer.class);
+        assertEquals(CALLER_MD5, parsed.getOldPassword());
+        assertEquals(Integer.valueOf(PasswordUtil.AUTH_VERSION_V2), parsed.getAuthVersion());
+    }
+
+    @Test
+    public void authV2RawCurrentPasswordWorksForCustomerEmailCreateAndDelete() {
+        customerWithAdmin();
+
+        Customer change = edit("new@example.com");
+        change.setOldPassword("password");
+        change.setAuthVersion(PasswordUtil.AUTH_VERSION_V2);
+        assertEquals(Response.ResponseStatus.OK, resource.updateCustomer(change, null).getStatus());
+        assertEquals(1, users.callsTo("updateIdentity").size());
+
+        Customer create = newCustomer();
+        create.setOldPassword("password");
+        create.setAuthVersion(PasswordUtil.AUTH_VERSION_V2);
+        resource.updateCustomer(create, null);
+        assertEquals(1, customers.callsTo("insert").size());
+
+        com.hmdm.rest.json.CurrentPassword del = currentPassword("password");
+        del.setAuthVersion(PasswordUtil.AUTH_VERSION_V2);
+        assertEquals(Response.ResponseStatus.OK, resource.removeCustomer(2, del, null).getStatus());
+        assertEquals(1, customers.callsTo("delete").size());
     }
 
     private static Customer newCustomer() {

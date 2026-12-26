@@ -211,7 +211,7 @@ public class CustomerResource {
                 }
                 // Creating a customer creates its admin account, which takes the caller's current password
                 Response refused = currentPassword.refused(SecurityContext.get().getCurrentUser().orElse(null),
-                        customer.getOldPassword(), req);
+                        customer.getOldPassword(), customer.getAuthVersion(), req);
                 if (refused != null) {
                     log.warn("Refused to create customer {}: current password of {} not accepted",
                             customer.getName(), SecurityContext.get().getCurrentUserName());
@@ -249,7 +249,7 @@ public class CustomerResource {
                     if (UserDAO.isEmailChange(dbUser.getEmail(), customer.getEmail())) {
                         // This is also the email of the customer's admin account, where recovery links go
                         Response refused = currentPassword.refused(SecurityContext.get().getCurrentUser().orElse(null),
-                                customer.getOldPassword(), req);
+                                customer.getOldPassword(), customer.getAuthVersion(), req);
                         if (refused != null) {
                             log.warn("Refused to change the email of customer {}: current password of {} not accepted",
                                     customer.getId(), SecurityContext.get().getCurrentUserName());
@@ -285,7 +285,8 @@ public class CustomerResource {
         try {
             // Deleting a customer deletes its accounts, which takes the caller's current password
             Response refused = currentPassword.refused(SecurityContext.get().getCurrentUser().orElse(null),
-                    body == null ? null : body.getOldPassword(), req);
+                    body == null ? null : body.getOldPassword(),
+                    body == null ? null : body.getAuthVersion(), req);
             if (refused != null) {
                 log.warn("Refused to delete customer {}: current password of {} not accepted",
                         id, SecurityContext.get().getCurrentUserName());

@@ -10,6 +10,7 @@ import com.hmdm.rest.json.Response;
 import com.hmdm.security.ConsoleSession;
 import com.hmdm.security.LoginThrottle;
 import com.hmdm.security.SecurityContext;
+import com.hmdm.util.PasswordUtil;
 
 import javax.servlet.http.HttpServletRequest;
 
@@ -34,14 +35,19 @@ final class CurrentPasswordCheck {
         this.loginThrottle = loginThrottle;
     }
 
-    /**
-     * Null when {@code password} is the current password of {@code currentUser}; else the error to answer. The check
-     * counts against the same limits as sign-in (LoginThrottle): a session is no way to guess its password without a
-     * limit either, and failures here lock that account like failed sign-ins do. A session signed in as another
-     * account ({@link ConsoleSession#isImpersonated}) is refused outright, before anything is counted: whoever runs it
-     * doesn't know that account's password, and guessing would lock the account's owner out.
-     */
     Response refused(User currentUser, String password, HttpServletRequest req) {
+        return refused(currentUser, password, PasswordUtil.AUTH_VERSION_V1, req);
+    }
+
+    /**
+     * Null when {@code password} is the current password of {@code currentUser} under wire {@code authVersion}
+     * (null/1: MD5 hex; 2: raw password); else the error to answer. The check counts against the same limits as
+     * sign-in (LoginThrottle): a session is no way to guess its password without a limit either, and failures here
+     * lock that account like failed sign-ins do. A session signed in as another account
+     * ({@link ConsoleSession#isImpersonated}) is refused outright, before anything is counted: whoever runs it doesn't
+     * know that account's password, and guessing would lock the account's owner out.
+     */
+    Response refused(User currentUser, String password, Integer authVersion, HttpServletRequest req) {
         if (ConsoleSession.isImpersonated(req)) {
             return Response.ERROR(IMPERSONATED);
         }
@@ -56,7 +62,7 @@ final class CurrentPasswordCheck {
         if (!verdict.allowed()) {
             return Response.ERROR(AuthResource.TOO_MANY_ATTEMPTS);
         }
-        if (!unsecureDAO.checkPasswordUnsecure(dbUser, password)) {   // upgrades a legacy hash that matches
+        if (!unsecureDAO.checkPasswordUnsecure(dbUser, password, authVersion)) {
             return Response.ERROR("error.password.wrong");
         }
         loginThrottle.succeeded(verdict.attempt());

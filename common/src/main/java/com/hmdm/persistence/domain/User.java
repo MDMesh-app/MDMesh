@@ -100,6 +100,9 @@ public class User implements CustomerData, Serializable {
     private String oldPassword;
     @ApiModelProperty("A new password to be set for user")
     private String newPassword;
+    @ApiModelProperty("Wire auth version for oldPassword/newPassword: 2 for raw password; omitted or 1 for legacy MD5 hex")
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private Integer authVersion;
     @ApiModelProperty(hidden = true)
     private boolean masterCustomer;
     @ApiModelProperty(hidden = true)
@@ -181,6 +184,14 @@ public class User implements CustomerData, Serializable {
 
     public void setNewPassword(String newPassword) {
         this.newPassword = newPassword;
+    }
+
+    public Integer getAuthVersion() {
+        return authVersion;
+    }
+
+    public void setAuthVersion(Integer authVersion) {
+        this.authVersion = authVersion;
     }
 
     public boolean isEditable() {

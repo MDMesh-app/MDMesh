@@ -1,6 +1,7 @@
 // The DOM test setup: runs before every jsdom test file (test/setup.ts).
 import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+import { resetAuthVersionForTests } from '../api/auth';
 import { resetConnectionForTests } from '../api/connection';
 import { readHistoryAgain } from '../whatsnew/seen';
 import { takePendingCalls } from './pending';
@@ -53,12 +54,15 @@ afterEach(() => {
   const unanswered = takePendingCalls();
   cleanup();
   localStorage.clear();
+  sessionStorage.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   // What's new's memory of this page load (seen.ts) goes with the storage: the next test is a new page load.
   readHistoryAgain();
   // A test that lost the server leaves it lost for the next one otherwise (api/connection.ts).
   resetConnectionForTests();
+  // Auth version negotiated from /public/auth/options does not leak across tests (api/auth.ts).
+  resetAuthVersionForTests();
   if (unanswered) {
     throw new Error(
       `The test ended with ${unanswered} API call(s) not yet answered: end it with await settled(), or with an assertion on what the load shows (a test that holds an answer on purpose answers or aborts it first).`,

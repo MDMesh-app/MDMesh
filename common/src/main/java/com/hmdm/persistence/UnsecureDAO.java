@@ -153,29 +153,38 @@ public class UnsecureDAO {
     }
 
     /**
-     * Whether {@code password} (what a client sent: the MD5 of the password, in hex) is {@code user}'s password.
-     * Every check of a user's password goes through here: the console and API sign-ins, and the current password a
-     * signed-in user confirms. A stored hash in an older format (legacy SHA-1, or bcrypt below the current cost) that
-     * just matched is replaced with a current bcrypt one. Only the hash changes, not the sessions, and only while
-     * the row still holds the hash that was checked, so a password changed meanwhile is never overwritten. A failure
-     * to store it is logged and the check still succeeds: the old hash keeps working.
+     * Legacy Auth v1 overload of {@link #checkPasswordUnsecure(User, String, Integer)}: checks an MD5 hex password.
+     */
+    public boolean checkPasswordUnsecure(User user, String password) {
+        return checkPasswordUnsecure(user, password, PasswordUtil.AUTH_VERSION_V1);
+    }
+
+    /**
+     * Whether {@code password} is {@code user}'s password under wire {@code authVersion} (null/1: MD5 hex; 2: raw
+     * TLS-protected password). Every check of a user's password goes through here: console and JWT sign-ins, and the
+     * current password a signed-in user confirms. Verification and upgrade decisions live solely in
+     * {@link PasswordUtil#verify(String, String, Integer)}: an older stored hash (legacy SHA-1, v1 bcrypt on Auth v2,
+     * or bcrypt below {@link PasswordUtil#BCRYPT_COST}) that just matched is replaced in place. Only the hash changes,
+     * not the sessions, and only while the row still holds the hash that was checked, so a password changed meanwhile
+     * is never overwritten. A failure to store it is logged and the check still succeeds: the old hash keeps working.
      *
      * @param user the account, with its stored hash; null fails, at the cost of a check for a real account.
      */
-    public boolean checkPasswordUnsecure(User user, String password) {
+    public boolean checkPasswordUnsecure(User user, String password, Integer authVersion) {
         String stored = user == null ? null : user.getPassword();
-        if (!PasswordUtil.passwordMatch(password, stored)) {
+        PasswordUtil.Verification result = PasswordUtil.verify(password, stored, authVersion);
+        if (!result.isMatched()) {
             return false;
         }
-        if (PasswordUtil.needsRehash(stored) && PasswordUtil.isMd5Hex(password)) {
+        if (result.needsUpgrade()) {
             try {
-                String upgraded = PasswordUtil.getHashFromMd5(password);
+                String upgraded = result.getUpgradedHash();
                 if (userMapper.upgradePasswordHash(user.getId(), stored, upgraded) == 1) {
                     user.setPassword(upgraded);
-                    logger.info("Stored the password of user {} as bcrypt", user.getLogin());
+                    logger.info("Upgraded stored password hash for user {}", user.getLogin());
                 }
             } catch (RuntimeException e) {
-                logger.warn("Could not store the password of user {} as bcrypt", user.getLogin(), e);
+                logger.warn("Could not upgrade stored password hash for user {}", user.getLogin(), e);
             }
         }
         return true;

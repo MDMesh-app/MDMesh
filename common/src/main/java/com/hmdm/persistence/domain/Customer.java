@@ -43,6 +43,9 @@ public class Customer implements Serializable {
     /** The caller's current password, for a change of {@link #email}. Comes with a request only: never stored or sent. */
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String oldPassword;
+    /** Wire auth version for {@link #oldPassword}: 2 for raw password; omitted or 1 for legacy MD5 hex. */
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private Integer authVersion;
     private String description;
     private String filesDir;
     private boolean master = false;
@@ -181,6 +184,14 @@ public class Customer implements Serializable {
 
     public void setOldPassword(String oldPassword) {
         this.oldPassword = oldPassword;
+    }
+
+    public Integer getAuthVersion() {
+        return authVersion;
+    }
+
+    public void setAuthVersion(Integer authVersion) {
+        this.authVersion = authVersion;
     }
 
     public String getEmail() {

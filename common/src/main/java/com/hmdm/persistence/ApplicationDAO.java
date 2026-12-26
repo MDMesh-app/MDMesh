@@ -166,6 +166,9 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
 
                 application.setPkg(apkFileDetails.getPkg());
                 application.setVersion(apkFileDetails.getVersion());
+                if (application.getVersion() == null || application.getVersion().trim().isEmpty()) {
+                    application.setVersion(String.valueOf(application.getVersionCode()));
+                }
                 application.setRequestedPermissions(encodeRequestedPermissions(apkFileDetails.getRequestedPermissions()));
                 // APK architecture is determined on a previous step, and can be overridden by user's request
                 //application.setArch(apkFileDetails.getArch());
@@ -174,6 +177,27 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
                 throw new DAOException("Could not move the uploaded .apk-file");
             }
         }
+
+        application.setName(InputValidation.requireNonBlank(
+                application.getName(), InputValidation.MAX_APP_NAME,
+                "error.application.name.empty", "error.application.name.tooLong"));
+        application.setPkg(InputValidation.requireAndroidPackage(
+                application.getPkg(), InputValidation.MAX_APP_PKG,
+                application.isSystem(), "error.application.pkg.invalid"));
+        application.setVersion(InputValidation.requireNoControlChars(
+                application.getVersion(), InputValidation.MAX_APP_VERSION,
+                "error.application.version.empty", "error.application.version.tooLong",
+                "error.application.version.invalid"));
+        application.setUrl(InputValidation.optionalHttpUrl(
+                application.getUrl(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+        application.setUrlArmeabi(InputValidation.optionalHttpUrl(
+                application.getUrlArmeabi(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+        application.setUrlArm64(InputValidation.optionalHttpUrl(
+                application.getUrlArm64(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+        application.setSha256(InputValidation.optionalSha256(
+                application.getSha256(), "error.application.sha256.invalid"));
+
+        guardDuplicateApp(application);
 
         insertRecord(application, this.mapper::insertApplication);
         final ApplicationVersion applicationVersion = new ApplicationVersion(application);
@@ -195,6 +219,13 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
 
         final Optional<Integer> currentCustomerId = SecurityContext.get().getCurrentCustomerId();
         if (currentCustomerId.isPresent()) {
+            application.setName(InputValidation.requireNonBlank(
+                    application.getName(), InputValidation.MAX_APP_NAME,
+                    "error.application.name.empty", "error.application.name.tooLong"));
+            application.setUrl(InputValidation.requireHttpUrl(
+                    application.getUrl(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+            application.setType(ApplicationType.web);
+
             String pkg;
             Long count;
             do {
@@ -219,18 +250,28 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
     }
 
     /**
-     * <p>Checks if another application with same package ID and version already exists or not.</p>
+     * <p>Checks if another application with the same package ID already exists for the current customer.
+     * Scoped strictly to the current tenant so non-master tenants can still override master common apps,
+     * and skipped for web applications.</p>
      *
      * @param application an application to check against duplicates.
-     * @throws DuplicateApplicationException if a duplicated application is found.
+     * @throws DuplicateApplicationException if a duplicated application is found for the same customer.
      */
     private void guardDuplicateApp(Application application) {
-        if (application.getPkg() != null && application.getVersion() != null) {
-            final List<Application> dbApps = findByPackageIdAndVersion(application.getPkg(), application.getVersion());
-            if (!dbApps.isEmpty()) {
-                throw new DuplicateApplicationException(application.getPkg(), application.getVersion(), dbApps.get(0).getCustomerId());
-            }
+        if (application.getType() == ApplicationType.web || application.getPkg() == null) {
+            return;
         }
+        SecurityContext.get().getCurrentCustomerId().ifPresent(customerId -> {
+            final List<Application> dbApps = this.mapper.findByPackageId(customerId, application.getPkg());
+            if (dbApps != null) {
+                for (Application dbApp : dbApps) {
+                    if (dbApp.getCustomerId() == customerId) {
+                        throw new DuplicateApplicationException(
+                                application.getPkg(), application.getVersion(), dbApp.getCustomerId());
+                    }
+                }
+            }
+        });
     }
 
     /**
@@ -300,8 +341,35 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
      */
     @Transactional
     public void updateApplication(Application application) {
-        updateRecord(application, this.mapper::findById, this.mapper::updateApplication,
-                SecurityException::onApplicationAccessViolation);
+        updateRecord(application, this.mapper::findById, record -> {
+            Application existing = this.mapper.findById(record.getId());
+            record.setName(InputValidation.requireNonBlank(
+                    record.getName(), InputValidation.MAX_APP_NAME,
+                    "error.application.name.empty", "error.application.name.tooLong"));
+            if (!Objects.equals(existing == null ? null : existing.getPkg(), record.getPkg())) {
+                record.setPkg(InputValidation.requireAndroidPackage(
+                        record.getPkg(), InputValidation.MAX_APP_PKG,
+                        record.isSystem(), "error.application.pkg.invalid"));
+            }
+            if (record.getType() == null) {
+                record.setType(existing != null && existing.getType() != null ? existing.getType() : ApplicationType.app);
+            }
+            if (record.getVersion() != null && !record.getVersion().trim().isEmpty()) {
+                record.setVersion(InputValidation.requireNoControlChars(
+                        record.getVersion(), InputValidation.MAX_APP_VERSION,
+                        "error.application.version.empty", "error.application.version.tooLong",
+                        "error.application.version.invalid"));
+            }
+            record.setUrl(InputValidation.optionalHttpUrl(
+                    record.getUrl(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+            record.setUrlArmeabi(InputValidation.optionalHttpUrl(
+                    record.getUrlArmeabi(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+            record.setUrlArm64(InputValidation.optionalHttpUrl(
+                    record.getUrlArm64(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+            record.setSha256(InputValidation.optionalSha256(
+                    record.getSha256(), "error.application.sha256.invalid"));
+            this.mapper.updateApplication(record);
+        }, SecurityException::onApplicationAccessViolation);
     }
 
     /**
@@ -316,6 +384,12 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         final Optional<Integer> currentCustomerId = SecurityContext.get().getCurrentCustomerId();
         if (currentCustomerId.isPresent()) {
             updateRecord(application, this.mapper::findById, record -> {
+                record.setName(InputValidation.requireNonBlank(
+                        record.getName(), InputValidation.MAX_APP_NAME,
+                        "error.application.name.empty", "error.application.name.tooLong"));
+                record.setUrl(InputValidation.requireHttpUrl(
+                        record.getUrl(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+                record.setType(ApplicationType.web);
                 record.setPkg(this.mapper.findById(record.getId()).getPkg());
                 record.setVersion("0");
                 this.mapper.updateApplication(record);
@@ -323,6 +397,19 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         } else {
             throw SecurityException.onAnonymousAccess();
         }
+    }
+
+    private static void validateApplicationVersion(ApplicationVersion version) {
+        version.setVersion(InputValidation.requireNoControlChars(
+                version.getVersion(), InputValidation.MAX_APP_VERSION,
+                "error.application.version.empty", "error.application.version.tooLong",
+                "error.application.version.invalid"));
+        version.setUrl(InputValidation.optionalHttpUrl(
+                version.getUrl(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+        version.setUrlArmeabi(InputValidation.optionalHttpUrl(
+                version.getUrlArmeabi(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+        version.setUrlArm64(InputValidation.optionalHttpUrl(
+                version.getUrlArm64(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
     }
 
     /**
@@ -360,6 +447,7 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         applicationVersion.setApplicationId(dbApplicationVersion.getApplicationId());
         final Application application = getEditableApplication(dbApplicationVersion.getApplicationId());
 
+        validateApplicationVersion(applicationVersion);
         guardDuplicateAppVersion(application, applicationVersion);
 
         String existingUrl = dbApplicationVersion.getUrl();
@@ -1086,6 +1174,8 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
             }
         }
         getEditableApplication(existingApplication.getId());
+
+        validateApplicationVersion(applicationVersion);
 
         // Check the version package id against application's package id - they must be the same
         if (appPkg.get() != null) {

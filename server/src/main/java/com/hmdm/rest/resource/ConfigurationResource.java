@@ -328,6 +328,9 @@ public class ConfigurationResource {
         } catch (BadRequestException e) {
             undo(imageApplied);
             throw e;
+        } catch (ValidationException e) {
+            undo(imageApplied);
+            return Response.ERROR(e.getErrorKey());
         } catch (Exception e) {
             undo(imageApplied);
             if (SqlErrors.violates(e, SqlErrors.UNIQUE_VIOLATION, NAME_KEY)) return Response.DUPLICATE_ENTITY(DUPLICATE_NAME);
@@ -577,6 +580,8 @@ public class ConfigurationResource {
             }
             try {
                 this.configurationDAO.insertConfiguration(copy);
+            } catch (ValidationException e) {
+                return Response.ERROR(e.getErrorKey());
             } catch (RuntimeException e) {
                 if (SqlErrors.violates(e, SqlErrors.UNIQUE_VIOLATION, NAME_KEY)) return Response.DUPLICATE_ENTITY(DUPLICATE_NAME);
                 log.error("Unexpected error when copying the configuration " + configuration.getId(), e);

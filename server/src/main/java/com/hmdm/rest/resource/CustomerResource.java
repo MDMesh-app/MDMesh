@@ -263,6 +263,8 @@ public class CustomerResource {
                 this.customerDAO.updateCustomer(customer);
                 return Response.OK();
             }
+        } catch (com.hmdm.persistence.ValidationException e) {
+            return Response.ERROR(e.getErrorKey());
         } catch (Exception e) {
             // Two configurations copied into the new account whose names clash there
             if (SqlErrors.violates(e, SqlErrors.UNIQUE_VIOLATION, ConfigurationResource.NAME_KEY)) {

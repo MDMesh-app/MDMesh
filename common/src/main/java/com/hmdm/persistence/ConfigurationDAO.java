@@ -32,6 +32,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -51,6 +52,7 @@ import com.hmdm.security.SecurityException;
 import com.hmdm.util.CryptoUtil;
 import com.hmdm.util.DesiredConfigBuilder;
 import com.hmdm.util.HostedFiles;
+import com.hmdm.util.InputValidation;
 import org.mybatis.guice.transactional.Transactional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -138,8 +140,29 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
         return this.mapper.countBackgroundImageFileReferences(fileId) > 0;
     }
 
+    private static void validateConfiguration(Configuration configuration, Configuration stored) {
+        configuration.setName(InputValidation.requireNonBlankSpacesTrimmed(
+                configuration.getName(), InputValidation.MAX_CONFIG_NAME,
+                "error.configuration.name.empty", "error.configuration.name.tooLong"));
+        if (stored == null || !Objects.equals(stored.getQrParameters(), configuration.getQrParameters())) {
+            configuration.setQrParameters(InputValidation.normalizeQrParameters(
+                    configuration.getQrParameters(), "error.configuration.qr.invalid"));
+        }
+        configuration.setWifiSecurityType(InputValidation.optionalWifiSecurityType(
+                configuration.getWifiSecurityType(), "error.configuration.wifi.security.invalid"));
+        configuration.setSystemUpdateFrom(InputValidation.optionalHhMm(
+                configuration.getSystemUpdateFrom(), "error.configuration.updateTime.invalid"));
+        configuration.setSystemUpdateTo(InputValidation.optionalHhMm(
+                configuration.getSystemUpdateTo(), "error.configuration.updateTime.invalid"));
+        configuration.setAppUpdateFrom(InputValidation.optionalHhMm(
+                configuration.getAppUpdateFrom(), "error.configuration.updateTime.invalid"));
+        configuration.setAppUpdateTo(InputValidation.optionalHhMm(
+                configuration.getAppUpdateTo(), "error.configuration.updateTime.invalid"));
+    }
+
     public void insertConfiguration(Configuration config) {
         insertRecord(config, configuration -> {
+            validateConfiguration(configuration, null);
             this.mapper.insertConfiguration(configuration);
             insertApplications(configuration);
             if (configuration.getApplicationSettings() != null && !configuration.getApplicationSettings().isEmpty()) {
@@ -189,6 +212,8 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                 config,
                 this.mapper::getConfigurationById,
                 configuration -> {
+                    Configuration stored = this.mapper.getConfigurationById(configuration.getId());
+                    validateConfiguration(configuration, stored);
                     this.mapper.updateConfiguration(configuration);
                     // A list the request leaves out (null) keeps what is stored; an empty list clears it. A client that
                     // sends a configuration without its apps, files or app settings must not delete them.

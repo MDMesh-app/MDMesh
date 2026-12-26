@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -22,9 +23,11 @@
 package com.hmdm.rest.resource;
 
 import com.hmdm.persistence.IconDAO;
+import com.hmdm.persistence.ValidationException;
 import com.hmdm.persistence.domain.Icon;
 import com.hmdm.rest.json.Response;
 import com.hmdm.security.SecurityContext;
+import com.hmdm.security.SecurityException;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import io.swagger.annotations.ApiParam;
@@ -73,12 +76,26 @@ public class IconResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Consumes(MediaType.APPLICATION_JSON)
     public Response createIcon(Icon icon) {
+        if (!SecurityContext.get().hasPermission("settings")) {
+            logger.error("Unauthorized attempt to update icons by user " +
+                    SecurityContext.get().getCurrentUserName());
+            return Response.PERMISSION_DENIED();
+        }
+        if (icon == null) {
+            return Response.ERROR("error.icon.name.empty");
+        }
         try {
             final Icon newIcon = icon.getId() == null ?
                         iconDAO.insertIcon(icon) :
                         iconDAO.updateIcon(icon);
             return Response.OK(newIcon);
+        } catch (ValidationException e) {
+            return Response.ERROR(e.getErrorKey());
+        } catch (SecurityException e) {
+            logger.error("Prohibited to update icon #{} by current user", icon.getId(), e);
+            return Response.PERMISSION_DENIED();
         } catch (Exception e) {
+            logger.error("Failed to create or update icon", e);
             return Response.INTERNAL_ERROR();
         }
     }

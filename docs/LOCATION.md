@@ -28,7 +28,9 @@ it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="readme/page-location-dark.webp">
-  <img src="readme/page-location-light.webp" alt="The Location history card: a map with the path from the oldest to the latest location, and buttons for the last hour, 24 hours, 7 days or all">
+  <img src="readme/page-location-light.webp" alt="The Location history card: a map with a dashed line through the locations, the oldest and the latest labeled with their times, the same locations in a list, and buttons for the last hour, 24 hours, 7 days or all">
 </picture>
+
+Pick a location, on the map or in the list, to see its coordinates. **Muted** and **Standard** switch the map's colors.
 
 **Next:** [Update the agent](UPDATE_AGENT.md)

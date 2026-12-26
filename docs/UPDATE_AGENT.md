@@ -15,6 +15,9 @@ A server update doesn't update the agents on your devices. You roll a new agent 
   <img src="readme/page-agent-rollout-light.webp" alt="The Agent rollout card: 2 of 4 canary devices have updated, and everyone else waits until you promote the rollout">
 </picture>
 
+A rollout that says **Stalled** has an agent newer than the server, so devices don't get it. Update the server to the
+agent's version, or select the button under the message: **Cancel rollout** or **Finish rollout**.
+
 ## Agent compatibility
 
 Older agents keep working across server updates ([ADR 0009](adr/0009-agent-v1-contract-stability.md)).

@@ -1,49 +1,28 @@
-# Devices
+# Find a device
 
-<sub>[← README](../README.md) · [Install](INSTALL.md) · [Upgrading](UPGRADING.md) · [Operations](OPERATIONS.md) · [Users and roles](USER_MANAGEMENT.md) · **Devices** · [Configurations](CONFIGURATIONS.md) · [Kiosk mode](KIOSK.md)</sub>
+<sub>[← README](../README.md) · **Find a device** · [Remote actions](REMOTE_ACTIONS.md) · [Location](LOCATION.md) · [Update the agent](UPDATE_AGENT.md)</sub>
 
-Once a device is enrolled ([enrolling devices](ENROLL.md)), the console shows
-what it reports and lets you act on it.
-
-## Find a device
-
+<a id="devices"></a>Once a device is enrolled ([enrolling devices](ENROLL.md)), the console shows what it reports and lets you act on it.
 The **Devices** page lists every device with its status. Search, filters and sorting narrow the list.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="readme/page-devices-dark.webp">
+  <img src="readme/page-devices-light.webp" alt="The Devices page: search and filters above a list of devices, each with its status, configuration, Android version and when it was last seen">
+</picture>
 
 The **Overview** lists the devices that need attention. A row has a button when the next step is a sync or an agent
 update.
 
 ## The device page
 
-A device's page has tabs for remote actions, telemetry (hardware, battery, storage, network), apps, activity and
-location.
+Select a device to open its page. It has tabs for remote actions, telemetry (hardware, battery, storage, network),
+apps, activity and location.
 
 The **Apps** tab lists the device's apps that have a launcher icon, from its latest scan. It has a search and a CSV
 export.
 
-## Remote actions
-
-You can send an alert or a lock-screen message, ring, lock, reboot, enter or exit kiosk mode, reset the passcode or
-factory-reset a device.
-
-- Passcode reset and factory reset are under **Reset and wipe**, at the end of the card, and ask you to confirm.
-- An alert that can't show, because notifications are off on the device, is reported as failed.
-
-For commands to reach a locked device right away, set **Connectivity** to Always-on in its configuration ([Network and
-Security](CONFIGURATIONS.md#network-and-security)).
-
-## Location
-
-The configuration sets whether devices report their last known location, a fresh GPS fix or nothing
-(**Location reporting**).
-
-The device page shows the location history on a map, for the last hour, 24 hours, 7 days or all of it.
-
-## Update the agent
-
-A server update doesn't update the agents. Roll a new agent version out from **Settings → Agent rollout**.
-
-A new agent version goes to a set of canary devices first. Once the canaries have updated, you promote it to the other
-devices ([agent compatibility](UPGRADING.md#agent-compatibility)).
+To limit who can act on which devices, see [Accounts](USER_MANAGEMENT.md). The
+[audit log](OPERATIONS.md#server-logs) holds what each console user did, and from where.
 
 ## Reported devices
 
@@ -65,11 +44,12 @@ just as well.
 
 **Fixed in** names the release with the fix. **Open** means no release has it yet.
 
-## Where to go next
+**Next:** [Remote actions](REMOTE_ACTIONS.md)
 
-| To | See |
-|---|---|
-| Change what devices install and enforce | [Configurations](CONFIGURATIONS.md) |
-| Lock a device to one app or a grid of apps | [Kiosk mode](KIOSK.md) |
-| Limit who can act on which devices | [Users and roles](USER_MANAGEMENT.md) |
-| See what each console user did, and from where | [Server logs](OPERATIONS.md#server-logs) |
+## On other pages
+
+These sections moved. Old links to them land here.
+
+<a id="where-to-go-next"></a><a id="remote-actions"></a>[Remote actions](REMOTE_ACTIONS.md) ·
+<a id="location"></a>[Location](LOCATION.md) ·
+<a id="update-the-agent"></a>[Update the agent](UPDATE_AGENT.md)

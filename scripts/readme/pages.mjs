@@ -16,11 +16,34 @@ async function choose(page, label, option) {
   await page.waitForTimeout(800);
 }
 
+/** Settings -> Users & roles shows only when the server says it manages users. */
+const ROLES = ['Administrator', 'Support', 'Viewer'].map((name, i) => ({ id: i + 2, name, superAdmin: false, permissions: [] }));
+const USERS = {
+  '**/rest/private/users/management': { users: true, roles: true },
+  '**/rest/private/users/roles': ROLES,
+  '**/rest/private/roles/all': ROLES,
+  '**/rest/private/roles/permissions': [],
+  '**/rest/private/users/all': [['admin', 'Operations', 0], ['maya', 'Store support', 1], ['front-desk', 'Front desk', 2]].map(([login, name, role], i) => ({
+    id: i + 1, login, name, userRole: ROLES[role], allDevicesAvailable: !i, allConfigAvailable: !i, groups: [], configurations: [], editable: true,
+  })),
+};
+const DEVICE = '/devices/WH-SCAN-07';
+const tab = (name) => (p) => p.getByRole('tab', { name }).click();
+const ONE_CARD = { width: 1440, height: 1400 };
+
 const PAGES = [
   {
     name: 'enroll', route: '/enroll', width: 1280, height: 860,
     setup: (p) => choose(p, 'Configuration', /^Default/),
   },
+  { name: 'devices', route: '/devices', width: 1280, height: 800 },
+  { name: 'remote-actions', route: DEVICE, setup: tab('Control'), card: 'Remote actions', ...ONE_CARD },
+  { name: 'location', route: DEVICE, setup: tab('Location'), card: 'Location history', ...ONE_CARD },
+  { name: 'agent-rollout', route: '/settings', card: 'Agent rollout', ...ONE_CARD },
+  { name: 'configuration', route: '/configurations/4', width: 1280, height: 900 },
+  { name: 'configuration-status', route: DEVICE, setup: tab('Control'), card: /^Configuration/, ...ONE_CARD },
+  { name: 'kiosk', route: '/configurations/5', card: 'Kiosk', cut: 592, ...ONE_CARD },
+  { name: 'users', route: '/settings', card: 'Users & roles', rest: USERS, ...ONE_CARD },
   { name: 'sign-in', route: '/login', user: null, ...CARD },
   { name: 'set-password', route: '/set-password', user: { ...fx.user, passwordReset: true, passwordResetToken: 'sample' }, ...CARD },
 ];
@@ -33,13 +56,17 @@ const browser = await launch();
 try {
   // One theme beside the other, a page at a time in each.
   await Promise.all(THEMES.map(async (theme) => {
-    for (const { name, route, setup, crop, ...options } of pages) {
+    for (const { name, route, setup, crop, card, cut = 720, ...options } of pages) {
       const { ctx, page } = await openConsole(browser, HOST + route, { theme, from: base, ...options });
       await setup?.(page);
       await page.evaluate(() => document.activeElement?.blur());
       await page.waitForTimeout(400); // the focus ring fades
-      const box = crop && (await page.locator(crop).first().boundingBox());
-      const clip = box && { x: 0, y: Math.max(0, box.y - 40), width: options.width, height: box.height + 104 };
+      const target = card ? page.locator('.v2-card').filter({ has: page.getByRole('heading', { name: card }) }).first() : crop && page.locator(crop).first();
+      if (target) await target.scrollIntoViewIfNeeded();
+      const box = target && (await target.boundingBox());
+      const clip = box && (card
+        ? { x: box.x - 16, y: box.y - 16, width: box.width + 32, height: Math.min(box.height + 32, cut) }
+        : { x: 0, y: Math.max(0, box.y - 40), width: options.width, height: box.height + 104 });
       const file = path.join(OUT, `page-${name}-${theme}.webp`);
       const { size } = await sharp(await page.screenshot(clip && { clip })).webp({ quality: 82, effort: 6, smartSubsample: true }).toFile(file);
       await ctx.close();

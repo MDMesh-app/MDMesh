@@ -14,14 +14,17 @@ if (!fs.existsSync(path.join(DIST, 'index.html'))) {
 
 /**
  * The page at `url`, settled. `user`: who is signed in (null: nobody); `ready`: the element that says it rendered;
- * `from`: the local server that answers for the page's own origin, when `url` names another host.
+ * `rest`: answers by path (a glob) that replace the harness's; `from`: the local server that answers for the page's own origin, when `url` names another host.
  */
-export async function openConsole(browser, url, { theme, width = 1440, height, user = fx.user, ready = '.v2-shell', from }) {
+export async function openConsole(browser, url, { theme, width = 1440, height, user = fx.user, ready = '.v2-shell', from, rest = {} }) {
   const ctx = await newContext(browser, user, { theme, viewport: { width, height }, deviceScaleFactor: 2, blockGoogleFonts: true });
   if (from) {
     const { origin } = new URL(url);
     await ctx.route((u) => u.origin === origin && !/^\/(rest|update)\//.test(u.pathname), async (route) =>
       route.fulfill({ response: await route.fetch({ url: route.request().url().replace(origin, from) }) }));
+  }
+  for (const [glob, data] of Object.entries(rest)) {
+    await ctx.route(glob, (route) => route.fulfill({ json: { status: 'OK', message: null, data } }));
   }
   const page = await ctx.newPage();
   const errors = [];

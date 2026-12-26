@@ -12,7 +12,7 @@
 #   - securityReleases is CHANGELOG.md's list (release/security-releases.py: a version with a Security heading), the
 #     release workflow's check refuses a manifest whose list differs, and the rule itself holds on a fixture changelog;
 #   - the manifest records quickstart.sh's own SHA-256, and release.yml publishes quickstart.sh as a release asset;
-#   - docs/UPGRADING.md's PostgreSQL 18 block runs scripts/pg-upgrade-18.sh only when it matches the signed manifest;
+#   - docs/POSTGRESQL_18.md's block runs scripts/pg-upgrade-18.sh only when it matches the signed manifest;
 #   - DEPLOY.md carries the one install block and shortcut, with release/minisign.pub's key, and the manifest's
 #     version line is what that block checks; README.md runs the latest release's quickstart.sh asset, never main's;
 #   - each host kind's signature check: install/lib/release.sh and setup.sh's release check with minisign, with only
@@ -331,9 +331,9 @@ if len(checked) != 1 or len(shortcut) != 1:
     sys.exit(f"DEPLOY.md: expected one install block and one shortcut, found {len(checked)} and {len(shortcut)}")
 keys = re.findall(r"-P (\S+)", checked[0])
 if keys != [key]: sys.exit(f"install block key {keys} is not release/minisign.pub's {key}")
-pg = [b for b in bash_blocks("docs/UPGRADING.md") if "minisign -V -m" in b]
+pg = [b for b in bash_blocks("docs/POSTGRESQL_18.md") if "minisign -V -m" in b]
 if len(pg) != 1 or re.findall(r"-P (\S+)", pg[0]) != [key]:
-    sys.exit("docs/UPGRADING.md: expected one checked PostgreSQL 18 block, with release/minisign.pub's key")
+    sys.exit("docs/POSTGRESQL_18.md: expected one checked block, with release/minisign.pub's key")
 one_liner = "bash <(curl -fsSL https://github.com/MDMesh-app/MDMesh/releases/latest/download/quickstart.sh)\n"
 readme = [b for b in bash_blocks("README.md") if "quickstart.sh" in b]
 if readme != [one_liner]:
@@ -611,7 +611,7 @@ native otherkey "$S/curl:$PATH" CLONE_VERSION=9.8.6 INSTALLED_VERSION=9.8.7; kep
 native good "$S/curl:$PATH" GITHUB_REPO= INSTALLED_VERSION=9.8.7; kept_native "no GitHub repo" "No GitHub repo detected"
 native good "$S/curl:$PATH" GITHUB_REPO=; native_refused "no GitHub repo, nothing kept" "No GitHub repo detected"
 
-# docs/UPGRADING.md's PostgreSQL 18 block, as written but for the key (this run's), in a directory whose .env says it
+# docs/POSTGRESQL_18.md's block, as written but for the key (this run's), in a directory whose .env says it
 # runs release 9.8.7: it runs the script it downloaded (which, run here, says this is no install directory), and refuses a script the manifest doesn't
 # list. curl stubbed: the manifest built above, the checkout's files, or UP_SCRIPT for the script.
 mkdir -p "$T/up/bin"
@@ -620,7 +620,7 @@ import re, sys
 b = [b for b in re.findall(r"```bash\n(.*?)```", open(sys.argv[1]).read(), re.S) if "minisign -V -m" in b][0]
 b = b.replace(sys.argv[2], sys.argv[3])
 print("\n".join(l for l in b.splitlines() if not l.startswith("cd ")))
-' "$ROOT/docs/UPGRADING.md" "$(sed -n 2p "$ROOT/release/minisign.pub")" "$(sed -n 2p "$T/k.pub")" > "$T/up/block.sh"
+' "$ROOT/docs/POSTGRESQL_18.md" "$(sed -n 2p "$ROOT/release/minisign.pub")" "$(sed -n 2p "$T/k.pub")" > "$T/up/block.sh"
 # shellcheck disable=SC2016  # the stub expands them when it runs
 printf '%s\n' '#!/usr/bin/env bash' 'out=""; url=""' \
   'while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; https://*) url=$1 ;; esac; shift; done' \
@@ -638,13 +638,13 @@ echo CURRENT_VERSION=9.8.7 > "$T/up/.env"
 # script it runs, as $T/up is no install directory.
 up_block() { ( cd "$T/up" && PATH="$T/up/bin:$PATH" FAKE_T="$T" FAKE_ROOT="$ROOT" bash block.sh ) > "$T/up/out" 2>&1; }
 { up_block || :; } && grep -q 'run this in the install directory' "$T/up/out" \
-  || { cat "$T/up/out" >&2; fail "docs/UPGRADING.md's PostgreSQL 18 block did not run the script it checked"; }
+  || { cat "$T/up/out" >&2; fail "docs/POSTGRESQL_18.md's block did not run the script it checked"; }
 { cat "$ROOT/scripts/pg-upgrade-18.sh"; echo '# changed'; } > "$T/up/pg-upgrade-18.sh"
 { ! UP_SCRIPT="$T/up/pg-upgrade-18.sh" up_block && grep -q '^Not running pg-upgrade-18.sh' "$T/up/out" \
   && ! grep -q 'run this in the install directory' "$T/up/out"; } \
-  || { cat "$T/up/out" >&2; fail "docs/UPGRADING.md's PostgreSQL 18 block ran a script the manifest doesn't list"; }
+  || { cat "$T/up/out" >&2; fail "docs/POSTGRESQL_18.md's block ran a script the manifest doesn't list"; }
 [ "$(ls -A "$T/up" | tr '\n' ' ')" = ".env bin block.sh out pg-upgrade-18.sh " ] \
-  || fail "docs/UPGRADING.md's PostgreSQL 18 block left files behind in the install directory"
+  || fail "docs/POSTGRESQL_18.md's block left files behind in the install directory"
 # docs/TESTING-RC.md's native block, as written but for the key (this run's), the version and the installer it runs
 # after its checks: in a clone whose origin has the release candidate's tag, it checks out the commit the signed
 # manifest names; with the tag on another commit, or the manifest signed by another key, it checks out nothing. A clone

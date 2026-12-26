@@ -50,9 +50,9 @@ jobs:
             e2e: pom.xml, .mvn/**, common/**, jwt/**, notification/**, plugins/**, server/**, proto/**, install/**, docker/entrypoint.sh, docker/server.Dockerfile, .dockerignore, docker-compose.yml, docker-compose.dev.yml, docker/dev.env, scripts/dev-seed.sh, scripts/lib/server-ready.sh, scripts/agent-v1-e2e.sh, scripts/server-jvm-check.sh, scripts/secret-canary.sh, scripts/tomcat-error-pages.sh
             # The install lifecycle in docker:dind (tests/proxy-e2e, tests/rollback-e2e): the installers, the edge, the
             # updater, the compose files and the ready proxy configurations, the database migrations (rollback-e2e
-            # rolls back across a schema change), the docs whose restore commands rollback-e2e runs as written, and the
+            # rolls back across a schema change), the docs whose restore and update commands rollback-e2e runs as written, and the
             # tests themselves.
-            lifecycle: quickstart.sh, setup.sh, install/**, docker/**, docker-compose*.yml, supervisor/**, docs/proxies/**, docs/OPERATIONS.md, docs/UPGRADING.md, **/src/main/resources/liquibase/**, tests/proxy-e2e/**, tests/rollback-e2e/**, tests/lib/dind-images.sh, .dockerignore
+            lifecycle: quickstart.sh, setup.sh, install/**, docker/**, docker-compose*.yml, supervisor/**, docs/proxies/**, docs/RECOVERY.md, docs/UPGRADING.md, **/src/main/resources/liquibase/**, tests/proxy-e2e/**, tests/rollback-e2e/**, tests/lib/dind-images.sh, .dockerignore
             # The PostgreSQL 14 → 18 move (tests/pg-upgrade): the script, the compose files' postgres service (the
             # script moves a quick start to the release file's, image included), and setup.sh with what it sources,
             # whose check and backup the suite runs.

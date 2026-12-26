@@ -9,9 +9,9 @@ themselves, start at [Configurations](CONFIGURATIONS.md).
 
 The MDMesh agent doesn't apply the settings in a configuration's collapsed **Legacy launcher settings** section. They
 stay stored, and only devices that still run the legacy launcher read them, on a server with `LEGACY_DEVICE_API=1`
-([Configuration reference](OPERATIONS.md#configuration-reference)). On such a server, keep those devices in
+([Configuration reference](SETTINGS.md#configuration-reference)). On such a server, keep those devices in
 configurations that no MDMesh agent device or enrollment code uses
-([Upgrading](UPGRADING.md#v051)).
+([the v0.5.1 notes](UPGRADING_OLDER.md#v051)).
 
 To move a device to the MDMesh agent, factory reset it. Then enroll it with the QR code on the **Enroll** page
 ([First login and enrolling devices](../DEPLOY.md#first-login-and-enrolling-devices)).
@@ -42,7 +42,7 @@ A value stored for the legacy launcher isn't applied the way it was. Set each of
 | Push options and keep-alive | **Connectivity**: **Battery-saver** holds the live connection while the screen is on or the device charges, and **Always-on** holds it on battery too. |
 | Messages to devices | **Send alert** shows a message on the device, with no read status. |
 | Plugins | Plugins have no console screens. The audit log is recorded in the server log and the database ([Server logs](OPERATIONS.md#server-logs)). |
-| Server address | Give devices an `https://` address. With `http://`, the agent can't reach the server on Android 9 and later ([Security notes](OPERATIONS.md#security-notes)). |
+| Server address | Give devices an `https://` address. With `http://`, the agent can't reach the server on Android 9 and later ([Security notes](SERVER_SECURITY.md#security-notes)). |
 
 ## Not there yet
 
@@ -58,7 +58,7 @@ doesn't apply on its own.
 | **Auto brightness**, **Brightness**, **Manage volume**, **Volume (%)** | A 0.7.x release. |
 | **System updates** | A 0.7.x release ([#160](https://github.com/MDMesh-app/MDMesh/issues/160)). |
 | **Migrate to server URL** (moving devices to a new server address) | A 0.7.x release ([#324](https://github.com/MDMesh-app/MDMesh/issues/324)). |
-| A second server address for failover | A 0.7.x release. List the addresses in `AGENT_ADDRESSES` ([Server](OPERATIONS.md#server)); devices don't use the list yet. |
+| A second server address for failover | A 0.7.x release. List the addresses in `AGENT_ADDRESSES` ([Server](SETTINGS.md#server)); devices don't use the list yet. |
 | **Launcher header**, **Header template** (a kiosk title) | A 0.7.x release ([#253](https://github.com/MDMesh-app/MDMesh/issues/253)). |
 | Running an app after a configuration install | A 0.7.x release. To launch an app once after installing it, select **Deploy** on the app in **Apps**, then **Install once** and **Launch the app after install**. |
 | Enrolling a device without a QR code | A 0.7.x release ([#196](https://github.com/MDMesh-app/MDMesh/issues/196)). |

@@ -381,7 +381,7 @@ phase_tls() {
     dc cp caddy:/data/caddy/pki/authorities/local/root.crt "/root/front/origin-ca.crt" >>"$LOG" 2>&1 && { ok=1; break; }
     sleep 2
   done
-  check "docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt (as DEPLOY.md says)" test "$ok" = 1
+  check "docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt (as docs/PROXY.md says)" test "$ok" = 1
   in_dind chmod 644 /root/front/origin-ca.crt
   nginx_front tls
   wait_web || fail "the console never answered through nginx with the HTTPS origin"

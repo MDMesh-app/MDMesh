@@ -76,5 +76,5 @@ or the page is reloaded, as in v0.4.0.
 
 ## Related
 
-[Sign-in limits](OPERATIONS.md#sign-in-limits) per browser, address and account, and the [audit
+[Sign-in limits](SERVER_SECURITY.md#sign-in-limits) per browser, address and account, and the [audit
 log](OPERATIONS.md#server-logs) of who did what, and from where.

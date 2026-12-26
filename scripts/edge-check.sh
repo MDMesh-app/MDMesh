@@ -229,19 +229,19 @@ if docker run --rm --network none -e SITE_ADDRESS=:80 -e ACME_EMAIL= -e EDGE_SIT
 else
   pass "a broken site.d/*.caddy fails caddy validate"
 fi
-# A file can't define a snippet: each is pasted inside the site's route (DEPLOY.md says so; this keeps the docs honest).
+# A file can't define a snippet: each is pasted inside the site's route (docs/PROXY.md says so; this keeps the docs honest).
 printf '(common) {\n\theader X-Common "1"\n}\n' > "$SITE_D/own.caddy"
 if docker run --rm --network none -e SITE_ADDRESS=:80 -e ACME_EMAIL= -e EDGE_SITE_D=/etc/caddy/site.d -v "$CADDYFILE:/etc/caddy/Caddyfile:ro" \
     -v "$SITE_D:/etc/caddy/site.d:ro" "$CADDY_IMAGE" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
-  fail "a snippet definition in site.d passes caddy validate (DEPLOY.md says it can't be done)"
+  fail "a snippet definition in site.d passes caddy validate (docs/PROXY.md says it can't be done)"
 else
-  pass "a snippet definition in site.d fails caddy validate, as DEPLOY.md says"
+  pass "a snippet definition in site.d fails caddy validate, as docs/PROXY.md says"
 fi
 rm -f "$SITE_D/own.caddy"
-# DEPLOY.md's own example (the caddyfile block under "Your own edge rules"), run as written: from outside its office range
+# docs/PROXY.md's own example (the caddyfile block under "Your own edge rules"), run as written: from outside its office range
 # the console's API is refused (403), from inside it reaches the server, and other paths are untouched. A client is an
 # extra address on the container's loopback (NET_ADMIN); a stub server answers on :8080.
-awk '/^### Your own edge rules/ { s = 1 } s && /^```caddyfile$/ { c = 1; next } c && /^```$/ { exit } c' "$ROOT/DEPLOY.md" > "$SITE_D/office.caddy"
+awk '/^## Your own edge rules/ { s = 1 } s && /^```caddyfile$/ { c = 1; next } c && /^```$/ { exit } c' "$ROOT/docs/PROXY.md" > "$SITE_D/office.caddy"
 chmod 644 "$SITE_D/office.caddy"
 # And an operator's own handle with a path, which must not get ahead of MDMesh's path check (docker/Caddyfile's route).
 printf 'handle /rest/x/* {\n\trespond "own" 200\n}\n' > "$SITE_D/own-path.caddy"; chmod 644 "$SITE_D/own-path.caddy"
@@ -254,13 +254,13 @@ caddy run --config /tmp/stub/s --adapter caddyfile >/dev/null 2>&1 &
 caddy start --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || { echo "  FAIL edge did not start"; exit 1; }
 for _ in $(seq 1 50); do [ "$(curl -s -m 2 http://127.0.0.1/rest/public/name)" = server ] && break; sleep 0.1; done
 c() { curl -s -m 5 -o /dev/null -w "%{http_code}" --interface "$1" "http://127.0.0.1$2"; }
-t() { got=$(c "$1" "$2"); if [ "$got" = "$3" ]; then echo "  ok   DEPLOY.md site.d example: $4 ($got)"; else echo "  FAIL DEPLOY.md site.d example: $4 (got $got, want $3)"; F=$((F + 1)); fi; }
+t() { got=$(c "$1" "$2"); if [ "$got" = "$3" ]; then echo "  ok   docs/PROXY.md site.d example: $4 ($got)"; else echo "  FAIL docs/PROXY.md site.d example: $4 (got $got, want $3)"; F=$((F + 1)); fi; }
 t 198.51.100.7 /rest/private/users/current 403 "outside the office: the console API is refused"
 t 203.0.113.7 /rest/private/users/current 200 "inside the office: the console API reaches the server"
 t 198.51.100.7 /rest/public/name 200 "outside the office: other paths are untouched"
 t 203.0.113.7 /rest/x/a 200 "a handle of your own with a path answers its paths"
 got=$(curl -s -m 5 --interface 203.0.113.7 http://127.0.0.1/rest/x/a)
-if [ "$got" = own ]; then echo "  ok   DEPLOY.md site.d example: the answer is that handle'"'"'s (own)"; else echo "  FAIL DEPLOY.md site.d example: /rest/x/a answered \"$got\", not the handle'"'"'s own"; F=$((F + 1)); fi
+if [ "$got" = own ]; then echo "  ok   docs/PROXY.md site.d example: the answer is that handle'"'"'s (own)"; else echo "  FAIL docs/PROXY.md site.d example: /rest/x/a answered \"$got\", not the handle'"'"'s own"; F=$((F + 1)); fi
 t 203.0.113.7 "/rest/x/a;jsessionid=1" 400 "a handle of your own with a path does not get ahead of the path check"
 t 203.0.113.7 "/rest/x/a%2fb" 400 "an encoded / under your own handle is refused too"
 exit "$F"'
@@ -270,9 +270,9 @@ if [ -s "$SITE_D/office.caddy" ]; then
       -v "$SITE_D:/etc/caddy/site.d:ro" "$CADDY_IMAGE" sh -c "$SITE_PROBE" 2>&1)" && rc=0 || rc=$?
   printf '%s\n' "$out"
   n="$(grep -c '^  FAIL' <<<"$out" || true)"; FAILED=$((FAILED + n))
-  if [ "$rc" -ne 0 ] && [ "$n" -eq 0 ]; then fail "DEPLOY.md site.d example: probe container exited $rc"; fi
+  if [ "$rc" -ne 0 ] && [ "$n" -eq 0 ]; then fail "docs/PROXY.md site.d example: probe container exited $rc"; fi
 else
-  fail "DEPLOY.md has no caddyfile example under Your own edge rules"
+  fail "docs/PROXY.md has no caddyfile example under Your own edge rules"
 fi
 cleanup_tmp
 

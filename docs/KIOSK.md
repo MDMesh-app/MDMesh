@@ -241,7 +241,7 @@ minutes, 15 minutes, then 1 hour). A device updated to 0.5.0 during a lockout ke
 
 Each lockout shows as **Exit PIN locked** in the device's **Activity**. If the server can send email, administrators
 who can edit the device also get an email, at most one per device per hour
-([kiosk alerts](OPERATIONS.md#server)).
+([kiosk alerts](SETTINGS.md#server)).
 
 #### Clear a lockout
 
@@ -304,4 +304,4 @@ admin ends it from the console.
 | **App closed** on the device | The app closed more than 3 times in a minute. Fix the app, then tap **Open again**. |
 | Staff locked out by wrong PINs | Select **Clear PIN lockout** on the device page (agent 0.5.0 or later), wait for the lockout to end, or select **Exit kiosk**. |
 | **Old PIN: set a new one** on a configuration | Its exit PIN was saved before PINs had to be 6 to 12 digits. Devices keep using it; set a new PIN and save. |
-| No lockout email | The server needs `SMTP_HOST` ([configuration reference](OPERATIONS.md#server)); the recipient needs an email address, permission to edit devices, and access to the device. |
+| No lockout email | The server needs `SMTP_HOST` ([configuration reference](SETTINGS.md#server)); the recipient needs an email address, permission to edit devices, and access to the device. |

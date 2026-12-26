@@ -10,7 +10,7 @@ FROM scratch AS m2
 
 # Pinned by digest (Dependabot bumps it): the Maven version picks the default plugin versions, so the same poms resolve
 # the same artifacts, and CI's repository for them stays complete. T0's 429 retry test runs this image too.
-FROM maven:3.9.16-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584 AS build
+FROM maven:3.10.2-eclipse-temurin-27@sha256:f290c21ed5f807f94c4d9cb4bfd7d73fa2be3b3905ee508130352935eea0e23f AS build
 COPY --from=m2 / /root/.m2/repository/
 # Extra Maven arguments, none by default. CI passes -o (offline): the build then fails, rather than downloads, when its
 # repository lacks anything.

@@ -31,6 +31,7 @@ import com.hmdm.rest.resource.support.ConfigReconciler.ConfiguredKioskUnavailabl
 import com.hmdm.security.Actor;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.util.AgentCapabilityTokens;
+import com.hmdm.util.ConfigSyncState;
 import com.hmdm.util.DesiredConfigBuilder;
 import com.hmdm.util.EnrollmentTokenLimits;
 import com.hmdm.util.InstallIntegrity;
@@ -607,16 +608,34 @@ public class AgentAdminResource {
         v.setConfigurationId(device.getConfigurationId());
         Set<String> tokens = AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(deviceId));
         DesiredConfig doc = configReconciler.statusDocument(device);
-        v.setCurrentRevision(ConfigReconciler.statusRevision(doc, tokens));
+        String currentRevision = ConfigReconciler.statusRevision(doc, tokens);
+        v.setCurrentRevision(currentRevision);
         v.setKioskBackgroundImageFrom(doc);
         DeviceState state = commandDAO.getState(deviceId);
         if (state != null) { v.setAppliedRevision(state.getAppliedConfigRevision()); v.setAppliedAt(state.getAppliedConfigAt()); }
         boolean supported = AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CAPABILITY, tokens);
+        boolean appPermissionsUnsupported = supported
+                && ConfigReconciler.appPermissionsUnsupported(doc, tokens, v.getAppliedRevision());
+        AgentCommand latest = commandDAO.findLatestOfType(deviceId, DesiredConfigBuilder.COMMAND_TYPE);
+        boolean matchesCurrent = ConfigSyncState.matchesCurrentRevision(
+                currentRevision,
+                latest == null ? null : latest.getPayload(),
+                latest == null ? null : latest.getDetail());
+        ConfigSyncState.State syncState = ConfigSyncState.classify(
+                device.getConfigurationId(),
+                device.getWipedAt() != null,
+                supported,
+                appPermissionsUnsupported,
+                currentRevision,
+                v.getAppliedRevision(),
+                latest == null ? null : latest.getStatus(),
+                latest == null ? null : latest.getDetail(),
+                matchesCurrent);
         v.setSupported(supported);
-        v.setInSync(v.getCurrentRevision() != null && v.getCurrentRevision().equals(v.getAppliedRevision()));
-        v.setAppPermissionsUnsupported(supported
-                && ConfigReconciler.appPermissionsUnsupported(doc, tokens, v.getAppliedRevision()));
-        v.setLastCommand(ConfigStatusView.LastCommand.from(commandDAO.findLatestOfType(deviceId, DesiredConfigBuilder.COMMAND_TYPE)));
+        v.setState(syncState.wire);
+        v.setInSync(syncState.isInSync());
+        v.setAppPermissionsUnsupported(appPermissionsUnsupported);
+        v.setLastCommand(ConfigStatusView.LastCommand.from(latest));
         return Response.OK(v);
     }
 
@@ -646,19 +665,46 @@ public class AgentAdminResource {
                 Device probe = new Device(); probe.setConfigurationId(cfgId); probe.setCustomerId(customerId.get());
                 documentByConfig.put(cfgId, configReconciler.statusDocument(probe));
             }
+            DesiredConfig doc = documentByConfig.get(cfgId);
             Set<String> tokens = AgentCapabilityTokens.flatten(row.getCapabilitiesJson());
             // Per device: an agent without app permission support is compared with what it can apply.
-            String current = ConfigReconciler.statusRevision(documentByConfig.get(cfgId), tokens);
+            String current = ConfigReconciler.statusRevision(doc, tokens);
             boolean supported = AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CAPABILITY, tokens);
-            if (!supported) {
-                s.setUnsupported(s.getUnsupported() + 1);
-            } else if (row.getAppliedConfigRevision() == null) {
-                s.setNeverSeen(s.getNeverSeen() + 1);
-            } else if (row.getAppliedConfigRevision().equals(current)) {
-                s.setInSync(s.getInSync() + 1);
-                if (row.isLastApplyDeferred()) s.setDeferred(s.getDeferred() + 1);
-            } else {
-                s.setOutOfSync(s.getOutOfSync() + 1);
+            boolean appPermissionsUnsupported = supported
+                    && ConfigReconciler.appPermissionsUnsupported(doc, tokens, row.getAppliedConfigRevision());
+            boolean matchesCurrent = ConfigSyncState.matchesCurrentRevision(
+                    current, row.getLastApplyPayload(), row.getLastApplyDetail());
+            ConfigSyncState.State syncState = ConfigSyncState.classify(
+                    cfgId,
+                    false,
+                    supported,
+                    appPermissionsUnsupported,
+                    current,
+                    row.getAppliedConfigRevision(),
+                    row.getLastApplyStatus(),
+                    row.getLastApplyDetail(),
+                    matchesCurrent);
+            switch (syncState) {
+                case UNSUPPORTED:
+                    s.setUnsupported(s.getUnsupported() + 1);
+                    break;
+                case IN_SYNC:
+                    s.setInSync(s.getInSync() + 1);
+                    break;
+                case IN_SYNC_DEFERRED:
+                    s.setInSync(s.getInSync() + 1);
+                    s.setDeferred(s.getDeferred() + 1);
+                    break;
+                case APPLY_FAILED:
+                    s.setOutOfSync(s.getOutOfSync() + 1);
+                    s.setFailed(s.getFailed() + 1);
+                    break;
+                case NEVER_SEEN:
+                    s.setNeverSeen(s.getNeverSeen() + 1);
+                    break;
+                default:
+                    s.setOutOfSync(s.getOutOfSync() + 1);
+                    break;
             }
         }
         return Response.OK(new ArrayList<>(out.values()));

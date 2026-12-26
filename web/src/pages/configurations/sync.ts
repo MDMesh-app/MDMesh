@@ -1,7 +1,7 @@
 import type { ConfigSyncSummary } from '../../api/configSync';
 import type { BarSegment } from '../../ui';
 
-export type SyncTone = 'ok' | 'warn' | 'idle';
+export type SyncTone = 'ok' | 'warn' | 'alert' | 'idle';
 
 export interface SyncLine {
   segments: BarSegment[];
@@ -40,9 +40,12 @@ export function syncLine(s: ConfigSyncSummary | undefined, unavailable: boolean)
       tone: 'idle',
     };
   }
+  const failed = Math.min(s.failed ?? 0, s.outOfSync);
+  const otherOutOfSync = s.outOfSync - failed;
   const segments: BarSegment[] = [
     { value: s.inSync, tone: 'ok' },
-    { value: s.outOfSync + s.unsupported, tone: 'warn' },
+    ...(failed > 0 ? [{ value: failed, tone: 'alert' as const }] : []),
+    { value: otherOutOfSync + s.unsupported, tone: 'warn' },
     { value: s.neverSeen, tone: 'idle' },
   ];
   if (s.inSync === s.total) {
@@ -50,11 +53,12 @@ export function syncLine(s: ConfigSyncSummary | undefined, unavailable: boolean)
   }
   const parts = [
     `${s.inSync} of ${s.total} in sync`,
-    s.outOfSync > 0 ? `${s.outOfSync} out of sync` : null,
+    failed > 0 ? `${failed} apply failed` : null,
+    otherOutOfSync > 0 ? `${otherOutOfSync} out of sync` : null,
     s.unsupported > 0 ? `${plural(s.unsupported, 'agent')} too old` : null,
     s.neverSeen > 0 ? `${s.neverSeen} not reported yet` : null,
   ].filter(Boolean);
-  const tone: SyncTone = s.outOfSync + s.unsupported > 0 ? 'warn' : 'idle';
+  const tone: SyncTone = failed > 0 ? 'alert' : otherOutOfSync + s.unsupported > 0 ? 'warn' : 'idle';
   return { segments, text: parts.join(' · '), tone };
 }
 

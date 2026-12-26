@@ -7,7 +7,7 @@ import {
   type CommandHistoryItem,
   type CommandTemplateExt,
 } from '../api/commands';
-import { DEVICE_RESET_LABEL, SOME_DEFERRED_LABEL, staleCause, summarizeStatus, type ConfigStatus } from '../api/configSync';
+import { effectiveState, staleCause, type ConfigStatus } from '../api/configSync';
 import type { DeviceEvent } from '../api/events';
 import { DO_NOT_TRACK_HINT } from '../api/locationTracking';
 import { paths } from '../routes';
@@ -106,6 +106,8 @@ function OutcomeGrid({ list }: { list: Outcome[] }) {
 const configPanelMessages = defineMessages<{
   appPermissionsUnsupportedTitle: NoMessageValues;
   appPermissionsUnsupported: { name: string; b: MessageTag; updates: MessageTag };
+  wipedTitle: NoMessageValues;
+  wipedText: { name: string; b: MessageTag };
 }>({
   appPermissionsUnsupportedTitle: {
     id: 'device.config.appPermissionsUnsupported.title',
@@ -115,6 +117,14 @@ const configPanelMessages = defineMessages<{
     id: 'device.config.appPermissionsUnsupported.text',
     defaultMessage:
       'The device applied <b>{name}</b> except its app permission rules, which its agent can’t apply: they need agent 0.5.0 or later (<updates>Settings → Updates</updates>), running as the device owner. It stays out of sync until then.',
+  },
+  wipedTitle: {
+    id: 'device.config.wiped.title',
+    defaultMessage: 'Device was wiped',
+  },
+  wipedText: {
+    id: 'device.config.wiped.text',
+    defaultMessage: 'This device erased itself and can no longer report whether <b>{name}</b> is applied.',
   },
 });
 
@@ -143,7 +153,7 @@ export function ConfigPanel({
 }) {
   const titleId = useId();
   const intl = useIntl();
-  const verdict = summarizeStatus(status);
+  const syncState = effectiveState(status);
   const parsed = parseOutcomes(status?.lastCommand?.detail);
   const outcomes = useMemo(() => Object.entries(parsed?.outcomes ?? {}).map(([k, v]) => {
     const outcome = classifyOutcome(k, String(v));
@@ -167,9 +177,8 @@ export function ConfigPanel({
     );
   }
 
-  const failed = outcomes.filter((o) => o.kind === 'failed').length;
   const unsupported = outcomes.filter((o) => o.kind === 'unsupported').length;
-  const full = configNeedsPanel(status, outcomes);
+  const full = configNeedsPanel(status, outcomes) || syncState !== 'in_sync';
 
   // W6: the revisions are detail, not the headline: folded under "Revision", 7-character short forms.
   const appliedWhen =
@@ -241,8 +250,6 @@ export function ConfigPanel({
     );
   }
 
-  // Applied all but the app permission rules, which the agent can't apply: the next check-in changes nothing.
-  const rulesGap = status.appPermissionsUnsupported === true && verdict.label === 'Out of sync' && failed === 0;
   let tone: PanelTone = 'warn';
   let title = 'Configuration out of sync';
   let text: ReactNode = (
@@ -250,7 +257,7 @@ export function ConfigPanel({
       The device runs an older revision of {strongName}. It applies the current one at its next check-in.
     </>
   );
-  if (!status.supported) {
+  if (syncState === 'unsupported') {
     title = 'Agent too old for configurations';
     text = (
       <>
@@ -258,7 +265,7 @@ export function ConfigPanel({
         enforcement.
       </>
     );
-  } else if (verdict.label === 'Apply failed' || failed > 0) {
+  } else if (syncState === 'apply_failed') {
     tone = 'alert';
     title = outcomes.length && outcomes.some((o) => o.kind === 'applied') ? 'Configuration didn’t fully apply' : 'Configuration didn’t apply';
     text = outcomes.length ? (
@@ -270,22 +277,29 @@ export function ConfigPanel({
         {strongName} failed to apply{status.lastCommand?.detail ? `: ${status.lastCommand.detail}` : '.'}
       </>
     );
-  } else if (rulesGap) {
+  } else if (syncState === 'app_permissions_unsupported') {
     title = intl.formatMessage(configPanelMessages.appPermissionsUnsupportedTitle);
     text = intl.formatMessage(configPanelMessages.appPermissionsUnsupported, {
       name,
       b: (chunks) => <strong>{chunks}</strong>,
       updates: (chunks) => <Link to={`${paths.settings}#updates`}>{chunks}</Link>,
     });
-  } else if (verdict.label === 'Applying') {
+  } else if (syncState === 'applying') {
     tone = 'idle';
     title = 'Applying configuration';
     text = <>{strongName} is on its way to the device.</>;
-  } else if (verdict.label === 'Not reported yet') {
+  } else if (syncState === 'never_seen') {
     tone = 'idle';
     title = 'Configuration not reported yet';
     text = <>The device hasn’t reported which revision of {strongName} it runs.</>;
-  } else if (verdict.label === DEVICE_RESET_LABEL) {
+  } else if (syncState === 'wiped') {
+    tone = 'idle';
+    title = intl.formatMessage(configPanelMessages.wipedTitle);
+    text = intl.formatMessage(configPanelMessages.wipedText, {
+      name,
+      b: (chunks) => <strong>{chunks}</strong>,
+    });
+  } else if (syncState === 'device_reset') {
     title = 'Configuration out of date on the device';
     const cause = staleCause(events, status);
     text = cause ? (
@@ -298,7 +312,7 @@ export function ConfigPanel({
         reachable after Wi-Fi radio turned it off, Wi-Fi stays on until {strongName} changes.
       </>
     );
-  } else if (verdict.label === SOME_DEFERRED_LABEL) {
+  } else if (syncState === 'in_sync_deferred') {
     title = 'Some settings were deferred';
     text = (
       <>
@@ -306,7 +320,7 @@ export function ConfigPanel({
         reboot or agent update.
       </>
     );
-  } else if (status.inSync && unsupported > 0) {
+  } else if (syncState === 'in_sync' && unsupported > 0) {
     tone = 'idle';
     title = 'Some settings aren’t supported';
     text = (
@@ -316,8 +330,7 @@ export function ConfigPanel({
     );
   }
 
-  const retryable =
-    status.supported && !status.inSync && !rulesGap && (verdict.label === 'Apply failed' || verdict.label === 'Out of sync');
+  const retryable = syncState === 'apply_failed' || syncState === 'out_of_sync';
   const icon = tone === 'idle' ? <IconDashSmall size={14} /> : <IconWarning size={17} />;
 
   return (

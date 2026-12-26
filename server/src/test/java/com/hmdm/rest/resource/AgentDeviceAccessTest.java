@@ -88,6 +88,10 @@ public class AgentDeviceAccessTest {
     private boolean installQueuedMeanwhile;
     private final Set<String> wiped = new HashSet<>();
     private String appliedRevision = "rev";
+    private String syncRowStatus = "done";
+    private String syncRowDetail = "{\"revision\":\"rev\",\"outcomes\":{\"policies.wifi\":\"deferred: only network\"}}";
+    private String syncRowPayload = "{\"revision\":\"rev\"}";
+    private AgentCommand latestConfigCommand;
     /** What Sync apps' installer answers, or throws when set. */
     private ConfigAppInstaller.Queued installerResult = new ConfigAppInstaller.Queued(1, 0);
     private RuntimeException installerFails;
@@ -168,7 +172,7 @@ public class AgentDeviceAccessTest {
             @Override public List<AgentCommand> listHistory(String n, long s, int l) { return history; }
             @Override public List listLocations(String n, long s, int l) { return new ArrayList<>(); }
             @Override public String getDeviceCapabilities(String n) { return deviceCapabilities; }
-            @Override public AgentCommand findLatestOfType(String n, String t) { return null; }
+            @Override public AgentCommand findLatestOfType(String n, String t) { return latestConfigCommand; }
             @Override public List<Device> listEnrolledSince(int customerId, int userId, boolean superAdmin, long since,
                                                             int limit) {
                 enrolledQuery.add(customerId + ":" + userId + ":" + since + ":" + limit);
@@ -190,7 +194,9 @@ public class AgentDeviceAccessTest {
                     r.setConfigurationId(5);
                     r.setCapabilitiesJson("{\"device\":[\"configApply\"]}");
                     r.setAppliedConfigRevision(appliedRevision);
-                    r.setLastApplyDeferred(true);
+                    r.setLastApplyStatus(syncRowStatus);
+                    r.setLastApplyDetail(syncRowDetail);
+                    r.setLastApplyPayload(syncRowPayload);
                     r.setWiped(wiped.contains(n));
                     rows.add(r);
                 }
@@ -1184,6 +1190,86 @@ public class AgentDeviceAccessTest {
     public void retryApplySaysTheAgentCantApplyTheAppPermissionRulesByName() {
         assertEquals("appPermissionsUnsupported",
                 AgentAdminResource.retryResultName(com.hmdm.rest.resource.support.ConfigReconciler.Retry.APP_PERMISSIONS_UNSUPPORTED));
+    }
+
+    @Test
+    public void listDevicesForSyncUsesLateralIndexLookup() {
+        String sql = Fakes.sqlOf(com.hmdm.persistence.mapper.AgentDeviceMapper.class, "listDevicesForSync")
+                .replaceAll("\\s+", " ").toLowerCase();
+        assertTrue(sql, sql.contains("left join lateral"));
+        assertTrue(sql, sql.contains("c.devicenumber = d.number and c.type = 'config.apply' order by c.id desc limit 1"));
+        assertTrue(sql, sql.contains("lc.status as lastapplystatus"));
+        assertTrue(sql, sql.contains("lc.detail as lastapplydetail"));
+        assertTrue(sql, sql.contains("lc.payload as lastapplypayload"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void syncSummaryAndConfigStatusAgreeOnFirstApplyFailure() {
+        // M2: newly enrolled device (appliedRevision == null) whose first config.apply failed.
+        appliedRevision = null;
+        syncRowStatus = "failed";
+        syncRowDetail = "Failed to apply kiosk pin policy";
+        syncRowPayload = "{\"revision\":\"rev\"}";
+
+        ConfigSyncSummary s = ((List<ConfigSyncSummary>) resource.getSyncSummary().getData()).get(0);
+        assertEquals(1, s.getTotal());
+        assertEquals(0, s.getNeverSeen());
+        assertEquals(1, s.getOutOfSync());
+        assertEquals(1, s.getFailed());
+
+        deviceCapabilities = "{\"device\":[\"configApply\"]}";
+        stateApplied = null;
+        latestConfigCommand = new AgentCommand();
+        latestConfigCommand.setId(42);
+        latestConfigCommand.setStatus("failed");
+        latestConfigCommand.setDetail("Failed to apply kiosk pin policy");
+        latestConfigCommand.setPayload("{\"revision\":\"rev\"}");
+
+        com.hmdm.rest.json.agent.ConfigStatusView status = configStatus();
+        assertEquals("apply_failed", status.getState());
+        assertFalse(status.isInSync());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void configStatusNeverReportsInSyncTrueWithApplyFailedAndIgnoresStaleFailures() {
+        deviceCapabilities = "{\"device\":[\"configApply\"]}";
+        stateApplied = "rev";
+
+        // Partial failure on the current revision -> apply_failed AND inSync == false.
+        latestConfigCommand = new AgentCommand();
+        latestConfigCommand.setId(43);
+        latestConfigCommand.setStatus("done");
+        latestConfigCommand.setDetail("{\"revision\":\"rev\",\"outcomes\":{\"policies.usb\":\"failed: denied\"}}");
+        latestConfigCommand.setPayload("{\"revision\":\"rev\"}");
+        com.hmdm.rest.json.agent.ConfigStatusView partial = configStatus();
+        assertEquals("apply_failed", partial.getState());
+        assertFalse(partial.isInSync());
+
+        // Stale failure from an earlier revision -> in_sync AND inSync == true.
+        latestConfigCommand.setDetail("{\"revision\":\"old-rev\",\"outcomes\":{\"policies.usb\":\"failed: denied\"}}");
+        latestConfigCommand.setPayload("{\"revision\":\"old-rev\"}");
+        com.hmdm.rest.json.agent.ConfigStatusView stale = configStatus();
+        assertEquals("in_sync", stale.getState());
+        assertTrue(stale.isInSync());
+
+        // Active pending retry when out of sync -> applying (not apply_failed), summary failed == 0.
+        stateApplied = null;
+        latestConfigCommand.setStatus("pending");
+        latestConfigCommand.setDetail(null);
+        latestConfigCommand.setPayload("{\"revision\":\"rev\"}");
+        com.hmdm.rest.json.agent.ConfigStatusView retrying = configStatus();
+        assertEquals("applying", retrying.getState());
+        assertFalse(retrying.isInSync());
+
+        appliedRevision = null;
+        syncRowStatus = "pending";
+        syncRowDetail = null;
+        syncRowPayload = "{\"revision\":\"rev\"}";
+        ConfigSyncSummary s = ((List<ConfigSyncSummary>) resource.getSyncSummary().getData()).get(0);
+        assertEquals(1, s.getOutOfSync());
+        assertEquals(0, s.getFailed());
     }
 
     private com.hmdm.rest.json.agent.ConfigStatusView configStatus() {

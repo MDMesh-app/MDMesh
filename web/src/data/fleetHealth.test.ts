@@ -43,6 +43,29 @@ describe('isCleanSummary', () => {
     expect(isCleanSummary(row({ wiped: 1 }))).toBe(false);
     expect(isCleanSummary(row({ total: 1, inSync: 1, wiped: 1 }))).toBe(true);
   });
+
+  it('rejects rows with failed or deferred devices while remaining compatible with older servers', () => {
+    expect(isCleanSummary(row({ total: 1, inSync: 0, outOfSync: 1, failed: 1 }))).toBe(false);
+    expect(isCleanSummary(row({ total: 1, inSync: 1, failed: 1 }))).toBe(false);
+    expect(isCleanSummary(row({ total: 1, inSync: 1, deferred: 1 }))).toBe(false);
+    expect(isCleanSummary(row({ total: 2, inSync: 1 }))).toBe(false);
+    expect(isCleanSummary(row({ total: 2, inSync: 2 }))).toBe(true);
+  });
+});
+
+describe('issueKind with canonical state', () => {
+  it('maps canonical state values directly without inspecting labels', () => {
+    expect(issueKind({ tone: 'alert', label: 'Apply failed', state: 'apply_failed' })).toBe('failed');
+    expect(issueKind({ tone: 'warn', label: 'Out of sync', state: 'out_of_sync' })).toBe('outOfSync');
+    expect(issueKind({ tone: 'warn', label: 'Out of sync', state: 'app_permissions_unsupported' })).toBe('outOfSync');
+    expect(issueKind({ tone: 'warn', label: 'Agent too old', state: 'unsupported' })).toBe('agentTooOld');
+    expect(issueKind({ tone: 'warn', label: 'In sync (some settings deferred)', state: 'in_sync_deferred' })).toBe('deferred');
+    expect(issueKind({ tone: 'warn', label: DEVICE_RESET_LABEL, state: 'device_reset' })).toBe('reset');
+    expect(issueKind({ tone: 'ok', label: 'In sync', state: 'in_sync' })).toBeNull();
+    expect(issueKind({ tone: 'warn', label: 'Applying', state: 'applying' })).toBeNull();
+    expect(issueKind({ tone: 'idle', label: 'Not reported yet', state: 'never_seen' })).toBeNull();
+    expect(issueKind({ tone: 'idle', label: 'No configuration', state: 'wiped' })).toBeNull();
+  });
 });
 
 describe('suspectDevices', () => {

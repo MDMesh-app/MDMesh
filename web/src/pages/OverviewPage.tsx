@@ -78,6 +78,7 @@ const messages = defineMessages<{
   show: NoMessageValues;
   checking: NoMessageValues;
   allInSync: NoMessageValues;
+  applyFailed: { count: number };
   fromLast: NoMessageValues;
   atLast: { state: string };
 }>({
@@ -102,6 +103,7 @@ const messages = defineMessages<{
   show: { id: 'overview.attention.show', defaultMessage: 'Show' },
   checking: { id: 'overview.byConfiguration.checking', defaultMessage: 'Checking sync' },
   allInSync: { id: 'overview.sync.all', defaultMessage: 'All in sync' },
+  applyFailed: { id: 'overview.sync.applyFailed', defaultMessage: '{count} apply failed' },
   fromLast: { id: 'overview.sync.fromLast', defaultMessage: 'From the last check' },
   atLast: { id: 'overview.byConfiguration.atLast', defaultMessage: '{state} at the last check' },
 });
@@ -393,15 +395,18 @@ function SyncStat({ summary, failed }: { summary: ConfigSyncSummary[] | null; fa
       total: a.total + s.total,
       inSync: a.inSync + s.inSync,
       outOfSync: a.outOfSync + s.outOfSync,
+      failed: a.failed + Math.min(s.failed ?? 0, s.outOfSync),
       unsupported: a.unsupported + s.unsupported,
       neverSeen: a.neverSeen + s.neverSeen,
     }),
-    { total: 0, inSync: 0, outOfSync: 0, unsupported: 0, neverSeen: 0 },
+    { total: 0, inSync: 0, outOfSync: 0, failed: 0, unsupported: 0, neverSeen: 0 },
   );
+  const otherOutOfSync = t.outOfSync - t.failed;
   const notes: StatNote[] = [];
   // The last check failed: these are an earlier one's numbers, so nothing here says the fleet is in sync now.
   if (failed) notes.push({ text: intl.formatMessage(messages.fromLast) });
-  if (t.outOfSync > 0) notes.push({ text: `${t.outOfSync} out of sync`, tone: 'warn' });
+  if (t.failed > 0) notes.push({ text: intl.formatMessage(messages.applyFailed, { count: t.failed }), tone: 'alert' });
+  if (otherOutOfSync > 0) notes.push({ text: `${otherOutOfSync} out of sync`, tone: 'warn' });
   if (t.unsupported > 0) notes.push({ text: `${t.unsupported} agent too old`, tone: 'warn' });
   if (t.neverSeen > 0) notes.push({ text: `${t.neverSeen} not reported` });
   if (t.total === 0) notes.push({ text: 'No device has a configuration' });
@@ -624,7 +629,7 @@ interface ConfigRow {
   count: number;
   segments: BarSegment[];
   note: string;
-  tone: 'ok' | 'warn' | 'muted';
+  tone: 'ok' | 'warn' | 'alert' | 'muted';
 }
 
 function ByConfiguration({
@@ -671,8 +676,11 @@ function ByConfiguration({
           tone: 'muted',
         };
       }
+      const failedCount = Math.min(s.failed ?? 0, s.outOfSync);
+      const otherOutOfSync = s.outOfSync - failedCount;
       const parts = [s.inSync === s.total ? intl.formatMessage(messages.allInSync) : `${s.inSync} in sync`];
-      if (s.outOfSync) parts.push(`${s.outOfSync} out of sync`);
+      if (failedCount) parts.push(intl.formatMessage(messages.applyFailed, { count: failedCount }));
+      if (otherOutOfSync) parts.push(`${otherOutOfSync} out of sync`);
       if (s.unsupported) parts.push(`${s.unsupported} agent too old`);
       if (s.neverSeen) parts.push(`${s.neverSeen} not reported`);
       if (s.deferred) parts.push(`${s.deferred} deferred settings`);
@@ -684,11 +692,18 @@ function ByConfiguration({
         segments: [
           // The last check failed: what an earlier one said isn't shown as healthy now.
           { value: s.inSync, tone: summaryFailed ? 'idle' : 'ok' },
-          { value: s.outOfSync + s.unsupported, tone: 'warn' },
+          ...(failedCount > 0 ? [{ value: failedCount, tone: 'alert' as const }] : []),
+          { value: otherOutOfSync + s.unsupported, tone: 'warn' },
           { value: s.neverSeen, tone: 'pending' },
         ],
         note: summaryFailed ? intl.formatMessage(messages.atLast, { state: parts.join(' · ') }) : parts.join(' · '),
-        tone: s.outOfSync || s.unsupported || s.deferred ? 'warn' : s.inSync === s.total && !summaryFailed ? 'ok' : 'muted',
+        tone: failedCount
+          ? 'alert'
+          : s.outOfSync || s.unsupported || s.deferred
+            ? 'warn'
+            : s.inSync === s.total && !summaryFailed
+              ? 'ok'
+              : 'muted',
       };
     });
     out.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));

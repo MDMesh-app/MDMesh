@@ -658,6 +658,36 @@
   "device.retryApply.notSent": {
     "defaultMessage": "Not sent"
   },
+  "device.simInventory.esim": {
+    "defaultMessage": "eSIM"
+  },
+  "device.simInventory.iccid": {
+    "defaultMessage": "ICCID: {iccid}"
+  },
+  "device.simInventory.label": {
+    "defaultMessage": "{slot} · {carrier} · {kind}"
+  },
+  "device.simInventory.physical": {
+    "defaultMessage": "Physical SIM"
+  },
+  "device.simInventory.sim": {
+    "defaultMessage": "SIM {number}"
+  },
+  "device.simInventory.slot": {
+    "defaultMessage": "Slot {number}"
+  },
+  "device.simInventory.title": {
+    "defaultMessage": "SIM inventory"
+  },
+  "device.simInventory.unavailable": {
+    "defaultMessage": "Unavailable"
+  },
+  "device.simInventory.unknownCarrier": {
+    "defaultMessage": "Unknown carrier"
+  },
+  "device.simInventory.unknownType": {
+    "defaultMessage": "Unknown type"
+  },
   "device.sync.failed": {
     "defaultMessage": "Sync failed"
   },

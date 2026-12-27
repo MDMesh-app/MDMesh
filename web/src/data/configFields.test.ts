@@ -36,6 +36,24 @@ describe('Accounts field', () => {
   });
 });
 
+describe('Follow latest app versions field', () => {
+  const field = CONFIG_FIELDS.find((f) => f.key === 'autoUpdate');
+
+  it('is an enforced non-kiosk switch in Apps with short help and Learn more text', () => {
+    expect(field).toBeDefined();
+    expect(field?.group).toBe('Apps');
+    expect(field?.type).toBe('switch');
+    expect(field?.enforced).toBe(true);
+    expect(field?.kioskOnly).toBeUndefined();
+    expect(field?.label).toBe('Follow latest app versions');
+    expect(field?.help.length).toBeLessThanOrEqual(80);
+    expect(field?.more).toContain('Existing pinned versions also move to the latest version');
+    expect(field?.labelMessage?.id).toBe('configEditor.apps.autoUpdate.label');
+    expect(field?.helpMessage?.id).toBe('configEditor.apps.autoUpdate.help');
+    expect(field?.moreMessage?.id).toBe('configEditor.apps.autoUpdate.more');
+  });
+});
+
 describe('Content app field', () => {
   const field = CONFIG_FIELDS.find((f) => f.key === 'contentAppId');
   const mainApp = CONFIG_FIELDS.find((f) => f.key === 'mainAppId');

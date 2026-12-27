@@ -77,6 +77,7 @@ export const NEW_CONFIG_DEFAULTS: Partial<Configuration> = {
   defaultFilePath: '/',
   systemUpdateType: 0,
   useDefaultDesignSettings: true,
+  autoUpdate: false,
 };
 
 /**

@@ -392,6 +392,8 @@ const LEGACY_NOTE = 'The MDMesh agent ignores these. They stay stored, and savin
 // ---- change detection ----------------------------------------------------------------------------------------------
 
 const norm = (v: unknown) => (v === undefined ? null : v);
+/** Switch fields map to Java primitive booleans (default false), so absent/null and false are equal. */
+const normField = (f: FieldDef, v: unknown) => (f.type === 'switch' ? v === true : norm(v));
 
 function appsSignature(c: Configuration): string {
   return ((c.applications ?? []) as ConfigApp[])
@@ -411,7 +413,7 @@ function appPermissionsSignature(c: Configuration): string {
 
 function changedKeys(before: Configuration, after: Configuration): Set<string> {
   const out = new Set<string>();
-  for (const f of CONFIG_FIELDS) if (norm(before[f.key]) !== norm(after[f.key])) out.add(f.key);
+  for (const f of CONFIG_FIELDS) if (normField(f, before[f.key]) !== normField(f, after[f.key])) out.add(f.key);
   // The background image picker is a managed asset control rather than a generic CONFIG_FIELDS control.
   // Its identity must still participate in the editor's dirty state and save/apply flow.
   if (norm(before.backgroundImageFileId) !== norm(after.backgroundImageFileId)
@@ -743,7 +745,9 @@ function Editor({
     if (!def) return null;
     // A PIN kept out of the fold stays editable with kiosk off, so it can be fixed, cleared or retyped key by key.
     const off = def.kioskOnly === true && !kioskOn && !(key === 'password' && pinOut);
-    const help = HELP[key] ?? def.help;
+    const label = def.labelMessage ? intl.formatMessage(def.labelMessage) : def.label;
+    const help = HELP[key] ?? (def.helpMessage ? intl.formatMessage(def.helpMessage) : def.help);
+    const more = def.moreMessage ? intl.formatMessage(def.moreMessage) : def.more;
     let qrNote: { tone: 'alert' | 'warn'; text: string } | null = null;
     if (key === 'qrParameters') {
       const parsed = parseExtraQrParameters(draft.qrParameters);
@@ -769,8 +773,8 @@ function Editor({
       <FieldRow
         key={key}
         id={`${ids}-${key}`}
-        label={def.label}
-        help={<FieldHelp text={help} more={def.more} />}
+        label={label}
+        help={<FieldHelp text={help} more={more} />}
         adornment={
           def.agent || (changed.has(key) && !readOnly) ? (
             <>
@@ -1188,6 +1192,7 @@ function Editor({
             <ErrorState thing="the app library" detail="Apps can’t be added until it loads." onRetry={onRetryLibrary} />
           </div>
         ) : null}
+        {row('autoUpdate')}
         <FieldRow
           id={`${ids}-mainAppId`}
           label={FIELD.mainAppId.label}

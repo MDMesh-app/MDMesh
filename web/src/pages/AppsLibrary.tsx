@@ -51,12 +51,14 @@ import {
   SOURCE_LABEL,
   errorText,
   missingChecksum,
+  partCount,
   sourceOf,
   type LibrarySource as SourceKind,
   type LibraryState,
   type Sources,
   type UsedIn,
 } from './appsModel';
+import { isHostedHere } from '../data/apps';
 
 type SourceFilter = 'all' | SourceKind;
 
@@ -66,6 +68,16 @@ const messages = defineMessages<{
   usedInNamed: { names: string };
   usedInCount: { count: number };
   usedInFailed: NoMessageValues;
+  versionsTrigger: { version: string; name: string };
+  versionsTitle: { name: string };
+  versionsThing: NoMessageValues;
+  versionsLoading: NoMessageValues;
+  versionsEmpty: NoMessageValues;
+  versionsLatest: NoMessageValues;
+  versionsCode: { code: number };
+  versionsSplitParts: { count: number };
+  versionsMissingChecksum: NoMessageValues;
+  versionsClose: NoMessageValues;
 }>({
   usedInNamed: {
     id: 'apps.library.remove.usedIn',
@@ -78,6 +90,23 @@ const messages = defineMessages<{
     description: 'A disabled menu item in place of Remove from library',
   },
   usedInFailed: { id: 'apps.library.usedIn.failed', defaultMessage: 'which configurations use these apps' },
+  versionsTrigger: {
+    id: 'apps.library.versions.trigger',
+    defaultMessage: '{version}, view versions for {name}',
+    description: 'Accessible label for the version button in a Library row; keeps the visible version first',
+  },
+  versionsTitle: { id: 'apps.library.versions.title', defaultMessage: 'Versions of {name}' },
+  versionsThing: { id: 'apps.library.versions.thing', defaultMessage: 'the app versions' },
+  versionsLoading: { id: 'apps.library.versions.loading', defaultMessage: 'Loading versions' },
+  versionsEmpty: { id: 'apps.library.versions.empty', defaultMessage: 'No versions stored yet' },
+  versionsLatest: { id: 'apps.library.versions.latest', defaultMessage: 'Latest' },
+  versionsCode: { id: 'apps.library.versions.code', defaultMessage: 'code {code}' },
+  versionsSplitParts: {
+    id: 'apps.library.versions.parts',
+    defaultMessage: '{count, plural, one {# part} other {# parts}}',
+  },
+  versionsMissingChecksum: { id: 'apps.library.versions.missingChecksum', defaultMessage: 'Missing checksum' },
+  versionsClose: { id: 'apps.library.versions.close', defaultMessage: 'Close' },
 });
 
 /** The empty library's help: only the ways in and the deploying the role has. */
@@ -131,9 +160,11 @@ export function AppsLibrary({
   }, [usedInLoading]);
   const [confirmRemove, setConfirmRemove] = useState<Application | null>(null);
   const [shaFor, setShaFor] = useState<{ app: Application; version: ApplicationVersion } | null>(null);
-  // Both dialogs stay mounted while they close, showing what they showed (exit motion).
+  const [versionsFor, setVersionsFor] = useState<Application | null>(null);
+  // Dialogs stay mounted while they close, showing what they showed (exit motion).
   const removeShown = useStickyValue(confirmRemove);
   const shaShown = useStickyValue(shaFor);
+  const versionsShown = useStickyValue(versionsFor);
   // Only extension columns sort (core's never did): null until one is picked.
   const [sort, setSort] = useState<{ key: string; dir: SortDir } | null>(null);
   const extensionColumns = useListColumns('apps');
@@ -346,11 +377,25 @@ export function AppsLibrary({
     return <span className="v2-apps-lib__used">{u.join(', ')}</span>;
   };
 
+  const versionCell = (a: Application) =>
+    a.version ? (
+      <button
+        type="button"
+        className="v2-apps-lib__verbtn"
+        aria-label={intl.formatMessage(messages.versionsTrigger, { version: a.version, name: a.name })}
+        onClick={() => setVersionsFor(a)}
+      >
+        {a.version}
+      </button>
+    ) : (
+      '—'
+    );
+
   // Core's columns are the page's own; extension columns take their places among them (ORDER.appsColumn).
   const C = ORDER.appsColumn;
   const coreColumns: PlacedColumn<Application>[] = [
     { key: 'app', order: C.app, header: 'App', cell: appCell },
-    { key: 'version', order: C.version, header: 'Version', mono: true, cell: (a) => a.version || '—' },
+    { key: 'version', order: C.version, header: 'Version', mono: true, cell: versionCell },
     { key: 'source', order: C.source, header: 'Source', cell: sourceCell },
     { key: 'checksum', order: C.checksum, header: 'Checksum', cell: checksumCell },
     { key: 'used', order: C.usedIn, header: 'Used in', cell: usedCell },
@@ -415,7 +460,7 @@ export function AppsLibrary({
               <dl className="v2-apps-libcard__facts">
                 <div>
                   <dt>Version</dt>
-                  <dd className="v2-num">{a.version || '—'}</dd>
+                  <dd className="v2-num">{versionCell(a)}</dd>
                 </div>
                 <div>
                   <dt>Source</dt>
@@ -522,6 +567,15 @@ export function AppsLibrary({
       ) : null}
 
       {body}
+
+      {versionsShown ? (
+        <VersionsDialog
+          open={versionsFor !== null}
+          app={versionsShown}
+          baseUrl={baseUrl}
+          onClose={() => setVersionsFor(null)}
+        />
+      ) : null}
 
       {shaShown ? (
         <Sha256Dialog
@@ -648,6 +702,111 @@ function Sha256Dialog({
           <Input mono value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" spellCheck={false} />
         </Field>
       </form>
+    </Modal>
+  );
+}
+
+/** Read-only list of stored versions for one Library app, loaded on demand when the operator clicks its version. */
+function VersionsDialog({
+  open,
+  app,
+  baseUrl,
+  onClose,
+}: {
+  open: boolean;
+  app: Application;
+  baseUrl: string | null;
+  onClose: () => void;
+}) {
+  const intl = useIntl();
+  const [versions, setVersions] = useState<ApplicationVersion[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setVersions(null);
+    setError(null);
+    getVersions(app.id)
+      .then((list) => {
+        if (!cancelled) setVersions(list);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(errorText(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, app.id, attempt]);
+
+  const ordered = useMemo(() => {
+    if (!versions) return [];
+    return [...versions].sort((a, b) => {
+      const aLatest = a.id === app.latestVersion ? 1 : 0;
+      const bLatest = b.id === app.latestVersion ? 1 : 0;
+      if (aLatest !== bLatest) return bLatest - aLatest;
+      return (b.versionCode ?? 0) - (a.versionCode ?? 0) || b.id - a.id;
+    });
+  }, [versions, app.latestVersion]);
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="sm"
+      title={intl.formatMessage(messages.versionsTitle, { name: app.name })}
+      description={app.pkg}
+      footer={
+        <Button size="lg" onClick={onClose}>
+          {intl.formatMessage(messages.versionsClose)}
+        </Button>
+      }
+    >
+      {error !== null ? (
+        <ErrorState
+          thing={intl.formatMessage(messages.versionsThing)}
+          detail={error || undefined}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
+      ) : versions === null ? (
+        <SkeletonRows count={3} compact label={intl.formatMessage(messages.versionsLoading)} />
+      ) : ordered.length === 0 ? (
+        <EmptyState bare title={intl.formatMessage(messages.versionsEmpty)} />
+      ) : (
+        <ul className="v2-apps-versions">
+          {ordered.map((v) => {
+            const parts = partCount(v.parts);
+            const hosted = parts > 0 || isHostedHere(v.url, baseUrl);
+            const missingSha = !!v.url && !hosted && !v.apkHash;
+            const meta: string[] = [];
+            if (v.versionCode != null && v.versionCode > 0) {
+              meta.push(intl.formatMessage(messages.versionsCode, { code: v.versionCode }));
+            }
+            if (parts > 1) {
+              meta.push(intl.formatMessage(messages.versionsSplitParts, { count: parts }));
+            }
+            return (
+              <li key={v.id} className="v2-apps-versions__item">
+                <span className="v2-apps-versions__main">
+                  <span className="v2-apps-versions__ver">{v.version || '—'}</span>
+                  {v.id === app.latestVersion ? (
+                    <Badge tone="ok" size="xs">
+                      {intl.formatMessage(messages.versionsLatest)}
+                    </Badge>
+                  ) : null}
+                  {missingSha ? (
+                    <Badge tone="warn" size="xs">
+                      {intl.formatMessage(messages.versionsMissingChecksum)}
+                    </Badge>
+                  ) : null}
+                </span>
+                {meta.length > 0 ? <span className="v2-apps-versions__meta">{meta.join(' · ')}</span> : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </Modal>
   );
 }

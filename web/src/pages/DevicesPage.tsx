@@ -4,7 +4,7 @@ import { FormattedMessage, defineMessages, useIntl, type NoMessageValues } from 
 import type { CommandTemplateExt } from '../api/commands';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import { AGENT_VERSION_NONE, listAgentVersions, type DeviceView } from '../api/devices';
-import { versionAtLeast } from '../data/kiosk';
+import { compareAgentVersions, isOutdatedAgentVersion, parseSemver } from '../data/semver';
 import { LOAD_DEVICES_FAILED, useDevices } from '../data/useDevices';
 import { useSupervisor } from '../data/useSupervisor';
 import { useNow } from '../data/useNow';
@@ -239,7 +239,7 @@ export function DevicesPage() {
   } = useDevices();
   const { status: updateStatus } = useSupervisor();
   const latestAgentVersion =
-    updateStatus?.apk?.version && versionAtLeast(updateStatus.apk.version, '0.0.0') !== null
+    updateStatus?.apk?.available && updateStatus.apk.version && parseSemver(updateStatus.apk.version)
       ? updateStatus.apk.version
       : null;
   // Sync now and Enroll write to devices (ext/core/access.ts); the row and bulk actions say so themselves
@@ -535,8 +535,14 @@ export function DevicesPage() {
           return sign * compareText(configName(a), configName(b)) || byName(a, b);
         case 'android':
           return sign * compareText(a.androidVersion ?? '', b.androidVersion ?? '') || byName(a, b);
-        case 'agent':
-          return sign * compareText(a.agentVersion ?? '', b.agentVersion ?? '') || byName(a, b);
+        case 'agent': {
+          const av = a.agentVersion?.trim() ?? '';
+          const bv = b.agentVersion?.trim() ?? '';
+          if (!av && !bv) return byName(a, b);
+          if (!av) return 1;
+          if (!bv) return -1;
+          return sign * compareAgentVersions(av, bv) || byName(a, b);
+        }
         default:
           return byName(a, b); // not reached: `sort` is core's or a live extension column's
       }
@@ -599,7 +605,7 @@ export function DevicesPage() {
     const s = new Set<string>(serverAgentVersions);
     for (const d of devices) if (d.agentVersion) s.add(d.agentVersion);
     if (agentVersion !== 'all' && agentVersion !== AGENT_VERSION_NONE) s.add(agentVersion);
-    return [...s].sort((a, b) => compareText(b, a));
+    return [...s].sort((a, b) => compareAgentVersions(b, a));
   }, [serverAgentVersions, devices, agentVersion]);
 
   // ---- selection ----
@@ -800,7 +806,7 @@ export function DevicesPage() {
 
   const agentCell = (d: DeviceView) => {
     if (!d.agentVersion) return DASH;
-    const outdated = latestAgentVersion !== null && versionAtLeast(d.agentVersion, latestAgentVersion) === false;
+    const outdated = latestAgentVersion !== null && isOutdatedAgentVersion(d.agentVersion, latestAgentVersion);
     if (!outdated) return d.agentVersion;
     const label = intl.formatMessage(messages.agentOutdated, { latest: latestAgentVersion });
     return (

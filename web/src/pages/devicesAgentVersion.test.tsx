@@ -15,20 +15,26 @@ const DEVICES: DeviceView[] = [
   { id: 2, number: 'D-2', description: 'Bravo', configurationId: 3, lastUpdate: NOW, androidVersion: '14', agentVersion: '0.7.0' },
   { id: 3, number: 'D-3', description: 'Charlie', configurationId: 3, lastUpdate: NOW, androidVersion: '13', agentVersion: '0.6.10' },
   { id: 4, number: 'D-4', description: 'Delta', configurationId: 3, lastUpdate: NOW, androidVersion: '12' },
+  { id: 5, number: 'D-5', description: 'Echo', configurationId: 3, lastUpdate: NOW, androidVersion: '14', agentVersion: '0.7.0-rc.1' },
+  { id: 6, number: 'D-6', description: 'Foxtrot', configurationId: 3, lastUpdate: NOW, androidVersion: '14', agentVersion: '0.10.0' },
+  { id: 7, number: 'D-7', description: 'Golf', configurationId: 3, lastUpdate: NOW, androidVersion: '14', agentVersion: '0.9.0' },
 ];
 
+const NAMES = /Alpha|Bravo|Charlie|Delta|Echo|Foxtrot|Golf/;
 const main = () => within(screen.getByRole('main'));
 const order = () =>
   main()
-    .getAllByRole('link', { name: /Alpha|Bravo|Charlie|Delta/ })
-    .map((a) => /Alpha|Bravo|Charlie|Delta/.exec(a.textContent ?? '')?.[0]);
+    .getAllByRole('link', { name: NAMES })
+    .map((a) => NAMES.exec(a.textContent ?? '')?.[0]);
 const filterButton = () => main().getByRole('button', { name: /^Filter/ });
 
 function stubFleet({
   latestApk = '0.7.0',
-  versions = ['0.7.0', '0.6.10', '0.6.5', '0.5.0'],
+  apkAvailable = true,
+  versions = ['0.10.0', '0.9.0', '0.7.0', '0.7.0-rc.1', '0.6.10', '0.6.5', '0.5.0'],
 }: {
   latestApk?: string | null;
+  apkAvailable?: boolean;
   versions?: string[];
 } = {}) {
   const fetch = stubApi((path, init) => {
@@ -53,7 +59,7 @@ function stubFleet({
     }
     if (apiPath === '/configurations/search') return [{ id: 3, name: 'Warehouse' }];
     if (apiPath === '/agent/v1/configurations/syncSummary') {
-      return [{ configurationId: 3, total: 4, inSync: 4, outOfSync: 0, unsupported: 0, neverSeen: 0, deferred: 0 }];
+      return [{ configurationId: 3, total: DEVICES.length, inSync: DEVICES.length, outOfSync: 0, unsupported: 0, neverSeen: 0, deferred: 0 }];
     }
     if (apiPath.endsWith('/configStatus')) {
       return { configurationId: 3, currentRevision: 'a', appliedRevision: 'a', inSync: true, supported: true };
@@ -75,7 +81,7 @@ function stubFleet({
             error: null,
             apply: null,
             auto: false,
-            apk: { version: latestApk, versionCode: 70, sha256: 'abc', available: true },
+            apk: { version: latestApk, versionCode: 70, sha256: 'abc', available: apkAvailable },
             release: null,
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -94,50 +100,62 @@ afterEach(() => {
 });
 
 describe('DevicesPage agent version column, filter, and sort', () => {
-  it('renders agent versions with an outdated mark when a newer APK is offered, in table and cards', async () => {
-    stubFleet({ latestApk: '0.7.0' });
+  it('renders agent versions with an outdated mark (including pre-releases) when an APK is available, in table and cards', async () => {
+    stubFleet({ latestApk: '0.7.0', apkAvailable: true });
     renderInConsole(<AppRoutes />, { path: '/devices', user: ROLES.admin });
     await main().findByText('Bravo', {}, LOAD);
     await settled();
 
-    // Table shows Agent header, versions, and dash for unreported.
+    // Table shows Agent header, versions, pre-release flagged outdated, and dash for unreported.
     expect(main().getByRole('button', { name: 'Agent' })).toBeTruthy();
     const alphaRow = main().getByText('Alpha').closest('tr')!;
+    const echoRow = main().getByText('Echo').closest('tr')!;
     const bravoRow = main().getByText('Bravo').closest('tr')!;
     const deltaRow = main().getByText('Delta').closest('tr')!;
     expect(within(alphaRow).getByText('0.6.5')).toBeTruthy();
     expect(within(alphaRow).getByText(/Outdated \(latest 0\.7\.0\)/)).toBeTruthy();
+    expect(within(echoRow).getByText('0.7.0-rc.1')).toBeTruthy();
+    expect(within(echoRow).getByText(/Outdated \(latest 0\.7\.0\)/)).toBeTruthy();
     expect(within(bravoRow).getByText('0.7.0')).toBeTruthy();
     expect(within(bravoRow).queryByText(/Outdated/)).toBeNull();
     expect(within(deltaRow).queryByText(/Outdated/)).toBeNull();
 
     // Switch to Cards view: Agent fact shows in each card.
     fireEvent.click(main().getByRole('radio', { name: /Cards/ }));
-    expect(main().getAllByText('Agent')).toHaveLength(4);
+    expect(main().getAllByText('Agent')).toHaveLength(DEVICES.length);
     expect(main().getByText('0.6.5')).toBeTruthy();
     expect(main().getByText('0.7.0')).toBeTruthy();
   }, SLOW);
 
-  it('sorts devices numerically by agent version and handles unreported rows cleanly', async () => {
+  it('does not flag devices outdated when the supervisor APK is not available', async () => {
+    stubFleet({ latestApk: '0.7.0', apkAvailable: false });
+    renderInConsole(<AppRoutes />, { path: '/devices', user: ROLES.admin });
+    await main().findByText('Alpha', {}, LOAD);
+    await settled();
+
+    expect(main().queryByText(/Outdated/)).toBeNull();
+  }, SLOW);
+
+  it('sorts devices by semver and keeps unreported rows last in both DESC and ASC', async () => {
     stubFleet({ latestApk: null });
     renderInConsole(<AppRoutes />, { path: '/devices', user: ROLES.admin });
     await main().findByText('Bravo', {}, LOAD);
     await settled();
 
-    // First click on Agent sorts descending: 0.7.0, 0.6.10, 0.6.5, then unreported.
+    // First click on Agent sorts descending: 0.10.0, 0.9.0, 0.7.0, 0.7.0-rc.1, 0.6.10, 0.6.5, then unreported LAST.
     fireEvent.click(main().getByRole('button', { name: 'Agent' }));
-    expect(order()).toEqual(['Bravo', 'Charlie', 'Alpha', 'Delta']);
+    expect(order()).toEqual(['Foxtrot', 'Golf', 'Bravo', 'Echo', 'Charlie', 'Alpha', 'Delta']);
 
-    // Second click reverses to ascending: unreported first, then 0.6.5, 0.6.10, 0.7.0.
+    // Second click reverses to ascending: 0.6.5, 0.6.10, 0.7.0-rc.1, 0.7.0, 0.9.0, 0.10.0, and unreported STILL LAST.
     fireEvent.click(main().getByRole('button', { name: /^Agent/ }));
-    expect(order()).toEqual(['Delta', 'Alpha', 'Charlie', 'Bravo']);
+    expect(order()).toEqual(['Alpha', 'Charlie', 'Echo', 'Bravo', 'Golf', 'Foxtrot', 'Delta']);
 
     // Sort picker shows "Agent version, reversed" and can restore default descending Agent version.
     fireEvent.click(filterButton());
     const picker = screen.getByRole('combobox', { name: 'Sort' });
     expect(picker.textContent).toBe('Agent version, reversed');
     chooseOption(picker, 'Agent version');
-    expect(order()).toEqual(['Bravo', 'Charlie', 'Alpha', 'Delta']);
+    expect(order()).toEqual(['Foxtrot', 'Golf', 'Bravo', 'Echo', 'Charlie', 'Alpha', 'Delta']);
   }, SLOW);
 
   it('filters by exact version, Not reported, and empty server match; persists in saved views', async () => {
@@ -146,10 +164,24 @@ describe('DevicesPage agent version column, filter, and sort', () => {
     await main().findByText('Bravo', {}, LOAD);
     await settled();
 
-    // Filter by exact version 0.6.5.
+    // Dropdown lists versions in descending semver order (0.10.0 > 0.9.0 > 0.7.0 > 0.7.0-rc.1 > 0.6.10 > 0.6.5 > 0.5.0).
     fireEvent.click(filterButton());
     const select = screen.getByRole('combobox', { name: 'Agent version' });
-    chooseOption(select, '0.6.5');
+    fireEvent.click(select);
+    const optionTexts = screen.getAllByRole('option').map((o) => o.textContent);
+    expect(optionTexts).toEqual([
+      'All versions',
+      '0.10.0',
+      '0.9.0',
+      '0.7.0',
+      '0.7.0-rc.1',
+      '0.6.10',
+      '0.6.5',
+      '0.5.0',
+      'Not reported',
+    ]);
+    // Select 0.6.5 from the open listbox.
+    fireEvent.click(screen.getByRole('option', { name: '0.6.5' }));
     await settled();
 
     expect(order()).toEqual(['Alpha']);
@@ -189,7 +221,7 @@ describe('DevicesPage agent version column, filter, and sort', () => {
 
     // Clear filters restores the full fleet.
     fireEvent.click(main().getByRole('button', { name: 'Clear filters' }));
-    await waitFor(() => expect(order()).toHaveLength(4));
+    await waitFor(() => expect(order()).toHaveLength(DEVICES.length));
     await settled();
 
     // Re-apply the saved view: restores agentVersion 0.6.5 filter.

@@ -46,7 +46,7 @@ interface CachedDevices {
 }
 
 const swrKey = (pageSize: number, value: string, agentVersion = '') =>
-  agentVersion ? `devices:${pageSize}:${value}:av=${agentVersion}` : `devices:${pageSize}:${value}`;
+  `devices:${JSON.stringify([pageSize, value, agentVersion])}`;
 
 export function useDevices(
   initialValue = '',

@@ -125,12 +125,22 @@ public class DeviceAgentVersionTest {
                     bound.getParameterMappings().stream().anyMatch(p -> "agentVersion".equals(p.getProperty())));
         }
 
-        BoundSql sorted = boundSql("com.hmdm.persistence.mapper.DeviceMapper.getAllDevices", exact);
-        String normalizedSortedSql = sorted.getSql().replaceAll("\\s+", " ");
-        assertTrue(normalizedSortedSql.contains("WHEN 'AGENT_VERSION' = ? THEN COALESCE(deviceState.agentVersion, '')::VARCHAR(100)"));
-        assertTrue(normalizedSortedSql.contains("NULLIF(deviceState.agentVersion, '') AS agentVersion"));
-        assertTrue(normalizedSortedSql.contains("ORDER BY sortingValue DESC"));
-        assertTrue(normalizedSortedSql.contains("ORDER BY allowedDevices.sortingValue DESC"));
+        BoundSql sortedDesc = boundSql("com.hmdm.persistence.mapper.DeviceMapper.getAllDevices", exact);
+        String normalizedDesc = sortedDesc.getSql().replaceAll("\\s+", " ");
+        assertTrue(normalizedDesc.contains("WHEN 'AGENT_VERSION' = ? THEN (CASE WHEN NULLIF(BTRIM(deviceState.agentVersion), '') IS NULL THEN NULL"));
+        assertTrue(normalizedDesc.contains("NULLIF(BTRIM(deviceState.agentVersion), '') AS agentVersion"));
+        assertTrue(normalizedDesc.contains("ORDER BY sortingValue DESC NULLS LAST"));
+        assertTrue(normalizedDesc.contains("ORDER BY allowedDevices.sortingValue DESC NULLS LAST"));
+
+        DeviceSearchRequest asc = new DeviceSearchRequest();
+        asc.setCustomerId(1);
+        asc.setUserId(2);
+        asc.setSortBy(DeviceListSortBy.AGENT_VERSION);
+        asc.setSortDir("ASC");
+        String normalizedAsc = boundSql("com.hmdm.persistence.mapper.DeviceMapper.getAllDevices", asc)
+                .getSql().replaceAll("\\s+", " ");
+        assertTrue(normalizedAsc.contains("ORDER BY sortingValue NULLS LAST"));
+        assertTrue(normalizedAsc.contains("ORDER BY allowedDevices.sortingValue NULLS LAST"));
 
         DeviceSearchRequest none = new DeviceSearchRequest();
         none.setCustomerId(1);
@@ -141,7 +151,7 @@ public class DeviceAgentVersionTest {
                 "com.hmdm.persistence.mapper.DeviceMapper.countAllDevices")) {
             BoundSql bound = boundSql(stmtId, none);
             assertTrue(stmtId + " must match NULL or empty agentVersion for __none__",
-                    bound.getSql().contains("deviceState.agentVersion IS NULL OR deviceState.agentVersion = ''"));
+                    bound.getSql().contains("deviceState.agentVersion IS NULL OR BTRIM(deviceState.agentVersion) = ''"));
             assertFalse(stmtId + " must not compare __none__ literally",
                     bound.getSql().contains("__none__"));
         }

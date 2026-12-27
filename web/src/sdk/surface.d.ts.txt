@@ -201,6 +201,7 @@ export interface DeviceView {
     publicIp?: string;
     serial?: string;
     androidVersion?: string;
+    agentVersion?: string;
     enrollTime?: number;
     mdmMode?: boolean;
     kioskMode?: boolean;
@@ -285,6 +286,7 @@ export declare const ORDER: Readonly<{
         status: 200;
         configuration: 300;
         android: 400;
+        agent: 450;
         lastSeen: 500;
     }>;
     appsColumn: Readonly<{

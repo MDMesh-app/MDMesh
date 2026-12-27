@@ -69,14 +69,14 @@ public interface DeviceMapper {
     List<String> getDeviceNumbersAccessibleToUser(@Param("userId") int userId,
                                                   @Param("customerId") int customerId);
 
-    @Select({"SELECT DISTINCT deviceState.agentVersion FROM devices " +
+    @Select({"SELECT DISTINCT BTRIM(deviceState.agentVersion) FROM devices " +
             "INNER JOIN users ON users.id = #{userId} " +
             "INNER JOIN device_state deviceState ON deviceState.deviceNumber = devices.number " +
             "WHERE devices.customerId = #{customerId} " +
             "AND " + USER_DEVICE_ACCESS + " " +
             "AND deviceState.agentVersion IS NOT NULL " +
-            "AND deviceState.agentVersion != '' " +
-            "ORDER BY deviceState.agentVersion DESC"})
+            "AND BTRIM(deviceState.agentVersion) != '' " +
+            "ORDER BY 1 DESC"})
     List<String> getDistinctAgentVersions(@Param("userId") int userId,
                                           @Param("customerId") int customerId);
 

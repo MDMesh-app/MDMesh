@@ -28,7 +28,10 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote
 
-import yaml
+try:
+    import yaml  # type: ignore[import-untyped]
+except ModuleNotFoundError:
+    yaml = None  # pragma: no cover - stdlib fallback tested explicitly
 
 # Top-level Markdown docs checked alongside docs/**/*.md and .github/**/*.md.
 TOP_LEVEL_DOCS = (
@@ -455,6 +458,167 @@ def glob_to_regex(glob: str) -> re.Pattern[str]:
     return re.compile("^" + "".join(out) + "$")
 
 
+_BLOCK_SCALAR_RE = re.compile(r":\s*[|>][+-]?\d*(?:\s+#.*)?$")
+
+
+def _strip_yaml_comment(raw: str) -> str:
+    """Strip an unquoted YAML `# ...` comment from a single line fragment."""
+    quote: str | None = None
+    i = 0
+    while i < len(raw):
+        ch = raw[i]
+        if quote is None:
+            if ch in ("'", '"'):
+                quote = ch
+            elif ch == "#" and (i == 0 or raw[i - 1].isspace()):
+                return raw[:i].rstrip()
+        elif quote == '"':
+            if ch == "\\" and i + 1 < len(raw):
+                i += 1
+            elif ch == '"':
+                quote = None
+        else:  # single-quoted; '' escapes a literal single quote
+            if ch == "'" and i + 1 < len(raw) and raw[i + 1] == "'":
+                i += 1
+            elif ch == "'":
+                quote = None
+        i += 1
+    return raw.rstrip()
+
+
+def _unquote_yaml_scalar(raw: str) -> str:
+    """Unquote a single-line YAML scalar (plain, single-quoted, or double-quoted)."""
+    val = _strip_yaml_comment(raw).strip()
+    if not val:
+        return ""
+    if len(val) >= 2 and val[0] == "'" and val[-1] == "'":
+        return val[1:-1].replace("''", "'")
+    if len(val) >= 2 and val[0] == '"' and val[-1] == '"':
+        inner = val[1:-1]
+        return re.sub(r'\\(["\\])', r"\1", inner)
+    if val[0] in ("'", '"'):
+        raise ValueError(f"unterminated quoted scalar: {val}")
+    return val
+
+
+def _parse_yaml_flow_list(raw: str) -> list[str]:
+    """Parse a single-line YAML flow list like `['a', 'b']`."""
+    cleaned = _strip_yaml_comment(raw).strip()
+    if not cleaned.endswith("]"):
+        raise ValueError(f"unterminated flow sequence: {cleaned}")
+    inner = cleaned[1:-1].strip()
+    if not inner:
+        return []
+    items: list[str] = []
+    buf: list[str] = []
+    quote: str | None = None
+    i = 0
+    while i < len(inner):
+        ch = inner[i]
+        if quote is None:
+            if ch in ("'", '"'):
+                quote = ch
+                buf.append(ch)
+            elif ch == ",":
+                item = _unquote_yaml_scalar("".join(buf))
+                if item:
+                    items.append(item)
+                buf = []
+            else:
+                buf.append(ch)
+        else:
+            buf.append(ch)
+            if quote == '"' and ch == "\\" and i + 1 < len(inner):
+                i += 1
+                buf.append(inner[i])
+            elif ch == quote:
+                if quote == "'" and i + 1 < len(inner) and inner[i + 1] == "'":
+                    i += 1
+                    buf.append(inner[i])
+                else:
+                    quote = None
+        i += 1
+    if quote is not None:
+        raise ValueError(f"unterminated quote in flow sequence: {cleaned}")
+    last = _unquote_yaml_scalar("".join(buf))
+    if last:
+        items.append(last)
+    return items
+
+
+def _parse_coderabbit_patterns_stdlib(text: str) -> list[tuple[str, str]]:
+    """Stdlib fallback extracting reviews.path_filters and reviews.path_instructions[].path."""
+    patterns: list[tuple[str, str]] = []
+    in_reviews = False
+    reviews_indent = 0
+    section: str | None = None
+    section_indent = 0
+    block_indent: int | None = None
+
+    for raw_line in text.splitlines():
+        if not raw_line.strip() or raw_line.lstrip().startswith("#"):
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        stripped = raw_line[indent:]
+
+        if block_indent is not None:
+            if indent > block_indent:
+                continue
+            block_indent = None
+
+        if not in_reviews:
+            if indent == 0 and re.match(r"^reviews\s*:(?:\s+#.*|\s*)$", stripped):
+                in_reviews = True
+                reviews_indent = indent
+            continue
+
+        if indent <= reviews_indent:
+            in_reviews = False
+            section = None
+            continue
+
+        if section is not None and indent <= section_indent and not stripped.startswith("-"):
+            section = None
+
+        if section is None:
+            m = re.match(r"^(path_filters|path_instructions)\s*:(.*)$", stripped)
+            if m:
+                sec_name = m.group(1)
+                rest = _strip_yaml_comment(m.group(2)).strip()
+                if rest.startswith("["):
+                    if sec_name == "path_filters":
+                        for item in _parse_yaml_flow_list(rest):
+                            patterns.append(("reviews.path_filters", item))
+                    else:
+                        _parse_yaml_flow_list(rest)
+                elif rest:
+                    # Non-empty unexpected inline scalar/mapping under a list section
+                    pass
+                else:
+                    section = sec_name
+                    section_indent = indent
+            elif _BLOCK_SCALAR_RE.search(stripped):
+                block_indent = indent
+            continue
+
+        if section == "path_filters":
+            m_item = re.match(r"^-\s+(.*)$", stripped)
+            if m_item:
+                val = _unquote_yaml_scalar(m_item.group(1))
+                if val:
+                    patterns.append(("reviews.path_filters", val))
+        elif section == "path_instructions":
+            m_path = re.match(r"^(?:-\s+)?path\s*:\s*(.*)$", stripped)
+            if m_path:
+                val = _unquote_yaml_scalar(m_path.group(1))
+                if val:
+                    patterns.append(("reviews.path_instructions", val))
+            elif _BLOCK_SCALAR_RE.search(stripped):
+                block_indent = indent
+
+    return patterns
+
+
 def check_coderabbit_globs(
     root: Path,
     tracked_files: list[str],
@@ -469,31 +633,38 @@ def check_coderabbit_globs(
         if cfg_file.is_relative_to(root)
         else str(cfg_file)
     )
-    try:
-        data = yaml.safe_load(cfg_file.read_text(encoding="utf-8"))
-    except yaml.YAMLError as exc:
-        return [f"{rel_cfg}: invalid YAML: {exc}"]
-    if not isinstance(data, dict):
-        return []
-
-    reviews = data.get("reviews")
-    if not isinstance(reviews, dict):
-        return []
-
+    raw_text = cfg_file.read_text(encoding="utf-8")
     patterns: list[tuple[str, str]] = []
-    path_filters = reviews.get("path_filters") or []
-    if isinstance(path_filters, list):
-        for raw in path_filters:
-            if isinstance(raw, str) and raw.strip():
-                patterns.append(("reviews.path_filters", raw.strip()))
+    if yaml is not None:
+        try:
+            data = yaml.safe_load(raw_text)
+        except yaml.YAMLError as exc:
+            return [f"{rel_cfg}: invalid YAML: {exc}"]
+        if not isinstance(data, dict):
+            return []
 
-    path_instructions = reviews.get("path_instructions") or []
-    if isinstance(path_instructions, list):
-        for entry in path_instructions:
-            if isinstance(entry, dict):
-                raw = entry.get("path")
+        reviews = data.get("reviews")
+        if not isinstance(reviews, dict):
+            return []
+
+        path_filters = reviews.get("path_filters") or []
+        if isinstance(path_filters, list):
+            for raw in path_filters:
                 if isinstance(raw, str) and raw.strip():
-                    patterns.append(("reviews.path_instructions", raw.strip()))
+                    patterns.append(("reviews.path_filters", raw.strip()))
+
+        path_instructions = reviews.get("path_instructions") or []
+        if isinstance(path_instructions, list):
+            for entry in path_instructions:
+                if isinstance(entry, dict):
+                    raw = entry.get("path")
+                    if isinstance(raw, str) and raw.strip():
+                        patterns.append(("reviews.path_instructions", raw.strip()))
+    else:
+        try:
+            patterns = _parse_coderabbit_patterns_stdlib(raw_text)
+        except ValueError as exc:
+            return [f"{rel_cfg}: invalid YAML: {exc}"]
 
     errors: list[str] = []
     for section, raw_glob in patterns:

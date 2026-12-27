@@ -9,6 +9,7 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT_PATH = Path(__file__).resolve().parent / "docs-check.py"
 
@@ -192,6 +193,66 @@ class DocsCheckUnitTests(unittest.TestCase):
             yaml_errors = dc.check_coderabbit_globs(root, tracked, cfg)
             self.assertEqual(len(yaml_errors), 1)
             self.assertIn("invalid YAML", yaml_errors[0])
+
+    def test_coderabbit_globs_stdlib_fallback_without_pyyaml(self) -> None:
+        tracked = [
+            "common/src/main/java/A.java",
+            "server/src/main/java/B.java",
+            "plugins/audit/src/main/java/C.java",
+            "docs/readme/hero.svg",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / ".coderabbit.yaml"
+            cfg.write_text(
+                "reviews:\n"
+                "  path_filters:\n"
+                "    - '!docs/readme/**' # ignore generated svgs\n"
+                "  path_instructions:\n"
+                "    - path: '{common,server,plugins/**}/src/main/java/**'\n"
+                "      instructions: >-\n"
+                "        path: 'not/a/real/glob/**'\n"
+                "        keep checks in filters\n",
+                encoding="utf-8",
+            )
+            with mock.patch.object(dc, "yaml", None):
+                self.assertEqual(dc.check_coderabbit_globs(root, tracked, cfg), [])
+
+                cfg.write_text(
+                    "reviews:\n"
+                    "  path_filters:\n"
+                    "    - '!missing/**'\n"
+                    "  path_instructions:\n"
+                    "    - path: '{common,plugins}/src/main/java/**'\n"
+                    "      instructions: broken\n",
+                    encoding="utf-8",
+                )
+                errors = dc.check_coderabbit_globs(root, tracked, cfg)
+                self.assertEqual(len(errors), 2)
+                self.assertTrue(any("missing/**" in e for e in errors))
+                self.assertTrue(any("plugins/src/main/java/**" in e for e in errors))
+
+                cfg.write_text("reviews:\n  path_filters: [unterminated\n", encoding="utf-8")
+                yaml_errors = dc.check_coderabbit_globs(root, tracked, cfg)
+                self.assertEqual(len(yaml_errors), 1)
+                self.assertIn("invalid YAML", yaml_errors[0])
+
+        # Fallback parses the real repo .coderabbit.yaml identically to PyYAML.
+        repo_root = Path(__file__).resolve().parent.parent
+        repo_cfg = repo_root / ".coderabbit.yaml"
+        if repo_cfg.is_file():
+            raw_cfg = repo_cfg.read_text(encoding="utf-8")
+            with mock.patch.object(dc, "yaml", None):
+                self.assertEqual(dc.check_coderabbit_globs(repo_root, dc.list_tracked_files(repo_root)), [])
+            if dc.yaml is not None:
+                parsed = dc.yaml.safe_load(raw_cfg)
+                reviews = parsed["reviews"]
+                expected = [("reviews.path_filters", p.strip()) for p in reviews.get("path_filters") or []]
+                expected.extend(
+                    ("reviews.path_instructions", e["path"].strip())
+                    for e in reviews.get("path_instructions") or []
+                )
+                self.assertEqual(dc._parse_coderabbit_patterns_stdlib(raw_cfg), expected)
 
     def test_main_exit_codes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -205,6 +205,12 @@
   "apps.custom.error.package": {
     "defaultMessage": "Enter the package name."
   },
+  "apps.custom.hint.saved": {
+    "defaultMessage": "In your Library. New apps reach devices only when deployed or added to a configuration; configurations set to follow latest versions update automatically when a new version is registered."
+  },
+  "apps.custom.hint.unsaved": {
+    "defaultMessage": "New apps reach devices only when deployed or added to a configuration. Registering a new version of an existing app automatically updates configurations set to follow latest versions."
+  },
   "apps.custom.library.addFailed": {
     "defaultMessage": "Could not add to Library"
   },
@@ -246,6 +252,12 @@
   },
   "apps.custom.version.saveFailed": {
     "defaultMessage": "Could not save version"
+  },
+  "apps.custom.version.saved": {
+    "defaultMessage": "Version saved"
+  },
+  "apps.custom.version.savedBody": {
+    "defaultMessage": "Saved v{version} for {name}."
   },
   "apps.custom.version.updated": {
     "defaultMessage": "Version updated"

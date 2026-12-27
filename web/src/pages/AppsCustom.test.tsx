@@ -293,6 +293,42 @@ describe('version uploads for existing and new Library apps', () => {
     expect(posted(api, '/applications/versions')).toHaveLength(1);
   });
 
+  it('shows neutral Version saved toast when prior versions lookup fails', async () => {
+    const api = stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/web-ui-files' && init?.method === 'POST') {
+        return {
+          serverPath: 'tmp/scanner-2.0.apk',
+          fileDetails: { name: 'Scanner', pkg: 'com.acme.scanner', version: '2.0', versionCode: 2 },
+        };
+      }
+      if (p === '/web-ui-files/update') return { url: 'https://mdm.example/files/scanner-2.0.apk' };
+      if (p === '/applications/search/com.acme.scanner') return [EXISTING_TENANT_APP];
+      if (p === '/applications/42/versions') {
+        throw new Error('versions unavailable');
+      }
+      if (p === '/applications/versions' && init?.method === 'PUT') return { id: 101, applicationId: 42, version: '2.0', versionCode: 2 };
+      return null;
+    });
+    renderInConsole(<AppRoutes />, { path: '/apps?source=custom', user: ROLES.admin });
+
+    expect(
+      (await main().findByText(/Registering a new version of an existing app automatically updates configurations set to follow latest versions\./)),
+    ).toBeTruthy();
+
+    await drop('scanner-2.0.apk');
+    const title = await screen.findByText('Version saved', undefined, { timeout: 10_000 });
+    await settled();
+
+    expect(title.closest('.toast')?.classList.contains('ok')).toBe(true);
+    expect(title.closest('.toast')?.textContent).toContain('Saved v2.0 for Scanner.');
+    expect(screen.queryByText('New version added')).toBeNull();
+    expect(
+      main().getByText(/configurations set to follow latest versions update automatically when a new version is registered\./),
+    ).toBeTruthy();
+    expect(posted(api, '/applications/versions')).toHaveLength(1);
+  });
+
   it('preserves split-bundle parts on PUT /private/applications/versions when uploading a bundle for an existing app', async () => {
     const parts = [
       { url: 'https://mdm.example/files/base.apk', sha256: 'a'.repeat(64), name: 'base.apk' },

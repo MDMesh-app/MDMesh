@@ -71,10 +71,14 @@ const messages = defineMessages<{
   versionAddedBody: { version: string; name: string };
   versionUpdatedTitle: NoMessageValues;
   versionUpdatedBody: { version: string; name: string };
+  versionSavedTitle: NoMessageValues;
+  versionSavedBody: { version: string; name: string };
   versionSaveFailedTitle: NoMessageValues;
   versionNoPermissionHostedTitle: NoMessageValues;
   versionNoPermissionLinkTitle: NoMessageValues;
   versionNoPermissionBody: NoMessageValues;
+  hintSaved: NoMessageValues;
+  hintUnsaved: NoMessageValues;
 }>({
   uploading: { id: 'apps.custom.upload.sending', defaultMessage: 'Uploading {name}' },
   reading: { id: 'apps.custom.upload.reading', defaultMessage: 'Reading {name}' },
@@ -131,6 +135,11 @@ const messages = defineMessages<{
     id: 'apps.custom.version.updatedBody',
     defaultMessage: 'Updated v{version} of {name}.',
   },
+  versionSavedTitle: { id: 'apps.custom.version.saved', defaultMessage: 'Version saved' },
+  versionSavedBody: {
+    id: 'apps.custom.version.savedBody',
+    defaultMessage: 'Saved v{version} for {name}.',
+  },
   versionSaveFailedTitle: { id: 'apps.custom.version.saveFailed', defaultMessage: 'Could not save version' },
   versionNoPermissionHostedTitle: {
     id: 'apps.custom.version.noPermissionHosted',
@@ -143,6 +152,16 @@ const messages = defineMessages<{
   versionNoPermissionBody: {
     id: 'apps.custom.version.noPermissionBody',
     defaultMessage: 'Your role cannot add versions to existing Library apps.',
+  },
+  hintSaved: {
+    id: 'apps.custom.hint.saved',
+    defaultMessage:
+      'In your Library. New apps reach devices only when deployed or added to a configuration; configurations set to follow latest versions update automatically when a new version is registered.',
+  },
+  hintUnsaved: {
+    id: 'apps.custom.hint.unsaved',
+    defaultMessage:
+      'New apps reach devices only when deployed or added to a configuration. Registering a new version of an existing app automatically updates configurations set to follow latest versions.',
   },
 });
 
@@ -383,8 +402,9 @@ export function AppsCustom({
         (entry.versionCode !== undefined && Number.isFinite(entry.versionCode) ? String(entry.versionCode) : '1');
       const priorVersions = await getVersions(existing.id).catch(() => null);
       if (signal?.aborted) return undefined;
-      const versionExisted =
-        Array.isArray(priorVersions) && priorVersions.some((v) => v.version === resolvedVersion);
+      const versionExisted: boolean | null = Array.isArray(priorVersions)
+        ? priorVersions.some((v) => v.version === resolvedVersion)
+        : null;
 
       try {
         await saveApplicationVersion({
@@ -399,10 +419,22 @@ export function AppsCustom({
         setSavedAppId(existing.id);
         onLibraryChanged();
         const appName = existing.name || entry.name || entry.pkg;
+        const titleMsg =
+          versionExisted === true
+            ? messages.versionUpdatedTitle
+            : versionExisted === false
+              ? messages.versionAddedTitle
+              : messages.versionSavedTitle;
+        const bodyMsg =
+          versionExisted === true
+            ? messages.versionUpdatedBody
+            : versionExisted === false
+              ? messages.versionAddedBody
+              : messages.versionSavedBody;
         toast.push(
           'ok',
-          intl.formatMessage(versionExisted ? messages.versionUpdatedTitle : messages.versionAddedTitle),
-          intl.formatMessage(versionExisted ? messages.versionUpdatedBody : messages.versionAddedBody, {
+          intl.formatMessage(titleMsg),
+          intl.formatMessage(bodyMsg, {
             version: resolvedVersion,
             name: appName,
           }),
@@ -914,9 +946,7 @@ export function AppsCustom({
                 </Button>
               ) : null}
               <span className="v2-apps-custom__hint">
-                {saved
-                  ? 'It’s in the library. Nothing reaches devices until it is deployed or added to a configuration.'
-                  : 'Nothing reaches devices until it is deployed or added to a configuration.'}
+                {intl.formatMessage(saved ? messages.hintSaved : messages.hintUnsaved)}
               </span>
             </div>
           </Card>

@@ -38,7 +38,7 @@ describe('saveApplicationVersion', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const saved = await saveApplicationVersion(req);
-    expect(saved.id).toBe(99);
+    expect(saved?.id).toBe(99);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('/rest/private/applications/versions');
@@ -64,6 +64,24 @@ describe('saveApplicationVersion', () => {
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
     expect(Object.prototype.hasOwnProperty.call(body, 'parts')).toBe(true);
     expect(body.parts).toBeNull();
+  });
+
+  it('returns null cleanly when updating an existing version by id', async () => {
+    const req: SaveApplicationVersionRequest = {
+      id: 100,
+      applicationId: 42,
+      version: '2.2.0',
+      versionCode: 22,
+      url: 'https://cdn.example/app-2.2.0.apk',
+      parts: null,
+    };
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json({ status: 'OK', message: null, data: null }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const saved = await saveApplicationVersion(req);
+    expect(saved).toBeNull();
   });
 });
 

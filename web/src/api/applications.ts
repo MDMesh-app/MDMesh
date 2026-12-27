@@ -91,8 +91,8 @@ export async function saveAndroidApplication(app: Partial<Application>): Promise
 }
 
 /** Add a new version (id absent) or update an existing version of a Library application. */
-export async function saveApplicationVersion(v: SaveApplicationVersionRequest): Promise<ApplicationVersion> {
-  return apiClient.put<ApplicationVersion>('/private/applications/versions', v);
+export async function saveApplicationVersion(v: SaveApplicationVersionRequest): Promise<ApplicationVersion | null> {
+  return apiClient.put<ApplicationVersion | null>('/private/applications/versions', v);
 }
 
 export async function listApplications(value?: string): Promise<Application[]> {

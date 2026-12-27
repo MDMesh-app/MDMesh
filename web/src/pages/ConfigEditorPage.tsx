@@ -164,7 +164,6 @@ const conflictMessages = defineMessages({
   reload: { id: 'configEditor.conflict.reload', defaultMessage: 'Reload latest' },
   dismiss: { id: 'configEditor.conflict.dismiss', defaultMessage: 'Dismiss' },
   reloading: { id: 'configEditor.conflict.reloading', defaultMessage: 'Reloading' },
-  toastTitle: { id: 'configEditor.conflict.toastTitle', defaultMessage: 'Configuration changed elsewhere' },
   reloadFailedTitle: { id: 'configEditor.conflict.reloadFailed', defaultMessage: 'Couldn’t reload configuration' },
 });
 
@@ -724,8 +723,10 @@ function Editor({
       guard.exit(paths.configurations, watch ? { watch } : undefined);
     } catch (e) {
       if (!isNew && e instanceof ApiError && e.message === 'error.configuration.conflict') {
+        // The inline role="alert" callout renders right above StickySaveBar with Reload latest / Dismiss actions;
+        // omit a duplicate sticky error toast so it never covers those buttons in the bottom-right corner.
+        saving.retry();
         setConflict(true);
-        saving.fail(intl.formatMessage(conflictMessages.toastTitle), apiErrorText(e));
         setBusy(false);
         return;
       }

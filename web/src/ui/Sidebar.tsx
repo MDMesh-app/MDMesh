@@ -1,6 +1,6 @@
-import { createElement, Fragment, Suspense, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createElement, Fragment, Suspense, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
-import { Link, NavLink, useLocation } from 'react-router';
+import { Link, NavLink } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { useMayManageDeployment } from '../auth/useMayManageDeployment';
 import { serverAddress } from '../api/client';
@@ -366,47 +366,13 @@ export function Sidebar({ onNavigate, id, className }: SidebarProps) {
   const update = supervisor.reachable ? supervisor.status : null;
   const intl = useIntl();
   const uid = useId();
-  const { pathname } = useLocation();
-  const navRef = useRef<HTMLDivElement>(null);
-
-  const placeIndicator = useRef<() => void>(() => {});
-  useLayoutEffect(() => {
-    const el = navRef.current;
-    if (!el) return;
-    let frame = 0;
-    placeIndicator.current = () => {
-      const on = el.querySelector<HTMLElement>('.v2-navitem.is-active');
-      if (!on) {
-        el.removeAttribute('data-indicator');
-        return;
-      }
-      const root = el.getBoundingClientRect();
-      const item = on.getBoundingClientRect();
-      el.style.setProperty('--nav-y', `${item.top - root.top}px`);
-      el.style.setProperty('--nav-h', `${item.height}px`);
-      if (!el.hasAttribute('data-indicator')) {
-        el.setAttribute('data-indicator', 'placed');
-        frame = requestAnimationFrame(() => el.setAttribute('data-indicator', 'ready'));
-      }
-    };
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => placeIndicator.current());
-    ro?.observe(el);
-    return () => {
-      ro?.disconnect();
-      cancelAnimationFrame(frame);
-    };
-  }, []);
-  useLayoutEffect(() => {
-    placeIndicator.current();
-  }, [pathname, navItems.length]);
 
   return (
     <nav id={id} aria-label="Main" className={cx('v2-sidebar', className)}>
       <Link to={paths.overview} className="v2-sidebar__brand" onClick={onNavigate}>
         <Wordmark />
       </Link>
-      <div ref={navRef} className="v2-sidebar__nav">
-        <span className="v2-sidebar__indicator" aria-hidden="true" />
+      <div className="v2-sidebar__nav">
         {GROUPS.map((group) => {
           const items = navItems.filter((e) => (e.contribution.group ?? 'fleet') === group);
           if (items.length === 0) return null;

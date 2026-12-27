@@ -18,12 +18,16 @@
 /* Motion timing sits on the root, so the theme's view transition (drawn on <html>, outside .v2) uses it too. */
 :root {
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1); /* crisp spring-out settle for menus, toggles, drawers, reveals */
   --ease-clock: linear; /* a change that keeps time with a clock: the Overview's dot dimming as its data ages */
   --dur-press: 100ms; /* a button's press */
   --dur-micro: 140ms; /* hover fills, switch */
-  --dur-glide: 180ms; /* gliding active indicators: segmented pill, sidebar, tabs, section rail */
-  --dur-enter: 200ms; /* dialogs, menus, popovers, toasts opening; route and tab content */
+  --dur-dropdown: 150ms; /* dropdowns & selects opening */
+  --dur-dropdown-out: 110ms; /* dropdowns & selects closing */
+  --dur-glide: 180ms; /* gliding active indicators: segmented pill, tabs, section rail */
+  --dur-enter: 200ms; /* dialogs, popovers, toasts opening; route and tab content */
   --dur-exit: 140ms; /* the same closing */
+  --dur-drawer: 240ms; /* slide-over drawers entering */
   --dur-expand: 280ms; /* a section opening in place, so what is below glides; it folds in --dur-enter */
 }
 
@@ -43,13 +47,15 @@
   --fill-pressed: rgba(21, 24, 29, 0.13);
   --seg-selected: #ffffff; /* raised segment */
 
-  /* ---- lines: nothing is outlined; a raised surface's edge is a shadow ring (--ring) ---- */
+  /* ---- lines: engineered borders & crisp floating edges ---- */
   --border: rgba(15, 23, 42, 0.08); /* the edge of a card or panel (decorative), drawn as a ring */
+  --border-float: rgba(15, 23, 42, 0.12); /* crisp outer edge on dropdowns, popovers, command palette, drawers */
   --border-strong: #d6dae1; /* outline tags */
   --line-soft: #eef0f3; /* dividers inside one surface, bar tracks (opaque, so a bar is 3:1 on any ground) */
-  --input-border: #828996; /* text inputs, selects, checkboxes: 3:1 on white, --app and --surface-2 (1.4.11) */
-  --input-border-hover: #5b6474;
+  --input-border: rgba(15, 23, 42, 0.24); /* engineered slate edge on inputs, selects, checkboxes */
+  --input-border-hover: rgba(15, 23, 42, 0.42);
   --control-border: var(--input-border);
+  --focus-halo: 0 0 0 3px rgba(19, 145, 90, 0.16);
 
   /* ---- ink + text: ink is for doing (actions, on, selection) ---- */
   --ink: #15181d; /* primary button, current-state indicators, switch on */
@@ -107,9 +113,11 @@
   /* ---- controls ---- */
   --switch-on: var(--ink);
   --switch-on-knob: #ffffff;
-  --switch-off: var(--input-border); /* a filled 3:1 track */
+  --switch-off: #9aa3b2; /* a crisp filled track */
+  --switch-off-hover: #7f899b;
   --switch-off-knob: #ffffff;
   --switch-off-ring: var(--muted); /* no longer drawn (the off track is 3:1 itself); kept for extensions */
+  --elev-switch-track: inset 0 1px 2px rgba(15, 23, 42, 0.16);
   --swatch-line: rgba(21, 24, 29, 0.15);
   --glyph-body: var(--surface);
   --glyph-screen: #d6dae1;
@@ -120,15 +128,18 @@
   /* ---- elevation: one shadow per depth. --ring is the edge drawn as a shadow; --elev-2 and --elev-3 leave it out
      while their surfaces still have a border, so the edge is never doubled. ---- */
   --ring: 0 0 0 1px var(--border);
-  --elev-field: inset 0 1px 2px rgba(20, 30, 55, 0.06); /* recessed: text fields */
+  --elev-field: 0 1px 2px rgba(15, 23, 42, 0.05), inset 0 1px 1px rgba(15, 23, 42, 0.025); /* engineered crisp depth on text fields & selects */
+  --elev-field-hover: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --elev-check: 0 1px 2px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --elev-check-on: 0 1px 2px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --elev-ctl: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(20, 30, 55, 0.2); /* ink buttons */
   --elev-1: 0 1px 2px rgba(15, 23, 42, 0.12), 0 0 0 0.5px rgba(15, 23, 42, 0.06); /* raised segment, switch knob */
   --elev-card: var(--ring), 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 6px -2px rgba(15, 23, 42, 0.03); /* grounded: cards on the page */
   --elev-map-control: var(--ring), var(--elev-1); /* the map's zoom buttons, over the tiles */
-  --elev-2: 0 2px 4px rgba(20, 30, 55, 0.04), 0 12px 32px -6px rgba(20, 30, 55, 0.16); /* menus, popovers, toasts, bars */
+  --elev-2: 0 2px 6px rgba(15, 23, 42, 0.06), 0 12px 28px -6px rgba(15, 23, 42, 0.15); /* menus, popovers, toasts, bars */
   --elev-3: 0 4px 8px rgba(20, 30, 55, 0.04), 0 28px 64px -12px rgba(20, 30, 55, 0.26); /* dialogs */
   /* Borderless floating surfaces take their edge from the ring; a toned card draws its tone line as the ring. */
-  --elev-float: var(--ring), var(--elev-2); /* floating surfaces: the save bar, menus, popovers, toasts */
+  --elev-float: var(--elev-2); /* dropdowns & menus pair this with an explicit --border-float edge */
   --elev-dialog: var(--ring), var(--elev-3);
   --elev-card-alert: 0 0 0 var(--hairline) var(--alert-line), var(--elev-card);
   --elev-card-warn: 0 0 0 var(--hairline) var(--warn-line), var(--elev-card);
@@ -195,10 +206,11 @@
 
   /* ---- radii: one per role (5 / 8 / 12 / 16 / pill). Nested: outer − inset (an 8 track, 3 in → 5). ---- */
   --radius-chip: 5px; /* chips, tags, segments in a track, items in a menu or list, tooltips, small tiles */
-  --radius-control: 8px; /* buttons, inputs, selects, nav items; menus, popovers, callouts, toasts, notices */
+  --radius-control: 8px; /* buttons, inputs, selects, nav items; popovers, callouts, toasts, notices */
+  --radius-menu: 10px; /* dropdown menus & select listboxes: cleaner floating silhouette */
   --radius-card: 12px; /* cards, floating bars, the sign-in card */
   --radius-dialog: 16px; /* dialogs */
-  --radius-check: 4px; /* checkbox: a 16px box (6 would read as a circle) */
+  --radius-check: 5px; /* checkbox: engineered rounded square */
   --radius-full: 999px; /* dots, pills, switches */
 
   /* ---- layout ---- */
@@ -218,11 +230,16 @@
   --z-tooltip: 70; /* above a toast it may describe */
   --z-skip: 80; /* the skip link, over everything */
 
-  /* ---- motion: one easing, transform and opacity only (the easing and durations are on :root, above) ---- */
+  /* ---- motion: transform and opacity only (the easing and durations are on :root, above) ---- */
   --lift: 4px; /* how far a popover travels in */
+  --dropdown-lift: 3px; /* crisp short travel for dropdown menus & selects */
+  --dropdown-scale: 0.96; /* spring-out starting scale for dropdowns */
   --route-lift: 4px; /* subtle vertical settle for route and tab content arrivals */
   --scale-in: 0.97; /* a dialog's starting scale */
   --press-scale: 0.97; /* a pressed button sinks (transform only) */
+  --nav-press-scale: 0.985; /* subtle tactile press on sidebar rows */
+  --check-scale-off: 0.55; /* checkmark springs in from 0.55 to 1 */
+  --toggle-knob-press: 0.92; /* tactile squeeze on switch press */
   --skeleton-delay: 150ms; /* most loads finish sooner: no flash of placeholders */
   --skeleton-sweep: 1600ms;
   --spin-turn: 1200ms; /* one turn of an icon that spins while a device works (Sync now) */
@@ -309,10 +326,12 @@
   --seg-selected: #282e3b;
 
   --border: rgba(255, 255, 255, 0.08);
+  --border-float: rgba(255, 255, 255, 0.13);
   --border-strong: #39404e;
   --line-soft: #21262f;
-  --input-border: #6b7484;
-  --input-border-hover: #8b95a3;
+  --input-border: rgba(255, 255, 255, 0.16);
+  --input-border-hover: rgba(255, 255, 255, 0.28);
+  --focus-halo: 0 0 0 3px rgba(43, 185, 121, 0.22);
 
   --ink: #eef1f5; /* primary fill: off-white */
   --on-ink: #111319;
@@ -357,19 +376,25 @@
   --disabled-ink: #aeb6c1;
 
   --switch-on-knob: #111319;
-  --switch-off: var(--input-border); /* the field edge: 3:1 on every ground a switch sits on */
+  --switch-off: #4a5364;
+  --switch-off-hover: #5c667a;
   --switch-off-knob: #e3e7ed;
   --switch-off-ring: var(--muted);
+  --elev-switch-track: inset 0 1px 2px rgba(0, 0, 0, 0.45);
   --swatch-line: rgba(242, 244, 248, 0.2);
   --glyph-screen: #39404e;
   --backdrop: rgba(0, 0, 0, 0.6);
   --skeleton: #1e222c;
   --skeleton-shine: rgba(255, 255, 255, 0.04);
 
+  --elev-field: inset 0 1px 2px rgba(0, 0, 0, 0.32), 0 1px 0 rgba(255, 255, 255, 0.03);
+  --elev-field-hover: inset 0 1px 2px rgba(0, 0, 0, 0.32), 0 1px 0 rgba(255, 255, 255, 0.05);
+  --elev-check: inset 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(255, 255, 255, 0.04);
+  --elev-check-on: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 1px 2px rgba(0, 0, 0, 0.45);
   --elev-ctl: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 1px 2px rgba(0, 0, 0, 0.5);
   --elev-1: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 3px rgba(0, 0, 0, 0.45);
   --elev-card: var(--ring), inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 1px 3px rgba(0, 0, 0, 0.28);
-  --elev-2: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 16px 40px -8px rgba(0, 0, 0, 0.65);
+  --elev-2: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 40px -8px rgba(0, 0, 0, 0.68);
   --elev-3: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 32px 72px -12px rgba(0, 0, 0, 0.75);
 
   color-scheme: dark;
@@ -623,6 +648,18 @@ body,
     transform: translateY(var(--pop-from, calc(var(--lift) * -1))) scale(var(--scale-in));
   }
 }
+@keyframes v2-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--dropdown-from, calc(var(--dropdown-lift) * -1))) scale(var(--dropdown-scale));
+  }
+}
+@keyframes v2-dropdown-out {
+  to {
+    opacity: 0;
+    transform: translateY(var(--dropdown-from, calc(var(--dropdown-lift) * -1))) scale(var(--dropdown-scale));
+  }
+}
 @keyframes v2-dialog-in {
   from {
     opacity: 0;
@@ -668,6 +705,8 @@ body,
   /* A press doesn't sink (Button.css): a transform is motion even when it doesn't animate. */
   .v2 {
     --press-scale: 1;
+    --nav-press-scale: 1;
+    --toggle-knob-press: 1;
     --route-lift: 0px;
   }
   .v2 *,

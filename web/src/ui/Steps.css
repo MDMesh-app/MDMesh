@@ -1,62 +1,54 @@
-/* ---- the step mark (shared by every step pattern) ---- */
-.v2 .v2-stepmark {
-  flex: 0 0 auto;
-  box-sizing: border-box;
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: var(--hairline) solid var(--border-strong);
-  border-radius: var(--radius-full);
-  background: var(--surface);
+/* ---- the icon tile: a step title's mark, or a short point's ---- */
+.v2 .v2-icontile {
+  flex: none;
+  width: var(--control-xs);
+  height: var(--control-xs);
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-chip);
+  background: var(--fill);
   color: var(--text-2);
-  font-size: var(--text-meta);
-  line-height: var(--lh-meta);
-  font-weight: var(--weight-medium);
-  font-variant-numeric: tabular-nums;
 }
-.v2 .v2-stepmark.is-current {
-  border-color: var(--ink);
+.v2 .v2-icontile--sm {
+  width: 22px;
+  height: 22px;
+}
+.v2 .v2-icontile.is-ink {
   color: var(--ink);
 }
-.v2 .v2-stepmark.is-todo {
-  color: var(--muted);
-}
-.v2 .v2-stepmark.is-done {
-  border-color: var(--ok-line);
+.v2 .v2-icontile.is-ok {
   background: var(--ok-soft);
   color: var(--ok-ink);
 }
 
-/* ---- stepper (inline progress) ---- */
-.v2 .v2-stepper {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* ---- the step title: the tile before it, the "Step 1 of 2" eyebrow above it ---- */
+.v2 .v2-steptitle {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
+}
+.v2 .v2-steptitle__text {
+  flex: 1 1 auto;
+  align-self: stretch;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* In a card header's actions (Add your own app) the stepper sits flush right, under the tabs' edge. */
+.v2 .v2-cardhead__actions .v2-steptitle__text {
+  align-items: flex-end;
+}
+
+/* ---- stepper (inline progress) ---- */
+.v2 .v2-stepper__now {
   font-size: var(--text-ui);
   line-height: var(--lh-ui);
-}
-.v2 .v2-stepper__step {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  white-space: nowrap;
-  color: var(--secondary);
-}
-.v2 .v2-stepper__step + .v2-stepper__step::before {
-  content: '';
-  width: var(--space-4);
-  height: var(--hairline);
-  background: var(--border-strong);
-}
-.v2 .v2-stepper__step.is-current {
-  color: var(--text);
   font-weight: var(--weight-medium);
+  color: var(--text);
+}
+.v2 .v2-stepper__now.is-done {
+  color: var(--ok-ink);
 }
 
 /* ---- rollout steps ---- */
@@ -138,4 +130,37 @@
   display: flex;
   align-items: baseline;
   gap: var(--space-3);
+}
+.v2 .v2-numsteps__n {
+  flex: none;
+  min-width: 1ch;
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+/* Rows (the Overview's first-run list): "1." in the sentence's own type, each step one row on an inset rule. */
+.v2 .v2-numsteps--rows {
+  gap: 0;
+}
+.v2 .v2-numsteps--rows li {
+  padding-block: var(--space-3);
+}
+.v2 .v2-numsteps--rows li:first-child {
+  padding-top: 0;
+}
+.v2 .v2-numsteps--rows li:last-child {
+  padding-bottom: 0;
+}
+.v2 .v2-numsteps--rows li + li {
+  border-top: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-numsteps--rows .v2-numsteps__n {
+  min-width: 2ch;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
 }

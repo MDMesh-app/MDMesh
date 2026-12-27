@@ -32,13 +32,14 @@
 @media (hover: hover) {
   .v2 .v2-input:hover:not(:disabled, [readonly], [data-disabled]) {
     border-color: var(--input-border-hover);
+    box-shadow: var(--elev-field-hover);
   }
 }
 .v2 .v2-input:focus-visible,
 .v2 .v2-search:focus-within {
-  outline: var(--indicator) solid var(--focus);
-  outline-offset: calc(var(--hairline) * -1);
+  outline: none;
   border-color: var(--focus);
+  box-shadow: var(--focus-halo);
 }
 /* Read-only is not recessed: nothing to type into. Disabled stays a recessed field, dimmed: the sunken ground, the
    quieter --border-strong edge (not 3:1: nothing to operate) and dimmed text, so it never reads as a tonal button. */
@@ -134,20 +135,20 @@
   max-width: calc(100vw - 16px);
   max-height: min(360px, var(--radix-select-content-available-height));
   overflow: hidden;
-  border: var(--hairline) solid transparent;
-  border-radius: var(--radius-control);
+  border: var(--hairline) solid var(--border-float);
+  border-radius: var(--radius-menu);
   background: var(--surface);
   box-shadow: var(--elev-float);
   transform-origin: var(--radix-select-content-transform-origin);
 }
 .v2 .v2-listbox[data-state='open'] {
-  animation: v2-pop-in var(--dur-enter) var(--ease);
+  animation: v2-dropdown-in var(--dur-dropdown) var(--ease-spring);
 }
 .v2 .v2-listbox[data-state='closed'] {
-  animation: v2-pop-out var(--dur-exit) var(--ease);
+  animation: v2-dropdown-out var(--dur-dropdown-out) var(--ease);
 }
 .v2 .v2-listbox[data-side='top'] {
-  --pop-from: var(--lift);
+  --dropdown-from: var(--dropdown-lift);
 }
 .v2 .v2-listbox__viewport {
   padding: var(--space-1);
@@ -212,11 +213,14 @@
   background: var(--field);
   box-shadow: var(--elev-field);
   color: var(--secondary);
-  transition: border-color var(--dur-micro) var(--ease);
+  transition-property: border-color, box-shadow;
+  transition-duration: var(--dur-micro);
+  transition-timing-function: var(--ease);
 }
 @media (hover: hover) {
   .v2 .v2-search:hover {
     border-color: var(--input-border-hover);
+    box-shadow: var(--elev-field-hover);
   }
 }
 .v2 .v2-search > svg {
@@ -240,8 +244,7 @@
   cursor: pointer;
 }
 
-/* ---- Checkbox: native input, drawn (16px, r4; ink when checked, a dash when mixed). Disabled fades rather than
-   taking the quiet fill, so a disabled box still shows whether it is ticked. ---- */
+/* ---- Checkbox: custom-crafted 16px rounded square with layered depth and spring-in checkmark ---- */
 .v2 .v2-check {
   position: relative;
   flex: 0 0 auto;
@@ -251,10 +254,11 @@
   border: var(--hairline) solid var(--input-border);
   border-radius: var(--radius-check);
   background: var(--field);
+  box-shadow: var(--elev-check);
   appearance: none;
   vertical-align: middle;
   cursor: pointer;
-  transition-property: background-color, border-color;
+  transition-property: background-color, border-color, box-shadow, transform;
   transition-duration: var(--dur-micro);
   transition-timing-function: var(--ease);
 }
@@ -263,10 +267,19 @@
     border-color: var(--input-border-hover);
   }
 }
+.v2 .v2-check:active:not(:disabled) {
+  transform: scale(var(--toggle-knob-press));
+}
+.v2 .v2-check:focus-visible {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: var(--focus-halo);
+}
 .v2 .v2-check:checked,
 .v2 .v2-check:indeterminate {
   border-color: var(--ink);
   background: var(--ink);
+  box-shadow: var(--elev-check-on);
 }
 .v2 .v2-check::before {
   content: '';
@@ -274,16 +287,20 @@
   inset: 0;
   background: var(--on-ink);
   opacity: 0;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.2l2.6 2.6L12 5.4' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+  transform: scale(var(--check-scale-off));
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.75 8.25l2.75 2.75 5.75-5.75' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     center / contain no-repeat;
-  transition: opacity var(--dur-micro) var(--ease);
+  transition-property: opacity, transform;
+  transition-duration: var(--dur-micro);
+  transition-timing-function: var(--ease-spring);
 }
 .v2 .v2-check:indeterminate::before {
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8h7' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8h7' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 .v2 .v2-check:checked::before,
 .v2 .v2-check:indeterminate::before {
   opacity: 1;
+  transform: scale(1);
 }
 .v2 .v2-check:disabled {
   opacity: var(--disabled-opacity);

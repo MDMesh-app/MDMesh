@@ -1,8 +1,8 @@
-/* Reveal: a grid row from 0fr to 1fr, so the height animates to whatever the content needs. */
+/* Reveal: a grid row from 0fr to 1fr with a silky spring fade & settle. */
 .v2 .v2-reveal {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows var(--dur-enter) var(--ease);
+  transition: grid-template-rows var(--dur-enter) var(--ease-spring);
 }
 .v2 .v2-reveal.is-open {
   grid-template-rows: 1fr;
@@ -14,6 +14,16 @@
   overflow: hidden;
   padding-inline: var(--space-1);
   margin-inline: calc(var(--space-1) * -1);
+  opacity: 0;
+  transform: translateY(calc(var(--dropdown-lift) * -1));
+  transition-property: opacity, transform;
+  transition-duration: var(--dur-enter);
+  transition-timing-function: var(--ease-spring);
+}
+.v2 .v2-reveal.is-open > .v2-reveal__in {
+  opacity: 1;
+  transform: translateY(0);
+  transition-duration: var(--dur-expand);
 }
 
 /* Collapse: the same row, grown in and folded away by keyframes, as it mounts and before it unmounts (Reveal.tsx). The

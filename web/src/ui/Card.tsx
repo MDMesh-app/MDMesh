@@ -1,6 +1,6 @@
 import { useId, type HTMLAttributes, type ReactNode } from 'react';
 import { cx } from './cx';
-import { StepNumber } from './Steps';
+import { StepTitle } from './Steps';
 import './Card.css';
 
 /**
@@ -86,8 +86,10 @@ export interface CardHeaderProps {
   inset?: boolean;
   /** @deprecated One card-title size (16) now; kept so existing callers compile. */
   size?: 16 | 17 | 18;
-  /** Step number before the title (numbered cards). */
+  /** Step number, shown as a "Step 1 of 2" eyebrow above the title (numbered cards). */
   number?: number;
+  /** How many steps the numbered cards make ("of 2"). */
+  of?: number;
   /** Space under the header: 0, or 8 (6, 8) or 12 (10, 12). */
   spacing?: 0 | 6 | 8 | 10 | 12;
   className?: string;
@@ -104,26 +106,34 @@ export function CardHeader({
   size: _size,
   spacing = 0,
   number,
+  of,
   className,
 }: CardHeaderProps) {
   const H = level === 3 ? 'h3' : 'h2';
+  const heading = (
+    <>
+      <H id={titleId} className="v2-cardhead__title">
+        {title}
+      </H>
+      {subtitle ? <span className="v2-cardhead__sub">{subtitle}</span> : null}
+    </>
+  );
   return (
     <div
       className={cx(
         'v2-cardhead',
         inset && 'v2-cardhead--inset',
         spacing > 0 && (spacing <= 8 ? 'v2-cardhead--sp8' : 'v2-cardhead--sp12'),
-        number !== undefined && 'v2-cardhead--numbered',
         className,
       )}
     >
-      {number !== undefined ? <StepNumber n={number} /> : null}
-      <div className="v2-cardhead__text">
-        <H id={titleId} className="v2-cardhead__title">
-          {title}
-        </H>
-        {subtitle ? <span className="v2-cardhead__sub">{subtitle}</span> : null}
-      </div>
+      {number !== undefined ? (
+        <StepTitle n={number} of={of} className="v2-cardhead__text">
+          {heading}
+        </StepTitle>
+      ) : (
+        <div className="v2-cardhead__text">{heading}</div>
+      )}
       {actions ? <div className="v2-cardhead__actions">{actions}</div> : null}
     </div>
   );

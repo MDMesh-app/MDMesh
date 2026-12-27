@@ -265,7 +265,6 @@ export function DeviceInspectorDrawer({
     try {
       const reach = await forceSync(device.number);
       pushLocalCommand('device.sync', reach.connected === false ? 'Will apply at next check-in.' : 'Wake delivered to live connection.');
-      toast.push('ok', `Sync queued for ${device.number}`, reach.connected === false ? 'Will run at next check-in.' : 'Wake sent to live connection.');
       void loadHistory(device.number);
     } catch (e) {
       toast.push('err', 'Sync failed', apiErrorText(e));
@@ -286,7 +285,6 @@ export function DeviceInspectorDrawer({
     try {
       const queued = await queueCommand(device.number, req);
       pushLocalCommand(req.type, queued.missingCapability ? `Waiting for capability ${queued.missingCapability}` : undefined);
-      toast.push('ok', `${labelForCommand(req.type)} queued`, `Sent to ${device.number}.`);
       void loadHistory(device.number);
     } catch (e) {
       toast.push('err', `${labelForCommand(req.type)} failed`, apiErrorText(e));

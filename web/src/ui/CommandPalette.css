@@ -176,6 +176,9 @@
   line-height: var(--lh-lead);
   outline: none;
 }
+.v2 .v2-cmd__input:focus-visible {
+  outline: none;
+}
 .v2 .v2-cmd__status {
   font-size: var(--text-caps);
   line-height: var(--lh-caps);

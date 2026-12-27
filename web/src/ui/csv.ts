@@ -33,6 +33,7 @@ export function downloadCsv(filename: string, csvText: string): void {
     link.click();
   } finally {
     link.remove();
-    URL.revokeObjectURL(url);
+    // Defer revocation so Safari/WebKit finishes initiating the download before the blob URL disappears.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 }

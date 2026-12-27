@@ -37,7 +37,7 @@ export const DEVICES_CSV_HEADERS = [
 ] as const;
 
 function isoTimestamp(ts: number | null | undefined): string {
-  if (typeof ts !== 'number' || !Number.isFinite(ts)) return '';
+  if (typeof ts !== 'number' || !Number.isFinite(ts) || ts <= 0) return '';
   const date = new Date(ts);
   return Number.isNaN(date.getTime()) ? '' : date.toISOString();
 }
@@ -45,7 +45,7 @@ function isoTimestamp(ts: number | null | undefined): string {
 function deviceImei(d: DeviceCsvRow): string {
   const reported = d.reportedImeis?.map((v) => v.trim()).filter(Boolean);
   if (reported && reported.length > 0) return reported.join('; ');
-  return d.imei ?? d.info?.imei ?? '';
+  return d.imei?.trim() || d.info?.imei?.trim() || '';
 }
 
 function configurationName(d: DeviceCsvRow, configurations: Readonly<Record<string, { name: string }>>): string {

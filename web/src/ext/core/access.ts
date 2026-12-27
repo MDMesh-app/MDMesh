@@ -53,8 +53,9 @@ export const CORE_ACTION_ACCESS = {
    * action, kiosk enter and exit, power and location modes, Deploy from Apps), Sync now (POST /sync), Install config
    * apps (POST /syncApps) and the enrollment code; DeviceResource for moving devices to a configuration
    * (PUT /devices), deleting them (POST /deleteBulk, DELETE /{id}) and group changes. So it hides: the device page's
-   * quick actions, its Control tab's remote actions and "Retry apply"; the Devices list's Sync, row menu, bulk
-   * actions and selection; the Overview's Sync now; pushing to devices from Deploy in Apps; and the links to Enroll.
+   * quick actions, its Control tab's remote actions and "Retry apply"; the Devices list's Sync, row menu, and write
+   * bulk actions (selection stays available for read-only Export CSV); the Overview's Sync now; pushing to devices
+   * from Deploy in Apps; and the links to Enroll.
    */
   editDevices: EDIT_DEVICES,
   /**

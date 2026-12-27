@@ -69,30 +69,43 @@ describe('devicesCsv', () => {
     );
   });
 
-  it('falls back from reportedImeis to imei to info.imei, and handles empty reportedImeis', () => {
+  it('falls back from reportedImeis to imei to info.imei, trimming whitespace and empty values', () => {
     const rows: DeviceCsvRow[] = [
-      { id: 1, number: 'D-1', reportedImeis: [], imei: '111' },
-      { id: 2, number: 'D-2', reportedImeis: ['  '], info: { imei: '222' } },
-      { id: 3, number: 'D-3', info: { imei: '333' } },
-      { id: 4, number: 'D-4' },
+      { id: 1, number: 'D-1', reportedImeis: [], imei: ' 111 ' },
+      { id: 2, number: 'D-2', reportedImeis: ['  '], info: { imei: ' 222 ' } },
+      { id: 3, number: 'D-3', imei: '', info: { imei: '333' } },
+      { id: 4, number: 'D-4', imei: '   ', info: { imei: '444' } },
+      { id: 5, number: 'D-5', imei: '   ', info: { imei: '  ' } },
+      { id: 6, number: 'D-6' },
     ];
     const lines = devicesCsv(rows, { configurations: {}, statusOf: () => 'offline' }).split('\r\n');
     const imeiIndex = DEVICES_CSV_HEADERS.indexOf('imei');
-    expect(lines.slice(1, 5).map((l) => l.split(',')[imeiIndex])).toEqual(['111', '222', '333', '']);
+    expect(lines.slice(1, 7).map((l) => l.split(',')[imeiIndex])).toEqual(['111', '222', '333', '444', '', '']);
   });
 
-  it('writes empty strings for absent, NaN, infinite, or out-of-range timestamps and missing fields', () => {
-    const device: DeviceCsvRow = {
-      id: 9,
-      number: 'D-9',
-      configurationId: 999,
-      enrollTime: Number.NaN,
-      lastUpdate: Number.POSITIVE_INFINITY,
-      wipedAt: 1e20,
-      lostAt: Number.NEGATIVE_INFINITY,
-    };
-    const lines = devicesCsv([device], { configurations: CONFIGS, statusOf: () => 'offline' }).split('\r\n');
+  it('writes empty strings for absent, zero, negative, NaN, infinite, or out-of-range timestamps and missing fields', () => {
+    const rows: DeviceCsvRow[] = [
+      {
+        id: 9,
+        number: 'D-9',
+        configurationId: 999,
+        enrollTime: Number.NaN,
+        lastUpdate: Number.POSITIVE_INFINITY,
+        wipedAt: 1e20,
+        lostAt: Number.NEGATIVE_INFINITY,
+      },
+      {
+        id: 10,
+        number: 'D-10',
+        enrollTime: 0,
+        lastUpdate: 0,
+        wipedAt: -1000,
+        lostAt: -1,
+      },
+    ];
+    const lines = devicesCsv(rows, { configurations: CONFIGS, statusOf: () => 'offline' }).split('\r\n');
     expect(lines[1]).toBe('D-9,,offline,,,,,,,,,,,,,,,,,');
+    expect(lines[2]).toBe('D-10,,offline,,,,,,,,,,,,,,,,,');
   });
 
   it('neutralizes formula injection in device and configuration fields', () => {

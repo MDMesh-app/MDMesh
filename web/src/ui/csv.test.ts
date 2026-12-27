@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { csvField, downloadCsv, toCsv } from './csv';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe('csvField', () => {
   it('returns empty string for null and undefined, and stringifies primitives', () => {
@@ -61,7 +64,8 @@ describe('toCsv', () => {
 });
 
 describe('downloadCsv', () => {
-  it('creates a UTF-8 BOM blob, clicks a temporary download link, and revokes the object URL', async () => {
+  it('creates a UTF-8 BOM blob, clicks a temporary download link, and defers object URL revocation', async () => {
+    vi.useFakeTimers();
     let capturedBlob: Blob | null = null;
     const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockImplementation((obj) => {
       capturedBlob = obj as Blob;
@@ -78,8 +82,10 @@ describe('downloadCsv', () => {
 
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     expect(click).toHaveBeenCalledTimes(1);
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:test-csv');
     expect(document.querySelector('a[download="fleet.csv"]')).toBeNull();
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1000);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:test-csv');
     expect(capturedBlob).not.toBeNull();
     expect(capturedBlob!.type).toBe('text/csv;charset=utf-8');
     // Read raw bytes to verify UTF-8 BOM (0xEF 0xBB 0xBF) is present at the start.

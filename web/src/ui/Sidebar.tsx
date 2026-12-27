@@ -26,6 +26,7 @@ import { paths, UPDATES_HREF } from '../routes';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import { usePrefetchRoute } from '../ext/usePrefetchRoute';
 import { IconChevronsUpDown } from './icons';
+import { CommandDeckTrigger } from './CommandPalette';
 import { cx } from './cx';
 import './Menu.css';
 import './Sidebar.css';
@@ -372,6 +373,7 @@ export function Sidebar({ onNavigate, id, className }: SidebarProps) {
       <Link to={paths.overview} className="v2-sidebar__brand" onClick={onNavigate}>
         <Wordmark />
       </Link>
+      <CommandDeckTrigger onOpen={onNavigate} />
       <div className="v2-sidebar__nav">
         {GROUPS.map((group) => {
           const items = navItems.filter((e) => (e.contribution.group ?? 'fleet') === group);

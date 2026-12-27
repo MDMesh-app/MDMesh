@@ -6,6 +6,7 @@ import { SupervisorProvider } from '../data/useSupervisor';
 import { WhatsNewProvider } from '../whatsnew/WhatsNew';
 import { IconButton } from './Button';
 import { IconMenu } from './icons';
+import { CommandDeckTrigger, CommandPaletteProvider } from './CommandPalette';
 import { PageErrorBoundary } from './PageErrorBoundary';
 import { Sidebar, Wordmark } from './Sidebar';
 import { Skeleton, SkeletonRows } from './Skeleton';
@@ -160,6 +161,7 @@ export function AppShell() {
   return (
     <SupervisorProvider>
       <WhatsNewProvider>
+        <CommandPaletteProvider>
         <div className="v2-shell">
           <a href="#v2-main" className="v2-skip" inert={(mobile && open) || undefined} onClick={skip}>
             Skip to content
@@ -189,6 +191,7 @@ export function AppShell() {
                   <IconMenu />
                 </IconButton>
                 <Wordmark className="v2-mobilebar__brand" />
+                <CommandDeckTrigger compact />
               </div>
             ) : null}
             <main ref={mainRef} id="v2-main" tabIndex={-1} className="v2-shell__main">
@@ -207,6 +210,7 @@ export function AppShell() {
             </main>
           </div>
         </div>
+        </CommandPaletteProvider>
       </WhatsNewProvider>
     </SupervisorProvider>
   );

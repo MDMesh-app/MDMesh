@@ -56,6 +56,10 @@
   --input-border-hover: rgba(15, 23, 42, 0.42);
   --control-border: var(--input-border);
   --focus-halo: 0 0 0 3px rgba(19, 145, 90, 0.16);
+  --focus-soft: rgba(19, 145, 90, 0.1);
+  --kbd-bg: #f3f4f7;
+  --kbd-border: rgba(15, 23, 42, 0.14);
+  --elev-kbd: inset 0 -1px 0 rgba(15, 23, 42, 0.1), 0 1px 1px rgba(15, 23, 42, 0.04);
 
   /* ---- ink + text: ink is for doing (actions, on, selection) ---- */
   --ink: #15181d; /* primary button, current-state indicators, switch on */
@@ -215,6 +219,13 @@
 
   /* ---- layout ---- */
   --sidebar-w: 240px;
+  --drawer-w: 440px;
+  --palette-w: 580px;
+  --palette-top: 13vh;
+  --palette-list-max: 380px;
+  --undo-duration: 5000ms;
+  --kbd-h: 20px;
+  --rail-w: 3px;
   --content-max: 1440px; /* left-anchored page column */
   --prose-max: 760px; /* forms and settings prose */
   --page-gutter: var(--space-6);
@@ -332,6 +343,10 @@
   --input-border: rgba(255, 255, 255, 0.16);
   --input-border-hover: rgba(255, 255, 255, 0.28);
   --focus-halo: 0 0 0 3px rgba(43, 185, 121, 0.22);
+  --focus-soft: rgba(43, 185, 121, 0.14);
+  --kbd-bg: #1c212c;
+  --kbd-border: rgba(255, 255, 255, 0.14);
+  --elev-kbd: inset 0 -1px 0 rgba(0, 0, 0, 0.45), 0 1px 1px rgba(0, 0, 0, 0.3);
 
   --ink: #eef1f5; /* primary fill: off-white */
   --on-ink: #111319;
@@ -698,6 +713,30 @@ body,
   }
   to {
     transform: translateX(100%);
+  }
+}
+@keyframes v2-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes v2-drawer-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes v2-undo-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, var(--space-3)) scale(var(--scale-in));
+  }
+}
+@keyframes v2-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
   }
 }
 

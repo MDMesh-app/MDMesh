@@ -9,7 +9,7 @@ and subscription-scoped TelephonyManager.
 - SIM slot and subscription ID
 - Physical SIM / eSIM identification
 - Carrier name
-- Independent console extension
+- Native device-details SIM inventory rail group
 - No database migration or enrollment changes
 
 ## Limitations
@@ -24,8 +24,6 @@ and subscription-scoped TelephonyManager.
 
 - MDMesh 0.6.4 Android build: passed.
 - SIM inventory and telemetry unit tests: passed.
-- Frontend extension tests: 6 passed.
-- Frontend production build: passed.
 - Samsung Galaxy S22, Android 16, Device Owner:
   physical SIM in slot 2 successfully reported and displayed.
 

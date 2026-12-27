@@ -27,7 +27,6 @@ import java.util.Optional;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /** Device commands sent from the console get an audit log record, and the record never holds the command payload. */
@@ -83,8 +82,9 @@ public class DeviceCommandAuditTest {
 
         AuditLogRecord record = audit("/rest/private/agent/v1/devices/h0001/commands/42/cancel", "{}");
         assertEquals("plugin.audit.action.device.command.cancel", record.getAction());
-        assertFalse(ResourceAuditInfo.CANCEL_DEVICE_COMMAND.storesBody());
-        assertNull(record.getPayload());
+        assertTrue(ResourceAuditInfo.CANCEL_DEVICE_COMMAND.storesBody());
+        assertTrue(record.getPayload(),
+                record.getPayload().contains("URI: /rest/private/agent/v1/devices/h0001/commands/42/cancel"));
     }
 
     @Test

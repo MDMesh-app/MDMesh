@@ -333,7 +333,8 @@ function CommandPaletteDialog({
   }, [leaving, onClose]);
 
   useEffect(() => {
-    const cached = getSwr<PaletteCache>(PALETTE_CACHE_KEY, CACHE_TTL_MS);
+    const cacheKey = `${PALETTE_CACHE_KEY}:${Number(canConfigurations)}:${Number(canApps)}`;
+    const cached = getSwr<PaletteCache>(cacheKey, CACHE_TTL_MS);
     if (cached) {
       setDevices(cached.devices);
       setTotalDevices(cached.totalDevices);
@@ -355,7 +356,7 @@ function CommandPaletteDialog({
         devRes.status === 'fulfilled' ? (devRes.value.devices.totalItemsCount ?? nextDevices.length) : 0;
       const nextConfigs = canConfigurations && cfgRes.status === 'fulfilled' ? cfgRes.value : [];
       const nextApps = canApps && appRes.status === 'fulfilled' ? appRes.value : [];
-      setSwr<PaletteCache>(PALETTE_CACHE_KEY, {
+      setSwr<PaletteCache>(cacheKey, {
         devices: nextDevices,
         totalDevices: nextTotalDevices,
         configs: nextConfigs,

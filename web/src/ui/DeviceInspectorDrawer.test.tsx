@@ -92,6 +92,68 @@ describe('DeviceInspectorDrawer & InspectorStage', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('still returns focus to trigger if blur with relatedTarget null fires before open flips false', async () => {
+    stubApi((path) => {
+      if (path.endsWith('/state')) return { battery: 80 };
+      if (path.endsWith('/telemetry')) return { hardware: { manufacturer: 'Acme', model: 'X1' } };
+      if (path.endsWith('/commands')) return [];
+      return null;
+    });
+
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <UndoProvider>
+          <InspectorStage
+            open={open}
+            inspector={
+              <DeviceInspectorDrawer
+                device={DEV_A}
+                configurations={CONFIGS}
+                canEdit
+                placement="docked"
+                open={open}
+                onClose={() => setOpen(false)}
+              />
+            }
+          >
+            <button type="button" onClick={() => setOpen(true)}>
+              Open inspector
+            </button>
+          </InspectorStage>
+        </UndoProvider>
+      );
+    }
+
+    const { container } = renderInConsole(<Harness />, { user: ROLES.admin });
+    const slot = container.querySelector('.v2-inspect-stage__slot') as HTMLElement;
+    const trigger = screen.getByRole('button', { name: 'Open inspector' });
+
+    act(() => {
+      trigger.focus();
+    });
+    fireEvent.click(trigger);
+    await settled();
+
+    const closeBtn = within(slot).getByRole('button', { name: 'Close inspector' });
+    act(() => {
+      closeBtn.focus();
+    });
+    expect(slot.contains(document.activeElement)).toBe(true);
+
+    // Real browsers drop focus to body (blur with relatedTarget: null) when inert is applied
+    // to the slot on commit before the close effect runs.
+    fireEvent.blur(closeBtn, { relatedTarget: null });
+    act(() => {
+      closeBtn.blur();
+    });
+    expect(slot.contains(document.activeElement)).toBe(false);
+
+    fireEvent.click(closeBtn);
+    await waitFor(() => expect(slot.hasAttribute('inert')).toBe(true));
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it('does not contaminate newly selected device when an earlier device action resolves late', async () => {
     let resolveRing!: () => void;
     const ringHeld = new Promise<void>((r) => {

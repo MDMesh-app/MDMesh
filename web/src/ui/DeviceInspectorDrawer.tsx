@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { defineMessages, useIntl, type IntlShape, type MessageDescriptor, type NoMessageValues } from 'react-intl';
 import { Link } from 'react-router';
@@ -313,7 +313,7 @@ export function InspectorStage({
   const returnFocus = useRef<HTMLElement | null>(null);
   const hadFocusRef = useRef(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open) {
       returnFocus.current =
         document.activeElement instanceof HTMLElement && !slotRef.current?.contains(document.activeElement)
@@ -345,7 +345,7 @@ export function InspectorStage({
           if (open) hadFocusRef.current = true;
         }}
         onBlurCapture={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hadFocusRef.current = false;
+          if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) hadFocusRef.current = false;
         }}
       >
         {inspector}
@@ -805,7 +805,7 @@ export function DeviceInspectorDrawer({
                     <Button
                       size="sm"
                       variant="danger"
-                      pending={busyAction === confirmAction}
+                      pending={confirmAction !== null && busyAction === confirmAction}
                       onClick={() => confirmAction && void runQueuedAction(confirmAction)}
                     >
                       {intl.formatMessage(shownConfirm === 'lock' ? inspectorMessages.lockNow : inspectorMessages.rebootNow)}

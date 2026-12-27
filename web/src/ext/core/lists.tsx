@@ -2,10 +2,11 @@
 // one. Lock and the other actions open the page's own dialogs (ActionDialog, Change configuration, Delete, Run action,
 // the checksum and remove dialogs), so the page builds them and hands them over with the list's helpers (withCore*Parts),
 // and the contributions here only pick theirs out. Core's columns stay the page's own: see ORDER.devicesColumn.
+import { defineMessages, type NoMessageValues } from 'react-intl';
 import type { Application } from '../../api/applications';
 import { ACTION_TEMPLATES, requiresActionDialog, type CommandTemplateExt } from '../../api/commands';
 import type { DeviceView } from '../../api/devices';
-import { IconPlay, IconSliders, IconTrash } from '../../ui/icons';
+import { IconDownload, IconPlay, IconSliders, IconTrash } from '../../ui/icons';
 import type { MenuItem } from '../../ui/Menu';
 import type {
   DeviceActionHelpers,
@@ -23,7 +24,9 @@ export interface CoreDevicesParts {
   /** Opens a confirmation or parameter dialog before queueing a core command template on one device. */
   action: (device: DeviceView, template: CommandTemplateExt) => void;
   /** The bulk bar's own buttons, on the page's selection. */
-  bulk: Record<'run' | 'move' | 'delete', () => void>;
+  bulk: Record<'run' | 'move' | 'delete', () => void> & {
+    exportCsv: (devices: readonly DeviceView[]) => void;
+  };
 }
 
 /** What the Apps library builds for core's row actions: each null where it does not apply to the app. */
@@ -121,9 +124,15 @@ function bulk(id: 'run' | 'move' | 'delete', label: string, icon: ListBulkAction
   } satisfies ListBulkActionContribution;
 }
 
+/** Translatable labels for core's bulk actions; the public extension contract keeps `label: string`. */
+export const CORE_BULK_ACTION_MESSAGES = defineMessages<Record<'export-csv', NoMessageValues>>({
+  'export-csv': { id: 'devices.bulk.exportCsv', defaultMessage: 'Export CSV' },
+});
+
 /**
- * Every Devices action writes to devices, so each needs edit_devices; the Apps ones need the library permission
- * their endpoint checks (core/access.ts), and the page decides per app, as before.
+ * Devices write actions need edit_devices, while Export CSV reads only and is available to any viewer who can select
+ * rows; the Apps ones need the library permission their endpoint checks (core/access.ts), and the page decides per
+ * app, as before.
  */
 export const CORE_LIST_ACTIONS: readonly (ListRowActionContribution | ListBulkActionContribution)[] = [
   command('lock', 'Lock'),
@@ -134,5 +143,14 @@ export const CORE_LIST_ACTIONS: readonly (ListRowActionContribution | ListBulkAc
   appRow('remove'),
   bulk('run', 'Run action', <IconPlay />),
   bulk('move', 'Change configuration', <IconSliders />),
+  {
+    slot: 'list.bulkAction',
+    list: 'devices',
+    id: 'export-csv',
+    order: ORDER.devicesBulkAction.exportCsv,
+    label: CORE_BULK_ACTION_MESSAGES['export-csv'].defaultMessage as string,
+    icon: <IconDownload />,
+    run: (devices, helpers) => DEVICES.get(helpers)?.bulk.exportCsv(devices),
+  },
   bulk('delete', 'Delete', <IconTrash />, true),
 ];

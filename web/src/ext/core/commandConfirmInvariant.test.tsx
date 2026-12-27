@@ -54,7 +54,7 @@ function makeParts() {
       delete: () => ({ key: 'delete', label: 'Delete', danger: true, onSelect: vi.fn() }),
     },
     action,
-    bulk: { run: vi.fn(), move: vi.fn(), delete: vi.fn() },
+    bulk: { run: vi.fn(), move: vi.fn(), exportCsv: vi.fn(), delete: vi.fn() },
   };
   return { parts, action };
 }

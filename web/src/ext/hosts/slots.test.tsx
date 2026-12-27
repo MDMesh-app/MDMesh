@@ -315,7 +315,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     fireEvent.keyDown(menu.getAllByRole('menuitem')[0], { key: 'Escape' });
     fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
     await screen.findByRole('region', { name: 'Selection' });
-    expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Delete']);
+    expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Export CSV', 'Delete']);
   });
 
   it('places an extension column among core’s, and sorts by its value', async () => {
@@ -483,7 +483,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     await settled();
     fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
     await screen.findByRole('region', { name: 'Selection' });
-    expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Delete', 'Throws', 'Rejects', 'Bad icon']);
+    expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Export CSV', 'Delete', 'Throws', 'Rejects', 'Bad icon']);
     fireEvent.click(main().getByRole('button', { name: 'Throws' }));
     const rejects = main().getByRole('button', { name: 'Rejects' });
     fireEvent.click(rejects);
@@ -533,7 +533,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     await settled();
     fireEvent.click(main().getByRole('checkbox', { name: 'Select all on this page' }));
     await screen.findByRole('region', { name: 'Selection' });
-    expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Demo export', 'Delete']);
+    expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Export CSV', 'Demo export', 'Delete']);
     fireEvent.click(main().getByRole('button', { name: 'Demo export' }));
     expect(await screen.findByText('WH-1, WH-2')).toBeTruthy();
   });
@@ -633,13 +633,13 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     await settled();
     fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
     await screen.findByRole('region', { name: 'Selection' });
-    expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Delete']); // Demo export needs settings
+    expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Export CSV', 'Delete']); // Demo export needs settings
   });
 
   it('drops the selection when a role refresh leaves no bulk action, and a row click opens the device again', async () => {
     let current: AuthUser = ROLES.admin;
     stubApi((path, init) => (path.endsWith('/users/current') ? current : api(path, init)));
-    renderInConsole(<AppRoutes />, { path: '/devices', registry: registryOf(), user: ROLES.admin });
+    renderInConsole(<AppRoutes />, { path: '/devices', registry: coreWithout('list.bulkAction:export-csv'), user: ROLES.admin });
     await main().findByRole('link', { name: /Front desk/ });
     fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
     await screen.findByRole('region', { name: 'Selection' });
@@ -653,15 +653,18 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     await settled();
   });
 
-  it('leaves an Observer only the row action that writes nothing, and no selection once no bulk action is left', async () => {
+  it('leaves an Observer only the row and bulk actions that write nothing', async () => {
     open('/devices', { user: ROLES.observer });
     await main().findByRole('link', { name: /Front desk/ });
     await settled();
-    expect(main().queryByRole('checkbox', { name: 'Select WH-1' })).toBeNull();
     expect(main().queryByRole('button', { name: 'Sync now: WH-1' })).toBeNull();
     const menu = await openMenu('WH-1');
     expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Demo note']);
     expect(menu.queryAllByRole('separator')).toHaveLength(0);
+    fireEvent.keyDown(menu.getAllByRole('menuitem')[0], { key: 'Escape' });
+    fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
+    await screen.findByRole('region', { name: 'Selection' });
+    expect(bulkButtons()).toEqual(['Export CSV']);
   });
 });
 

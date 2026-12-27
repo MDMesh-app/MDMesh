@@ -850,6 +850,9 @@
   "devices.bulk.blocked.param": {
     "defaultMessage": "Fill in {field}."
   },
+  "devices.bulk.exportCsv": {
+    "defaultMessage": "Export CSV"
+  },
   "devices.bulk.nothingQueued": {
     "defaultMessage": "{action}: nothing queued"
   },
@@ -890,6 +893,18 @@
   },
   "devices.event.launchersUnhidden": {
     "defaultMessage": "Hidden launchers shown again"
+  },
+  "devices.exportCsv.button": {
+    "defaultMessage": "Export CSV"
+  },
+  "devices.exportCsv.cappedBody": {
+    "defaultMessage": "Exported {count, plural, one {# device} other {# devices}} (from first {loaded} of {total} loaded)"
+  },
+  "devices.exportCsv.cappedHint": {
+    "defaultMessage": "Exports the {count, plural, one {# matching device} other {# matching devices}} from the first {loaded} of {total} loaded."
+  },
+  "devices.exportCsv.cappedTitle": {
+    "defaultMessage": "Partial CSV exported"
   },
   "devices.filter.agent": {
     "defaultMessage": "Agent version"

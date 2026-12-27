@@ -69,7 +69,9 @@ export function parseOutcomes(detail: string | null | undefined): ConfigOutcomes
   if (!detail) return null;
   try {
     const v = JSON.parse(detail) as Partial<ConfigOutcomes>;
-    return v && typeof v === 'object' && v.outcomes && typeof v.outcomes === 'object' ? { revision: v.revision, outcomes: v.outcomes } : null;
+    return v && typeof v === 'object' && v.outcomes && typeof v.outcomes === 'object' && !Array.isArray(v.outcomes)
+      ? { revision: typeof v.revision === 'string' ? v.revision : undefined, outcomes: v.outcomes }
+      : null;
   } catch { return null; }
 }
 
@@ -131,14 +133,17 @@ export function effectiveState(s: ConfigStatus | null): ConfigSyncState {
   if (!s.supported) return 'unsupported';
   const st = s.lastCommand?.status;
   if (!s.inSync && (st === 'pending' || st === 'delivered')) return 'applying';
-  const outcomes = parseOutcomes(s.lastCommand?.detail)?.outcomes ?? {};
-  const hasFailed = Object.values(outcomes).some((o) => o.startsWith('failed'));
-  const hasDeferred = Object.values(outcomes).some((o) => o.startsWith('deferred'));
+  const parsed = parseOutcomes(s.lastCommand?.detail);
+  const matchesCurrent = !parsed?.revision || !s.currentRevision || parsed.revision === s.currentRevision;
+  const outcomes = matchesCurrent ? (parsed?.outcomes ?? {}) : {};
+  const hasFailed = Object.values(outcomes).some((o) => typeof o === 'string' && o.startsWith('failed'));
+  const hasDeferred = Object.values(outcomes).some((o) => typeof o === 'string' && o.startsWith('deferred'));
+  if (matchesCurrent && (st === 'failed' || st === 'unsupported' || (st === 'done' && hasFailed))) {
+    return 'apply_failed';
+  }
   if (s.inSync) {
-    if (st === 'done' && hasFailed) return 'apply_failed';
     return hasDeferred ? 'in_sync_deferred' : 'in_sync';
   }
-  if (st === 'failed' || st === 'unsupported' || (st === 'done' && hasFailed)) return 'apply_failed';
   if (s.appPermissionsUnsupported) return 'app_permissions_unsupported';
   if (s.appliedRevision === DEVICE_RESET_REVISION) return 'device_reset';
   if (s.appliedRevision || st === 'expired') return 'out_of_sync';

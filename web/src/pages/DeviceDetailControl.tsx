@@ -154,13 +154,25 @@ export function ConfigPanel({
   const titleId = useId();
   const intl = useIntl();
   const syncState = effectiveState(status);
-  const parsed = parseOutcomes(status?.lastCommand?.detail);
-  const outcomes = useMemo(() => Object.entries(parsed?.outcomes ?? {}).map(([k, v]) => {
-    const outcome = classifyOutcome(k, String(v));
-    return outcome.kind === 'unsupported'
-      ? { ...outcome, reason: unsupportedOutcomeReason(outcome.key, { androidSdkInt, isDeviceOwner }) }
-      : outcome;
-  }), [parsed, androidSdkInt, isDeviceOwner]);
+  const outcomes = useMemo(() => {
+    const parsed = parseOutcomes(status?.lastCommand?.detail);
+    if (!parsed) return [];
+    if (parsed.revision && status?.currentRevision && parsed.revision !== status.currentRevision) return [];
+    if (
+      status?.state === 'in_sync' &&
+      Object.values(parsed.outcomes).some(
+        (v) => typeof v === 'string' && (v.startsWith('failed') || v.startsWith('deferred')),
+      )
+    ) {
+      return [];
+    }
+    return Object.entries(parsed.outcomes).map(([k, v]) => {
+      const outcome = classifyOutcome(k, String(v));
+      return outcome.kind === 'unsupported'
+        ? { ...outcome, reason: unsupportedOutcomeReason(outcome.key, { androidSdkInt, isDeviceOwner }) }
+        : outcome;
+    });
+  }, [status?.lastCommand?.detail, status?.currentRevision, status?.state, androidSdkInt, isDeviceOwner]);
   const cfgId = status?.configurationId ?? null;
   const name = configName ?? 'Its configuration';
   const strongName = <strong>{name}</strong>;

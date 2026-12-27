@@ -65,6 +65,22 @@ public class ConfigSyncStateTest {
     }
 
     @Test
+    public void sameRevisionResendFailureIsApplyFailedEvenWhenAppliedRevisionMatches() {
+        String detail = "{\"revision\":\"" + REV_A + "\",\"outcomes\":{\"kiosk\":\"applied\",\"policies.usb\":\"failed: denied\"}}";
+        boolean matches = ConfigSyncState.matchesCurrentRevision(REV_A, "{\"revision\":\"" + REV_A + "\"}", detail);
+        assertTrue(matches);
+        State failed = ConfigSyncState.classify(
+                5, false, true, false, REV_A, REV_A, "failed", detail, matches);
+        assertEquals(State.APPLY_FAILED, failed);
+        assertFalse(failed.isInSync());
+
+        State unsupported = ConfigSyncState.classify(
+                5, false, true, false, REV_A, REV_A, "unsupported", null, matches);
+        assertEquals(State.APPLY_FAILED, unsupported);
+        assertFalse(unsupported.isInSync());
+    }
+
+    @Test
     public void staleFailureFromEarlierRevisionDoesNotPoisonInSyncDevice() {
         // B3.2: last command failed for REV_A, but device is now in sync with REV_B.
         String staleDetail = "{\"revision\":\"" + REV_A + "\",\"outcomes\":{\"policies.usb\":\"failed: err\"}}";
@@ -74,6 +90,27 @@ public class ConfigSyncStateTest {
                 5, false, true, false, REV_B, REV_B, "done", staleDetail, matches);
         assertEquals(State.IN_SYNC, state);
         assertTrue(state.isInSync());
+
+        State staleFailedStatus = ConfigSyncState.classify(
+                5, false, true, false, REV_B, REV_B, "failed", staleDetail, matches);
+        assertEquals(State.IN_SYNC, staleFailedStatus);
+        assertTrue(staleFailedStatus.isInSync());
+    }
+
+    @Test
+    public void obsoleteTargetFailureIsOutOfSyncNotApplyFailed() {
+        // Revision A failed while device ran REV_0, then operator saved revision B while device stayed offline.
+        String rev0 = "0000000000000000000000000000000000000000000000000000000000000001";
+        String staleDetail = "{\"revision\":\"" + REV_A + "\",\"outcomes\":{\"policies.usb\":\"failed: err\"}}";
+        boolean matches = ConfigSyncState.matchesCurrentRevision(REV_B, "{\"revision\":\"" + REV_A + "\"}", staleDetail);
+        assertFalse(matches);
+
+        assertEquals(State.OUT_OF_SYNC, ConfigSyncState.classify(
+                5, false, true, false, REV_B, rev0, "failed", staleDetail, matches));
+        assertEquals(State.OUT_OF_SYNC, ConfigSyncState.classify(
+                5, false, true, false, REV_B, rev0, "unsupported", staleDetail, matches));
+        assertEquals(State.OUT_OF_SYNC, ConfigSyncState.classify(
+                5, false, true, false, REV_B, rev0, "done", staleDetail, matches));
     }
 
     @Test

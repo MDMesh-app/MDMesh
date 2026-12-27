@@ -149,4 +149,69 @@ describe('canonical config sync state classification', () => {
     // No command and no appliedRevision -> never_seen.
     expect(effectiveState(base)).toBe('never_seen');
   });
+
+  it('handles non-string outcome values in legacy payloads without throwing', () => {
+    const nullOutcome: ConfigStatus = {
+      ...base,
+      lastCommand: { id: 4, status: 'failed', detail: JSON.stringify({ outcomes: { 'policies.usb': null } }) },
+    };
+    expect(summarizeStatus(nullOutcome)).toEqual({ tone: 'alert', label: 'Apply failed' });
+
+    const numericOutcome: ConfigStatus = {
+      ...base,
+      lastCommand: { id: 5, status: 'failed', detail: JSON.stringify({ outcomes: { 'policies.usb': 42 } }) },
+    };
+    expect(summarizeStatus(numericOutcome)).toEqual({ tone: 'alert', label: 'Apply failed' });
+
+    const inSyncNonString: ConfigStatus = {
+      ...base,
+      inSync: true,
+      appliedRevision: base.currentRevision,
+      lastCommand: { id: 6, status: 'done', detail: JSON.stringify({ outcomes: { 'policies.usb': null, kiosk: 1 } }) },
+    };
+    expect(effectiveState(inSyncNonString)).toBe('in_sync');
+  });
+
+  it('matches server revision-guard rules in legacy fallback', () => {
+    const revOther = 'b'.repeat(64);
+    // Same-revision resend failed -> apply_failed even when inSync is true.
+    expect(
+      effectiveState({
+        ...base,
+        inSync: true,
+        appliedRevision: base.currentRevision,
+        lastCommand: {
+          id: 7,
+          status: 'failed',
+          detail: JSON.stringify({ revision: base.currentRevision, outcomes: { 'policies.usb': 'failed: denied' } }),
+        },
+      }),
+    ).toBe('apply_failed');
+
+    // Stale failure for another revision -> ignored (in_sync when revisions match, out_of_sync when behind).
+    expect(
+      effectiveState({
+        ...base,
+        inSync: true,
+        appliedRevision: base.currentRevision,
+        lastCommand: {
+          id: 8,
+          status: 'failed',
+          detail: JSON.stringify({ revision: revOther, outcomes: { 'policies.usb': 'failed: denied' } }),
+        },
+      }),
+    ).toBe('in_sync');
+    expect(
+      effectiveState({
+        ...base,
+        inSync: false,
+        appliedRevision: 'c'.repeat(64),
+        lastCommand: {
+          id: 9,
+          status: 'failed',
+          detail: JSON.stringify({ revision: revOther, outcomes: { 'policies.usb': 'failed: denied' } }),
+        },
+      }),
+    ).toBe('out_of_sync');
+  });
 });

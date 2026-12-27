@@ -92,8 +92,10 @@ public final class ConfigSyncState {
             return State.APPLYING;
         }
 
-        if (revisionMatches && lastCommandMatchesCurrentRevision
-                && "done".equals(lastCommandStatus) && hasFailedOutcome(lastCommandDetail)) {
+        if (lastCommandMatchesCurrentRevision
+                && ("failed".equals(lastCommandStatus)
+                        || "unsupported".equals(lastCommandStatus)
+                        || ("done".equals(lastCommandStatus) && hasFailedOutcome(lastCommandDetail)))) {
             return State.APPLY_FAILED;
         }
 
@@ -103,12 +105,6 @@ public final class ConfigSyncState {
 
         if (revisionMatches) {
             return State.IN_SYNC;
-        }
-
-        if ("failed".equals(lastCommandStatus)
-                || "unsupported".equals(lastCommandStatus)
-                || ("done".equals(lastCommandStatus) && hasFailedOutcome(lastCommandDetail))) {
-            return State.APPLY_FAILED;
         }
 
         if (appPermissionsUnsupported) {

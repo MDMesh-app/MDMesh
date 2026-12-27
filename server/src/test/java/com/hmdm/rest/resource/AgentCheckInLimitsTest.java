@@ -3,15 +3,18 @@
  */
 package com.hmdm.rest.resource;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.AgentCommand;
+import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.domain.DeviceEvent;
 import com.hmdm.persistence.domain.DeviceLocation;
 import com.hmdm.persistence.domain.DeviceState;
+import com.hmdm.persistence.domain.RequestUpdatesType;
 import com.hmdm.rest.json.Response;
 import com.hmdm.rest.json.agent.AgentCapabilities;
 import com.hmdm.rest.json.agent.AgentCheckInRequest;
@@ -31,6 +34,8 @@ import org.apache.ibatis.exceptions.PersistenceException;
 import org.junit.Before;
 import org.junit.Test;
 
+import javax.servlet.http.HttpServletRequest;
+import java.lang.reflect.Proxy;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -51,6 +56,8 @@ public class AgentCheckInLimitsTest {
     static final String DEVICE = "dev-1";
 
     static final class FakeUnsecureDAO extends UnsecureDAO {
+        Integer configurationId;
+        Configuration configuration;
         FakeUnsecureDAO() {
             super(null, null, null, null, null, null, null, null, null, null, null, null, null, null, "unused", 0, null);
         }
@@ -59,7 +66,11 @@ public class AgentCheckInLimitsTest {
             Device d = new Device();
             d.setNumber(DEVICE);
             d.setCustomerId(1);
+            d.setConfigurationId(configurationId);
             return d;
+        }
+        @Override public Configuration getConfigurationById(Integer id) {
+            return configuration;
         }
     }
 
@@ -175,6 +186,7 @@ public class AgentCheckInLimitsTest {
         @Override public void onEvent(Device device, String type, String detail) { types.add(type); }
     }
 
+    private FakeUnsecureDAO unsecureDAO;
     private RecordingAlert alerts;
     private FakeCommandDAO commands;
     private NoopReconciler reconciler;
@@ -182,10 +194,11 @@ public class AgentCheckInLimitsTest {
 
     @Before
     public void setUp() {
+        unsecureDAO = new FakeUnsecureDAO();
         commands = new FakeCommandDAO();
         alerts = new RecordingAlert();
         reconciler = new NoopReconciler();
-        resource = new AgentResource(new FakeUnsecureDAO(), null, commands,
+        resource = new AgentResource(unsecureDAO, null, commands,
                 reconciler, new AppReconciler(null, null, null, null),
                 new NoopRequeuer(),
                 new InstallHashes(null, null), alerts, null);
@@ -794,5 +807,80 @@ public class AgentCheckInLimitsTest {
         assertNull(AgentResource.reportedImeis(tel));
         tel.putObject("identity").putArray("imei").add(" ");
         assertNull(AgentResource.reportedImeis(tel));
+    }
+
+    @Test
+    public void nulSuffixedLocationKeysCannotBypassDoNotTrack() throws Exception {
+        unsecureDAO.configurationId = 42;
+        Configuration dnt = new Configuration();
+        dnt.setId(42);
+        dnt.setRequestUpdates(RequestUpdatesType.DONOTTRACK);
+        unsecureDAO.configuration = dnt;
+
+        ObjectMapper mapper = new ObjectMapper();
+        List<String> bypassPayloads = Arrays.asList(
+                "{\"dynamic\":{\"location\\u0000\":{\"lat\":52.1,\"lon\":4.3,\"capturedAt\":1}}}",
+                "{\"dynamic\\u0000\":{\"location\":{\"lat\":52.1,\"lon\":4.3,\"capturedAt\":1}}}",
+                "{\"dynamic\":{\"location\":{\"lat\":1.0,\"lon\":2.0,\"capturedAt\":1},\"location\\u0000\":{\"lat\":52.1,\"lon\":4.3,\"capturedAt\":1}}}"
+        );
+        for (String json : bypassPayloads) {
+            commands.locations.clear();
+            commands.telemetry = null;
+            AgentCheckInRequest req = new AgentCheckInRequest();
+            req.setState(new AgentDeviceState());
+            req.setTelemetry(mapper.readTree(json));
+            assertEquals(Response.ResponseStatus.OK, checkin(req).getStatus());
+            assertTrue("Do not track must drop location for " + json, commands.locations.isEmpty());
+            assertTrue("Do not track must strip location from telemetry for " + json,
+                    mapper.readTree(commands.telemetry).path("dynamic").path("location").isMissingNode());
+        }
+
+        // When tracking IS permitted, a valid location is still stored.
+        Configuration tracked = new Configuration();
+        tracked.setId(42);
+        tracked.setRequestUpdates(RequestUpdatesType.GPS);
+        unsecureDAO.configuration = tracked;
+        commands.locations.clear();
+        AgentCheckInRequest allowed = new AgentCheckInRequest();
+        allowed.setState(new AgentDeviceState());
+        allowed.setTelemetry(mapper.readTree("{\"dynamic\":{\"location\":{\"lat\":52.1,\"lon\":4.3,\"capturedAt\":1}}}"));
+        assertEquals(Response.ResponseStatus.OK, checkin(allowed).getStatus());
+        assertEquals(1, commands.locations.size());
+        assertEquals(52.1, commands.locations.get(0).getLat(), 0.0);
+        assertEquals(52.1, mapper.readTree(commands.telemetry).path("dynamic").path("location").path("lat").asDouble(), 0.0);
+    }
+
+    @Test
+    public void nulSuffixedPublicIpCannotOverwriteServerObservedIp() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        HttpServletRequest httpReq = (HttpServletRequest) Proxy.newProxyInstance(
+                HttpServletRequest.class.getClassLoader(),
+                new Class<?>[]{HttpServletRequest.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "getRemoteAddr":
+                            return "192.0.2.99";
+                        case "getHeader":
+                            return null;
+                        case "getHeaders":
+                            return Collections.emptyEnumeration();
+                        default:
+                            return null;
+                    }
+                });
+
+        AgentCheckInRequest req = new AgentCheckInRequest();
+        req.setDeviceId(DEVICE);
+        req.setState(new AgentDeviceState());
+        req.setTelemetry(mapper.readTree("{\"publicIp\":\"198.51.100.1\",\"publicIp\\u0000\":\"203.0.113.7\"}"));
+        assertEquals(Response.ResponseStatus.OK, resource.checkin("Bearer " + SECRET, httpReq, req).getStatus());
+        assertEquals("192.0.2.99", mapper.readTree(commands.telemetry).path("publicIp").asText());
+
+        // Without an HTTP request, a spoofed publicIp (or publicIp\0) is removed rather than kept.
+        AgentCheckInRequest noHttp = new AgentCheckInRequest();
+        noHttp.setState(new AgentDeviceState());
+        noHttp.setTelemetry(mapper.readTree("{\"publicIp\":\"198.51.100.1\",\"publicIp\\u0000\":\"203.0.113.7\"}"));
+        assertEquals(Response.ResponseStatus.OK, checkin(noHttp).getStatus());
+        assertFalse(mapper.readTree(commands.telemetry).has("publicIp"));
     }
 }

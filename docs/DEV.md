@@ -95,14 +95,17 @@ The copied WAR lasts until the container is recreated (`down`, or `up -d --build
 
 ### API reference (Swagger)
 
-The server publishes Swagger 2.0 at `/rest/swagger.json` (no UI is bundled). To browse it:
+Swagger 2.0 (`/rest/swagger.json`, `/rest/swagger.yaml`) is off by default (`404`) and requires authentication even
+when enabled (no UI is bundled). To export it on the dev stack, turn on `SWAGGER_ENABLED=1` and pass a session cookie
+(`-b cookies.txt`) or JWT (`-H 'Authorization: Bearer …'`):
 
 ```bash
-curl --create-dirs -o /tmp/api/swagger.json http://localhost:8080/rest/swagger.json
+SWAGGER_ENABLED=1 docker compose --env-file docker/dev.env up -d server
+curl --create-dirs -b cookies.txt -o /tmp/api/swagger.json http://localhost:8080/rest/swagger.json
 docker run --rm -p 8081:8080 -e SWAGGER_JSON=/api/swagger.json -v /tmp/api:/api swaggerapi/swagger-ui   # → http://localhost:8081
 ```
 
-Or open the file in editor.swagger.io.
+Or open the file in editor.swagger.io. Restart without `SWAGGER_ENABLED=1` when finished to turn it back off.
 
 ## 2. Admin frontend (React)
 

@@ -29,6 +29,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.NoSuchAlgorithmException;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -190,17 +191,21 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
         });
     }
 
-    private void lockApplications(List<Application> applications) {
+    private static List<Integer> extractSortedAppIds(List<Application> applications) {
         if (applications == null || applications.isEmpty()) {
-            return;
+            return Collections.emptyList();
         }
-        List<Integer> appIds = applications.stream()
+        return applications.stream()
                 .filter(Objects::nonNull)
                 .map(Application::getId)
                 .filter(Objects::nonNull)
                 .distinct()
                 .sorted()
                 .collect(Collectors.toList());
+    }
+
+    private void lockApplications(List<Application> applications) {
+        List<Integer> appIds = extractSortedAppIds(applications);
         if (!appIds.isEmpty()) {
             this.applicationMapper.lockApplicationsByIds(appIds);
         }
@@ -238,14 +243,10 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                 config,
                 this.mapper::getConfigurationById,
                 configuration -> {
-                    // Lock order: applications (ORDER BY id, FOR SHARE) -> configurations (FOR UPDATE), matching ApplicationDAO.
-                    if (configuration.isAutoUpdate() || !configuration.isAutoUpdateSpecified()) {
-                        if (configuration.getApplications() != null) {
-                            lockApplications(configuration.getApplications());
-                        } else {
-                            this.applicationMapper.lockConfigurationApplications(configuration.getId());
-                        }
-                    }
+                    // Lock order: applications (union of currently linked + incoming, ORDER BY id, FOR SHARE)
+                    // -> configurations (FOR UPDATE), matching ApplicationDAO version publication.
+                    this.applicationMapper.lockConfigurationAndIncomingApplications(
+                            configuration.getId(), extractSortedAppIds(configuration.getApplications()));
                     this.mapper.lockConfiguration(configuration.getId());
                     Configuration stored = this.mapper.getConfigurationById(configuration.getId());
                     if (!configuration.isAutoUpdateSpecified() && stored != null) {

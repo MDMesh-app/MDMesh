@@ -418,14 +418,18 @@ public interface ApplicationMapper {
     List<Integer> lockApplicationsByIds(@Param("ids") List<Integer> applicationIds);
 
     /**
-     * Locks the applications currently linked to {@code configurationId} in deterministic id order (FOR SHARE) before
-     * locking the configuration row and advancing its links to {@code latestVersion}.
+     * Locks the union of applications currently linked to {@code configurationId} and any incoming {@code ids} in a
+     * single deterministic id-ordered {@code FOR SHARE} query before locking the configuration row.
+     * Lock order: applications (by id) -> configurations (by id), matching version publication.
      */
-    @Select("SELECT id FROM applications " +
-            "WHERE id IN (SELECT applicationId FROM configurationApplications WHERE configurationId = #{configurationId}) " +
-            "ORDER BY id FOR SHARE")
+    @Select({"<script>SELECT id FROM applications WHERE " +
+            "id IN (SELECT applicationId FROM configurationApplications WHERE configurationId = #{configurationId})" +
+            "<if test='ids != null and !ids.isEmpty()'> OR id IN " +
+            "<foreach item='i' collection='ids' open='(' separator=',' close=')'>#{i}</foreach></if> " +
+            "ORDER BY id FOR SHARE</script>"})
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
-    List<Integer> lockConfigurationApplications(@Param("configurationId") Integer configurationId);
+    List<Integer> lockConfigurationAndIncomingApplications(@Param("configurationId") Integer configurationId,
+                                                           @Param("ids") List<Integer> incomingIds);
 
     /**
      * Moves a following configuration's non-Remove app links to each app's latest version (used when a save enables or

@@ -1069,6 +1069,20 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         return removeApplicationVersionByIdInternal(id, null);
     }
 
+    /**
+     * <p>Removes the application version referenced by the specified ID and records any following configurations moved
+     * to the new latest version.</p>
+     *
+     * @param id an ID of an application version to delete.
+     * @param autoUpdatedConfigurations receives the ids of any following configurations moved to the new latest version.
+     * @return an URL for the deleted application version.
+     * @throws SecurityException if current user is not granted a permission to delete the specified application.
+     */
+    @Transactional
+    public String removeApplicationVersionById(@NotNull Integer id, Set<Integer> autoUpdatedConfigurations) {
+        return removeApplicationVersionByIdInternal(id, autoUpdatedConfigurations);
+    }
+
     private String removeApplicationVersionByIdInternal(@NotNull Integer id, Set<Integer> autoUpdatedConfigurations) {
         ApplicationVersion dbApplicationVersion = this.mapper.findVersionById(id);
         if (dbApplicationVersion != null) {
@@ -1135,7 +1149,7 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         final String urlArm64 = version.getUrlArm64();
 
         final Set<Integer> moved = new LinkedHashSet<>();
-        this.removeApplicationVersionByIdInternal(id, moved);
+        this.removeApplicationVersionById(id, moved);
 
         removeVersionApk(customer, id, url);
         removeVersionApk(customer, id, urlArmeabi);

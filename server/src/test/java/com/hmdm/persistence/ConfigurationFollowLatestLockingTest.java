@@ -6,6 +6,7 @@ package com.hmdm.persistence;
 import com.hmdm.event.Event;
 import com.hmdm.event.EventService;
 import com.hmdm.persistence.domain.Application;
+import com.hmdm.persistence.domain.ApplicationVersion;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.Customer;
 import com.hmdm.persistence.mapper.ApplicationMapper;
@@ -25,6 +26,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -32,8 +35,9 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * Verifies deadlock-free lock ordering (applications ORDER BY id FOR SHARE -> configurations FOR UPDATE) across
- * follow-latest configuration saves/inserts, configuration row locking before reading stored autoUpdate, and
- * CustomerDAO.copyConfigurationForCustomer rechecking main/content app references.
+ * follow-latest configuration saves/inserts (including turning autoUpdate off and removing/replacing existing apps),
+ * configuration row locking before reading stored autoUpdate, @Transactional boundaries on CustomerDAO copy and
+ * ApplicationDAO version removal, and CustomerDAO.copyConfigurationForCustomer rechecking main/content apps.
  */
 public class ConfigurationFollowLatestLockingTest {
 
@@ -75,6 +79,10 @@ public class ConfigurationFollowLatestLockingTest {
                     trace.add("config:update:autoUpdate=" + c.isAutoUpdate());
                     return null;
                 })
+                .answer("removeConfigurationApplicationsById", a -> {
+                    trace.add("config:removeApps:" + a[0]);
+                    return null;
+                })
                 .answer("insertConfigurationApplications", a -> {
                     trace.add("config:insertApps:" + a[0]);
                     return null;
@@ -85,8 +93,8 @@ public class ConfigurationFollowLatestLockingTest {
                     trace.add("app:lockIds:" + a[0]);
                     return a[0];
                 })
-                .answer("lockConfigurationApplications", a -> {
-                    trace.add("app:lockConfigApps:" + a[0]);
+                .answer("lockConfigurationAndIncomingApplications", a -> {
+                    trace.add("app:lockUnion:" + a[0] + ":" + a[1]);
                     return Collections.emptyList();
                 })
                 .answer("autoUpdateConfigurationApplicationsToLatest", a -> {
@@ -130,7 +138,7 @@ public class ConfigurationFollowLatestLockingTest {
     }
 
     @Test
-    public void omittedAutoUpdateLocksAppsThenConfigurationBeforeReadingStoredFlag() {
+    public void omittedAutoUpdateLocksUnionAppsThenConfigurationBeforeReadingStoredFlag() {
         Configuration req = new Configuration();
         req.setId(CONFIG_ID);
         req.setName("Kiosk");
@@ -140,7 +148,7 @@ public class ConfigurationFollowLatestLockingTest {
 
         assertEquals(Arrays.asList(
                 "config:get:42",
-                "app:lockConfigApps:42",
+                "app:lockUnion:42:[]",
                 "config:lock:42",
                 "config:get:42",
                 "config:update:autoUpdate=true",
@@ -150,8 +158,9 @@ public class ConfigurationFollowLatestLockingTest {
         ), trace);
     }
 
+    /** Path B: replacing/removing existing apps locks union of currently-linked + sorted incoming apps before config row. */
     @Test
-    public void suppliedAppsSaveLocksSortedDistinctAppIdsBeforeConfigurationRow() {
+    public void replacingOrRemovingAppsLocksUnionBeforeConfigurationRow() {
         Configuration req = new Configuration();
         req.setId(CONFIG_ID);
         req.setName("Kiosk");
@@ -162,18 +171,41 @@ public class ConfigurationFollowLatestLockingTest {
 
         assertEquals(Arrays.asList(
                 "config:get:42",
-                "app:lockIds:[5, 12, 20]",
+                "app:lockUnion:42:[5, 12, 20]",
                 "config:lock:42",
                 "config:get:42",
                 "config:update:autoUpdate=true",
+                "config:removeApps:42",
                 "config:insertApps:42",
+                "app:recheckMain:42",
+                "app:recheckContent:42"
+        ), trace);
+
+        // Removing all apps (empty incoming list) still locks currently-linked apps before locking config row.
+        trace.clear();
+        Configuration clearApps = new Configuration();
+        clearApps.setId(CONFIG_ID);
+        clearApps.setName("Kiosk");
+        clearApps.setAutoUpdate(true);
+        clearApps.setApplications(Collections.emptyList());
+
+        configurationDAO.updateConfiguration(clearApps);
+
+        assertEquals(Arrays.asList(
+                "config:get:42",
+                "app:lockUnion:42:[]",
+                "config:lock:42",
+                "config:get:42",
+                "config:update:autoUpdate=true",
+                "config:removeApps:42",
                 "app:recheckMain:42",
                 "app:recheckContent:42"
         ), trace);
     }
 
+    /** Path A: turning autoUpdate off still locks union of linked + incoming apps before locking configuration row. */
     @Test
-    public void explicitAutoUpdateFalseSkipsAppLocksButStillLocksConfigurationBeforeReading() {
+    public void turningAutoUpdateOffStillLocksUnionAppsBeforeConfigurationRow() {
         Configuration req = new Configuration();
         req.setId(CONFIG_ID);
         req.setName("Kiosk");
@@ -184,9 +216,11 @@ public class ConfigurationFollowLatestLockingTest {
 
         assertEquals(Arrays.asList(
                 "config:get:42",
+                "app:lockUnion:42:[10]",
                 "config:lock:42",
                 "config:get:42",
                 "config:update:autoUpdate=false",
+                "config:removeApps:42",
                 "config:insertApps:42",
                 "app:recheckMain:42",
                 "app:recheckContent:42"
@@ -216,7 +250,12 @@ public class ConfigurationFollowLatestLockingTest {
     }
 
     @Test
-    public void copyConfigurationForCustomerLocksAppsAndRechecksMainAndContentApps() {
+    public void copyConfigurationForCustomerIsTransactionalLocksAppsAndRechecksMainAndContentApps() throws Exception {
+        Method copy = CustomerDAO.class.getMethod(
+                "copyConfigurationForCustomer", Customer.class, int.class, Integer.class);
+        assertNotNull("copyConfigurationForCustomer must be @Transactional to hold FOR SHARE app locks",
+                copy.getAnnotation(Transactional.class));
+
         configMapper.answer("getPlainConfigurationApplications", a -> Arrays.asList(
                 app(25, true), app(9, false), app(4, true)));
 
@@ -244,12 +283,46 @@ public class ConfigurationFollowLatestLockingTest {
     }
 
     @Test
+    public void removeApplicationVersionOverloadIsTransactionalAndUsedByWithApkFile() throws Exception {
+        Method overload = ApplicationDAO.class.getMethod("removeApplicationVersionById", Integer.class, Set.class);
+        assertNotNull("removeApplicationVersionById(id, moved) must be @Transactional",
+                overload.getAnnotation(Transactional.class));
+
+        Customer customer = new Customer();
+        customer.setId(CUSTOMER);
+        CustomerDAO customerDAO = new CustomerDAO(null, null, null, null, null, null, null, "unused", 0, null) {
+            @Override public Customer findById(int id) { return customer; }
+        };
+        ApplicationVersion ver = new ApplicationVersion();
+        ver.setId(200);
+        ver.setApplicationId(10);
+        FakeMapper<ApplicationMapper> am = new FakeMapper<>(ApplicationMapper.class)
+                .answer("findVersionById", a -> ver);
+
+        AtomicBoolean transactionalOverloadCalled = new AtomicBoolean();
+        ApplicationDAO dao = new ApplicationDAO(am.mapper, customerDAO, "unused", "https://mdm.example.com", "", null) {
+            @Override public String removeApplicationVersionById(Integer id, Set<Integer> moved) {
+                transactionalOverloadCalled.set(true);
+                moved.add(CONFIG_ID);
+                return null;
+            }
+        };
+
+        Set<Integer> moved = dao.removeApplicationVersionByIdWithAPKFile(200);
+        assertTrue("removeApplicationVersionByIdWithAPKFile must delegate through the @Transactional overload",
+                transactionalOverloadCalled.get());
+        assertEquals(Collections.singleton(CONFIG_ID), moved);
+    }
+
+    @Test
     public void lockMapperSqlUsesDeterministicOrderAndBypassesSessionCache() throws Exception {
         String byIdsSql = Fakes.sqlOf(ApplicationMapper.class, "lockApplicationsByIds");
         assertTrue(byIdsSql, byIdsSql.contains("ORDER BY id FOR SHARE"));
 
-        String configAppsSql = Fakes.sqlOf(ApplicationMapper.class, "lockConfigurationApplications");
-        assertTrue(configAppsSql, configAppsSql.contains("ORDER BY id FOR SHARE"));
+        String unionSql = Fakes.sqlOf(ApplicationMapper.class, "lockConfigurationAndIncomingApplications");
+        assertTrue(unionSql, unionSql.contains("SELECT applicationId FROM configurationApplications"));
+        assertTrue(unionSql, unionSql.contains("OR id IN"));
+        assertTrue(unionSql, unionSql.contains("ORDER BY id FOR SHARE"));
 
         String lockCfgSql = Fakes.sqlOf(ConfigurationMapper.class, "lockConfiguration");
         assertTrue(lockCfgSql, lockCfgSql.contains("FOR UPDATE"));

@@ -25,8 +25,11 @@
   --dur-dropdown: 130ms; /* dropdowns & selects opening */
   --dur-dropdown-out: 100ms; /* dropdowns & selects closing */
   --dur-glide: 160ms; /* gliding active indicators: segmented pill, tabs, section rail */
-  --dur-enter: 160ms; /* dialogs, popovers, toasts opening; route and tab content */
+  --dur-enter: 160ms; /* dialogs, popovers opening; route and tab content */
   --dur-exit: 120ms; /* the same closing */
+  --dur-toast-in: 240ms; /* toasts & undo bar gliding in */
+  --dur-toast-out: 210ms; /* toasts & undo bar gliding out and collapsing */
+  --dur-bump: 200ms; /* calm repeat pulse on a deduplicated toast */
   --dur-drawer: 200ms; /* slide-over drawers entering */
   --dur-expand: 240ms; /* a section opening in place, so what is below glides; it folds in --dur-enter */
 }
@@ -249,6 +252,9 @@
 
   /* ---- motion: transform and opacity only (the easing and durations are on :root, above) ---- */
   --lift: 3px; /* how far a popover travels in */
+  --toast-lift: 12px; /* smooth glide distance for floating popups (toasts, undo bar) */
+  --toast-scale: 0.96; /* crisp starting/ending scale for toasts & undo bar */
+  --toast-bump-scale: 1.015; /* quiet pulse when a duplicate toast increments its count */
   --dropdown-lift: 2px; /* subtle short glide for dropdown menus & selects */
   --dropdown-scale: 0.985; /* crisp starting scale for dropdowns (no bounce) */
   --route-lift: 0px; /* grounded route transitions without vertical bounce */
@@ -259,7 +265,7 @@
   --toggle-knob-press: 0.92; /* tactile squeeze on switch press */
   --skeleton-delay: 150ms; /* most loads finish sooner: no flash of placeholders */
   --skeleton-sweep: 1600ms;
-  --spin-turn: 1200ms; /* one turn of an icon that spins while a device works (Sync now) */
+  --spin-turn: 850ms; /* one smooth turn of an icon that spins while a device works (Sync now, Scan, Retry) */
   --spin-ease: linear; /* a turn keeps one speed, so the spin doesn't pulse */
 
   /* ---- edge fades for strips that scroll sideways (masks: only alpha matters) ---- */
@@ -736,10 +742,74 @@ body,
     transform: translateX(100%);
   }
 }
+@keyframes v2-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--toast-lift)) scale(var(--toast-scale));
+  }
+}
+@keyframes v2-toast-out {
+  0% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: translateX(var(--toast-lift)) scale(var(--toast-scale));
+  }
+}
+@keyframes v2-toast-slot-in {
+  from {
+    grid-template-rows: 0fr;
+    margin-top: calc(var(--space-2) * -1);
+  }
+  to {
+    grid-template-rows: 1fr;
+    margin-top: 0;
+  }
+}
+@keyframes v2-toast-slot-out {
+  from {
+    grid-template-rows: 1fr;
+    margin-top: 0;
+  }
+  to {
+    grid-template-rows: 0fr;
+    margin-top: calc(var(--space-2) * -1);
+  }
+}
+@keyframes v2-toast-bump {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(var(--toast-bump-scale));
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes v2-badge-pop {
+  from {
+    opacity: 0.5;
+    transform: scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
 @keyframes v2-undo-in {
   from {
     opacity: 0;
-    transform: translate(-50%, var(--space-3)) scale(var(--scale-in));
+    transform: translate(-50%, var(--toast-lift)) scale(var(--toast-scale));
+  }
+}
+@keyframes v2-undo-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, var(--toast-lift)) scale(var(--toast-scale));
   }
 }
 @keyframes v2-countdown {

@@ -36,6 +36,7 @@ import {
   GridCell,
   IconCheck,
   IconPlus,
+  IconSync,
   PageHeader,
   RelativeTime,
   Segmented,
@@ -551,7 +552,7 @@ function NeedsAttention({
   onInspect: (d: DeviceView) => void;
 }) {
   const intl = useIntl();
-  const { sending, sync } = useSyncNow();
+  const { spinning, sync } = useSyncNow();
   // Syncing and rolling out write to devices (ext/core/access.ts): a role without edit_devices opens the device.
   const canEdit = usePermission(CORE_ACTION_ACCESS.editDevices);
 
@@ -568,7 +569,8 @@ function NeedsAttention({
       action = (
         <Button
           size="sm"
-          pending={sending(d.number)}
+          icon={<IconSync size={14} />}
+          pending={spinning(d.number)}
           pendingLabel="Syncing"
           aria-label={`Sync now: ${name}`}
           onClick={() => void sync(d.number)}

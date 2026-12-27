@@ -20,6 +20,7 @@ import {
   IconUsers,
 } from './icons';
 import { useTheme } from './theme';
+import { useExit } from './useExit';
 import './CommandPalette.css';
 
 interface PaletteContextValue {
@@ -89,6 +90,7 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const openPalette = useCallback(() => setOpen(true), []);
   const closePalette = useCallback(() => setOpen(false), []);
+  const { mounted, leaving, onAnimationEnd } = useExit(open);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -106,7 +108,7 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   return (
     <PaletteContext.Provider value={value}>
       {children}
-      {open ? <CommandPaletteDialog onClose={closePalette} /> : null}
+      {mounted ? <CommandPaletteDialog leaving={leaving} onAnimationEnd={onAnimationEnd} onClose={closePalette} /> : null}
     </PaletteContext.Provider>
   );
 }
@@ -143,7 +145,15 @@ export function CommandDeckTrigger({ onOpen, compact = false }: { onOpen?: () =>
 
 let sharedCache: PaletteCache | null = null;
 
-function CommandPaletteDialog({ onClose }: { onClose: () => void }) {
+function CommandPaletteDialog({
+  leaving,
+  onAnimationEnd,
+  onClose,
+}: {
+  leaving: boolean;
+  onAnimationEnd: (e: React.AnimationEvent) => void;
+  onClose: () => void;
+}) {
   const navigate = useNavigate();
   const { theme, setPreference } = useTheme();
   const [query, setQuery] = useState('');
@@ -418,13 +428,18 @@ function CommandPaletteDialog({ onClose }: { onClose: () => void }) {
   return createPortal(
     <div
       className="v2-cmd-backdrop"
+      data-state={leaving ? 'closed' : 'open'}
+      aria-hidden={leaving || undefined}
+      inert={leaving}
       role="presentation"
+      onAnimationEnd={onAnimationEnd}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (!leaving && e.target === e.currentTarget) onClose();
       }}
     >
       <div
         className="v2-cmd"
+        data-state={leaving ? 'closed' : 'open'}
         role="dialog"
         aria-modal="true"
         aria-label="MDMesh command palette"

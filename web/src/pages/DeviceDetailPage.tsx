@@ -634,12 +634,16 @@ export function DeviceDetailPage() {
   /* ---- actions ---- */
   // Sync now walks what really happens: the request, the device's check-in, then the configuration it was sent.
   const sync = useSyncProgress(number, { updatedAt: ds?.updatedAt, config: cfgStatus }, refresh);
+  const busyRef = useRef(false);
   async function syncNow() {
+    if (busyRef.current || sync.spinning) return;
     // Commands wait while the request is out (it wakes the device for them too); the wait after it is Sync now's own.
+    busyRef.current = true;
     setBusy(true);
     try {
       await sync.start();
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -1211,8 +1215,9 @@ export function DeviceDetailPage() {
                 icon={sync.stage === 'checkedIn' ? <IconCheck /> : <IconSync />}
                 className="v2-device-id__sync"
                 data-stage={sync.stage ?? undefined}
+                data-spinning={sync.spinning ? 'true' : 'false'}
                 disabled={wiped}
-                pending={busy || !!sync.stage}
+                pending={busy || !!sync.stage || sync.spinning}
                 pendingLabel={
                   // Every stage in one cell, so the button keeps one width as the words change.
                   <span className="v2-btn__swap">

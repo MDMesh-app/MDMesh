@@ -94,7 +94,11 @@
   align-items: flex-start;
   padding: var(--palette-top) var(--space-4) var(--space-6);
   background: var(--backdrop);
-  animation: v2-fade-in var(--dur-micro) var(--ease);
+  animation: v2-fade-in var(--dur-enter) var(--ease) both;
+}
+.v2 .v2-cmd-backdrop[data-state='closed'] {
+  pointer-events: none;
+  animation: v2-fade-out var(--dur-exit) var(--ease) both;
 }
 .v2 .v2-cmd {
   --surface: var(--surface-raised);
@@ -107,7 +111,10 @@
   border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: var(--elev-3);
-  animation: v2-dropdown-in var(--dur-dropdown) var(--ease-spring);
+  animation: v2-dropdown-in var(--dur-enter) var(--ease-spring) both;
+}
+.v2 .v2-cmd[data-state='closed'] {
+  animation: v2-dropdown-out var(--dur-exit) var(--ease) both;
 }
 .v2 .v2-cmd__head {
   display: flex;

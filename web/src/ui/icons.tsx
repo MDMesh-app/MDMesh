@@ -83,7 +83,7 @@ function lucide(defaultSize: number, body: ReactNode, grid = 16, extra: SVGProps
         {...rest}
         strokeWidth={onLucideGrid(rest.strokeWidth, grid)}
         style={rest.style?.strokeWidth === undefined ? rest.style : { ...rest.style, strokeWidth: onLucideGrid(rest.style.strokeWidth, grid) }}
-        className={cx(own && 'v2-icon', rest.className)}
+        className={cx(own && 'v2-icon', extra.className, rest.className)}
       >
         {body}
       </svg>
@@ -198,7 +198,7 @@ export const IconSync = lucide(15, <>
   <path d="M21 3v5h-5" />
   <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
   <path d="M8 16H3v5" />
-</>);
+</>, 16, { className: 'v2-icon--sync' });
 /**
  * Lucide `ellipsis` as filled dots (r 1 plus its 2-unit line), unstroked as in 0.6, so a strokeWidth doesn't grow
  * them.

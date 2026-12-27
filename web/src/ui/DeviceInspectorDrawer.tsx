@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import {
-  forceSync,
   getDeviceState,
   listCommandHistory,
   queueCommand,
@@ -15,6 +14,7 @@ import { getTelemetry, type TelemetrySnapshot } from '../api/telemetry';
 import { apiErrorText } from '../api/errorText';
 import { isOnline } from '../data/presence';
 import type { Presence } from '../data/fleetHealth';
+import { useSyncNow } from '../data/useSyncNow';
 import { paths } from '../routes';
 import { ProgressBar, batteryTone } from './Bars';
 import { Button, IconButton } from './Button';
@@ -175,6 +175,7 @@ export function DeviceInspectorDrawer({
   const isOpen = open ?? device !== null;
   const toast = useToast();
   const undo = useUndo();
+  const { spinning: syncSpinning, sync: triggerSync } = useSyncNow();
 
   const [state, setState] = useState<DeviceState | null>(null);
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot | null>(null);
@@ -187,6 +188,9 @@ export function DeviceInspectorDrawer({
   const [movingCfg, setMovingCfg] = useState(false);
 
   const panelRef = useRef<HTMLDivElement>(null);
+  const busyActionRef = useRef<string | null>(null);
+  const movingCfgRef = useRef(false);
+  const actionCooldownRef = useRef(0);
 
   useEffect(() => {
     setLocalCfgId(device?.configurationId != null ? String(device.configurationId) : '');
@@ -294,20 +298,20 @@ export function DeviceInspectorDrawer({
     setCommands((prev) => [entry, ...prev].slice(0, 8));
   };
 
+  const isSyncing = syncSpinning(device.number);
+
   const runSync = async () => {
-    setBusyAction('sync');
-    try {
-      const reach = await forceSync(device.number);
-      pushLocalCommand('device.sync', reach.connected === false ? 'Will apply at next check-in.' : 'Wake delivered to live connection.');
-      void loadHistory(device.number);
-    } catch (e) {
-      toast.push('err', 'Sync failed', apiErrorText(e));
-    } finally {
-      setBusyAction(null);
-    }
+    if (busyActionRef.current !== null || isSyncing) return;
+    const reach = await triggerSync(device.number);
+    if (!reach) return;
+    pushLocalCommand('device.sync', reach.connected === false ? 'Will apply at next check-in.' : 'Wake delivered to live connection.');
+    void loadHistory(device.number);
   };
 
   const runQueuedAction = async (key: 'ring' | 'lock' | 'reboot') => {
+    const now = Date.now();
+    if (busyActionRef.current !== null || now < actionCooldownRef.current) return;
+    busyActionRef.current = key;
     setBusyAction(key);
     setConfirmAction(null);
     const req =
@@ -318,16 +322,19 @@ export function DeviceInspectorDrawer({
           : { type: 'device.reboot', requiresCapability: 'device.reboot' };
     try {
       const queued = await queueCommand(device.number, req);
+      actionCooldownRef.current = Date.now() + 900;
       pushLocalCommand(req.type, queued.missingCapability ? `Waiting for capability ${queued.missingCapability}` : undefined);
       void loadHistory(device.number);
     } catch (e) {
       toast.push('err', `${labelForCommand(req.type)} failed`, apiErrorText(e));
     } finally {
+      busyActionRef.current = null;
       setBusyAction(null);
     }
   };
 
   const handleConfigChange = async (nextIdStr: string) => {
+    if (movingCfgRef.current) return;
     const nextId = Number(nextIdStr);
     if (!Number.isFinite(nextId) || nextId <= 0) return;
     const prevId = device.configurationId;
@@ -337,6 +344,7 @@ export function DeviceInspectorDrawer({
         : 'Unassigned';
     const nextName = configurations.find((c) => c.id === nextId)?.name ?? `Configuration #${nextId}`;
 
+    movingCfgRef.current = true;
     setLocalCfgId(nextIdStr);
     setMovingCfg(true);
     try {
@@ -364,6 +372,7 @@ export function DeviceInspectorDrawer({
       setLocalCfgId(prevId != null ? String(prevId) : '');
       toast.push('err', 'Could not change configuration', apiErrorText(e));
     } finally {
+      movingCfgRef.current = false;
       setMovingCfg(false);
     }
   };
@@ -499,7 +508,7 @@ export function DeviceInspectorDrawer({
                 <Button
                   size="sm"
                   icon={<IconSync size={14} />}
-                  pending={busyAction === 'sync'}
+                  pending={isSyncing}
                   pendingLabel="Syncing"
                   disabled={busyAction !== null}
                   onClick={() => void runSync()}

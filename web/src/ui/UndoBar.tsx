@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, IconButton } from './Button';
+import { cx } from './cx';
 import { IconClose, IconUndo } from './icons';
+import { useExit } from './useExit';
 import './UndoBar.css';
 
 export interface UndoOffer {
@@ -40,8 +42,16 @@ interface ActiveUndo extends UndoOffer {
 export function UndoProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<ActiveUndo | null>(null);
   const [undoing, setUndoing] = useState(false);
+  const [paused, setPaused] = useState(false);
   const seq = useRef(0);
   const timer = useRef<number | null>(null);
+  const startedAt = useRef(0);
+  const remaining = useRef(UNDO_MS);
+  const undoingRef = useRef(false);
+  const lastActive = useRef<ActiveUndo | null>(null);
+  if (active) lastActive.current = active;
+
+  const { mounted, leaving, onAnimationEnd } = useExit(active !== null);
 
   const clearTimer = useCallback(() => {
     if (timer.current !== null) {
@@ -50,52 +60,99 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const scheduleExpiry = useCallback(
+    (id: number, ms: number) => {
+      clearTimer();
+      startedAt.current = Date.now();
+      remaining.current = ms;
+      timer.current = window.setTimeout(() => {
+        setActive((cur) => (cur?.id === id ? null : cur));
+        timer.current = null;
+      }, ms);
+    },
+    [clearTimer],
+  );
+
   const dismiss = useCallback(() => {
     clearTimer();
+    undoingRef.current = false;
     setActive(null);
     setUndoing(false);
+    setPaused(false);
   }, [clearTimer]);
 
   const show = useCallback(
     (offer: UndoOffer) => {
       clearTimer();
       const id = ++seq.current;
+      undoingRef.current = false;
       setUndoing(false);
+      setPaused(false);
       setActive({ ...offer, id });
-      timer.current = window.setTimeout(() => {
-        setActive((cur) => (cur?.id === id ? null : cur));
-        timer.current = null;
-      }, UNDO_MS);
+      scheduleExpiry(id, UNDO_MS);
     },
-    [clearTimer],
+    [clearTimer, scheduleExpiry],
   );
+
+  const hold = useCallback(() => {
+    if (!active || undoingRef.current || timer.current === null) return;
+    const elapsed = Date.now() - startedAt.current;
+    remaining.current = Math.max(250, remaining.current - elapsed);
+    clearTimer();
+    setPaused(true);
+  }, [active, clearTimer]);
+
+  const release = useCallback(() => {
+    if (!active || undoingRef.current) return;
+    setPaused(false);
+    scheduleExpiry(active.id, remaining.current);
+  }, [active, scheduleExpiry]);
 
   useEffect(() => clearTimer, [clearTimer]);
 
   const runUndo = async () => {
-    if (!active || undoing) return;
+    if (!active || undoingRef.current) return;
+    undoingRef.current = true;
     clearTimer();
+    setPaused(false);
     setUndoing(true);
     try {
       await active.onUndo();
     } finally {
+      undoingRef.current = false;
       setActive(null);
       setUndoing(false);
     }
   };
 
   const value = useMemo(() => ({ show, dismiss }), [show, dismiss]);
+  const shown = active ?? lastActive.current;
 
   return (
     <UndoContext.Provider value={value}>
       {children}
-      {active
+      {mounted && shown
         ? createPortal(
-            <div key={active.id} className="v2-undobar" role="status" aria-live="polite">
+            <div
+              key={shown.id}
+              className={cx('v2-undobar', paused && 'is-paused')}
+              data-state={leaving ? 'closed' : 'open'}
+              role={leaving ? undefined : 'status'}
+              aria-live={leaving ? undefined : 'polite'}
+              aria-hidden={leaving || undefined}
+              inert={leaving}
+              onAnimationEnd={onAnimationEnd}
+              onPointerEnter={hold}
+              onPointerLeave={release}
+              onFocus={hold}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) release();
+              }}
+            >
               {!undoing ? <span className="v2-undobar__timer" aria-hidden="true" /> : null}
               <div className="v2-undobar__text">
-                <span className="v2-undobar__title">{active.title}</span>
-                {active.detail ? <span className="v2-undobar__detail">{active.detail}</span> : null}
+                <span className="v2-undobar__title">{shown.title}</span>
+                {shown.detail ? <span className="v2-undobar__detail">{shown.detail}</span> : null}
               </div>
               <div className="v2-undobar__actions">
                 <Button

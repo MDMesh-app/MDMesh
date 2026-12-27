@@ -153,6 +153,13 @@
 .v2 .v2-btn.is-pending {
   cursor: progress;
 }
+/* Sync/refresh icons spin smoothly on center whenever their button is pending or explicitly spinning.
+   Only actively spinning icons animate transform — static icons stay grounded with zero jitter. */
+.v2 :is(.v2-btn, .v2-iconbtn).is-pending:not([data-spinning='false']) .v2-icon--sync,
+.v2 :is(.v2-btn, .v2-iconbtn)[data-spinning='true'] .v2-icon--sync {
+  transform-origin: center;
+  animation: v2-spin var(--spin-turn) var(--spin-ease) infinite;
+}
 
 /* ---- beside a filled button, a quiet one is its alternative and goes bare: Cancel in a dialog, Discard in the save
    bar, Later in a notice. Alone it keeps its fill, so it reads as a button at rest. ---- */
@@ -250,6 +257,10 @@
 .v2 .v2-iconbtn[aria-disabled='true'] {
   color: var(--faint);
   cursor: default;
+}
+.v2 .v2-iconbtn.is-pending {
+  color: var(--ink);
+  cursor: progress;
 }
 
 @media (forced-colors: active) {

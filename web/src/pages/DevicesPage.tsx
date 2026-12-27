@@ -620,7 +620,7 @@ export function DevicesPage() {
   const listHelpers = useDeviceActionHelpers(refreshList);
 
   // ---- per-device actions ----
-  const { sending, sync } = useSyncNow();
+  const { spinning, sync } = useSyncNow();
   async function syncNow(d: DeviceView) {
     if (await sync(d.number)) refresh(d);
   }
@@ -673,7 +673,8 @@ export function DevicesPage() {
             <IconButton
               label={`Sync now: ${d.number}`}
               size={size === 'sm' ? 'sm' : 'xs'}
-              disabled={sending(d.number) || wiped}
+              disabled={wiped}
+              pending={spinning(d.number)}
               onClick={() => void syncNow(d)}
             >
               <IconSync size={14} />

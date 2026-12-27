@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.telephony.TelephonyManager
+import com.mdmesh.policy.wifi.DpmHandle
 import com.mdmesh.proto.IdentityInfo
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -15,6 +16,7 @@ import javax.inject.Singleton
 class IdentityCollector @Inject constructor(
     @ApplicationContext private val context: Context,
     private val simIccidCollector: SimIccidCollector,
+    private val handle: DpmHandle,
 ) {
     @SuppressLint("HardwareIds", "MissingPermission")
     fun collect(): IdentityInfo {
@@ -39,6 +41,15 @@ class IdentityCollector @Inject constructor(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Build.getSerial() else @Suppress("DEPRECATION") Build.SERIAL
         }.getOrNull()?.takeIf { it.isNotBlank() && it != Build.UNKNOWN }
         val sims = runCatching { simIccidCollector.collect() }.getOrDefault(emptyList())
+        val wifiMac = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                handle.dpm.isDeviceOwnerApp(context.packageName)
+            ) {
+                NetworkTelemetry.normalizeMac(handle.dpm.getWifiMacAddress(handle.admin))
+            } else {
+                null
+            }
+        }.getOrNull()
         return IdentityInfo(
             serial = serial,
             imei = imei.distinct(),
@@ -46,6 +57,7 @@ class IdentityCollector @Inject constructor(
             iccid = sims.mapNotNull { it.iccid }.distinct(),
             phoneNumber = phones.distinct(),
             simSubscriptions = sims,
+            wifiMac = wifiMac,
         )
     }
 }

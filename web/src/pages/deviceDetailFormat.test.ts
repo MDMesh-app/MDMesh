@@ -1,8 +1,22 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createIntl, createIntlCache } from 'react-intl';
 import { describe, expect, it } from 'vitest';
 import { DEVICE_RESET_REVISION } from '../api/configSync';
 import { LOCATION_HISTORY_LIMIT } from '../api/deviceLocations';
 import { EVENT_LABELS, EVENT_VERBS } from '../data/deviceActivity';
-import { LOCATION_RANGES, eventTone, fixesCount, locationSince, rangePhrase, shortRevision } from './deviceDetailFormat';
+import {
+  formatDnsServers,
+  MAC_RANDOMIZATION_MESSAGES,
+  WIFI_SECURITY_MESSAGES,
+  WIFI_STANDARD_MESSAGES,
+  macRandomizationLabel,
+  normalizeMac,
+  wifiBandFrequency,
+  wifiSecurityLabel,
+  wifiStandardLabel,
+} from '../data/networkTelemetry';
+import { LOCATION_RANGES, eventTone, fixesCount, locationSince, networkLabel, rangePhrase, shortRevision } from './deviceDetailFormat';
 import { eventView } from './overview/eventView';
 
 describe('the agent’s storage events (#220)', () => {
@@ -92,5 +106,61 @@ describe('the enrollment hide’s events', () => {
   it.each(['appsNotHidden', 'launchersUnhidden'])('%s is a warning on the device page and the Overview', (type) => {
     expect(eventTone(type)).toBe('warn');
     expect(eventView({ id: 1, type, ts: 0, detail: 'x' }, {}).tone).toBe('warn');
+  });
+});
+
+describe('network telemetry shared vectors (proto/vectors/network-telemetry.json)', () => {
+  const vectors = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, '../../../proto/vectors/network-telemetry.json'), 'utf8'),
+  ) as {
+    macAddresses: Array<{ in: string; out: string | null }>;
+    networkTypes: string[];
+    wifiMacRandomization: string[];
+    wifiStandard: string[];
+    wifiSecurityType: string[];
+  };
+  const intl = createIntl({ locale: 'en', messages: {} }, createIntlCache());
+
+  it('normalizes and filters MAC addresses identically to the agent', () => {
+    for (const { in: raw, out } of vectors.macAddresses) {
+      expect(normalizeMac(raw), `MAC vector for "${raw}"`).toBe(out ?? undefined);
+    }
+    expect(normalizeMac(null)).toBeUndefined();
+    expect(normalizeMac(123)).toBeUndefined();
+  });
+
+  it('has a display label for every networkType, randomization mode, Wi-Fi standard, and security token', () => {
+    for (const t of vectors.networkTypes) {
+      expect(networkLabel(t)).toBeTruthy();
+      expect(networkLabel(t)).not.toBe(t);
+    }
+    for (const m of vectors.wifiMacRandomization) {
+      expect(MAC_RANDOMIZATION_MESSAGES).toHaveProperty(m);
+      expect(macRandomizationLabel(m, intl)).not.toBe(m);
+    }
+    for (const s of vectors.wifiStandard) {
+      expect(WIFI_STANDARD_MESSAGES).toHaveProperty(s);
+      expect(wifiStandardLabel(s, intl)).not.toBe(s);
+    }
+    for (const sec of vectors.wifiSecurityType) {
+      expect(WIFI_SECURITY_MESSAGES).toHaveProperty(sec);
+      expect(wifiSecurityLabel(sec, intl)).not.toBe(sec);
+    }
+    expect(wifiStandardLabel('futureStd', intl)).toBe('futureStd');
+  });
+
+  it('formats Wi-Fi frequency with its radio band and sanitizes DNS lists', () => {
+    expect(wifiBandFrequency(2437)).toBe('2.4 GHz (2437 MHz)');
+    expect(wifiBandFrequency(5180)).toBe('5 GHz (5180 MHz)');
+    expect(wifiBandFrequency(5955)).toBe('6 GHz (5955 MHz)');
+    expect(wifiBandFrequency(60480)).toBe('60 GHz (60480 MHz)');
+    expect(wifiBandFrequency(900)).toBe('900 MHz');
+    expect(wifiBandFrequency(0)).toBeUndefined();
+    expect(wifiBandFrequency(undefined)).toBeUndefined();
+
+    expect(formatDnsServers(['10.20.0.10', ' 10.20.0.11 '])).toBe('10.20.0.10, 10.20.0.11');
+    expect(formatDnsServers(['10.20.0.10', 42, null, { bad: true }, '  '])).toBe('10.20.0.10');
+    expect(formatDnsServers([])).toBeUndefined();
+    expect(formatDnsServers('10.20.0.10')).toBeUndefined();
   });
 });

@@ -718,6 +718,117 @@
   "device.sync.stage.waiting": {
     "defaultMessage": "Waiting"
   },
+  "device.telemetry.cellularNetwork": {
+    "defaultMessage": "Mobile network"
+  },
+  "device.telemetry.dns": {
+    "defaultMessage": "DNS"
+  },
+  "device.telemetry.gateway": {
+    "defaultMessage": "Gateway"
+  },
+  "device.telemetry.ipv6": {
+    "defaultMessage": "IPv6"
+  },
+  "device.telemetry.macRandomization.auto": {
+    "defaultMessage": "Auto"
+  },
+  "device.telemetry.macRandomization.nonPersistent": {
+    "defaultMessage": "Non-persistent (rotates)"
+  },
+  "device.telemetry.macRandomization.none": {
+    "defaultMessage": "Off (device MAC)"
+  },
+  "device.telemetry.macRandomization.persistent": {
+    "defaultMessage": "Persistent (per network)"
+  },
+  "device.telemetry.networkTitle": {
+    "defaultMessage": "Network"
+  },
+  "device.telemetry.vpn": {
+    "defaultMessage": "VPN"
+  },
+  "device.telemetry.vpnActive": {
+    "defaultMessage": "Active"
+  },
+  "device.telemetry.vpnOff": {
+    "defaultMessage": "Off"
+  },
+  "device.telemetry.wifiBand": {
+    "defaultMessage": "Wi-Fi band"
+  },
+  "device.telemetry.wifiMac": {
+    "defaultMessage": "Wi-Fi MAC"
+  },
+  "device.telemetry.wifiMacRandomization": {
+    "defaultMessage": "MAC randomization"
+  },
+  "device.telemetry.wifiRandomizedMac": {
+    "defaultMessage": "Randomized MAC"
+  },
+  "device.telemetry.wifiSecurity": {
+    "defaultMessage": "Wi-Fi security"
+  },
+  "device.telemetry.wifiSecurity.dpp": {
+    "defaultMessage": "Wi-Fi Easy Connect (DPP)"
+  },
+  "device.telemetry.wifiSecurity.eap": {
+    "defaultMessage": "WPA2/WPA3-Enterprise (EAP)"
+  },
+  "device.telemetry.wifiSecurity.open": {
+    "defaultMessage": "Open"
+  },
+  "device.telemetry.wifiSecurity.osen": {
+    "defaultMessage": "OSEN"
+  },
+  "device.telemetry.wifiSecurity.owe": {
+    "defaultMessage": "Enhanced Open (OWE)"
+  },
+  "device.telemetry.wifiSecurity.passpoint": {
+    "defaultMessage": "Passpoint"
+  },
+  "device.telemetry.wifiSecurity.wapiCert": {
+    "defaultMessage": "WAPI-CERT"
+  },
+  "device.telemetry.wifiSecurity.wapiPsk": {
+    "defaultMessage": "WAPI-PSK"
+  },
+  "device.telemetry.wifiSecurity.wep": {
+    "defaultMessage": "WEP"
+  },
+  "device.telemetry.wifiSecurity.wpa2Psk": {
+    "defaultMessage": "WPA2-Personal (PSK)"
+  },
+  "device.telemetry.wifiSecurity.wpa3Enterprise": {
+    "defaultMessage": "WPA3-Enterprise"
+  },
+  "device.telemetry.wifiSecurity.wpa3Enterprise192": {
+    "defaultMessage": "WPA3-Enterprise 192-bit"
+  },
+  "device.telemetry.wifiSecurity.wpa3Sae": {
+    "defaultMessage": "WPA3-Personal (SAE)"
+  },
+  "device.telemetry.wifiStandard": {
+    "defaultMessage": "Wi-Fi standard"
+  },
+  "device.telemetry.wifiStandard.legacy": {
+    "defaultMessage": "Legacy (802.11a/b/g)"
+  },
+  "device.telemetry.wifiStandard.wifi4": {
+    "defaultMessage": "Wi-Fi 4 (802.11n)"
+  },
+  "device.telemetry.wifiStandard.wifi5": {
+    "defaultMessage": "Wi-Fi 5 (802.11ac)"
+  },
+  "device.telemetry.wifiStandard.wifi6": {
+    "defaultMessage": "Wi-Fi 6 (802.11ax)"
+  },
+  "device.telemetry.wifiStandard.wifi60": {
+    "defaultMessage": "Wi-Fi 60 GHz (802.11ad)"
+  },
+  "device.telemetry.wifiStandard.wifi7": {
+    "defaultMessage": "Wi-Fi 7 (802.11be)"
+  },
   "devices.bulk.blocked.configuration": {
     "defaultMessage": "Pick a configuration."
   },

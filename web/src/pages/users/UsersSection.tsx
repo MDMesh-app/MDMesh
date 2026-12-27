@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useIntl } from 'react-intl';
 import { useAuth } from '../../auth/AuthContext';
 import {
   deleteRole,
@@ -18,10 +19,11 @@ import {
   Button,
   Callout,
   Card,
-  CardHeader,
+  Collapse,
   EmptyState,
   ErrorState,
   Field,
+  IconPlus,
   Menu,
   Modal,
   PasswordInput,
@@ -30,14 +32,18 @@ import {
   Table,
   TabPanel,
   Tabs,
+  isRowClick,
+  noShiftSelect,
   useStickyValue,
+  useTableFits,
   useToast,
   type MenuItem,
 } from '../../ui';
 import { loneButtonItem } from '../../ui/loneAction';
 import { useRefocusAfterRemove } from '../../ui/useRefocusAfterRemove';
-import { UserEditor } from '../users/UserEditor';
-import { RoleEditor } from '../users/RoleEditor';
+import { UserEditor } from './UserEditor';
+import { RoleEditor } from './RoleEditor';
+import { usersMessages as m } from './messages';
 import './UsersSection.css';
 
 type Snapshot = {
@@ -51,6 +57,14 @@ type Deleting = { kind: 'user' | 'role'; id: number; name: string };
 type View = 'users' | 'roles';
 
 const TABS_ID = 'v2-users-tabs';
+/** What the account reaches, as one line. */
+const accessText = (u: ManagedUser) =>
+  `${u.allDevicesAvailable ? 'All devices' : 'Selected device groups'} · ${
+    u.allConfigAvailable ? 'All configurations' : 'Selected configurations'
+  }`;
+
+/** Parts of a stacked row's line, joined by " · " (an empty part is left out). */
+const joined = (...parts: Array<string | undefined>) => parts.filter(Boolean).join('\u00a0· ');
 
 /**
  * A cell's text, wrapped in full when its column is narrow. One long word (an email, a login, a host) breaks after its
@@ -80,14 +94,28 @@ function RowActions({ name, items }: { name: string; items: MenuItem[] }) {
   );
 }
 
+/**
+ * The page's primary, New user or New role by the open tab. Without `onClick` it is drawn disabled, so the header has
+ * it from the first frame and nothing moves when the page can use it.
+ */
+export function NewButton({ roles = false, onClick }: { roles?: boolean; onClick?: () => void }) {
+  return (
+    <Button variant="primary" size="lg" icon={<IconPlus />} disabled={!onClick} onClick={onClick}>
+      {roles ? 'New role' : 'New user'}
+    </Button>
+  );
+}
+
+/**
+ * The Users & roles page's card (pages/UsersPage): the page's header names it, so the card starts at its toolbar.
+ * `header` draws that header with the page's primary, New user or New role by the open tab, as other pages do.
+ */
 export function UsersSection({
   capabilities,
-  anchorId,
-  headingId,
+  header,
 }: {
   capabilities: ManagementCapabilities;
-  anchorId: string;
-  headingId: string;
+  header: (actions?: ReactNode) => ReactNode;
 }) {
   const { user } = useAuth();
   const toast = useToast();
@@ -202,6 +230,8 @@ export function UsersSection({
     setDeleting(null);
     setDeletePassword('');
   };
+  const intl = useIntl();
+  const [usersBox, tableFits] = useTableFits();
   if (!capabilities.users) return null;
   const needle = q.trim().toLowerCase();
   const rolesTab = tab === 'roles' && !!data?.capabilities.roles;
@@ -229,17 +259,66 @@ export function UsersSection({
     { key: 'delete', label: 'Delete', textValue: 'Delete', danger: true, onSelect: () => askDelete('role', r.id!, r.name) },
   ];
 
+  const shownUsers = data
+    ? data.users.filter((u) => `${u.login} ${u.name ?? ''} ${u.email ?? ''}`.toLowerCase().includes(needle))
+    : [];
+  const noUsers = <EmptyState bare title={needle ? 'No matching users' : 'No users yet'} />;
+  const openUser = (u: ManagedUser) => {
+    if (userActions(u).length) editUser(u);
+  };
+  const badges = (u: ManagedUser) => (
+    <>
+      {u.id === user?.id ? <Badge tone="neutral">You</Badge> : null}
+      {beyondReach(u) ? (
+        <Badge tone="neutral" title="This account reaches more than you do, or only a super-admin manages it.">
+          Beyond your access
+        </Badge>
+      ) : null}
+    </>
+  );
+
+  const usersLabel = intl.formatMessage(m.users);
+  // Where the table doesn't fit (a phone, or a narrow window with the sidebar): a row each, its text wrapped in full:
+  // the name, then the login and email, then the role and access.
+  const usersRows =
+    shownUsers.length === 0 ? (
+      noUsers
+    ) : (
+      <ul className="v2-users-rows" aria-label={usersLabel}>
+        {shownUsers.map((u) => (
+          <li
+            key={u.id}
+            className="v2-users-row"
+            onMouseDown={noShiftSelect}
+            onClick={(e) => {
+              if (isRowClick(e)) openUser(u);
+            }}
+          >
+            <span className="v2-users-row__text">
+              <span className="v2-users-row__name">
+                <span>{u.name || u.login}</span>
+                {badges(u)}
+              </span>
+              {u.name || u.email ? (
+                <span className="v2-users-row__meta">{joined(u.name ? u.login : undefined, u.email)}</span>
+              ) : null}
+              <span className="v2-users-row__meta">{joined(u.userRole?.name, accessText(u))}</span>
+            </span>
+            <RowActions name={u.login} items={userActions(u)} />
+          </li>
+        ))}
+      </ul>
+    );
+
   const usersTable = data ? (
     <Table
       minWidth={600}
-      aria-label="Users"
+      aria-label={usersLabel}
       className="v2-users-table"
-      empty={<EmptyState bare title={needle ? 'No matching users' : 'No users yet'} />}
+      empty={noUsers}
       rowKey={(u) => u.id!}
-      rows={data.users.filter((u) => `${u.login} ${u.name ?? ''} ${u.email ?? ''}`.toLowerCase().includes(needle))}
-      onRowClick={(u) => {
-        if (userActions(u).length) editUser(u);
-      }}
+      rows={shownUsers}
+      onRowClick={openUser}
       columns={[
         {
           key: 'user',
@@ -249,12 +328,7 @@ export function UsersSection({
             <span className="v2-users-who">
               <span className="v2-users-who__line">
                 <CellText text={u.name || u.login} />
-                {u.id === user?.id ? <Badge tone="neutral">You</Badge> : null}
-                {beyondReach(u) ? (
-                  <Badge tone="neutral" title="This account reaches more than you do, or only a super-admin manages it.">
-                    Beyond your access
-                  </Badge>
-                ) : null}
+                {badges(u)}
               </span>
               {u.name ? <CellText text={u.login} sub /> : null}
             </span>
@@ -266,13 +340,7 @@ export function UsersSection({
           key: 'access',
           header: 'Access',
           className: 'v2-users-col v2-users-col--wide',
-          cell: (u) => (
-            <CellText
-              text={`${u.allDevicesAvailable ? 'All devices' : 'Selected device groups'} · ${
-                u.allConfigAvailable ? 'All configurations' : 'Selected configurations'
-              }`}
-            />
-          ),
+          cell: (u) => <CellText text={accessText(u)} />,
         },
         {
           key: 'actions',
@@ -285,6 +353,7 @@ export function UsersSection({
       ]}
     />
   ) : null;
+  const usersView = data ? <div ref={usersBox}>{tableFits ? usersTable : usersRows}</div> : null;
 
   const rolesTable = data ? (
     <Table
@@ -323,150 +392,150 @@ export function UsersSection({
   ) : null;
 
   return (
-    <Card id={anchorId} aria-labelledby={headingId} padding="list" className="v2-settings-card v2-users">
-      <CardHeader
-        inset
-        titleId={headingId}
-        title="Users & roles"
-        subtitle="Console accounts, what they may do, and which devices they reach."
-        actions={
-          data ? (
-            <Button variant="primary" size="sm" onClick={() => (rolesTab ? editRole('new') : editUser('new'))}>
-              {rolesTab ? 'New role' : 'New user'}
-            </Button>
-          ) : undefined
-        }
-      />
-      {error ? (
-        <div className="v2-users-pad">
-          <ErrorState thing="users and roles" detail={error} onRetry={() => setRevision((r) => r + 1)} />
-        </div>
-      ) : null}
-      {loading && !data ? (
-        <SkeletonRows count={3} label="Loading users and roles" />
-      ) : data ? (
-        <>
-          <div className="v2-users-toolbar">
-            {data.capabilities.roles ? (
-              <Tabs<View>
-                aria-label="Manage"
-                size="md"
-                idBase={TABS_ID}
-                value={tab}
-                onChange={(next) => {
-                  if (next === tab) return;
-                  setTab(next);
-                  setQ('');
-                }}
-                items={[
-                  { key: 'users', label: 'Users' },
-                  { key: 'roles', label: 'Roles' },
-                ]}
-              />
-            ) : null}
-            <SearchInput
-              className="v2-users-search"
-              value={q}
-              onChange={setQ}
-              placeholder={rolesTab ? 'Search roles' : 'Search users'}
-              aria-label={rolesTab ? 'Search roles' : 'Search users'}
-            />
+    <>
+      {/* The page's primary waits for the accounts and roles its dialog offers; with none to load it has no use. */}
+      {header(
+        error && !data ? null : (
+          <NewButton
+            roles={rolesTab}
+            onClick={data ? () => (rolesTab ? editRole('new') : editUser('new')) : undefined}
+          />
+        ),
+      )}
+      <Card padding="list" className="v2-users">
+        {error ? (
+          <div className="v2-users-pad">
+            <ErrorState thing="users and roles" detail={error} onRetry={() => setRevision((r) => r + 1)} />
           </div>
-          {data.capabilities.roles ? (
-            <TabPanel idBase={TABS_ID} tabKey={tab} className="v2-users-panel">
-              {rolesTab ? (
-                <>
-                  <div className="v2-users-pad">
-                    <Callout>Administrator roles are protected, so only roles you can edit are listed.</Callout>
-                  </div>
-                  {rolesTable}
-                </>
-              ) : (
-                usersTable
-              )}
-            </TabPanel>
-          ) : (
-            usersTable
-          )}
-        </>
-      ) : null}
-      {shownUser ? (
-        <UserEditor
-          key={`user-${session}`}
-          open={editingUser !== null}
-          target={shownUser}
-          roles={data?.assignable ?? []}
-          onClose={() => setEditingUser(null)}
-          onSaved={() => saved('User saved', 'The account list is up to date.')}
-        />
-      ) : null}
-      {shownRole ? (
-        <RoleEditor
-          key={`role-${session}`}
-          open={editingRole !== null}
-          target={shownRole}
-          permissions={data?.permissions ?? []}
-          onClose={() => setEditingRole(null)}
-          onSaved={() => saved('Role saved', 'The role list is up to date.')}
-        />
-      ) : null}
-      <Modal
-        open={deleting !== null}
-        role="alertdialog"
-        size="sm"
-        title={`Delete ${shownDelete?.name ?? ''}?`}
-        dismissOnBackdrop={false}
-        onClose={() => {
-          if (!busy) cancelDelete();
-        }}
-        footer={
+        ) : null}
+        {loading && !data ? (
+          <SkeletonRows count={3} label="Loading users and roles" />
+        ) : data ? (
           <>
-            <Button size="lg" disabled={busy} onClick={cancelDelete}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger-primary"
-              size="lg"
-              disabled={shownDelete?.kind === 'user' && !deletePassword}
-              pending={busy}
-              pendingLabel="Deleting"
-              onClick={() => void confirmDelete()}
-            >
-              {shownDelete?.kind === 'role' ? 'Delete role' : 'Delete user'}
-            </Button>
-          </>
-        }
-      >
-        <p className="v2-users-text">
-          {shownDelete?.kind === 'role'
-            ? 'Only a role no one is assigned to can be deleted.'
-            : 'This account can no longer sign in to the console.'}
-        </p>
-        {shownDelete?.kind === 'user' ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void confirmDelete();
-            }}
-          >
-            <Field label="Your current password" help="Needed to delete an account.">
-              <PasswordInput
-                value={deletePassword}
-                required
-                disabled={busy}
-                autoComplete="current-password"
-                toggleLabel="Show your current password"
-                onChange={(e) => setDeletePassword(e.target.value)}
+            <div className="v2-users-toolbar">
+              {data.capabilities.roles ? (
+                <Tabs<View>
+                  aria-label="Manage"
+                  size="md"
+                  idBase={TABS_ID}
+                  value={tab}
+                  onChange={(next) => {
+                    if (next === tab) return;
+                    setTab(next);
+                    setQ('');
+                  }}
+                  items={[
+                    { key: 'users', label: 'Users' },
+                    { key: 'roles', label: 'Roles' },
+                  ]}
+                />
+              ) : null}
+              <SearchInput
+                className="v2-users-search"
+                value={q}
+                onChange={setQ}
+                placeholder={rolesTab ? 'Search roles' : 'Search users'}
+                aria-label={rolesTab ? 'Search roles' : 'Search users'}
               />
-            </Field>
-          </form>
+            </div>
+            {data.capabilities.roles ? (
+              <TabPanel idBase={TABS_ID} tabKey={tab} className="v2-users-panel">
+                {rolesTab ? (
+                  <>
+                    <div className="v2-users-pad">
+                      <Callout>Administrator roles are protected, so only roles you can edit are listed.</Callout>
+                    </div>
+                    {rolesTable}
+                  </>
+                ) : (
+                  usersView
+                )}
+              </TabPanel>
+            ) : (
+              usersView
+            )}
+          </>
         ) : null}
-        {deleteError ? (
-          <Callout tone="alert" role="alert">
-            {deleteError}
-          </Callout>
+        {shownUser ? (
+          <UserEditor
+            key={`user-${session}`}
+            open={editingUser !== null}
+            target={shownUser}
+            roles={data?.assignable ?? []}
+            onClose={() => setEditingUser(null)}
+            onSaved={() => saved('User saved', 'The account list is up to date.')}
+          />
         ) : null}
-      </Modal>
-    </Card>
+        {shownRole ? (
+          <RoleEditor
+            key={`role-${session}`}
+            open={editingRole !== null}
+            target={shownRole}
+            permissions={data?.permissions ?? []}
+            onClose={() => setEditingRole(null)}
+            onSaved={() => saved('Role saved', 'The role list is up to date.')}
+          />
+        ) : null}
+        <Modal
+          open={deleting !== null}
+          role="alertdialog"
+          size="sm"
+          title={`Delete ${shownDelete?.name ?? ''}?`}
+          dismissOnBackdrop={false}
+          onClose={() => {
+            if (!busy) cancelDelete();
+          }}
+          footer={
+            <>
+              <Button size="lg" disabled={busy} onClick={cancelDelete}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger-primary"
+                size="lg"
+                disabled={shownDelete?.kind === 'user' && !deletePassword}
+                pending={busy}
+                pendingLabel="Deleting"
+                onClick={() => void confirmDelete()}
+              >
+                {shownDelete?.kind === 'role' ? 'Delete role' : 'Delete user'}
+              </Button>
+            </>
+          }
+        >
+          <p className="v2-users-text">
+            {shownDelete?.kind === 'role'
+              ? 'Only a role no one is assigned to can be deleted.'
+              : 'This account can no longer sign in to the console.'}
+          </p>
+          {shownDelete?.kind === 'user' ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void confirmDelete();
+              }}
+            >
+              <Field label="Your current password" help="Needed to delete an account.">
+                <PasswordInput
+                  value={deletePassword}
+                  required
+                  disabled={busy}
+                  autoComplete="current-password"
+                  toggleLabel="Show your current password"
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                />
+              </Field>
+            </form>
+          ) : null}
+          <Collapse show={!!deleteError}>
+            {deleteError ? (
+              <Callout tone="alert" role="alert">
+                {deleteError}
+              </Callout>
+            ) : null}
+          </Collapse>
+        </Modal>
+      </Card>
+    </>
   );
 }

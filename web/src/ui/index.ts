@@ -17,8 +17,10 @@ export { StatusPill, StatusText, StatusDot, STATUS_META, TONE_SHAPE } from './St
 export type { StatusKind, StatusTone, StatusShape } from './Status';
 export { Card, CardHeader, Notice, Callout } from './Card';
 export type { CardPadding, CardTone } from './Card';
-export { Table, isRowClick, noShiftSelect, shiftOf, shiftSpace } from './Table';
+export { Table, isRowClick, noShiftSelect, shiftOf, shiftSpace, useTableFits } from './Table';
 export type { Column, SortDir, TableProps } from './Table';
+export { CardFacts, CardList, ViewSwitch, parseListView, useViewChoice } from './ListView';
+export type { CardFact, ListView } from './ListView';
 export { SectionNav, SectionLayout, useScrollSpy } from './SectionNav';
 export type { SectionNavItem } from './SectionNav';
 export { StickySaveBar } from './StickySaveBar';
@@ -76,3 +78,6 @@ export { Tooltip, TooltipProvider } from './Tooltip';
 export { Toggletip } from './Toggletip';
 export { Popover } from './Popover';
 export { useStickyValue } from './useStickyValue';
+export { Collapse, Reveal } from './Reveal';
+export { Disclosure } from './Disclosure';
+export { afterExits } from './useExit';

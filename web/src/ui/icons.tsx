@@ -2,8 +2,44 @@
 // Lucide's 24 grid with round caps and joins; `size` sets the rendered box, and the line is --icon-line wide at every
 // size (tokens.css), so a 12px chevron and an 18px nav icon weigh the same as the text beside them. A strokeWidth a
 // caller passes keeps its 0.6 meaning (onLucideGrid). Enroll is ours, drawn on the same grid.
-// Copyright (c) 2026 Lucide Icons and Contributors, ISC License; the icons Lucide derives from Feather are also
-// Copyright (c) 2013-present Cole Bemis, MIT License. Both licences: web/public/licenses/Lucide-LICENSE.txt.
+//
+// Lucide's licence, which its paths keep (docs/licenses/policy.md, "Code copied from elsewhere"):
+//
+//   ISC License
+//
+//   Copyright (c) 2026 Lucide Icons and Contributors
+//
+//   Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
+//   granted, provided that the above copyright notice and this permission notice appear in all copies.
+//
+//   THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING
+//   ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL,
+//   DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+//   WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE
+//   USE OR PERFORMANCE OF THIS SOFTWARE.
+//
+//   Lucide's icons derived from the Feather project (here: check, chevron-down, circle-arrow-up (Feather's
+//   arrow-up-circle), clock, download, ellipsis (Feather's more-horizontal), info, key, lock, log-in, log-out, minus,
+//   moon, plus, power, search, smartphone, trash, triangle-alert (Feather's alert-triangle), upload, users, wrench
+//   (Feather's tool), x) are also under the MIT License:
+//
+//   The MIT License (MIT)
+//
+//   Copyright (c) 2013-present Cole Bemis
+//
+//   Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+//   documentation files (the "Software"), to deal in the Software without restriction, including without limitation
+//   the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and
+//   to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+//
+//   The above copyright notice and this permission notice shall be included in all copies or substantial portions of
+//   the Software.
+//
+//   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO
+//   THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+//   CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//   IN THE SOFTWARE.
 import type { ReactNode, SVGProps } from 'react';
 import { cx } from './cx';
 
@@ -113,6 +149,13 @@ export const IconEnroll = lucide(18, <>
   <rect width="7" height="7" x="3" y="14" rx="1" />
   <path d="M14 14h3v3h-3z" />
   <path d="M18 18h3v3h-3z" />
+</>, 18);
+/** Lucide `users`. */
+export const IconUsers = lucide(18, <>
+  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+  <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+  <circle cx="9" cy="7" r="4" />
 </>, 18);
 /** Lucide `settings`. */
 export const IconSettings = lucide(18, <>
@@ -227,6 +270,11 @@ export const IconClose = lucide(16, <>
 </>, 12);
 /** Lucide `chevron-down`. */
 export const IconChevronDown = lucide(12, <path d="m6 9 6 6 6-6" />, 12);
+/** Lucide `chevrons-up-down`. */
+export const IconChevronsUpDown = lucide(16, <>
+  <path d="m7 15 5 5 5-5" />
+  <path d="m7 9 5-5 5 5" />
+</>, 24);
 /** Lucide `eye`. */
 export const IconEye = lucide(15, <>
   <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
@@ -418,5 +466,33 @@ export const IconDatabaseBackup = lucide(14, <>
 /** Lucide `undo-2`. */
 export const IconUndo = lucide(14, <>
   <path d="M9 14 4 9l5-5" />
-  <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />
+  <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+</>, 24);
+
+/* ---- the Agent rollout's stages (settings/RolloutSection.tsx; Everyone else is IconUsers, above) ---- */
+/** The canary stage: Lucide `bird`. */
+export const IconCanary = lucide(16, <>
+  <path d="M16 7h.01" />
+  <path d="M3.4 18H12a8 8 0 0 0 8-8V7a4 4 0 0 0-7.28-2.3L2 20" />
+  <path d="m20 7 2 .5-2 .5" />
+  <path d="M10 18v3" />
+  <path d="M14 17.75V21" />
+  <path d="M7 18a6 6 0 0 0 3.84-10.61" />
+</>, 24);
+
+/* ---- What's new's sections (whatsnew/NotesView.tsx; Security is IconShield, Heads-up IconAlert) ---- */
+/** New: Lucide `sparkles`. */
+export const IconSparkles = lucide(16, <>
+  <path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" />
+  <path d="M20 2v4" />
+  <path d="M22 4h-4" />
+  <circle cx="4" cy="20" r="2" />
+</>, 24);
+/** Fixes: Lucide `wrench`. */
+export const IconWrench = lucide(16, <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z" />, 24);
+/** Upgrading: Lucide `circle-arrow-up`. */
+export const IconCircleArrowUp = lucide(16, <>
+  <circle cx="12" cy="12" r="10" />
+  <path d="m16 12-4-4-4 4" />
+  <path d="M12 16V8" />
 </>, 24);

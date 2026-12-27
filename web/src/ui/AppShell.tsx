@@ -10,6 +10,7 @@ import { PageErrorBoundary } from './PageErrorBoundary';
 import { Sidebar, Wordmark } from './Sidebar';
 import { Skeleton, SkeletonRows } from './Skeleton';
 import { MOBILE_QUERY, useMediaQuery } from './useMediaQuery';
+import { releaseFloor } from './keepInPlace';
 import { cx } from './cx';
 import './AppShell.css';
 
@@ -94,6 +95,7 @@ function usePageTop() {
   useLayoutEffect(() => {
     if (shown.current === pathname) return;
     shown.current = pathname;
+    releaseFloor();
     if (type !== 'POP' && !hash) window.scrollTo(0, 0);
   }, [pathname, hash, type]);
 }

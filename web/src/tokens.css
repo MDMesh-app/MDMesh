@@ -457,9 +457,9 @@ body,
   opacity: 1;
 }
 
-/* Disclosures (<details>): one look everywhere, a drawn chevron that turns as it opens (summaries with their own class
-   draw their own). */
-.v2 summary:not([class]) {
+/* Disclosures (ui/Disclosure & <details>): one look everywhere, a drawn chevron that turns as it opens. */
+.v2 summary:not([class]),
+.v2 .v2-disclosure__summary {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -472,7 +472,8 @@ body,
 .v2 summary:not([class])::-webkit-details-marker {
   display: none;
 }
-.v2 summary:not([class])::before {
+.v2 summary:not([class])::before,
+.v2 .v2-disclosure__summary::before {
   content: '';
   flex: 0 0 auto;
   width: var(--icon-sm);
@@ -482,11 +483,13 @@ body,
     center / contain no-repeat;
   transition: transform var(--dur-micro) var(--ease);
 }
-.v2 details[open] > summary:not([class])::before {
+.v2 details[open] > summary:not([class])::before,
+.v2 .v2-disclosure__summary[aria-expanded='true']::before {
   transform: rotate(90deg);
 }
 @media (max-width: 860px) {
-  .v2 summary:not([class]) {
+  .v2 summary:not([class]),
+  .v2 .v2-disclosure__summary {
     min-height: var(--touch);
   }
 }
@@ -622,6 +625,21 @@ body,
   to {
     opacity: 0;
     transform: translate(-50%, -50%) scale(var(--scale-in));
+  }
+}
+/* Something leaving or joining the flow (ui/Reveal.tsx Collapse): its row and the gap beside it, with a fade. */
+@keyframes v2-collapse-in {
+  from {
+    grid-template-rows: 0fr;
+    margin-bottom: calc(var(--collapse-gap, 0px) * -1);
+    opacity: 0;
+  }
+}
+@keyframes v2-collapse-out {
+  to {
+    grid-template-rows: 0fr;
+    margin-bottom: calc(var(--collapse-gap, 0px) * -1);
+    opacity: 0;
   }
 }
 @keyframes v2-spin {

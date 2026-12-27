@@ -30,10 +30,11 @@ const sidebar = (status: UpdateStatus, user = ROLES.superAdmin) => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('sidebar update card', () => {
-  it('is amber and names the skipped release, without calling the offered one a security release', async () => {
+  it('is amber, tags Security, and names the skipped release', async () => {
     sidebar(STATUS);
     const card = (await screen.findByText(LINE)).closest('.v2-updcard') as HTMLElement;
-    expect(card.querySelector('.v2-updcard__title')?.textContent).toBe('Update 0.1.15');
+    expect(card.querySelector('.v2-updcard__title')?.textContent).toBe('Update 0.1.15, Security');
+    expect(card.querySelector('.v2-updcard__tag')?.textContent).toBe('Security');
     expect(card.querySelector('.v2-updcard__dot.is-warn')).toBeTruthy();
   });
   it('still tells someone who can’t apply it who can', async () => {

@@ -1,0 +1,286 @@
+/* Users & roles (pages/UsersPage) and its user and role dialogs. Every selector is scoped `.v2 .v2-users…`. */
+
+/* The card: toolbar and callouts on the card padding; the table runs edge to edge. */
+/* The page's header names it, so the toolbar starts the card. */
+.v2 .v2-users {
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-2);
+}
+.v2 .v2-users-pad {
+  padding: 0 var(--card-pad) var(--space-3);
+}
+.v2 .v2-users-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  padding: 0 var(--card-pad) var(--space-3);
+}
+/* The search sits at the right of the tabs; on a phone it takes its own full line under them. */
+.v2 .v2-users-search {
+  flex: 0 1 240px;
+  min-width: 0;
+  margin-left: auto;
+}
+@media (max-width: 860px) {
+  .v2 .v2-users-search {
+    flex-basis: 100%;
+  }
+}
+.v2 .v2-users-panel {
+  min-width: 0;
+}
+.v2 .v2-users-panel:focus-visible {
+  outline-offset: calc(var(--indicator) * -1);
+}
+
+/* Identity cells wrap in full, a word longer than its column anywhere: the columns share what is left after the
+   actions, and a cut one could not be read on a phone. */
+.v2 .v2-users-table .v2-users-col {
+  max-width: 0;
+  width: 18%;
+}
+.v2 .v2-users-table .v2-users-col--wide {
+  width: 28%;
+}
+.v2 .v2-users-cell {
+  display: block;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.v2 .v2-users-cell--sub {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+.v2 .v2-users-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.v2 .v2-users-who__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.v2 .v2-users-who__line > .v2-badge {
+  flex: 0 0 auto;
+}
+
+/* Where the Users table doesn't fit its card (useTableFits): a row per user, its text wrapped in full, the actions on
+   its first line. */
+.v2 .v2-users-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-ui);
+  line-height: var(--lh-ui);
+}
+.v2 .v2-users-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--card-pad);
+  border-top: var(--hairline) solid var(--line-soft);
+  cursor: pointer;
+}
+.v2 .v2-users-row__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.v2 .v2-users-row__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-height: var(--control-sm);
+}
+.v2 .v2-users-row__meta {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+
+.v2 .v2-users-text {
+  margin: 0;
+  color: var(--text-2);
+}
+
+/* ---- the user and role dialogs ---- */
+.v2 .v2-users-form,
+.v2 .v2-users-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.v2 .v2-users-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.v2 .v2-user-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.v2 .v2-user-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+.v2 .v2-user-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.v2 .v2-user-grid__span {
+  grid-column: 1 / -1;
+}
+.v2 .v2-user-scopes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.v2 .v2-role-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-2);
+}
+.v2 .v2-role-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: var(--hairline) solid var(--input-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: var(--elev-field);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition-property: border-color, background-color, box-shadow;
+  transition-duration: var(--dur-micro);
+  transition-timing-function: var(--ease);
+}
+@media (hover: hover) {
+  .v2 .v2-role-card:not(.is-active):hover {
+    border-color: var(--input-border-hover);
+    box-shadow: var(--elev-field-hover);
+  }
+}
+.v2 .v2-role-card.is-active {
+  border-color: var(--ink);
+  background: var(--surface-sunken);
+  box-shadow: var(--elev-1);
+}
+.v2 .v2-role-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.v2 .v2-role-card__name {
+  font-size: var(--text-ui);
+  line-height: var(--lh-ui);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+.v2 .v2-role-card__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--check);
+  height: var(--check);
+  border-radius: var(--radius-full);
+  border: var(--hairline) solid var(--input-border);
+  background: var(--field);
+  color: var(--on-ink);
+  flex: 0 0 auto;
+}
+.v2 .v2-role-card.is-active .v2-role-card__mark {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.v2 .v2-role-card__meta {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+.v2 .v2-user-verify {
+  padding: var(--space-3) var(--space-4);
+  border: var(--hairline) solid var(--line-soft);
+  border-radius: var(--radius-control);
+  background: var(--surface-sunken);
+}
+@media (max-width: 640px) {
+  .v2 .v2-user-grid,
+  .v2 .v2-user-scopes {
+    grid-template-columns: 1fr;
+  }
+}
+.v2 .v2-users-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.v2 .v2-users-loading__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Access and permission pickers: a recessed panel of checkboxes that scrolls past a few rows, its title inside it
+   rather than cut into a border. A floated legend is laid out like any block (the fieldset is a block for that). */
+.v2 .v2-users-scope {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: var(--hairline) solid var(--line-soft);
+  border-radius: var(--radius-control);
+  background: var(--surface-sunken);
+}
+.v2 .v2-users-scope > legend {
+  float: left;
+  width: 100%;
+  padding: 0 0 var(--space-2);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+.v2 .v2-users-scope > legend + * {
+  clear: left;
+}
+.v2 .v2-users-scope > :not(legend) + * {
+  margin-top: var(--space-2);
+}
+.v2 .v2-users-choices {
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  overflow: auto;
+}
+.v2 .v2-users-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-sm);
+}
+.v2 .v2-users-choice__code {
+  font-size: var(--text-meta);
+  color: var(--secondary);
+}
+.v2 .v2-users-help {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}

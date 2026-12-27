@@ -32,7 +32,7 @@
 .v2 .v2-stat__value {
   font-size: var(--text-page);
   line-height: var(--lh-page);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
   letter-spacing: var(--track-tight);
 }
@@ -85,7 +85,7 @@
 .v2 .v2-fleet__total {
   font-size: var(--text-display);
   line-height: var(--lh-display);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
   letter-spacing: var(--track-tight);
 }
@@ -107,26 +107,29 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1);
   border-radius: var(--radius-chip);
   text-decoration: none;
   color: var(--text);
+  transition: background-color var(--dur-micro) var(--ease);
 }
 /* Hover changes colour only, never layout (it outranks the global link hover). */
 .v2 a.v2-fleet__item:hover {
   text-decoration: none;
   color: var(--text);
 }
-.v2 a.v2-fleet__item .v2-fleet__label {
-  text-decoration: underline;
-  text-decoration-color: var(--border-strong);
-  text-underline-offset: 0.2em;
-  transition: text-decoration-color var(--dur-micro) var(--ease);
+@media (hover: hover) {
+  .v2 a.v2-fleet__item:hover {
+    background: var(--hover);
+  }
 }
 .v2 a.v2-fleet__item:hover .v2-fleet__label {
-  text-decoration-color: currentColor;
+  color: var(--ink);
 }
 .v2 .v2-fleet__label {
   color: var(--text-2);
+  transition: color var(--dur-micro) var(--ease);
 }
 .v2 .v2-fleet__count {
   font-weight: var(--weight-medium);

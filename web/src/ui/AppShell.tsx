@@ -6,10 +6,13 @@ import { SupervisorProvider } from '../data/useSupervisor';
 import { WhatsNewProvider } from '../whatsnew/WhatsNew';
 import { IconButton } from './Button';
 import { IconMenu } from './icons';
+import { CommandDeckTrigger, CommandPaletteProvider } from './CommandPalette';
+import { UndoProvider } from './UndoBar';
 import { PageErrorBoundary } from './PageErrorBoundary';
 import { Sidebar, Wordmark } from './Sidebar';
 import { Skeleton, SkeletonRows } from './Skeleton';
 import { MOBILE_QUERY, useMediaQuery } from './useMediaQuery';
+import { releaseFloor } from './keepInPlace';
 import { cx } from './cx';
 import './AppShell.css';
 
@@ -94,6 +97,7 @@ function usePageTop() {
   useLayoutEffect(() => {
     if (shown.current === pathname) return;
     shown.current = pathname;
+    releaseFloor();
     if (type !== 'POP' && !hash) window.scrollTo(0, 0);
   }, [pathname, hash, type]);
 }
@@ -158,6 +162,8 @@ export function AppShell() {
   return (
     <SupervisorProvider>
       <WhatsNewProvider>
+        <UndoProvider>
+        <CommandPaletteProvider>
         <div className="v2-shell">
           <a href="#v2-main" className="v2-skip" inert={(mobile && open) || undefined} onClick={skip}>
             Skip to content
@@ -187,6 +193,7 @@ export function AppShell() {
                   <IconMenu />
                 </IconButton>
                 <Wordmark className="v2-mobilebar__brand" />
+                <CommandDeckTrigger compact />
               </div>
             ) : null}
             <main ref={mainRef} id="v2-main" tabIndex={-1} className="v2-shell__main">
@@ -205,6 +212,8 @@ export function AppShell() {
             </main>
           </div>
         </div>
+        </CommandPaletteProvider>
+        </UndoProvider>
       </WhatsNewProvider>
     </SupervisorProvider>
   );

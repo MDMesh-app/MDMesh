@@ -153,12 +153,14 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   tone?: 'default' | 'strong';
   /** A tonal fill at rest, like a secondary button: for one that stands alone beside text buttons (a toolbar). */
   filled?: boolean;
+  /** Waiting on what it started: ignores clicks while keeping focus and spinning any sync icon smoothly. */
+  pending?: boolean;
   children: ReactNode;
 }
 
 /** Square icon-only button. Pass the icon as children. */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { label, size = 'md', filled, className, type = 'button', children, ...props },
+  { label, size = 'md', filled, pending, className, type = 'button', onClick, children, ...props },
   ref,
 ) {
   // `tone` is deprecated and does nothing; taken out here so it never reaches the DOM.
@@ -168,7 +170,9 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       ref={ref}
       type={type}
       aria-label={label}
-      className={cx('v2-iconbtn', `v2-iconbtn--${size}`, filled && 'v2-iconbtn--filled', className)}
+      aria-disabled={pending || undefined}
+      className={cx('v2-iconbtn', `v2-iconbtn--${size}`, filled && 'v2-iconbtn--filled', pending && 'is-pending', className)}
+      onClick={pending ? (e: MouseEvent<HTMLButtonElement>) => e.preventDefault() : onClick}
       {...rest}
     >
       {children}

@@ -104,17 +104,30 @@
   color: var(--secondary);
 }
 
-/* Links in a card header ("See all", "Manage"): ink, medium, a soft underline that firms up on hover. */
+/* Links in a card header ("See all", "Manage"): quiet action pills with a soft wash on hover (0px shift). */
 .v2 .v2-cardhead__actions > a {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1);
   border-radius: var(--radius-chip);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
   font-weight: var(--weight-medium);
-  color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: var(--border-strong);
-  text-underline-offset: 0.2em;
+  color: var(--secondary);
+  text-decoration: none;
+  transition:
+    background-color var(--dur-micro) var(--ease),
+    color var(--dur-micro) var(--ease);
 }
 .v2 .v2-cardhead__actions > a:hover {
-  text-decoration-color: currentColor;
+  color: var(--ink);
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .v2 .v2-cardhead__actions > a:hover {
+    background: var(--hover);
+  }
 }
 /* Phones: wrapped lines sit 12px apart, room for both lines' 44px targets (tokens.css) without meeting. */
 @media (max-width: 860px) {

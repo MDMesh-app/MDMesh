@@ -17,8 +17,10 @@ export { StatusPill, StatusText, StatusDot, STATUS_META, TONE_SHAPE } from './St
 export type { StatusKind, StatusTone, StatusShape } from './Status';
 export { Card, CardHeader, Notice, Callout } from './Card';
 export type { CardPadding, CardTone } from './Card';
-export { Table, isRowClick, noShiftSelect, shiftOf, shiftSpace } from './Table';
+export { Table, isRowClick, noShiftSelect, shiftOf, shiftSpace, useTableFits } from './Table';
 export type { Column, SortDir, TableProps } from './Table';
+export { CardFacts, CardList, ViewSwitch, parseListView, useViewChoice } from './ListView';
+export type { CardFact, ListView } from './ListView';
 export { SectionNav, SectionLayout, useScrollSpy } from './SectionNav';
 export type { SectionNavItem } from './SectionNav';
 export { StickySaveBar } from './StickySaveBar';
@@ -29,6 +31,9 @@ export type { BarSegment, BarTone } from './Bars';
 export { EmptyState } from './EmptyState';
 export { Modal } from './Modal';
 export { useAttempt, useToast } from './toast';
+export { useUndo } from './UndoBar';
+export { DeviceInspectorDrawer, InspectorStage } from './DeviceInspectorDrawer';
+export { isEditableTarget } from './CommandPalette';
 export {
   DeviceGlyph,
   DeviceTile,
@@ -55,8 +60,8 @@ export { AttentionList, ActivityList, ActivityRow, CommandList } from './Lists';
 export type { AttentionItem, ActivityRowProps, CommandItem } from './Lists';
 export { StatCell, StatGrid, FleetSummary } from './Stats';
 export type { StatNote, FleetLegendItem } from './Stats';
-export { Stepper, RolloutSteps, NumberedSteps, StepNumber } from './Steps';
-export type { RolloutStep } from './Steps';
+export { Stepper, RolloutSteps, NumberedSteps, StepTitle, IconTile } from './Steps';
+export type { RolloutStep, StepTitleProps, IconTileTone } from './Steps';
 export { FileDropZone, FileReadPanel } from './Files';
 export { ColourInput } from './ColourInput';
 export { PasswordInput, RuleList, useRuleMarks } from './Password';
@@ -76,3 +81,6 @@ export { Tooltip, TooltipProvider } from './Tooltip';
 export { Toggletip } from './Toggletip';
 export { Popover } from './Popover';
 export { useStickyValue } from './useStickyValue';
+export { Collapse, Reveal } from './Reveal';
+export { Disclosure } from './Disclosure';
+export { afterExits } from './useExit';

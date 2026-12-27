@@ -1,18 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { defineMessages, useIntl } from 'react-intl';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
-import type { AuthUser } from '../api/auth';
-import { API_BASE } from '../api/client';
+import { serverAddress } from '../api/client';
+import { roleLabel } from '../auth/roleLabel';
 import type { UpdateStatus } from '../api/updates';
-import { getManagementCapabilities, managementError, type ManagementCapabilities } from '../api/users';
-import { useTheme, type ThemePreference } from '../ui/theme';
+import { THEME_PREFERENCES, themeMessages, useTheme } from '../ui/theme';
 import { paths } from '../routes';
 import {
   Button,
   Card,
   CardHeader,
-  ErrorState,
   KeyValueList,
   PageHeader,
   SectionLayout,
@@ -21,9 +19,9 @@ import {
   LinkButton,
 } from '../ui';
 import { ChangePasswordModal } from './settings/ChangePasswordModal';
-import { UsersSection } from './settings/UsersSection';
-import { rolloutStalledOn } from '../data/rollout';
 import { NewDevicesPref } from './settings/NewDevicesPref';
+import { rolloutStalledOn } from '../data/rollout';
+import { usersMessages } from './users/messages';
 import { useSupervisor } from '../data/useSupervisor';
 import { updatesNavMeta } from '../data/updateStatus';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
@@ -50,35 +48,6 @@ const messages = defineMessages({
 
 /** Build-time console version (Docker images set it; source and dev builds don't). */
 const CONSOLE_VERSION = (import.meta.env.VITE_APP_VERSION as string | undefined) || null;
-
-const THEME_OPTIONS: ReadonlyArray<{ value: ThemePreference; label: string }> = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'system', label: 'Match system' },
-];
-
-function roleLabel(u: AuthUser | null): string {
-  if (!u) return '—';
-  if (u.superAdmin || u.userRole?.superAdmin) return 'Super admin';
-  if (u.userRole?.id === 2) return 'Admin';
-  if (u.userRole?.id === 3) return 'User';
-  // A custom role keeps its name when it is plain text; the seeded names are Russian (Headwind's seed).
-  const name = u.userRole?.name?.trim();
-  if (name && /^[\x20-\x7E]+$/.test(name)) return name;
-  return u.userRole ? 'Custom role' : '—';
-}
-
-/** The address admins use: the API base when it is absolute (split deployments), else this page's origin. */
-function serverAddress(): string {
-  if (/^https?:\/\//i.test(API_BASE)) {
-    try {
-      return new URL(API_BASE).origin;
-    } catch {
-      return API_BASE;
-    }
-  }
-  return window.location.origin;
-}
 
 /** "0.3.3" when server and console agree; both when they differ (a console reload pending, or a dev build). */
 function versionLine(s: UpdateStatus | null): string | null {
@@ -125,45 +94,19 @@ export function SettingsPage() {
   const [pwSession, setPwSession] = useState(0);
   // Enrolling writes to devices (ext/core/access.ts).
   const canEnroll = usePermission(CORE_ACTION_ACCESS.editDevices);
-  // Users & roles shows once the server says this account administers users (ext/core/access.ts manageUsers).
-  const mayAdminister = usePermission(CORE_ACTION_ACCESS.manageUsers);
-  const [management, setManagement] = useState<{
-    user: AuthUser;
-    capabilities: ManagementCapabilities | null;
-    error: string;
-  } | null>(null);
-  const [managementRetry, setManagementRetry] = useState(0);
-  useEffect(() => {
-    if (!mayAdminister || !user) return;
-    const controller = new AbortController();
-    getManagementCapabilities(controller.signal).then(
-      (capabilities) => {
-        if (!controller.signal.aborted) setManagement({ user, capabilities, error: '' });
-      },
-      (error) => {
-        if (!controller.signal.aborted) setManagement({ user, capabilities: null, error: managementError(error) });
-      },
-    );
-    return () => controller.abort();
-  }, [mayAdminister, user, managementRetry]);
-  const administration = management?.user === user && mayAdminister ? management : null;
-  const showUsers = administration?.capabilities?.users === true || !!administration?.error;
 
   const s = sup.status;
   const updMeta: SectionMeta = updatesNavMeta(s, intl);
   // Core's sections and extensions' come from the registry (ext/core/settings.tsx); the page builds core's bodies.
-  const { nav, sections } = useSettingsSections(
-    {
-      [S.updates]: updMeta,
-      // Stalled in the alert tone, as the card says (RolloutSection).
-      [S.agentRollout]: rolloutStalledOn(ro.rollout, s)
-        ? { meta: 'Stalled', metaTone: 'alert' }
-        : rolloutActive(ro.rollout)
-          ? { meta: 'Running', metaTone: 'warn' }
-          : {},
-    },
-    showUsers ? [] : [S.users],
-  );
+  const { nav, sections } = useSettingsSections({
+    [S.updates]: updMeta,
+    // Stalled in the alert tone, as the card says (RolloutSection).
+    [S.agentRollout]: rolloutStalledOn(ro.rollout, s)
+      ? { meta: 'Stalled', metaTone: 'alert' }
+      : rolloutActive(ro.rollout)
+        ? { meta: 'Running', metaTone: 'warn' }
+        : {},
+  });
   const sideNav = <SectionNav items={nav} aria-label="Settings sections" />;
 
   const version = versionLine(s);
@@ -210,23 +153,22 @@ export function SettingsPage() {
             { key: 'name', label: 'Name', value: user?.name || user?.login || '—' },
             { key: 'login', label: 'Login', value: user?.login || '—' },
             { key: 'email', label: 'Email', value: user?.email || '—' },
-            { key: 'role', label: 'Role', value: roleLabel(user) },
+            { key: 'role', label: 'Role', value: roleLabel(intl, user) ?? '—' },
           ]}
         />
       </Card>
     ),
-    users: administration?.capabilities?.users ? (
-      <UsersSection capabilities={administration.capabilities} anchorId={S.users} headingId={`${S.users}-title`} />
-    ) : administration?.error ? (
-      <Card id={S.users} aria-labelledby={`${S.users}-title`} gap={12} className="v2-settings-card">
-        <CardHeader title="Users & roles" titleId={`${S.users}-title`} />
-        <ErrorState
-          thing="users and roles"
-          detail={administration.error}
-          onRetry={() => setManagementRetry((r) => r + 1)}
+    // Its own page now; old links to /settings#users still land here.
+    users: (
+      <Card id={S.users} aria-labelledby={`${S.users}-title`} className="v2-settings-card">
+        <CardHeader
+          title={intl.formatMessage(usersMessages.title)}
+          titleId={`${S.users}-title`}
+          subtitle={intl.formatMessage(usersMessages.subtitle)}
+          actions={<Link to={paths.users}>{intl.formatMessage(usersMessages.open)}</Link>}
         />
       </Card>
-    ) : null,
+    ),
     server: (
       <Card id={S.server} aria-labelledby={`${S.server}-title`} padding="rows" className="v2-settings-card">
         <CardHeader title="Server" titleId={`${S.server}-title`} spacing={8} />
@@ -288,7 +230,7 @@ export function SettingsPage() {
             className="v2-settings-pref__control"
             aria-labelledby="v2-settings-theme"
             aria-describedby="v2-settings-theme-help"
-            options={THEME_OPTIONS}
+            options={THEME_PREFERENCES.map((t) => ({ value: t, label: intl.formatMessage(themeMessages[t]) }))}
             value={preference}
             onChange={(v) => setPreference(v)}
           />

@@ -13,20 +13,20 @@
   content: '';
   position: absolute;
   bottom: calc(var(--hairline) * -1);
-  left: 0;
-  width: 1px;
+  left: var(--tab-x, 0);
+  width: var(--tab-w, 0);
   height: var(--indicator);
   background: var(--ink);
   opacity: 0;
-  transform: translateX(var(--tab-x, 0)) scaleX(var(--tab-w, 0));
-  transform-origin: left;
   pointer-events: none;
 }
 .v2 .v2-tabs[data-indicator]::after {
   opacity: 1;
 }
 .v2 .v2-tabs[data-indicator='ready']::after {
-  transition: transform var(--dur-micro) var(--ease);
+  transition-property: left, width;
+  transition-duration: var(--dur-glide);
+  transition-timing-function: var(--ease);
 }
 .v2 .v2-tabs__tab {
   position: relative;
@@ -126,10 +126,7 @@
   color: var(--secondary);
 }
 
-/* The open tab's content arrives with a short fade (no movement, so nothing reflows). */
-.v2 .v2-tabpanel {
-  animation: v2-fade-in var(--dur-enter) var(--ease);
-}
+/* Instant, crisp panel switch (avoids GPU layer promotion jitter on 1.25px SVG strokes). */
 .v2 .v2-tabpanel:focus-visible {
   outline-offset: var(--space-1);
 }

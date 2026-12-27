@@ -23,6 +23,7 @@ import { isOnline } from '../../data/presence';
 import { rolloutActive } from '../../data/rollout';
 import { useSupervisor } from '../../data/useSupervisor';
 import { LOAD_DEVICES_FAILED } from '../../data/useDevices';
+import { getSwr, setSwr } from '../../data/swrCache';
 import type { ConfigIssue } from './attention';
 
 export const REFRESH_MS = 60_000;
@@ -78,27 +79,46 @@ function messageFor(err: unknown): string {
   return LOAD_DEVICES_FAILED;
 }
 
+interface OverviewCache {
+  devices: DeviceView[];
+  total: number;
+  configurations: Record<string, ConfigurationLookup>;
+  loadedAt: number | null;
+  summary: ConfigSyncSummary[] | null;
+  issues: Record<number, ConfigIssue>;
+  syncCheck: SyncCheck;
+  checked: Array<[number, number]>;
+  activity: ActivityItem[] | null;
+  appNames: Record<string, string>;
+  rollout: ActiveRollout | null;
+}
+
+const OVERVIEW_CACHE_KEY = 'overview:data';
+
 export function useOverviewData(): OverviewData {
-  const [devices, setDevices] = useState<DeviceView[]>([]);
-  const [total, setTotal] = useState(0);
-  const [configurations, setConfigurations] = useState<Record<string, ConfigurationLookup>>({});
-  const [loading, setLoading] = useState(true);
+  const warm = getSwr<OverviewCache>(OVERVIEW_CACHE_KEY);
+  const [devices, setDevices] = useState<DeviceView[]>(() => warm?.devices ?? []);
+  const [total, setTotal] = useState(() => warm?.total ?? 0);
+  const [configurations, setConfigurations] = useState<Record<string, ConfigurationLookup>>(
+    () => warm?.configurations ?? {},
+  );
+  const [loading, setLoading] = useState(() => !warm);
   const [error, setError] = useState<string | null>(null);
-  const [loadedAt, setLoadedAt] = useState<number | null>(null);
-  const [summary, setSummary] = useState<ConfigSyncSummary[] | null>(null);
+  const [loadedAt, setLoadedAt] = useState<number | null>(() => warm?.loadedAt ?? null);
+  const [summary, setSummary] = useState<ConfigSyncSummary[] | null>(() => warm?.summary ?? null);
   const [summaryFailed, setSummaryFailed] = useState(false);
   /** The summary on show, for a refresh to know whether it has one. */
   const shown = useRef(summary);
   shown.current = summary;
-  const [issues, setIssues] = useState<Record<number, ConfigIssue>>({});
-  const [syncCheck, setSyncCheck] = useState<SyncCheck>('pending');
+  const [issues, setIssues] = useState<Record<number, ConfigIssue>>(() => warm?.issues ?? {});
+  const [syncCheck, setSyncCheck] = useState<SyncCheck>(() => warm?.syncCheck ?? 'pending');
   /** Devices the last check answered for (id → the configuration it was in). */
-  const [checked, setChecked] = useState<ReadonlyMap<number, number>>(new Map());
-  const [activity, setActivity] = useState<ActivityItem[] | null>(null);
-  const [appNames, setAppNames] = useState<Record<string, string>>({});
-  const [rollout, setRollout] = useState<ActiveRollout | null>(null);
+  const [checked, setChecked] = useState<ReadonlyMap<number, number>>(() => new Map(warm?.checked ?? []));
+  const [activity, setActivity] = useState<ActivityItem[] | null>(() => warm?.activity ?? null);
+  const [appNames, setAppNames] = useState<Record<string, string>>(() => warm?.appNames ?? {});
+  const [rollout, setRollout] = useState<ActiveRollout | null>(() => warm?.rollout ?? null);
   /** When the latest refresh started: the next one is due REFRESH_MS later. */
-  const [ranAt, setRanAt] = useState<number | null>(null);
+  const [ranAt, setRanAt] = useState<number | null>(() => warm?.loadedAt ?? null);
 
   // The shell's supervisor status (kept 5 min fresh while the Overview is open); null while unreachable.
   const sup = useSupervisor(DEEP_REFRESH_MS);
@@ -130,7 +150,7 @@ export function useOverviewData(): OverviewData {
     setRanAt(now);
     const live = () => gen.current === g;
     // No list yet (the first load, or a retry of it): the check is on its way again, whatever became of the last one.
-    if (fleetKey.current === null) {
+    if (fleetKey.current === null && loadedAt === null) {
       setSyncCheck('pending');
       // An earlier summary still on show stays marked as one until a new one comes.
       if (!shown.current) setSummaryFailed(false);
@@ -301,6 +321,24 @@ export function useOverviewData(): OverviewData {
     (d: DeviceView) => d.configurationId == null || checked.get(d.id) === d.configurationId,
     [checked],
   );
+
+  // Keep the latest settled overview snapshot warm in memory so returning to Overview renders instantly.
+  useEffect(() => {
+    if (loadedAt === null) return;
+    setSwr<OverviewCache>(OVERVIEW_CACHE_KEY, {
+      devices,
+      total,
+      configurations,
+      loadedAt,
+      summary,
+      issues,
+      syncCheck,
+      checked: [...checked.entries()],
+      activity,
+      appNames,
+      rollout,
+    });
+  }, [devices, total, configurations, loadedAt, summary, issues, syncCheck, checked, activity, appNames, rollout]);
 
   return {
     devices,

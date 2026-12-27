@@ -50,17 +50,25 @@ const main = () => within(screen.getByRole('main'));
 const box = (n: number) => main().getByRole('checkbox', { name: `Select D-${n}` }) as HTMLInputElement;
 const checked = () => [1, 2, 3, 4, 5].filter((n) => box(n).checked);
 /** A click on the device's row or card itself, away from its links and buttons. */
-const clickDevice = (name: string, init: { shiftKey?: boolean } = {}) =>
-  fireEvent.click(main().getByText(name).closest('tr, li') as HTMLElement, init);
+const clickDevice = (name: string, init: { shiftKey?: boolean; ctrlKey?: boolean } = {}) =>
+  fireEvent.click(
+    main()
+      .getAllByText(name)
+      .find((el) => el.closest('tr, li'))!
+      .closest('tr, li') as HTMLElement,
+    init,
+  );
 
 describe.each([
   ['the list', '/devices'],
   ['the cards', '/devices?view=cards'],
 ])('selecting devices in %s', (_view, path) => {
-  it('with nothing selected, a click opens the device', async () => {
+  it('with nothing selected, a click opens the device inspector and Ctrl+click opens the device page', async () => {
     open(path);
     await main().findByText('Charlie', {}, LOAD);
     clickDevice('Charlie');
+    expect(await screen.findByRole('dialog', { name: 'Inspect Charlie' }, LOAD)).toBeTruthy();
+    clickDevice('Charlie', { ctrlKey: true });
     await waitFor(() => expect(here).toBe('/devices/D-3'));
     await settled();
   });

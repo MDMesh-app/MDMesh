@@ -8,13 +8,14 @@ export const paths = {
   configuration: (id: string | number) => `/configurations/${encodeURIComponent(String(id))}`,
   apps: '/apps',
   enroll: '/enroll',
+  users: '/users',
   settings: '/settings',
   login: '/login',
   setPassword: '/set-password',
   gallery: '/_gallery',
 } as const;
 
-/** Settings → Updates: where every server-update link goes (the sidebar's card, the Overview's Server card). */
+/** Settings → Updates: where every server-update link goes (the sidebar's card). */
 export const UPDATES_HREF = `${paths.settings}#updates`;
 
 /**

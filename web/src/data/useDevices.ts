@@ -6,6 +6,7 @@ import {
 } from '../api/devices';
 import { ApiError } from '../api/client';
 import { apiErrorText } from '../api/errorText';
+import { getSwr, setSwr } from './swrCache';
 
 export interface DevicesState {
   devices: DeviceView[];
@@ -33,19 +34,28 @@ function messageFor(err: unknown): string {
   return LOAD_DEVICES_FAILED;
 }
 
+interface CachedDevices {
+  devices: DeviceView[];
+  total: number;
+  configurations: Record<string, ConfigurationLookup>;
+  query: string;
+}
+
 export function useDevices(
   initialValue = '',
   pageSize = 1000,
 ): DevicesState {
-  const [devices, setDevices] = useState<DeviceView[]>([]);
-  const [total, setTotal] = useState(0);
-  const [configurations, setConfigurations] = useState<
-    Record<string, ConfigurationLookup>
-  >({});
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `devices:${pageSize}:${initialValue}`;
+  const warm = getSwr<CachedDevices>(cacheKey);
+  const [devices, setDevices] = useState<DeviceView[]>(() => warm?.devices ?? []);
+  const [total, setTotal] = useState(() => warm?.total ?? 0);
+  const [configurations, setConfigurations] = useState<Record<string, ConfigurationLookup>>(
+    () => warm?.configurations ?? {},
+  );
+  const [loading, setLoading] = useState(() => !warm);
   const [error, setError] = useState<string | null>(null);
-  const [known, setKnown] = useState(false);
-  const [query, setQuery] = useState(initialValue);
+  const [known, setKnown] = useState(() => !!warm);
+  const [query, setQuery] = useState(() => warm?.query ?? initialValue);
   // Every request takes the next number; only the latest one's answer is applied, so a slow earlier search can
   // never overwrite a newer one (or a list loaded after unmount, which bumps it too).
   const seq = useRef(0);
@@ -54,22 +64,39 @@ export function useDevices(
   const reload = useCallback(
     async (value = '') => {
       const mine = ++seq.current;
-      setLoading(true);
+      const key = `devices:${pageSize}:${value}`;
+      const hit = getSwr<CachedDevices>(key);
+      // Only show a blocking loading state when we have no warm data for this query yet.
+      if (hit) {
+        setDevices(hit.devices);
+        setTotal(hit.total);
+        setConfigurations(hit.configurations);
+        setQuery(hit.query);
+        setKnown(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
       try {
         const res = await searchDevices({ value, pageSize });
         if (mine !== seq.current) return;
-        setDevices(res.devices?.items ?? []);
-        setTotal(res.devices?.totalItemsCount ?? 0);
-        setConfigurations(res.configurations ?? {});
+        const items = res.devices?.items ?? [];
+        const totalCount = res.devices?.totalItemsCount ?? 0;
+        const cfgs = res.configurations ?? {};
+        setSwr<CachedDevices>(key, { devices: items, total: totalCount, configurations: cfgs, query: value });
+        setDevices(items);
+        setTotal(totalCount);
+        setConfigurations(cfgs);
         setQuery(value);
         setKnown(true);
       } catch (err) {
         if (mine !== seq.current) return;
         setError(messageFor(err));
-        setKnown(false);
-        setDevices([]);
-        setTotal(0);
+        if (!hit) {
+          setKnown(false);
+          setDevices([]);
+          setTotal(0);
+        }
         setQuery(value);
       } finally {
         if (mine === seq.current) setLoading(false);

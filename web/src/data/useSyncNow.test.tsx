@@ -7,7 +7,7 @@ import { forceSync, getDeviceState, type DeviceState } from '../api/commands';
 import type { ConfigStatus } from '../api/configSync';
 import { IntlRoot } from '../i18n/IntlRoot';
 import { ToastProvider } from '../ui/toast';
-import { CHECKED_IN_MS, CLICK_READ_MS, SYNC_WAIT_MS, useSyncNow, useSyncProgress, type SyncSeen } from './useSyncNow';
+import { CHECKED_IN_MS, CLICK_READ_MS, SPIN_TURN_MS, SYNC_WAIT_MS, useSyncNow, useSyncProgress, type SyncSeen } from './useSyncNow';
 
 vi.mock('../api/commands', async (original) => ({
   ...(await original<typeof import('../api/commands')>()),
@@ -307,5 +307,35 @@ describe('useSyncNow', () => {
     });
     expect(result.current.sending('WH-1')).toBe(false);
     expect(toasts()).toEqual(['Sync requestedWH-1 checks in now.']);
+  });
+
+  it('absorbs spam clicks while spinning and completes a full turn before allowing another sync', async () => {
+    sync.mockResolvedValue({ connected: true });
+    const { result } = renderHook(() => useSyncNow(), { wrapper });
+
+    await act(async () => {
+      await Promise.all([
+        result.current.sync('WH-1'),
+        result.current.sync('WH-1'),
+        result.current.sync('WH-1'),
+      ]);
+    });
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect(result.current.sending('WH-1')).toBe(false);
+    expect(result.current.spinning('WH-1')).toBe(true);
+
+    // Spam click mid-turn: still absorbed cleanly.
+    await act(async () => {
+      await result.current.sync('WH-1');
+    });
+    expect(sync).toHaveBeenCalledTimes(1);
+
+    // After the full 360° turn finishes, spinning clears and a new click fires normally.
+    act(() => vi.advanceTimersByTime(SPIN_TURN_MS));
+    expect(result.current.spinning('WH-1')).toBe(false);
+    await act(async () => {
+      await result.current.sync('WH-1');
+    });
+    expect(sync).toHaveBeenCalledTimes(2);
   });
 });

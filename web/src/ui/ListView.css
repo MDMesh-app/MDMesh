@@ -1,0 +1,60 @@
+/* A list page's table or cards, with what goes over and under them (a notice, the pager), in the page's gutter: the
+   box whose width decides whether the table fits (useTableFits). */
+.v2 .v2-listview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--grid-gap);
+  min-width: 0;
+}
+
+/* A list page's cards view (Devices, Apps): the page grid's gutter, as many 320px columns as fit. */
+.v2 .v2-listcards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: var(--grid-gap);
+}
+.v2 .v2-listcard {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: var(--hairline) solid transparent;
+  box-shadow: var(--elev-card);
+  border-radius: var(--radius-card);
+}
+/* The facts follow what's above them, and their band grows to the card's foot: a short card beside a taller one has
+   no empty space under its name. */
+.v2 .v2-listcard__facts {
+  flex: 1 0 auto;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--surface-sunken);
+  border-top: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-listcard__facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2) var(--card-pad);
+}
+.v2 .v2-listcard__facts > div:nth-child(even) {
+  border-left: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-listcard__facts > div:nth-child(n + 3) {
+  border-top: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-listcard__facts dt {
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  color: var(--secondary);
+}
+.v2 .v2-listcard__facts dd {
+  margin: 0;
+  min-width: 0;
+}

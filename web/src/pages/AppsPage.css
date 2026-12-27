@@ -1,11 +1,16 @@
 /* Apps (library, custom APK, F-Droid). Shared parts (tabs, table, cards, badges, dialogs) are in ui/. */
 
-/* ---- toolbar: source tabs, spacer, search (+ Source filter) ---- */
+/* ---- toolbar: source tabs on a full-width baseline, spacer, search (+ Source filter) ---- */
 .v2 .v2-apps-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
+  border-bottom: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-apps-toolbar .v2-tabs {
+  border-bottom: 0;
+  margin-bottom: -1px;
 }
 .v2 .v2-apps-toolbar__spacer {
   flex: 1 1 0;

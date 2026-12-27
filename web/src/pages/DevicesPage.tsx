@@ -28,9 +28,16 @@ import {
   ButtonLink,
   Callout,
   Card,
+  DeviceInspectorDrawer,
   ErrorState,
   Field,
+  IconCheck,
+  IconChevronDown,
+  IconClose,
   IconFilter,
+  IconLibrary,
+  Input,
+  InspectorStage,
   Popover,
   Select,
   SkeletonRows,
@@ -69,6 +76,14 @@ import {
   shiftOf,
   shiftSpace,
 } from '../ui';
+import {
+  LOW_BATTERY_THRESHOLD,
+  sameViewFilter,
+  useFleetBattery,
+  useFleetViews,
+  type FleetViewFilter,
+  type SavedFleetView,
+} from '../data/useFleetViews';
 import { ChangeConfigurationModal, DeleteDevicesModal, RunActionModal } from '../ui/BulkModals';
 import { ISSUE_ORDER, ISSUE_REASON, checkedCount, countFleet, issueKind, type IssueKind, type Presence } from '../data/fleetHealth';
 import { useSyncNow } from '../data/useSyncNow';
@@ -127,6 +142,14 @@ const messages = defineMessages<{
   show: NoMessageValues;
   stateChecking: NoMessageValues;
   stateNotChecked: NoMessageValues;
+  savedViews: NoMessageValues;
+  views: NoMessageValues;
+  resetView: NoMessageValues;
+  removeView: { name: string };
+  saveCurrentFilter: NoMessageValues;
+  nameThisView: NoMessageValues;
+  applyFilterFirst: NoMessageValues;
+  saveView: NoMessageValues;
 }>({
   reversed: { id: 'devices.sort.reversed', defaultMessage: '{sort}, reversed' },
   otherColumn: { id: 'devices.sort.otherColumn', defaultMessage: 'Another column' },
@@ -141,6 +164,14 @@ const messages = defineMessages<{
   show: { id: 'devices.check.show', defaultMessage: 'Show' },
   stateChecking: { id: 'devices.state.checking', defaultMessage: 'Checking' },
   stateNotChecked: { id: 'devices.state.notChecked', defaultMessage: 'Not checked' },
+  savedViews: { id: 'devices.views.title', defaultMessage: 'Saved views' },
+  views: { id: 'devices.views.button', defaultMessage: 'Views' },
+  resetView: { id: 'devices.views.reset', defaultMessage: 'Reset' },
+  removeView: { id: 'devices.views.remove', defaultMessage: 'Remove view {name}' },
+  saveCurrentFilter: { id: 'devices.views.saveHeading', defaultMessage: 'Save current filter' },
+  nameThisView: { id: 'devices.views.namePlaceholder', defaultMessage: 'Name this view' },
+  applyFilterFirst: { id: 'devices.views.applyFirstPlaceholder', defaultMessage: 'Apply a filter first' },
+  saveView: { id: 'devices.views.save', defaultMessage: 'Save' },
 });
 /** Table and cards: needs attention first, then the most recently seen. */
 const DEFAULT_SORT: Sort = { key: 'attention', dir: SORT_DEFAULT_DIR.attention };
@@ -228,6 +259,14 @@ export function DevicesPage() {
   const [type, setType] = useState<'all' | DeviceKind>('all');
   const [android, setAndroid] = useState('all');
   const [dupOnly, setDupOnly] = useState(false);
+  const [lowBatteryOnly, setLowBatteryOnly] = useState(false);
+  // Slide-over Device Inspector Drawer (#2), anchored cleanly to the table/card surface.
+  const [inspectedId, setInspectedId] = useState<number | null>(null);
+  // Saved Fleet Views (#5) + quiet battery probe for "Low battery".
+  const { views: fleetViews, saveView, removeView } = useFleetViews();
+  const [saveViewName, setSaveViewName] = useState('');
+  const [viewsOpen, setViewsOpen] = useState(false);
+  const batteryLevels = useFleetBattery(devices, viewsOpen || lowBatteryOnly);
   // ?config=<id> or ?config=none (Unassigned); the Configurations page links here with it.
   const configFilter = params.get('config') ?? 'all';
   const setConfigFilter = (v: string) =>
@@ -339,6 +378,10 @@ export function DevicesPage() {
         if (android !== 'all' && d.androidVersion !== android) return false;
         if (type !== 'all' && kind(d) !== type) return false;
         if (dupOnly && dupOf(d) <= 1) return false;
+        if (lowBatteryOnly) {
+          const lvl = batteryLevels.get(d.id);
+          if (lvl === undefined || lvl >= LOW_BATTERY_THRESHOLD) return false;
+        }
         if (textFilter) {
           const hay = [d.number, d.description, d.serial, d.imei, d.info?.imei, ...(d.reportedImeis ?? []), d.phone, configName(d), ...(d.groups ?? []).map((g) => g.name)]
             .filter(Boolean)
@@ -348,7 +391,7 @@ export function DevicesPage() {
         }
         return true;
       }),
-    [devices, configFilter, android, type, kind, dupOnly, dupOf, textFilter, needle, configName],
+    [devices, configFilter, android, type, kind, dupOnly, dupOf, lowBatteryOnly, batteryLevels, textFilter, needle, configName],
   );
 
   const [visible, setVisible] = useState<DeviceView[]>([]);
@@ -465,7 +508,7 @@ export function DevicesPage() {
   useEffect(() => {
     setPage(1);
     if (answered.current) release();
-  }, [release, q, status, issue, type, configFilter, android, dupOnly, sort.key, sort.dir, view, pageSize]);
+  }, [release, q, status, issue, type, configFilter, android, dupOnly, lowBatteryOnly, sort.key, sort.dir, view, pageSize]);
 
   // ---- options for the selects (values present in the list) ----
   const typeOptions = useMemo(() => {
@@ -563,18 +606,37 @@ export function DevicesPage() {
     });
   };
 
-  // Once a selection is in progress, a click on a row or card (outside its links and buttons) toggles it, Shift+click
-  // a range, as in the v0.3 console; otherwise it opens the device (its name link opens it either way). The route
-  // takes the number, like the v0.3 links.
-  const activate = (d: DeviceView, e?: { shiftKey: boolean }) =>
-    selectionActive ? pick(d, !!e?.shiftKey) : navigate(paths.device(d.number));
+  // Once a selection is in progress, a click on a row or card toggles it (Shift+click for a range);
+  // Cmd/Ctrl-click opens the full device page; a normal click opens the Slide-Over Device Inspector Drawer
+  // right over the table or card surface.
+  const activate = (d: DeviceView, e?: { shiftKey: boolean; metaKey?: boolean; ctrlKey?: boolean }) => {
+    if (selectionActive) {
+      pick(d, !!e?.shiftKey);
+      return;
+    }
+    if (e?.metaKey || e?.ctrlKey) {
+      navigate(paths.device(d.number));
+      return;
+    }
+    setInspectedId(d.id);
+  };
+
+  const inspectedIndex = useMemo(
+    () => (inspectedId == null ? -1 : pageRows.findIndex((r) => r.id === inspectedId)),
+    [inspectedId, pageRows],
+  );
+  const inspectedDevice = useMemo(
+    () => (inspectedId == null ? null : devices.find((d) => d.id === inspectedId) ?? null),
+    [inspectedId, devices],
+  );
+  const shownInspected = useStickyValue(inspectedDevice);
 
   // The latest search asked for (its answer may still be on the way), so a refresh never brings back an older one.
   const refreshList = useCallback(() => reload(requested.current), [reload]);
   const listHelpers = useDeviceActionHelpers(refreshList);
 
   // ---- per-device actions ----
-  const { sending, sync } = useSyncNow();
+  const { spinning, sync } = useSyncNow();
   async function syncNow(d: DeviceView) {
     if (await sync(d.number)) refresh(d);
   }
@@ -627,7 +689,8 @@ export function DevicesPage() {
             <IconButton
               label={`Sync now: ${d.number}`}
               size={size === 'sm' ? 'sm' : 'xs'}
-              disabled={sending(d.number) || wiped}
+              disabled={wiped}
+              pending={spinning(d.number)}
               onClick={() => void syncNow(d)}
             >
               <IconSync size={14} />
@@ -684,7 +747,9 @@ export function DevicesPage() {
       cell: (d) => <PresenceStatus {...statusOf(d)} />,
     },
     { key: 'config', order: C.configuration, header: 'Configuration', sortable: true, cell: (d) => configCell(d, 'stack') },
-    { key: 'android', order: C.android, header: 'Android', sortable: true, mono: true, cell: (d) => orDash(d.androidVersion) },
+    ...(inspectedDevice
+      ? []
+      : [{ key: 'android', order: C.android, header: 'Android', sortable: true, mono: true, cell: (d: DeviceView) => orDash(d.androidVersion) }]),
     {
       key: 'lastSeen',
       order: C.lastSeen,
@@ -751,7 +816,8 @@ export function DevicesPage() {
     type !== 'all' ||
     configFilter !== 'all' ||
     android !== 'all' ||
-    dupOnly;
+    dupOnly ||
+    lowBatteryOnly;
   const clearFilters = () => {
     setQ('');
     setIssue(null);
@@ -768,6 +834,52 @@ export function DevicesPage() {
     );
     setAndroid('all');
     setDupOnly(false);
+    setLowBatteryOnly(false);
+  };
+
+  const currentViewFilter: FleetViewFilter = useMemo(
+    () => ({ q, status, type, configFilter, android, lowBatteryOnly }),
+    [q, status, type, configFilter, android, lowBatteryOnly],
+  );
+  const activeViewId = useMemo(
+    () => fleetViews.find((v) => sameViewFilter(v.filter, currentViewFilter))?.id ?? null,
+    [fleetViews, currentViewFilter],
+  );
+  const applyFleetView = (v: SavedFleetView) => {
+    setQ(v.filter.q);
+    setIssue(null);
+    setType(v.filter.type);
+    setAndroid(v.filter.android);
+    setDupOnly(false);
+    setLowBatteryOnly(v.filter.lowBatteryOnly);
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        if (v.filter.status === 'all') next.delete('status');
+        else next.set('status', v.filter.status);
+        if (v.filter.configFilter === 'all') next.delete('config');
+        else next.set('config', v.filter.configFilter);
+        return next;
+      },
+      { replace: true },
+    );
+  };
+  const viewCount = (v: SavedFleetView): number | null => {
+    if (!countsKnown) return null;
+    if (v.id === 'builtin:all') return active;
+    if (v.id === 'builtin:kiosks') return devices.filter((d) => d.wipedAt == null && kind(d) === 'kiosk').length;
+    if (v.id === 'builtin:attention') return counts.attention;
+    if (v.id === 'builtin:offline') return counts.offline;
+    if (v.id === 'builtin:lowBattery') {
+      let n = 0;
+      for (const d of devices) {
+        if (d.wipedAt != null) continue;
+        const lvl = batteryLevels.get(d.id);
+        if (lvl !== undefined && lvl < LOW_BATTERY_THRESHOLD) n += 1;
+      }
+      return n;
+    }
+    return null;
   };
 
   // The filters behind the Filter button: how many are on, and clearing just them.
@@ -963,9 +1075,10 @@ export function DevicesPage() {
             columns={columns}
             rows={pageRows}
             rowKey={(d) => d.id}
-            minWidth={860}
+            minWidth={inspectedDevice ? 660 : 860}
             selection={selection}
             sort={{ key: sort.key, dir: sort.dir, onSort }}
+            activeRowKey={inspectedId}
             onRowClick={activate}
           />
         )}
@@ -983,10 +1096,12 @@ export function DevicesPage() {
           <ul className="v2-devices-cards" aria-label="Devices" aria-busy={loading || undefined}>
             {pageRows.map((d) => {
               const on = selected.has(d.id);
+              const activeCard = inspectedId === d.id;
               return (
                 <li
                   key={d.id}
-                  className={cx('v2-devices-card', on && 'is-selected')}
+                  data-active-row={activeCard ? 'true' : undefined}
+                  className={cx('v2-devices-card', on && 'is-selected', activeCard && 'is-active')}
                   onMouseDown={canSelect ? noShiftSelect : undefined}
                   onClick={(e) => {
                     if (isRowClick(e)) activate(d, e);
@@ -1063,13 +1178,14 @@ export function DevicesPage() {
       ) : null}
 
       <div className="v2-devices-toolbar">
-        <SearchInput
-          className="v2-devices-search"
-          aria-label="Search devices"
-          placeholder="Name, number, IMEI or configuration"
-          value={q}
-          onChange={setQ}
-        />
+        <div className="v2-devices-search">
+          <SearchInput
+            aria-label="Search devices"
+            placeholder="Name, number, IMEI or configuration"
+            value={q}
+            onChange={setQ}
+          />
+        </div>
         {noDevices ? null : (
           <Segmented<StatusFilter>
             aria-label="Status"
@@ -1169,6 +1285,104 @@ export function DevicesPage() {
             ) : null}
           </div>
         </Popover>
+        {!noDevices ? (
+          <Popover
+            label={intl.formatMessage(messages.savedViews)}
+            align="start"
+            open={viewsOpen}
+            onOpenChange={setViewsOpen}
+            trigger={
+              <Button icon={<IconLibrary size={15} />}>
+                {activeViewId && activeViewId !== 'builtin:all'
+                  ? fleetViews.find((v) => v.id === activeViewId)?.name ?? intl.formatMessage(messages.views)
+                  : intl.formatMessage(messages.views)}
+                <IconChevronDown size={13} />
+              </Button>
+            }
+          >
+            <div className="v2-viewsmenu">
+              <div className="v2-viewsmenu__head">
+                <span className="v2-eyebrow">{intl.formatMessage(messages.savedViews)}</span>
+                {filtersActive ? (
+                  <button
+                    type="button"
+                    className="v2-viewsmenu__reset"
+                    onClick={() => {
+                      clearFilters();
+                      setViewsOpen(false);
+                    }}
+                  >
+                    {intl.formatMessage(messages.resetView)}
+                  </button>
+                ) : null}
+              </div>
+              <ul className="v2-viewsmenu__list" role="menu">
+                {fleetViews.map((v) => {
+                  const isOn = activeViewId === v.id;
+                  const n = viewCount(v);
+                  return (
+                    <li key={v.id} className="v2-viewsmenu__row">
+                      <button
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={isOn}
+                        className={cx('v2-viewsmenu__item', isOn && 'is-active')}
+                        onClick={() => {
+                          applyFleetView(v);
+                          setViewsOpen(false);
+                        }}
+                      >
+                        <span className="v2-viewsmenu__check" aria-hidden="true">
+                          {isOn ? <IconCheck size={14} /> : null}
+                        </span>
+                        <span className="v2-viewsmenu__name">{v.name}</span>
+                        {n !== null ? <span className="v2-viewsmenu__count v2-num">{n}</span> : null}
+                      </button>
+                      {!v.builtin ? (
+                        <button
+                          type="button"
+                          className="v2-viewsmenu__del"
+                          aria-label={intl.formatMessage(messages.removeView, { name: v.name })}
+                          onClick={() => removeView(v.id)}
+                        >
+                          <IconClose size={12} />
+                        </button>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="v2-viewsmenu__save">
+                <span className="v2-eyebrow">{intl.formatMessage(messages.saveCurrentFilter)}</span>
+                <form
+                  className="v2-viewsmenu__saveform"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!saveViewName.trim() || !filtersActive) return;
+                    saveView(saveViewName, currentViewFilter);
+                    setSaveViewName('');
+                  }}
+                >
+                  <Input
+                    size="sm"
+                    value={saveViewName}
+                    onChange={(e) => setSaveViewName(e.target.value)}
+                    placeholder={intl.formatMessage(filtersActive ? messages.nameThisView : messages.applyFilterFirst)}
+                    disabled={!filtersActive}
+                  />
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    type="submit"
+                    disabled={!filtersActive || !saveViewName.trim()}
+                  >
+                    {intl.formatMessage(messages.saveView)}
+                  </Button>
+                </form>
+              </div>
+            </div>
+          </Popover>
+        ) : null}
         <span className="v2-devices-toolbar__spacer" />
         {!narrow && !noDevices ? (
           <Segmented<View>
@@ -1183,7 +1397,48 @@ export function DevicesPage() {
         ) : null}
       </div>
 
-      {body}
+      <InspectorStage
+        open={inspectedDevice !== null}
+        inspector={
+          <DeviceInspectorDrawer
+            placement="docked"
+            open={inspectedDevice !== null}
+            device={shownInspected}
+            configurations={allConfigs ?? []}
+            configName={shownInspected ? configName(shownInspected) : undefined}
+            presence={shownInspected ? presence(shownInspected) : undefined}
+            syncReason={
+              shownInspected
+                ? (() => {
+                    const k = issueKind(syncOf(shownInspected));
+                    return presence(shownInspected) === 'attention' && k ? ISSUE_REASON[k] : undefined;
+                  })()
+                : undefined
+            }
+            canEdit={canEdit}
+            position={
+              inspectedIndex >= 0
+                ? {
+                    index: inspectedIndex,
+                    total: pageRows.length,
+                    onPrev: () => {
+                      const prev = pageRows[Math.max(0, inspectedIndex - 1)];
+                      if (prev) setInspectedId(prev.id);
+                    },
+                    onNext: () => {
+                      const next = pageRows[Math.min(pageRows.length - 1, inspectedIndex + 1)];
+                      if (next) setInspectedId(next.id);
+                    },
+                  }
+                : undefined
+            }
+            onClose={() => setInspectedId(null)}
+            onMutated={refreshList}
+          />
+        }
+      >
+        {body}
+      </InspectorStage>
 
       {/* The dialogs stay mounted while they close (their exit motion), showing the last subject; a new opening is a
           fresh dialog (its key), so nothing typed in an earlier one carries over. */}

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, UNREACHABLE } from './client';
 import {
   ACTION_TEMPLATES,
+  bulkForceSync,
   commandErrorText,
   forceSync,
   isBulkForbidden,
@@ -142,9 +143,38 @@ describe('forceSync', () => {
     ]);
   });
 
-  it('translates error.agent.sync.invalidMode through apiErrorText', () => {
+  it('translates error.agent.sync.* keys through apiErrorText', () => {
     expect(apiErrorText(new ApiError('error.agent.sync.invalidMode', 'ERROR', 400))).toBe(
       'The sync mode isn’t recognized. Reload the page and try again.',
     );
+    expect(apiErrorText(new ApiError('error.agent.sync.invalidTarget', 'ERROR', 200))).toBe(
+      'Select devices or a configuration to sync, then try again.',
+    );
+    expect(apiErrorText(new ApiError('error.agent.sync.tooMany', 'ERROR', 200))).toBe(
+      'You can sync at most 1,000 devices at once. Narrow the selection and try again.',
+    );
+  });
+});
+
+describe('bulkForceSync', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('posts deviceIds or configurationId to /private/agent/v1/bulk/sync', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      new Response(JSON.stringify({ status: 'OK', message: null, data: { woken: 2, notConnected: 1, skipped: 0 } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const byIds = await bulkForceSync({ deviceIds: [1, 2, 3] });
+    expect(byIds).toEqual({ woken: 2, notConnected: 1, skipped: 0 });
+    await bulkForceSync({ configurationId: 7, mode: 'interactive' });
+
+    expect(fetchMock.mock.calls.map(([url, init]) => [String(url), JSON.parse(String(init?.body))])).toEqual([
+      ['/rest/private/agent/v1/bulk/sync', { deviceIds: [1, 2, 3] }],
+      ['/rest/private/agent/v1/bulk/sync', { configurationId: 7, mode: 'interactive' }],
+    ]);
   });
 });

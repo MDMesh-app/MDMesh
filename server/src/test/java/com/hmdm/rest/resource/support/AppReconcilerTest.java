@@ -132,7 +132,7 @@ public class AppReconcilerTest {
         dao = new FakeUnsecureDAO();
         commands = new FakeCommandDAO();
         ConfigAppInstaller installer = new ConfigAppInstaller(dao, commands, new AgentWakeHub(null) {
-            @Override public void wake(String deviceNumber, String wakeKind) { }
+            @Override public boolean wake(String deviceNumber, String wakeKind) { return false; }
         }, new FakeResolver());
         reconciler = new AppReconciler(dao, commands, new FakeRolloutDAO(commands), installer);
         device = new Device();

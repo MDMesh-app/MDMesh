@@ -315,7 +315,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     fireEvent.keyDown(menu.getAllByRole('menuitem')[0], { key: 'Escape' });
     fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
     await screen.findByRole('region', { name: 'Selection' });
-    expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Export CSV', 'Delete']);
+    expect(bulkButtons()).toEqual(['Run action', 'Sync', 'Change configuration', 'Export CSV', 'Delete']);
   });
 
   it('places an extension column among core’s, and sorts by its value', async () => {
@@ -483,7 +483,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     await settled();
     fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
     await screen.findByRole('region', { name: 'Selection' });
-    expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Export CSV', 'Delete', 'Throws', 'Rejects', 'Bad icon']);
+    expect(bulkButtons()).toEqual(['Run action', 'Sync', 'Change configuration', 'Export CSV', 'Delete', 'Throws', 'Rejects', 'Bad icon']);
     fireEvent.click(main().getByRole('button', { name: 'Throws' }));
     const rejects = main().getByRole('button', { name: 'Rejects' });
     fireEvent.click(rejects);
@@ -533,7 +533,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     await settled();
     fireEvent.click(main().getByRole('checkbox', { name: 'Select all on this page' }));
     await screen.findByRole('region', { name: 'Selection' });
-    expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Export CSV', 'Demo export', 'Delete']);
+    expect(bulkButtons()).toEqual(['Run action', 'Sync', 'Change configuration', 'Export CSV', 'Demo export', 'Delete']);
     fireEvent.click(main().getByRole('button', { name: 'Demo export' }));
     expect(await screen.findByText('WH-1, WH-2')).toBeTruthy();
   });
@@ -633,7 +633,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     await settled();
     fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
     await screen.findByRole('region', { name: 'Selection' });
-    expect(bulkButtons()).toEqual(['Run action', 'Change configuration', 'Export CSV', 'Delete']); // Demo export needs settings
+    expect(bulkButtons()).toEqual(['Run action', 'Sync', 'Change configuration', 'Export CSV', 'Delete']); // Demo export needs settings
   });
 
   it('drops the selection when a role refresh leaves no bulk action, and a row click opens the device again', async () => {

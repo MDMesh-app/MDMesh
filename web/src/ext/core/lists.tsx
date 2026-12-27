@@ -6,7 +6,7 @@ import { defineMessages, type NoMessageValues } from 'react-intl';
 import type { Application } from '../../api/applications';
 import { ACTION_TEMPLATES, requiresActionDialog, type CommandTemplateExt } from '../../api/commands';
 import type { DeviceView } from '../../api/devices';
-import { IconDownload, IconPlay, IconSliders, IconTrash } from '../../ui/icons';
+import { IconDownload, IconPlay, IconSliders, IconSync, IconTrash } from '../../ui/icons';
 import type { MenuItem } from '../../ui/Menu';
 import type {
   DeviceActionHelpers,
@@ -25,6 +25,7 @@ export interface CoreDevicesParts {
   action: (device: DeviceView, template: CommandTemplateExt) => void;
   /** The bulk bar's own buttons, on the page's selection. */
   bulk: Record<'run' | 'move' | 'delete', () => void> & {
+    sync: (devices: readonly DeviceView[]) => Promise<void>;
     exportCsv: (devices: readonly DeviceView[]) => void;
   };
 }
@@ -125,7 +126,8 @@ function bulk(id: 'run' | 'move' | 'delete', label: string, icon: ListBulkAction
 }
 
 /** Translatable labels for core's bulk actions; the public extension contract keeps `label: string`. */
-export const CORE_BULK_ACTION_MESSAGES = defineMessages<Record<'export-csv', NoMessageValues>>({
+export const CORE_BULK_ACTION_MESSAGES = defineMessages<Record<'sync' | 'export-csv', NoMessageValues>>({
+  sync: { id: 'devices.bulk.sync', defaultMessage: 'Sync' },
   'export-csv': { id: 'devices.bulk.exportCsv', defaultMessage: 'Export CSV' },
 });
 
@@ -142,6 +144,16 @@ export const CORE_LIST_ACTIONS: readonly (ListRowActionContribution | ListBulkAc
   appRow('checksum'),
   appRow('remove'),
   bulk('run', 'Run action', <IconPlay />),
+  {
+    slot: 'list.bulkAction',
+    list: 'devices',
+    id: 'sync',
+    order: ORDER.devicesBulkAction.sync,
+    requires: editDevices,
+    label: CORE_BULK_ACTION_MESSAGES.sync.defaultMessage as string,
+    icon: <IconSync />,
+    run: (devices, helpers) => DEVICES.get(helpers)?.bulk.sync(devices),
+  },
   bulk('move', 'Change configuration', <IconSliders />),
   {
     slot: 'list.bulkAction',

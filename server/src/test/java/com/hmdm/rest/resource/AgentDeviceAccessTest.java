@@ -206,9 +206,10 @@ public class AgentDeviceAccessTest {
             }
         };
         AgentWakeHub wakeHub = new AgentWakeHub(commandDAO) {
-            @Override public void wake(String n, String kind) {
+            @Override public boolean wake(String n, String kind) {
                 sideEffects.add("wake " + n);
                 wakeKinds.add(n + ":" + kind);
+                return socketOpen;
             }
             @Override public boolean isOnline(String n) { return socketOpen; }
         };

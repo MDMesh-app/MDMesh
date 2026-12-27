@@ -319,6 +319,70 @@ describe('configurations list', () => {
     expect(screen.queryByText('error.internal.server')).toBeNull();
     await settled();
   });
+
+  it('shows “Sync devices” in the card menu when edit_devices is granted and devices use the configuration', async () => {
+    const syncPayloads: unknown[] = [];
+    const used = (configurationId: number, total: number) => ({
+      configurationId,
+      total,
+      inSync: total,
+      outOfSync: 0,
+      unsupported: 0,
+      neverSeen: 0,
+    });
+    open([WAREHOUSE, TEMPLATE, LOBBY], {
+      sync: [used(7, 3), used(2, 2), used(8, 0)],
+      answer: (p, init) => {
+        if (p === '/private/agent/v1/bulk/sync' && init?.method === 'POST') {
+          syncPayloads.push(JSON.parse(String(init.body)));
+          return { woken: 2, notConnected: 1, skipped: 0 };
+        }
+        return undefined;
+      },
+    });
+    await screen.findByRole('link', { name: 'Warehouse' });
+    await loaded();
+
+    // Custom config with devices has Sync devices + Delete.
+    fireEvent.click(screen.getByRole('button', { name: 'More for Warehouse' }));
+    const whMenu = within(await screen.findByRole('menu'));
+    expect(whMenu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Sync devices', 'Delete']);
+    fireEvent.click(whMenu.getByRole('menuitem', { name: 'Sync devices' }));
+
+    expect(await screen.findByText('Sync requested')).toBeTruthy();
+    expect(screen.getByText('Woke 2 devices; 1 not connected (syncs at next check-in).')).toBeTruthy();
+    expect(syncPayloads).toEqual([{ configurationId: 7 }]);
+
+    // Built-in template with devices has Sync devices only (no Delete).
+    fireEvent.click(screen.getByRole('button', { name: 'More for MIUI (Xiaomi Redmi)' }));
+    const tplMenu = within(await screen.findByRole('menu'));
+    expect(tplMenu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Sync devices']);
+    fireEvent.keyDown(tplMenu.getAllByRole('menuitem')[0], { key: 'Escape' });
+
+    // Custom config with 0 devices has Delete only (no Sync devices).
+    fireEvent.click(screen.getByRole('button', { name: 'More for Lobby' }));
+    const lobbyMenu = within(await screen.findByRole('menu'));
+    expect(lobbyMenu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Delete']);
+    await loaded();
+  });
+
+  it('hides “Sync devices” from a user without edit_devices even when devices use the configuration', async () => {
+    open([WAREHOUSE, TEMPLATE], {
+      sync: [
+        { configurationId: 7, total: 3, inSync: 3, outOfSync: 0, unsupported: 0, neverSeen: 0 },
+        { configurationId: 2, total: 2, inSync: 2, outOfSync: 0, unsupported: 0, neverSeen: 0 },
+      ],
+      user: role(40, ['configurations', 'copy_config']),
+    });
+    await screen.findByRole('link', { name: 'Warehouse' });
+    await loaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'More for Warehouse' }));
+    const menu = within(await screen.findByRole('menu'));
+    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Delete']);
+    expect(within(screen.getByRole('article', { name: 'MIUI (Xiaomi Redmi)' })).queryByRole('button', { name: /^More for/ })).toBeNull();
+    await loaded();
+  });
 });
 
 describe('the Delete dialog says what still uses the configuration', () => {

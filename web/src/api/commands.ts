@@ -394,6 +394,18 @@ function reachOf(res: { connected?: unknown; powerMode?: unknown } | null): Reac
 /** Wake kind requested on forceSync: `'interactive'` triggers the agent's 2.5s fast-sync loop for 120s. */
 export type SyncMode = 'commands' | 'interactive';
 
+export interface BulkSyncRequest {
+  deviceIds?: number[];
+  configurationId?: number;
+  mode?: SyncMode;
+}
+
+export interface BulkSyncResult {
+  woken: number;
+  notConnected: number;
+  skipped: number;
+}
+
 /** Wake the device to check in now, and say whether the wake reaches it ([Reach]). */
 export async function forceSync(
   deviceId: number | string,
@@ -404,6 +416,17 @@ export async function forceSync(
     `/private/agent/v1/devices/${deviceId}/sync${query}`,
     {},
   ));
+}
+
+/**
+ * Wake many devices at once (either explicit `deviceIds`, up to 1000, or all accessible devices in `configurationId`).
+ * Answers `{ woken, notConnected, skipped }`.
+ */
+export async function bulkForceSync(
+  req: BulkSyncRequest,
+  signal?: AbortSignal,
+): Promise<BulkSyncResult> {
+  return apiClient.post<BulkSyncResult>('/private/agent/v1/bulk/sync', req, signal);
 }
 
 /** What Retry apply did (AgentAdminResource.retryConfig). */

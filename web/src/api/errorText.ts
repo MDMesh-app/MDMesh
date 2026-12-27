@@ -41,6 +41,10 @@ const common = defineMessages({
     id: 'api.error.commandInvalid',
     defaultMessage: 'The command was incomplete, so it wasn’t queued. Reload the page and try again.',
   },
+  'error.agent.sync.invalidMode': {
+    id: 'api.error.syncInvalidMode',
+    defaultMessage: 'The sync mode isn’t recognized. Reload the page and try again.',
+  },
   'error.application.name.empty': {
     id: 'api.error.applicationNameEmpty',
     defaultMessage: 'Enter an application name.',

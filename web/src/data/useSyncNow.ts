@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
-import { forceSync, getDeviceState, type Reach } from '../api/commands';
+import { forceSync, getDeviceState, type Reach, type SyncMode } from '../api/commands';
 import { isApplying, type ConfigStatus } from '../api/configSync';
 import { apiErrorText } from '../api/errorText';
 import { useToast } from '../ui/toast';
@@ -43,6 +43,12 @@ const messages = defineMessages<Record<'requestedBody' | 'noCheckInBody', { numb
   applying: { id: 'device.sync.stage.applying', defaultMessage: 'Applying' },
 });
 
+export interface SyncOptions {
+  followed?: boolean;
+  /** `'interactive'` asks the agent for its 2.5s fast-sync loop while an operator watches the device. */
+  mode?: SyncMode;
+}
+
 export interface SyncNow {
   /** Whether a sync request for this device is in flight. */
   sending: (number: string) => boolean;
@@ -56,7 +62,7 @@ export interface SyncNow {
    * when `followed` and the wake reaches the device: the page shows what happens next itself). Resolves to the
    * server's answer, or null when it failed or was coalesced during an active spin/cooldown.
    */
-  sync: (number: string, options?: { followed?: boolean }) => Promise<Reach | null>;
+  sync: (number: string, options?: SyncOptions) => Promise<Reach | null>;
 }
 
 export function useSyncNow(): SyncNow {
@@ -80,7 +86,7 @@ export function useSyncNow(): SyncNow {
     };
   }, []);
 
-  const sync = async (number: string, options?: { followed?: boolean }) => {
+  const sync = async (number: string, options?: SyncOptions) => {
     if (inFlightRef.current.has(number) || spinningRef.current.has(number)) return null;
     inFlightRef.current.add(number);
     spinningRef.current.add(number);
@@ -93,7 +99,7 @@ export function useSyncNow(): SyncNow {
     setInFlight((s) => new Set(s).add(number));
     setSpinningSet((s) => new Set(s).add(number));
     try {
-      const reach = await forceSync(number);
+      const reach = await forceSync(number, options?.mode);
       if (reach.connected === false) toast.push('warn', ...notConnected(intl, number, 'sync', reach.powerMode));
       else if (!(options?.followed && reach.connected))
         toast.push('ok', intl.formatMessage(messages.requested), intl.formatMessage(messages.requestedBody, { number }));
@@ -199,7 +205,7 @@ export function useSyncProgress(number: string | undefined, seen: SyncSeen, kick
     const last = await lastCheckIn(number);
     if (mine !== seq.current) return;
     const followed = last !== undefined;
-    const reach = await sync(number, { followed });
+    const reach = await sync(number, { followed, mode: 'interactive' });
     if (mine !== seq.current) return;
     if (followed) before.current = last;
     kick();

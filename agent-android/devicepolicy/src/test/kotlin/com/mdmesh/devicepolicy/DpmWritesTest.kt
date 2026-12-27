@@ -125,6 +125,17 @@ class DpmWritesTest {
         @Suppress("ProtectedMemberInFinalClass")
         protected fun hasLockdownAdminConfiguredNetworks(@Suppress("UNUSED_PARAMETER") admin: ComponentName?) = lockdown
 
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setStatusBarDisabled(
+            @Suppress("UNUSED_PARAMETER") admin: ComponentName?,
+            disabled: Boolean,
+        ): Boolean {
+            record("statusBar:$disabled")
+            if (throwOnStatusBar) throw SecurityException("not device owner")
+            return !refuseStatusBar
+        }
+
         private fun record(write: String) {
             writes += write
         }
@@ -138,6 +149,8 @@ class DpmWritesTest {
             var featuresRead: Int? = null
             var lockdown = false
             var refuseGrants = false
+            var refuseStatusBar = false
+            var throwOnStatusBar = false
         }
     }
 
@@ -159,6 +172,8 @@ class DpmWritesTest {
         Recording.featuresRead = null
         Recording.lockdown = false
         Recording.refuseGrants = false
+        Recording.refuseStatusBar = false
+        Recording.throwOnStatusBar = false
     }
 
     /** Sets every gated value twice: the writes the second pass makes are the ones a verified level skips. */
@@ -241,6 +256,21 @@ class DpmWritesTest {
         val gate = gate(setOf(SDK))
         repeat(2) { gate.clearLockTask(app.packageName) }
         assertEquals(listOf("packages", "home", "features", "packages", "home", "features"), Recording.writes)
+    }
+
+    @Test fun `statusBarDisabled always writes directly even on a verified level and propagates framework results`() {
+        val gate = gate(setOf(SDK))
+        assertTrue(gate.statusBarDisabled(true))
+        assertTrue(gate.statusBarDisabled(true))
+        assertTrue(gate.statusBarDisabled(false))
+        Recording.refuseStatusBar = true
+        assertFalse(gate.statusBarDisabled(false))
+        assertEquals(
+            listOf("statusBar:true", "statusBar:true", "statusBar:false", "statusBar:false"),
+            Recording.writes,
+        )
+        Recording.throwOnStatusBar = true
+        assertTrue(runCatching { gate.statusBarDisabled(false) }.exceptionOrNull() is SecurityException)
     }
 }
 

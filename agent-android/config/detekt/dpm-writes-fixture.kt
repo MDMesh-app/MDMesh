@@ -18,6 +18,7 @@ fun calls(dpm: DevicePolicyManager, maybe: DevicePolicyManager?, handle: Handle,
     dpm.setLockTaskFeatures(admin, 0) // found
     dpm.setPermissionGrantState(admin, "p", "q", 0) // found
     dpm.setConfiguredNetworksLockdownState(admin, true) // found
+    dpm.setStatusBarDisabled(admin, true) // found
     val camera: (ComponentName, Boolean) -> Unit = dpm::setCameraDisabled // found
     camera(admin, dpm.getCameraDisabled(admin))
 }

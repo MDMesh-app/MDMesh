@@ -22,6 +22,7 @@ import {
   type Column,
 } from '../ui';
 import { appsCsv, byLabel, filterApps, latestScan, scanProgress } from '../data/deviceApps';
+import { downloadCsv } from '../ui/csv';
 import { DASH } from './deviceDetailFormat';
 
 /** How long Scan now waits for the device, as the kiosk picker does (api/deviceApps runForResult). */
@@ -106,17 +107,6 @@ const COLUMNS: ReadonlyArray<Column<AppInfo>> = [
   },
   { key: 'type', header: 'Type', cell: (a) => (a.system ? 'System' : 'User') },
 ];
-
-function downloadCsv(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob(['\uFEFF' + text], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-}
 
 /** The library's names for its uploaded apps, by package; empty while it loads, or when it can't be read. */
 function libraryNames(library: readonly Application[] | null | undefined): ReadonlyMap<string, string> {

@@ -89,14 +89,21 @@ describe.each([
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(expect.arrayContaining(['Control', 'Telemetry', 'Location']));
   });
 
-  it('the Devices list: Sync, the row menu, selection and Enroll, the list kept', async () => {
+  it('the Devices list: Sync, the row menu, write bulk actions and Enroll, while keeping read-only CSV export', async () => {
     open('/devices', user);
     await main().findByRole('link', { name: /Front desk/ });
     await settled();
     expectShown(main().queryAllByRole('button', { name: 'Sync now: WH-1' }));
     expectShown(main().queryAllByRole('button', { name: 'More actions for WH-1' }));
-    expectShown(main().queryAllByRole('checkbox', { name: 'Select WH-1' }));
     expectShown(main().queryAllByRole('link', { name: 'Enroll device' }));
+    // Export CSV is read-only, so every role gets both the header button and row selection for bulk Export CSV.
+    expect(main().getByRole('button', { name: 'Export CSV' })).toBeTruthy();
+    fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
+    const bar = within(await screen.findByRole('region', { name: 'Selection' }));
+    expect(bar.getByRole('button', { name: 'Export CSV' })).toBeTruthy();
+    expectShown(bar.queryAllByRole('button', { name: 'Run action' }));
+    expectShown(bar.queryAllByRole('button', { name: 'Change configuration' }));
+    expectShown(bar.queryAllByRole('button', { name: 'Delete' }));
   });
 
   it('the Overview: Enroll, and Sync now on a device out of sync (its name links to it either way)', async () => {

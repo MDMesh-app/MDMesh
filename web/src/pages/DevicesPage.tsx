@@ -4,6 +4,7 @@ import { FormattedMessage, defineMessages, useIntl, type NoMessageValues } from 
 import type { CommandTemplateExt } from '../api/commands';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import { AGENT_VERSION_NONE, listAgentVersions, type DeviceView } from '../api/devices';
+import { devicesCsv } from '../data/devicesCsv';
 import { compareAgentVersions, isOutdatedAgentVersion, parseSemver } from '../data/semver';
 import { LOAD_DEVICES_FAILED, useDevices } from '../data/useDevices';
 import { useSupervisor } from '../data/useSupervisor';
@@ -53,6 +54,7 @@ import {
   IconButton,
   IconCards,
   IconDevices,
+  IconDownload,
   IconPlus,
   IconSync,
   IconTable,
@@ -69,8 +71,10 @@ import {
   Table,
   cx,
   deriveDeviceKind,
+  downloadCsv,
   useMediaQuery,
   useStickyValue,
+  useToast,
   type DeviceKind,
   type SortDir,
   type TableProps,
@@ -161,6 +165,10 @@ const messages = defineMessages<{
   filterAgentAll: NoMessageValues;
   filterAgentNone: NoMessageValues;
   agentOutdated: { latest: string };
+  exportCsv: NoMessageValues;
+  exportCsvCappedHint: { count: number; loaded: number; total: number };
+  exportCsvCappedTitle: NoMessageValues;
+  exportCsvCappedBody: { count: number; loaded: number; total: number };
 }>({
   reversed: { id: 'devices.sort.reversed', defaultMessage: '{sort}, reversed' },
   otherColumn: { id: 'devices.sort.otherColumn', defaultMessage: 'Another column' },
@@ -189,6 +197,16 @@ const messages = defineMessages<{
   filterAgentAll: { id: 'devices.filter.agentAll', defaultMessage: 'All versions' },
   filterAgentNone: { id: 'devices.filter.agentNone', defaultMessage: 'Not reported' },
   agentOutdated: { id: 'devices.agent.outdated', defaultMessage: 'Outdated (latest {latest})' },
+  exportCsv: { id: 'devices.exportCsv.button', defaultMessage: 'Export CSV' },
+  exportCsvCappedHint: {
+    id: 'devices.exportCsv.cappedHint',
+    defaultMessage: 'Exports the {count, plural, one {# matching device} other {# matching devices}} from the first {loaded} of {total} loaded.',
+  },
+  exportCsvCappedTitle: { id: 'devices.exportCsv.cappedTitle', defaultMessage: 'Partial CSV exported' },
+  exportCsvCappedBody: {
+    id: 'devices.exportCsv.cappedBody',
+    defaultMessage: 'Exported {count, plural, one {# device} other {# devices}} (from first {loaded} of {total} loaded)',
+  },
 });
 /** Table and cards: needs attention first, then the most recently seen. */
 const DEFAULT_SORT: Sort = { key: 'attention', dir: SORT_DEFAULT_DIR.attention };
@@ -224,6 +242,7 @@ const errText = apiErrorText;
 /** Devices, table and cards. Classic: pages/DevicesPage.tsx. */
 export function DevicesPage() {
   const intl = useIntl();
+  const toast = useToast();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const {
@@ -723,6 +742,35 @@ export function DevicesPage() {
     }
   }
 
+  const isoDate = () => new Date().toISOString().slice(0, 10);
+  const exportDevicesCsv = (rows: readonly DeviceView[], filename: string) => {
+    downloadCsv(filename, devicesCsv(rows, { configurations, statusOf: presence }));
+  };
+  const capped = total > devices.length;
+  const exportCappedHint =
+    capped && filtered.length > 0
+      ? intl.formatMessage(messages.exportCsvCappedHint, {
+          count: filtered.length,
+          loaded: devices.length,
+          total,
+        })
+      : undefined;
+  const exportFiltered = () => {
+    if (sorted.length === 0) return;
+    exportDevicesCsv(sorted, `mdmesh-devices-${isoDate()}.csv`);
+    if (capped) {
+      toast.push(
+        'warn',
+        intl.formatMessage(messages.exportCsvCappedTitle),
+        intl.formatMessage(messages.exportCsvCappedBody, {
+          count: sorted.length,
+          loaded: devices.length,
+          total,
+        }),
+      );
+    }
+  };
+
   // The row menu and the bulk bar come from the registry: core's actions (ext/core/lists.tsx) pick the page's dialogs
   // out of these helpers, and extensions' get the same helpers' public part.
   const helpers = withCoreDevicesParts(listHelpers, {
@@ -743,6 +791,10 @@ export function DevicesPage() {
     bulk: {
       run: () => setDialog({ kind: 'run', ids: selectedIds, devices: devices.filter((d) => selected.has(d.id)) }),
       move: () => setDialog({ kind: 'move', ids: selectedIds, fromSelection: true }),
+      exportCsv: (rows) => {
+        if (rows.length === 0) return;
+        exportDevicesCsv(rows, `mdmesh-devices-selected-${isoDate()}.csv`);
+      },
       delete: () => setDialog({ kind: 'delete', ids: selectedIds, fromSelection: true }),
     },
   });
@@ -1267,11 +1319,18 @@ export function DevicesPage() {
         title="Devices"
         subtitle={subtitle}
         actions={
-          canEdit ? (
-            <ButtonLink to={paths.enroll} variant="primary" size="lg" icon={<IconPlus />}>
-              Enroll device
-            </ButtonLink>
-          ) : undefined
+          <>
+            <Tooltip content={exportCappedHint}>
+              <Button size="lg" icon={<IconDownload />} onClick={exportFiltered} disabled={filtered.length === 0}>
+                {intl.formatMessage(messages.exportCsv)}
+              </Button>
+            </Tooltip>
+            {canEdit ? (
+              <ButtonLink to={paths.enroll} variant="primary" size="lg" icon={<IconPlus />}>
+                Enroll device
+              </ButtonLink>
+            ) : null}
+          </>
         }
       />
 

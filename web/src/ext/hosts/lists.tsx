@@ -19,6 +19,7 @@ import { Button } from '../../ui/Button';
 import type { MenuEntry, MenuItem } from '../../ui/Menu';
 import type { Column, SortDir } from '../../ui/Table';
 import { useToast } from '../../ui/toast';
+import { CORE_BULK_ACTION_MESSAGES } from '../core/lists';
 import { ORDER } from '../core/order';
 import { ExtensionBoundary } from '../ExtensionBoundary';
 import type { SlotEntry } from '../registry';
@@ -218,8 +219,13 @@ function BulkButton({
   rows: readonly DeviceView[];
   helpers: DeviceActionHelpers;
 }) {
+  const intl = useIntl();
   const [running, setRunning] = useState(false);
   const { label, icon, danger, run } = entry.contribution;
+  const text =
+    entry.extension.core && entry.contribution.id in CORE_BULK_ACTION_MESSAGES
+      ? intl.formatMessage(CORE_BULK_ACTION_MESSAGES[entry.contribution.id as keyof typeof CORE_BULK_ACTION_MESSAGES])
+      : label;
   const click = () => {
     const result = safeCall(run, [rows, helpers], undefined, `${entry.key}.run`);
     if (!(result instanceof Promise)) return;
@@ -241,7 +247,7 @@ function BulkButton({
       pending={running}
       onClick={click}
     >
-      {label}
+      {text}
     </Button>
   );
 }

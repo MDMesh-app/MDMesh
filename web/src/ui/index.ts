@@ -86,3 +86,5 @@ export { useStickyValue } from './useStickyValue';
 export { Collapse, Reveal } from './Reveal';
 export { Disclosure } from './Disclosure';
 export { afterExits } from './useExit';
+export { csvField, toCsv, downloadCsv } from './csv';
+export type { CsvCell } from './csv';

@@ -2,6 +2,9 @@
 // launcher icon). Device-supplied JSON, so every field is checked before the page reads it.
 import type { CommandHistoryItem } from '../api/commands';
 import type { AppInfo } from '../api/deviceApps';
+import { csvField, toCsv } from '../ui/csv';
+
+export { csvField };
 
 export interface AppScan {
   apps: AppInfo[];
@@ -82,18 +85,9 @@ export function filterApps(apps: readonly AppInfo[], query: string, showSystem: 
   );
 }
 
-/**
- * One CSV field (RFC 4180). App names come from the device, so a value a spreadsheet would read as a formula
- * (=, +, -, @, tab, CR) gets a leading apostrophe.
- */
-export function csvField(v: string | number | undefined): string {
-  let s = v == null ? '' : String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 export function appsCsv(apps: readonly AppInfo[]): string {
-  const header = ['name', 'package', 'versionName', 'versionCode', 'system'];
-  const rows = apps.map((a) => [a.label, a.pkg, a.versionName, a.versionCode, a.system ? 'yes' : 'no']);
-  return [header, ...rows].map((r) => r.map(csvField).join(',')).join('\r\n') + '\r\n';
+  return toCsv(
+    ['name', 'package', 'versionName', 'versionCode', 'system'],
+    apps.map((a) => [a.label, a.pkg, a.versionName, a.versionCode, a.system ? 'yes' : 'no']),
+  );
 }

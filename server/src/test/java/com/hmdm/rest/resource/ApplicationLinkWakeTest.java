@@ -51,6 +51,7 @@ public class ApplicationLinkWakeTest {
     private final List<String> log = new ArrayList<>();
     private Set<Integer> changed = Collections.emptySet();
     private boolean legacyPushCrossTenantThrows;
+    private boolean legacyPushRuntimeThrows;
     private ApplicationDAO dao;
     private PushService push;
     private ApplicationResource resource;
@@ -105,6 +106,9 @@ public class ApplicationLinkWakeTest {
             @Override public void notifyDevicesOnUpdate(Integer configurationId) {
                 if (legacyPushCrossTenantThrows && configurationId == 5) {
                     throw SecurityException.onConfigurationAccessViolation(configurationId);
+                }
+                if (legacyPushRuntimeThrows && configurationId == 5) {
+                    throw new RuntimeException("legacy push unavailable");
                 }
                 log.add("push " + configurationId);
             }
@@ -178,6 +182,17 @@ public class ApplicationLinkWakeTest {
     @Test
     public void crossTenantLegacyPushSecurityExceptionDoesNotBlockWakes() {
         legacyPushCrossTenantThrows = true;
+        changed = new LinkedHashSet<>(Arrays.asList(5, 6));
+        ApplicationVersion v = new ApplicationVersion();
+        v.setApplicationId(100);
+        v.setVersion("2.0");
+        assertEquals(Response.ResponseStatus.OK, resource.updateApplicationVersion(v).getStatus());
+        assertEquals(Arrays.asList("inserted", "updated 5", "updated 6", "push 6"), log);
+    }
+
+    @Test
+    public void legacyPushRuntimeFailureDoesNotAbortRemainingWakes() {
+        legacyPushRuntimeThrows = true;
         changed = new LinkedHashSet<>(Arrays.asList(5, 6));
         ApplicationVersion v = new ApplicationVersion();
         v.setApplicationId(100);

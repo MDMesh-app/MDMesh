@@ -670,6 +670,8 @@ public class ApplicationResource {
                 } catch (SecurityException e) {
                     // A common app can move another tenant's configuration; legacy PushService checks customer ownership.
                     logger.debug("Skipping legacy push for cross-customer configuration #{}", id);
+                } catch (Exception e) {
+                    logger.warn("Legacy push notification failed for auto-updated configuration #{}", id, e);
                 }
             }
         }

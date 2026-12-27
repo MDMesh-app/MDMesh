@@ -142,6 +142,13 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
             application.setVersion(String.valueOf(application.getVersionCode()));
         }
 
+        // Validate fields independent of APK analysis before moving/deleting any file in served storage.
+        application.setSha256(InputValidation.optionalSha256(
+                application.getSha256(), "error.application.sha256.invalid"));
+        application.setParts(InputValidation.optionalParts(
+                application.getParts(), "error.params.invalid",
+                "error.application.url.invalid", "error.application.sha256.invalid"));
+
         // If an APK-file was set for new app then make the file available in Files area and parse the app parameters
         // from it (package ID, version)
         final String filePath = application.getFilePath();
@@ -196,11 +203,6 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
                 application.getUrlArmeabi(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
         application.setUrlArm64(InputValidation.optionalHttpUrl(
                 application.getUrlArm64(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
-        application.setSha256(InputValidation.optionalSha256(
-                application.getSha256(), "error.application.sha256.invalid"));
-        application.setParts(InputValidation.optionalParts(
-                application.getParts(), "error.params.invalid",
-                "error.application.url.invalid", "error.application.sha256.invalid"));
 
         guardDuplicateApp(application);
 
@@ -420,9 +422,11 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
                 version.getUrlArm64(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
         version.setSha256(InputValidation.optionalSha256(
                 version.getSha256(), "error.application.sha256.invalid"));
-        version.setParts(InputValidation.optionalParts(
-                version.getParts(), "error.params.invalid",
-                "error.application.url.invalid", "error.application.sha256.invalid"));
+        if (version.isPartsSet() || version.getParts() != null) {
+            version.setParts(InputValidation.optionalParts(
+                    version.getParts(), "error.params.invalid",
+                    "error.application.url.invalid", "error.application.sha256.invalid"));
+        }
     }
 
     /**
@@ -464,6 +468,9 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         final Application application = getEditableApplication(dbApplicationVersion.getApplicationId());
 
         validateApplicationVersion(applicationVersion);
+        if (!applicationVersion.isPartsSet()) {
+            applicationVersion.setParts(dbApplicationVersion.getParts());
+        }
         guardDuplicateAppVersion(application, applicationVersion);
 
         String existingUrl = dbApplicationVersion.getUrl();
@@ -1265,6 +1272,9 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
                 if (StringUtil.isEmpty(applicationVersion.getUrlArm64())) {
                     applicationVersion.setUrlArm64(existingVersion.getUrlArm64());
                 }
+            }
+            if (!applicationVersion.isPartsSet() && existingVersion != null) {
+                applicationVersion.setParts(existingVersion.getParts());
             }
             if (applicationVersion.getSha256() == null && existingVersion != null) {
                 String existingUrl = existingVersion.getUrl();

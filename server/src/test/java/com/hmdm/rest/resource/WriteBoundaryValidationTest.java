@@ -4,6 +4,7 @@
 
 package com.hmdm.rest.resource;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Guice;
 import com.hmdm.event.EventService;
 import com.hmdm.notification.PushService;
@@ -494,6 +495,109 @@ public class WriteBoundaryValidationTest {
         assertEquals(Response.ResponseStatus.OK, resource.updateApplicationVersion(editUrlOnly).getStatus());
         assertEquals(2, updated.size());
         assertNull(updated.get(1).getApkHash());
+    }
+
+    @Test
+    public void updateApplicationVersionPreservesPartsWhenOmittedAndClearsWhenExplicit() throws Exception {
+        SecurityContext.init(Fakes.user(5, 1, "edit_application_versions"));
+        ObjectMapper json = new ObjectMapper();
+        String existingParts = "[{\"url\":\"https://cdn.example.com/base.apk\",\"sha256\":\"" + HEX_64 + "\"}]";
+
+        Application storedApp = new Application();
+        storedApp.setId(10);
+        storedApp.setCustomerId(1);
+        storedApp.setPkg("com.example.split");
+        storedApp.setLatestVersion(100);
+
+        ApplicationVersion storedVer = new ApplicationVersion();
+        storedVer.setId(100);
+        storedVer.setApplicationId(10);
+        storedVer.setVersion("1.0");
+        storedVer.setUrl("https://cdn.example.com/base.apk");
+        storedVer.setParts(existingParts);
+
+        List<ApplicationVersion> updated = new ArrayList<>();
+        FakeMapper<ApplicationMapper> mapper = new FakeMapper<>(ApplicationMapper.class)
+                .answer("findById", a -> storedApp)
+                .answer("findVersionById", a -> storedVer)
+                .answer("updateApplicationVersion", a -> { updated.add((ApplicationVersion) a[0]); return null; });
+        ApplicationDAO dao = new ApplicationDAO(mapper.mapper, null, "unused", "https://mdm.example.com", "", null);
+        ApplicationResource resource = new ApplicationResource(dao, null, null, null, tmp.getRoot().getAbsolutePath());
+
+        // Omitting parts in JSON preserves stored split-bundle parts.
+        ApplicationVersion omitted = json.readValue(
+                "{\"id\":100,\"applicationId\":10,\"version\":\"1.1\",\"url\":\"https://cdn.example.com/base.apk\"}",
+                ApplicationVersion.class);
+        assertEquals(Response.ResponseStatus.OK, resource.updateApplicationVersion(omitted).getStatus());
+        assertEquals(1, updated.size());
+        assertEquals(existingParts, updated.get(0).getParts());
+
+        // Explicit null clears stored parts.
+        ApplicationVersion clearedNull = json.readValue(
+                "{\"id\":100,\"applicationId\":10,\"version\":\"1.2\",\"url\":\"https://cdn.example.com/base.apk\",\"parts\":null}",
+                ApplicationVersion.class);
+        assertEquals(Response.ResponseStatus.OK, resource.updateApplicationVersion(clearedNull).getStatus());
+        assertEquals(2, updated.size());
+        assertNull(updated.get(1).getParts());
+
+        // Explicit blank string clears stored parts to null.
+        ApplicationVersion clearedEmpty = json.readValue(
+                "{\"id\":100,\"applicationId\":10,\"version\":\"1.3\",\"url\":\"https://cdn.example.com/base.apk\",\"parts\":\"\"}",
+                ApplicationVersion.class);
+        assertEquals(Response.ResponseStatus.OK, resource.updateApplicationVersion(clearedEmpty).getStatus());
+        assertEquals(3, updated.size());
+        assertNull(updated.get(2).getParts());
+    }
+
+    @Test
+    public void insertApplicationRejectsInvalidPartsBeforeMovingOrDeletingFiles() throws Exception {
+        SecurityContext.init(Fakes.user(5, 1, "edit_applications"));
+        File filesRoot = tmp.newFolder("app-parts-files");
+        Customer customer = new Customer();
+        customer.setId(1);
+        customer.setFilesDir("cust1");
+        CustomerDAO customerDAO = new CustomerDAO(null, null, null, null, null, null, null, "unused", 0, null) {
+            @Override public Customer findById(int id) {
+                return customer;
+            }
+        };
+
+        File servedDir = new File(filesRoot, "cust1");
+        assertTrue(servedDir.mkdirs());
+        File existingServed = new File(servedDir, "bundle.apk");
+        byte[] originalServedBytes = new byte[]{9, 8, 7};
+        Files.write(existingServed.toPath(), originalServedBytes);
+
+        File uploadedTemp = FileUtil.createUploadFile(customer, "bundle.apk");
+        Files.write(uploadedTemp.toPath(), new byte[]{1, 2, 3});
+
+        FakeMapper<ApplicationMapper> mapper = new FakeMapper<>(ApplicationMapper.class);
+        ApplicationDAO dao = new ApplicationDAO(
+                mapper.mapper, customerDAO, filesRoot.getAbsolutePath(), "https://mdm.example.com", "", null);
+
+        try {
+            Application app = new Application();
+            app.setName("Split App");
+            app.setPkg("com.example.split");
+            app.setVersion("1.0");
+            app.setFilePath(uploadedTemp.getAbsolutePath());
+            app.setParts("not-valid-json");
+
+            try {
+                dao.insertApplication(app);
+                fail("expected ValidationException for invalid parts");
+            } catch (ValidationException e) {
+                assertEquals("error.params.invalid", e.getErrorKey());
+            }
+
+            assertTrue("temp upload must remain untouched when parts validation fails", uploadedTemp.exists());
+            assertTrue("colliding served file must not be deleted", existingServed.exists());
+            assertEquals(3, Files.readAllBytes(existingServed.toPath()).length);
+            assertEquals(9, Files.readAllBytes(existingServed.toPath())[0]);
+            assertTrue("application must not be inserted", mapper.callsTo("insertApplication").isEmpty());
+        } finally {
+            uploadedTemp.delete();
+        }
     }
 
     @Test

@@ -160,9 +160,14 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                 configuration.getAppUpdateTo(), "error.configuration.updateTime.invalid"));
     }
 
+    @Transactional
     public void insertConfiguration(Configuration config) {
         insertRecord(config, configuration -> {
             validateConfiguration(configuration, null);
+            // Lock order: applications (ORDER BY id, FOR SHARE) -> configurations (FOR UPDATE), matching ApplicationDAO.
+            if (configuration.isAutoUpdate()) {
+                lockApplications(configuration.getApplications());
+            }
             this.mapper.insertConfiguration(configuration);
             insertApplications(configuration);
             if (configuration.isAutoUpdate()) {
@@ -183,6 +188,22 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                 this.mapper.insertConfigurationFiles(configuration.getId(), files);
             }
         });
+    }
+
+    private void lockApplications(List<Application> applications) {
+        if (applications == null || applications.isEmpty()) {
+            return;
+        }
+        List<Integer> appIds = applications.stream()
+                .filter(Objects::nonNull)
+                .map(Application::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .collect(Collectors.toList());
+        if (!appIds.isEmpty()) {
+            this.applicationMapper.lockApplicationsByIds(appIds);
+        }
     }
 
     private void insertApplications(Configuration configuration) {
@@ -217,6 +238,15 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                 config,
                 this.mapper::getConfigurationById,
                 configuration -> {
+                    // Lock order: applications (ORDER BY id, FOR SHARE) -> configurations (FOR UPDATE), matching ApplicationDAO.
+                    if (configuration.isAutoUpdate() || !configuration.isAutoUpdateSpecified()) {
+                        if (configuration.getApplications() != null) {
+                            lockApplications(configuration.getApplications());
+                        } else {
+                            this.applicationMapper.lockConfigurationApplications(configuration.getId());
+                        }
+                    }
+                    this.mapper.lockConfiguration(configuration.getId());
                     Configuration stored = this.mapper.getConfigurationById(configuration.getId());
                     if (!configuration.isAutoUpdateSpecified() && stored != null) {
                         configuration.setAutoUpdate(stored.isAutoUpdate());

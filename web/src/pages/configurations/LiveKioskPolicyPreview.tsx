@@ -1,4 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react';
+import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import { browserMeasure, KIOSK_FONT, launcherLayout } from '../../data/kioskLauncherLayout';
 import { DEFAULT_FOCAL, placement, toHex, type Box, type FitMode, type FocalPoint, type KioskColours } from '../../data/kioskScrim';
 import { iconLetter } from '../../data/kioskLabelLines';
@@ -10,9 +11,130 @@ import './LiveKioskPolicyPreview.css';
 type DeviceShape = 'phone' | 'tablet';
 type Orientation = 'portrait' | 'landscape';
 
-const SHAPES: Record<DeviceShape, { short: number; long: number; label: string }> = {
-  phone: { short: 360, long: 740, label: 'Phone' },
-  tablet: { short: 768, long: 1024, label: 'Tablet' },
+const previewMessages = defineMessages<
+  Record<
+    | 'phone'
+    | 'tablet'
+    | 'portrait'
+    | 'landscape'
+    | 'regionLabel'
+    | 'title'
+    | 'subtitle'
+    | 'hardwareLabel'
+    | 'rotate'
+    | 'volumeLocked'
+    | 'volumeUnlocked'
+    | 'powerLocked'
+    | 'powerUnlocked'
+    | 'wifi'
+    | 'pinnedFallbackLetter'
+    | 'pinnedSub'
+    | 'emptyGridHint'
+    | 'exitKiosk'
+    | 'captionTapExit'
+    | 'policyLauncher'
+    | 'policyEmptyGrid'
+    | 'policyExitPath'
+    | 'policyExitButtonPin'
+    | 'policyExitButton'
+    | 'policyExitTapPin'
+    | 'policyExitConsoleOnly'
+    | 'policyStatusBar'
+    | 'policyStatusShade'
+    | 'policyStatusNoShade'
+    | 'policyStatusHidden'
+    | 'policyNavigation'
+    | 'policyNavHomeRecents'
+    | 'policyNavHomeOnly'
+    | 'policyNavLocked'
+    | 'policyButtons'
+    | 'policyButtonsBoth'
+    | 'policyButtonsPower'
+    | 'policyButtonsVolume'
+    | 'policyButtonsUnlocked'
+    | 'policyLockScreen'
+    | 'policyAllowed'
+    | 'policySuppressed'
+    | 'restrictionsTitle'
+    | 'restrictionSafeBoot'
+    | 'restrictionFactoryReset'
+    | 'restrictionScreenshots'
+    | 'restrictionCamera'
+    | 'restrictionUsb'
+    | 'restrictionWifi'
+    | 'restrictionBluetooth',
+    NoMessageValues
+  > & {
+    policyPinned: { app: string };
+    policyGridCount: { count: number };
+  }
+>({
+  phone: { id: 'configs.livePreview.shape.phone', defaultMessage: 'Phone' },
+  tablet: { id: 'configs.livePreview.shape.tablet', defaultMessage: 'Tablet' },
+  portrait: { id: 'configs.livePreview.orientation.portrait', defaultMessage: 'portrait' },
+  landscape: { id: 'configs.livePreview.orientation.landscape', defaultMessage: 'landscape' },
+  regionLabel: { id: 'configs.livePreview.label', defaultMessage: 'Live kiosk and policy preview' },
+  title: { id: 'configs.livePreview.title', defaultMessage: 'Live device preview' },
+  subtitle: {
+    id: 'configs.livePreview.subtitle',
+    defaultMessage: 'Updates in real time as you toggle kiosk rules, colors, and restrictions.',
+  },
+  hardwareLabel: { id: 'configs.livePreview.hardwareLabel', defaultMessage: 'Preview hardware' },
+  rotate: { id: 'configs.livePreview.rotate', defaultMessage: 'Rotate' },
+  volumeLocked: { id: 'configs.livePreview.hw.volumeLocked', defaultMessage: 'Volume buttons locked' },
+  volumeUnlocked: { id: 'configs.livePreview.hw.volumeUnlocked', defaultMessage: 'Volume buttons unlocked' },
+  powerLocked: { id: 'configs.livePreview.hw.powerLocked', defaultMessage: 'Power menu locked' },
+  powerUnlocked: { id: 'configs.livePreview.hw.powerUnlocked', defaultMessage: 'Power menu unlocked' },
+  wifi: { id: 'configs.livePreview.statusBar.wifi', defaultMessage: 'Wi-Fi' },
+  pinnedFallbackLetter: { id: 'configs.livePreview.pinned.fallbackLetter', defaultMessage: 'A' },
+  pinnedSub: { id: 'configs.livePreview.pinned.sub', defaultMessage: 'Pinned full-screen' },
+  emptyGridHint: {
+    id: 'configs.livePreview.emptyGridHint',
+    defaultMessage: 'Assign apps to populate kiosk launcher',
+  },
+  exitKiosk: { id: 'configs.livePreview.exitKiosk', defaultMessage: 'Exit kiosk' },
+  captionTapExit: { id: 'configs.livePreview.caption.tapExit', defaultMessage: ' · 7-tap top-right to exit' },
+  policyLauncher: { id: 'configs.livePreview.policy.launcher', defaultMessage: 'Launcher' },
+  policyPinned: { id: 'configs.livePreview.policy.pinned', defaultMessage: 'Pinned: {app}' },
+  policyGridCount: {
+    id: 'configs.livePreview.policy.gridCount',
+    defaultMessage: '{count, plural, one {# app} other {# apps}} in grid',
+  },
+  policyEmptyGrid: { id: 'configs.livePreview.policy.emptyGrid', defaultMessage: 'Empty grid' },
+  policyExitPath: { id: 'configs.livePreview.policy.exitPath', defaultMessage: 'Exit path' },
+  policyExitButtonPin: { id: 'configs.livePreview.policy.exitButtonPin', defaultMessage: 'Button + PIN' },
+  policyExitButton: { id: 'configs.livePreview.policy.exitButton', defaultMessage: 'Visible button' },
+  policyExitTapPin: { id: 'configs.livePreview.policy.exitTapPin', defaultMessage: '7-tap + PIN' },
+  policyExitConsoleOnly: { id: 'configs.livePreview.policy.exitConsoleOnly', defaultMessage: 'Console only' },
+  policyStatusBar: { id: 'configs.livePreview.policy.statusBar', defaultMessage: 'Status bar' },
+  policyStatusShade: { id: 'configs.livePreview.policy.statusShade', defaultMessage: 'Shown + shade' },
+  policyStatusNoShade: { id: 'configs.livePreview.policy.statusNoShade', defaultMessage: 'Shown, shade off' },
+  policyStatusHidden: { id: 'configs.livePreview.policy.statusHidden', defaultMessage: 'Hidden' },
+  policyNavigation: { id: 'configs.livePreview.policy.navigation', defaultMessage: 'Navigation' },
+  policyNavHomeRecents: { id: 'configs.livePreview.policy.navHomeRecents', defaultMessage: 'Home + Recents' },
+  policyNavHomeOnly: { id: 'configs.livePreview.policy.navHomeOnly', defaultMessage: 'Home only' },
+  policyNavLocked: { id: 'configs.livePreview.policy.navLocked', defaultMessage: 'Locked' },
+  policyButtons: { id: 'configs.livePreview.policy.buttons', defaultMessage: 'Buttons' },
+  policyButtonsBoth: { id: 'configs.livePreview.policy.buttonsBoth', defaultMessage: 'Power & Vol locked' },
+  policyButtonsPower: { id: 'configs.livePreview.policy.buttonsPower', defaultMessage: 'Power locked' },
+  policyButtonsVolume: { id: 'configs.livePreview.policy.buttonsVolume', defaultMessage: 'Volume muted' },
+  policyButtonsUnlocked: { id: 'configs.livePreview.policy.buttonsUnlocked', defaultMessage: 'Unlocked' },
+  policyLockScreen: { id: 'configs.livePreview.policy.lockScreen', defaultMessage: 'Lock screen' },
+  policyAllowed: { id: 'configs.livePreview.policy.allowed', defaultMessage: 'Allowed' },
+  policySuppressed: { id: 'configs.livePreview.policy.suppressed', defaultMessage: 'Suppressed' },
+  restrictionsTitle: { id: 'configs.livePreview.restrictions.title', defaultMessage: 'Active device restrictions' },
+  restrictionSafeBoot: { id: 'configs.livePreview.restrictions.safeBoot', defaultMessage: 'Safe Mode blocked' },
+  restrictionFactoryReset: { id: 'configs.livePreview.restrictions.factoryReset', defaultMessage: 'Factory reset blocked' },
+  restrictionScreenshots: { id: 'configs.livePreview.restrictions.screenshots', defaultMessage: 'Screenshots blocked' },
+  restrictionCamera: { id: 'configs.livePreview.restrictions.camera', defaultMessage: 'Camera blocked' },
+  restrictionUsb: { id: 'configs.livePreview.restrictions.usb', defaultMessage: 'USB blocked' },
+  restrictionWifi: { id: 'configs.livePreview.restrictions.wifi', defaultMessage: 'Wi-Fi settings locked' },
+  restrictionBluetooth: { id: 'configs.livePreview.restrictions.bluetooth', defaultMessage: 'Bluetooth blocked' },
+});
+
+const SHAPES: Record<DeviceShape, { short: number; long: number }> = {
+  phone: { short: 360, long: 740 },
+  tablet: { short: 768, long: 1024 },
 };
 
 const HARDWARE_VARS = {
@@ -54,6 +176,7 @@ interface PolicyBadge {
  * grid, exit button, background color/image) beside a real-time enforced policy posture summary.
  */
 export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image }: LiveKioskPolicyPreviewProps) {
+  const intl = useIntl();
   const [shape, setShape] = useState<DeviceShape>('phone');
   const [orientation, setOrientation] = useState<Orientation>('portrait');
 
@@ -104,82 +227,124 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
     const items: PolicyBadge[] = [
       {
         key: 'mode',
-        label: 'Launcher',
-        state: isPinned ? `Pinned: ${pinned}` : appNames.length ? `${appNames.length} app${appNames.length === 1 ? '' : 's'} in grid` : 'Empty grid',
+        label: intl.formatMessage(previewMessages.policyLauncher),
+        state: isPinned
+          ? intl.formatMessage(previewMessages.policyPinned, { app: pinned })
+          : appNames.length
+            ? intl.formatMessage(previewMessages.policyGridCount, { count: appNames.length })
+            : intl.formatMessage(previewMessages.policyEmptyGrid),
         tone: 'neutral',
       },
       {
         key: 'exit',
-        label: 'Exit path',
-        state: exitVisible ? (hasPin ? 'Button + PIN' : 'Visible button') : hasPin ? '7-tap + PIN' : 'Console only',
+        label: intl.formatMessage(previewMessages.policyExitPath),
+        state: intl.formatMessage(
+          exitVisible
+            ? hasPin
+              ? previewMessages.policyExitButtonPin
+              : previewMessages.policyExitButton
+            : hasPin
+              ? previewMessages.policyExitTapPin
+              : previewMessages.policyExitConsoleOnly,
+        ),
         tone: exitVisible ? 'open' : 'locked',
       },
       {
         key: 'status',
-        label: 'Status bar',
-        state: systemInfo ? (notifications ? 'Shown + shade' : 'Shown, shade off') : 'Hidden',
+        label: intl.formatMessage(previewMessages.policyStatusBar),
+        state: intl.formatMessage(
+          systemInfo
+            ? notifications
+              ? previewMessages.policyStatusShade
+              : previewMessages.policyStatusNoShade
+            : previewMessages.policyStatusHidden,
+        ),
         tone: systemInfo ? 'open' : 'locked',
       },
       {
         key: 'nav',
-        label: 'Navigation',
-        state: homeAllowed ? (recentsAllowed ? 'Home + Recents' : 'Home only') : 'Locked',
+        label: intl.formatMessage(previewMessages.policyNavigation),
+        state: intl.formatMessage(
+          homeAllowed
+            ? recentsAllowed
+              ? previewMessages.policyNavHomeRecents
+              : previewMessages.policyNavHomeOnly
+            : previewMessages.policyNavLocked,
+        ),
         tone: homeAllowed ? 'open' : 'locked',
       },
       {
         key: 'hardware',
-        label: 'Buttons',
-        state:
+        label: intl.formatMessage(previewMessages.policyButtons),
+        state: intl.formatMessage(
           powerLocked && volumeLocked
-            ? 'Power & Vol locked'
+            ? previewMessages.policyButtonsBoth
             : powerLocked
-              ? 'Power locked'
+              ? previewMessages.policyButtonsPower
               : volumeLocked
-                ? 'Volume muted'
-                : 'Unlocked',
+                ? previewMessages.policyButtonsVolume
+                : previewMessages.policyButtonsUnlocked,
+        ),
         tone: powerLocked || volumeLocked ? 'locked' : 'open',
       },
       {
         key: 'lockscreen',
-        label: 'Lock screen',
-        state: keyguardAllowed ? 'Allowed' : 'Suppressed',
+        label: intl.formatMessage(previewMessages.policyLockScreen),
+        state: intl.formatMessage(keyguardAllowed ? previewMessages.policyAllowed : previewMessages.policySuppressed),
         tone: keyguardAllowed ? 'open' : 'locked',
       },
     ];
     return items;
-  }, [isPinned, pinned, appNames.length, exitVisible, hasPin, systemInfo, notifications, homeAllowed, recentsAllowed, powerLocked, volumeLocked, keyguardAllowed]);
+  }, [
+    intl,
+    isPinned,
+    pinned,
+    appNames.length,
+    exitVisible,
+    hasPin,
+    systemInfo,
+    notifications,
+    homeAllowed,
+    recentsAllowed,
+    powerLocked,
+    volumeLocked,
+    keyguardAllowed,
+  ]);
 
   const restrictions = useMemo(() => {
     const tags: string[] = [];
-    if (draft.disableSafeBoot !== false) tags.push('Safe Mode blocked');
-    if (draft.disableFactoryReset === true) tags.push('Factory reset blocked');
-    if (draft.disableScreenshots === true) tags.push('Screenshots blocked');
-    if (draft.camera === false) tags.push('Camera blocked');
-    if (draft.usbStorage === false) tags.push('USB blocked');
-    if (draft.wifi === false) tags.push('Wi-Fi settings locked');
-    if (draft.bluetooth === false) tags.push('Bluetooth blocked');
+    if (draft.disableSafeBoot !== false) tags.push(intl.formatMessage(previewMessages.restrictionSafeBoot));
+    if (draft.disableFactoryReset === true) tags.push(intl.formatMessage(previewMessages.restrictionFactoryReset));
+    if (draft.disableScreenshots === true) tags.push(intl.formatMessage(previewMessages.restrictionScreenshots));
+    if (draft.camera === false) tags.push(intl.formatMessage(previewMessages.restrictionCamera));
+    if (draft.usbStorage === false) tags.push(intl.formatMessage(previewMessages.restrictionUsb));
+    if (draft.wifi === false) tags.push(intl.formatMessage(previewMessages.restrictionWifi));
+    if (draft.bluetooth === false) tags.push(intl.formatMessage(previewMessages.restrictionBluetooth));
     return tags;
-  }, [draft]);
+  }, [draft, intl]);
 
   const statusH = Math.max(16, Math.round(24 * scale));
   const navH = Math.max(18, Math.round(32 * scale));
+  const shapeLabel = intl.formatMessage(shape === 'phone' ? previewMessages.phone : previewMessages.tablet);
+  const orientationLabel = intl.formatMessage(orientation === 'portrait' ? previewMessages.portrait : previewMessages.landscape);
+  const fallbackLetter = intl.formatMessage(previewMessages.pinnedFallbackLetter);
 
   return (
-    <div className="v2-lk" aria-label="Live kiosk and policy preview">
+    <div className="v2-lk" aria-label={intl.formatMessage(previewMessages.regionLabel)}>
       <div className="v2-lk__head">
         <div className="v2-lk__headtext">
-          <span className="v2-eyebrow">Live device preview</span>
-          <span className="v2-lk__sub">Updates in real time as you toggle kiosk rules, colors, and restrictions.</span>
+          <span className="v2-eyebrow">{intl.formatMessage(previewMessages.title)}</span>
+          <span className="v2-lk__sub">{intl.formatMessage(previewMessages.subtitle)}</span>
         </div>
         <div className="v2-lk__controls">
           <Segmented<DeviceShape>
-            aria-label="Preview hardware"
+            aria-label={intl.formatMessage(previewMessages.hardwareLabel)}
             size="sm"
             value={shape}
             onChange={setShape}
             options={[
-              { value: 'phone', label: 'Phone' },
-              { value: 'tablet', label: 'Tablet' },
+              { value: 'phone', label: intl.formatMessage(previewMessages.phone) },
+              { value: 'tablet', label: intl.formatMessage(previewMessages.tablet) },
             ]}
           />
           <Button
@@ -187,7 +352,7 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
             icon={<IconSync size={13} />}
             onClick={() => setOrientation((o) => (o === 'portrait' ? 'landscape' : 'portrait'))}
           >
-            Rotate
+            {intl.formatMessage(previewMessages.rotate)}
           </Button>
         </div>
       </div>
@@ -200,12 +365,12 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
               {/* Side hardware buttons reacting to kioskLockVolume & kioskLockButtons */}
               <span
                 className={cx('v2-lk__hwbtn v2-lk__hwbtn--vol', volumeLocked && 'is-locked')}
-                title={volumeLocked ? 'Volume buttons locked' : 'Volume buttons unlocked'}
+                title={intl.formatMessage(volumeLocked ? previewMessages.volumeLocked : previewMessages.volumeUnlocked)}
                 aria-hidden="true"
               />
               <span
                 className={cx('v2-lk__hwbtn v2-lk__hwbtn--pwr', powerLocked && 'is-locked')}
-                title={powerLocked ? 'Power menu locked' : 'Power menu unlocked'}
+                title={intl.formatMessage(powerLocked ? previewMessages.powerLocked : previewMessages.powerUnlocked)}
                 aria-hidden="true"
               />
 
@@ -220,7 +385,7 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
                     <span>9:41</span>
                     <span className="v2-lk__statusicons">
                       {notifications ? <span>●</span> : null}
-                      <span>Wi-Fi</span>
+                      <span>{intl.formatMessage(previewMessages.wifi)}</span>
                       <span>100%</span>
                     </span>
                   </div>
@@ -229,9 +394,9 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
                 {/* Pinned single-app mode OR launcher grid */}
                 {isPinned ? (
                   <div className="v2-lk__pinned">
-                    <span className="v2-lk__pinned-tile">{iconLetter(pinned ?? 'A') ?? 'A'}</span>
+                    <span className="v2-lk__pinned-tile">{iconLetter(pinned ?? fallbackLetter) ?? fallbackLetter}</span>
                     <span className="v2-lk__pinned-title">{pinned}</span>
-                    <span className="v2-lk__pinned-sub">Pinned full-screen</span>
+                    <span className="v2-lk__pinned-sub">{intl.formatMessage(previewMessages.pinnedSub)}</span>
                   </div>
                 ) : (
                   <div className="v2-lk__launcher">
@@ -246,7 +411,7 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
                       {layout.header.text}
                     </span>
                     {layout.cells.length === 0 ? (
-                      <span className="v2-lk__emptygrid">Assign apps to populate kiosk launcher</span>
+                      <span className="v2-lk__emptygrid">{intl.formatMessage(previewMessages.emptyGridHint)}</span>
                     ) : (
                       layout.cells.map((c, idx) => (
                         <span key={idx}>
@@ -282,7 +447,7 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
                           borderRadius: Math.max(5, 10 * scale),
                         }}
                       >
-                        Exit kiosk
+                        {intl.formatMessage(previewMessages.exitKiosk)}
                       </span>
                     ) : null}
                   </div>
@@ -300,8 +465,8 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
             </div>
           </div>
           <span className="v2-lk__caption">
-            {SHAPES[shape].label} · {orientation}
-            {!exitVisible ? ' · 7-tap top-right to exit' : ''}
+            {shapeLabel} · {orientationLabel}
+            {!exitVisible ? intl.formatMessage(previewMessages.captionTapExit) : ''}
           </span>
         </div>
 
@@ -321,7 +486,7 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
 
           {restrictions.length > 0 ? (
             <div className="v2-lk__locks">
-              <span className="v2-lk__clabel">Active device restrictions</span>
+              <span className="v2-lk__clabel">{intl.formatMessage(previewMessages.restrictionsTitle)}</span>
               <div className="v2-lk__tags">
                 {restrictions.map((r) => (
                   <span key={r} className="v2-lk__tag">

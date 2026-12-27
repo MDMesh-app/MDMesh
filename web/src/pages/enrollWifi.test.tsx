@@ -33,13 +33,13 @@ describe('Enroll: a Wi-Fi that stays out of the code', () => {
 
     fireEvent.change(password, { target: { value: 'long-enough-1' } });
     await waitFor(() => expect(password.getAttribute('aria-describedby')).toBeNull(), LOAD);
-    // The same live region now carries the warning that the password is in the code.
+    // The same live region now carries the note that the password is in the code.
     expect(document.getElementById('v2-enroll-wifi-issue')).toBeNull();
-    expect(main.getByText(/The Wi-Fi password is written into the QR code/).closest('[role="status"]')).not.toBeNull();
+    expect(main.getByText(/The password is written into the QR code/).closest('[role="status"]')).not.toBeNull();
     await settled();
   });
 
-  it('keeps the live region in the tree while it is empty, so Open → WPA is read out', async () => {
+  it('keeps the live region in the tree while Open is chosen, so Open → WPA is read out', async () => {
     stubApi((path: string, init?: RequestInit): unknown => {
       const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
       if (p === '/configurations/search') return [];
@@ -52,10 +52,10 @@ describe('Enroll: a Wi-Fi that stays out of the code', () => {
     fireEvent.click(await main.findByRole('switch', { name: 'Join Wi-Fi during setup' }, LOAD));
     fireEvent.change(main.getByLabelText('Network name'), { target: { value: 'Office' } });
     chooseOption(main.getByLabelText('Security'), { value: 'NONE' });
-    // Open: nothing to say, but the region stays (an empty status node, not a removed one).
-    const region = main.getByText(/Changes here only affect this code/).previousElementSibling as HTMLElement;
-    await waitFor(() => expect(region.textContent).toBe(''), LOAD);
-    expect(region.getAttribute('role')).toBe('status');
+    // Open: no password warning, and the same live region stays in place with the scope note.
+    const region = main.getByText(/Changes here only affect this code/).closest('[role="status"]') as HTMLElement;
+    expect(region).not.toBeNull();
+    expect(region.textContent).not.toMatch(/Enter the Wi-Fi password/);
 
     chooseOption(main.getByLabelText('Security'), { value: 'WPA' });
     await waitFor(() => expect(region.textContent).toMatch(/Enter the Wi-Fi password/), LOAD);
@@ -64,7 +64,7 @@ describe('Enroll: a Wi-Fi that stays out of the code', () => {
     await settled();
   });
 
-  it('says on the Security field that WPA / WPA2 also joins a WPA2/WPA3 network', async () => {
+  it('says on the WPA / WPA2 option that it also joins WPA2/WPA3 networks', async () => {
     stubApi((path: string, init?: RequestInit): unknown => {
       const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
       if (p === '/configurations/search') return [];
@@ -74,9 +74,10 @@ describe('Enroll: a Wi-Fi that stays out of the code', () => {
     renderInConsole(<AppRoutes />, { path: '/enroll' });
     const main = within(await screen.findByRole('main', undefined, LOAD));
     fireEvent.click(await main.findByRole('switch', { name: 'Join Wi-Fi during setup' }, LOAD));
-    const ids = main.getByLabelText('Security').getAttribute('aria-describedby')?.split(' ') ?? [];
-    const help = ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-    expect(help).toMatch(/WPA \/ WPA2 also joins a WPA2\/WPA3 network, with WPA3 where the phone supports it/);
+    fireEvent.click(main.getByLabelText('Security'));
+    const wpa = await screen.findByRole('option', { name: /WPA \/ WPA2/ });
+    expect(wpa.textContent).toMatch(/Also joins WPA2\/WPA3 networks, with WPA3 where the phone supports it/);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     await settled();
   });
 

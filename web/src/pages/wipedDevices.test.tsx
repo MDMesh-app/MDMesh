@@ -308,7 +308,7 @@ describe('a wiped device’s page', () => {
         /^Wiped .+\. The device erased itself, so it no longer reports\. Delete it from Devices, or keep it for its history\.$/,
       );
       expect(within(notice as HTMLElement).getByRole('link', { name: 'Devices' }).getAttribute('href')).toBe('/devices?status=wiped');
-      for (const name of ['Sync now', 'Lock', 'More actions']) {
+      for (const name of ['Sync now', 'Lock']) {
         expect(actions.getByRole('button', { name }).hasAttribute('disabled')).toBe(true);
       }
       expect(posts(fetch, '/sync')).toHaveLength(0);

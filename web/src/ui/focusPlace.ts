@@ -32,8 +32,9 @@ export function placeOf(el: HTMLElement): FocusPlace {
   };
 }
 
-/** On the page and able to take focus: not removed, and not in a region switched off with `inert` (a closed bulk bar). */
-const usable = (el: Element | null): el is Element => !!el?.isConnected && !el.closest('[inert]');
+/** On the page and able to take focus: not removed, not disabled, and not in a region switched off with `inert`. */
+const usable = (el: Element | null): el is Element =>
+  !!el?.isConnected && !el.closest('[inert]') && !el.matches(':disabled');
 
 /** Page changes on their way (leavePage). */
 let leaving = 0;

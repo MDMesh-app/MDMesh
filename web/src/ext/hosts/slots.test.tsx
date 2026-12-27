@@ -91,18 +91,18 @@ describe('settings.section', () => {
     await main().findByRole('heading', { name: 'Appearance' });
     await settled();
     expect(navLinks()).toEqual([
-      ['Account', '#account'], ['Server', '#server'], ['Updates', '#updates'], ['Agent rollout', '#agent-rollout'],
-      ['Enrollment', '#enrollment'], ['Appearance', '#appearance'],
+      ['Account', '#account'], ['Users & roles', '#users'], ['Server', '#server'], ['Updates', '#updates'],
+      ['Agent rollout', '#agent-rollout'], ['Enrollment', '#enrollment'], ['Appearance', '#appearance'],
     ]);
-    expect(sectionIds()).toEqual(['account', 'server', 'updates', 'agent-rollout', 'enrollment', 'appearance']);
+    expect(sectionIds()).toEqual(['account', 'users', 'server', 'updates', 'agent-rollout', 'enrollment', 'appearance']);
     expect(document.getElementById('account')?.getAttribute('aria-labelledby')).toBe('account-title');
   });
 
   it('places an extension’s section and nav entry among core’s, under its own anchor', async () => {
     open('/settings');
     const card = await main().findByRole('heading', { name: 'Demo settings' });
-    expect(navLinks()[3]).toEqual(['Demo', '#x-demo-demo']);
-    expect(sectionIds().indexOf('x-demo-demo')).toBe(3);
+    expect(navLinks()[4]).toEqual(['Demo', '#x-demo-demo']);
+    expect(sectionIds().indexOf('x-demo-demo')).toBe(4);
     expect(card.id).toBe('x-demo-demo-title');
     expect(main().getByText('Anchored at #x-demo-demo')).toBeTruthy();
   });
@@ -169,12 +169,15 @@ describe('overview.card', () => {
     return rows;
   };
 
-  it('lays out core’s cards in their rows and columns as before without extensions', async () => {
+  it('lays out core’s cards in paired rows without extensions', async () => {
     open('/', { registry: registryOf() });
     await main().findByText('Configuration in sync');
     await settled();
     expect(statLabels()).toEqual(['Configuration in sync']);
-    expect(columns()).toEqual([[['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['v2-ov-cfg', 'v2-ov-srv']]]]);
+    expect(columns()).toEqual([
+      [['v2-ov-main', ['v2-ov-att']], ['v2-ov-aside', ['v2-ov-cfg']]],
+      [['v2-ov-main', ['v2-ov-act']], ['v2-ov-aside', ['v2-ov-srv']]],
+    ]);
   });
 
   it('stacks an aside card under the core card ahead of it, and places a stat tile among core’s', async () => {
@@ -183,7 +186,10 @@ describe('overview.card', () => {
     await main().findByText('Demo stat');
     await settled();
     expect(statLabels()).toEqual(['Configuration in sync', 'Demo stat']);
-    expect(columns()[0]).toEqual([['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['v2-ov-cfg', 'Demo card', 'v2-ov-srv']]]);
+    expect(columns()).toEqual([
+      [['v2-ov-main', ['v2-ov-att']], ['v2-ov-aside', ['v2-ov-cfg', 'Demo card']]],
+      [['v2-ov-main', ['v2-ov-act']], ['v2-ov-aside', ['v2-ov-srv']]],
+    ]);
   });
 
   it('keeps By configuration’s column width when an extension aside heads that column', async () => {
@@ -193,7 +199,10 @@ describe('overview.card', () => {
     open('/', { registry: registryOf(ahead) });
     await main().findByRole('heading', { name: 'Demo card' });
     await settled();
-    expect(columns()[0]).toEqual([['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['Demo card', 'v2-ov-cfg', 'v2-ov-srv']]]);
+    expect(columns()).toEqual([
+      [['v2-ov-main', ['v2-ov-att']], ['v2-ov-aside', ['Demo card', 'v2-ov-cfg']]],
+      [['v2-ov-main', ['v2-ov-act']], ['v2-ov-aside', ['v2-ov-srv']]],
+    ]);
   });
 
   it('keeps the fleet summary above Needs attention while a device needs it', async () => {
@@ -210,7 +219,10 @@ describe('overview.card', () => {
     const attention = document.querySelector('[aria-labelledby="v2-ov-att"]')!;
     const fleet = document.getElementById('v2-ov-fleet')!;
     expect(fleet.compareDocumentPosition(attention) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(columns()).toEqual([[['v2-ov-main', ['v2-ov-att', 'v2-ov-act']], ['v2-ov-aside', ['v2-ov-cfg', 'v2-ov-srv']]]]);
+    expect(columns()).toEqual([
+      [['v2-ov-main', ['v2-ov-att']], ['v2-ov-aside', ['v2-ov-cfg']]],
+      [['v2-ov-main', ['v2-ov-act']], ['v2-ov-aside', ['v2-ov-srv']]],
+    ]);
   });
 
   it('drops a core card when it leaves the registry', async () => {

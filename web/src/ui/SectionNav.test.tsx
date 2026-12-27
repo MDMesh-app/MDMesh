@@ -47,12 +47,14 @@ function renderNav() {
       </div>
     </MemoryRouter>,
   );
+  const menuEl = container.querySelector('.v2-secnav')!;
   const [other, current] = [...container.querySelectorAll('.v2-secnav__item')];
   return {
     layout: getComputedStyle(container.querySelector('.v2-seclayout')!),
     rail: getComputedStyle(container.querySelector('.v2-seclayout__nav')!),
     content: getComputedStyle(container.querySelector('.v2-seclayout__content')!),
-    menu: getComputedStyle(container.querySelector('.v2-secnav')!),
+    menu: getComputedStyle(menuEl),
+    indicator: getComputedStyle(menuEl, '::before'),
     other: getComputedStyle(other),
     current: getComputedStyle(current),
     underline: getComputedStyle(current, '::after'),
@@ -65,8 +67,8 @@ describe('SectionNav look', () => {
     const { rail, menu } = renderNav();
     expect(rail.marginLeft).toBe('-24px');
     expect(rail.flexBasis).toBe('160px');
-    // The rail draws no line of its own.
-    expect([menu.borderRightStyle, menu.borderBottomStyle, menu.borderLeftStyle]).toEqual(['none', 'none', 'none']);
+    // The rail keeps a soft hairline on its left edge and no border on its right or bottom.
+    expect([menu.borderRightStyle, menu.borderBottomStyle, menu.borderLeftStyle]).toEqual(['none', 'none', 'solid']);
   });
 
   it('keeps the rail beside the content at every width above the line menu, so it never wraps over it', () => {
@@ -81,19 +83,23 @@ describe('SectionNav look', () => {
     expect(content.flexBasis).toBe('100%');
   });
 
-  it('marks the current section with an ink bar on its left edge, not a fill', () => {
+  it('marks the current section with a gliding ink bar on its left edge, not a fill', () => {
     applyAt(1440);
-    const { current, other } = renderNav();
-    expect([current.borderLeftWidth, current.borderLeftStyle, current.borderLeftColor]).toEqual(['2px', 'solid', 'rgb(1, 2, 3)']);
+    const { indicator, current, other } = renderNav();
+    expect([indicator.content, indicator.width, indicator.backgroundColor, indicator.opacity]).toEqual([
+      '""', '2px', 'rgb(1, 2, 3)', '1',
+    ]);
     expect(current.backgroundColor).toBe('rgba(0, 0, 0, 0)');
     expect([other.borderLeftWidth, other.borderLeftColor]).toEqual(['2px', 'rgba(0, 0, 0, 0)']);
   });
 
   it('is a line menu on a phone: no bar, the current item underlined in ink over the menu’s line', () => {
     applyAt(390);
-    const { menu, current, underline } = renderNav();
+    const { menu, indicator, current } = renderNav();
     expect([menu.borderBottomWidth, menu.borderBottomStyle, menu.borderBottomColor]).toEqual(['1px', 'solid', 'rgb(4, 5, 6)']);
     expect(current.borderLeftWidth).toBe('0px');
-    expect([underline.content, underline.height, underline.backgroundColor]).toEqual(['""', '2px', 'rgb(1, 2, 3)']);
+    expect([indicator.content, indicator.height, indicator.backgroundColor, indicator.opacity]).toEqual([
+      '""', '2px', 'rgb(1, 2, 3)', '1',
+    ]);
   });
 });

@@ -83,7 +83,7 @@ function lucide(defaultSize: number, body: ReactNode, grid = 16, extra: SVGProps
         {...rest}
         strokeWidth={onLucideGrid(rest.strokeWidth, grid)}
         style={rest.style?.strokeWidth === undefined ? rest.style : { ...rest.style, strokeWidth: onLucideGrid(rest.style.strokeWidth, grid) }}
-        className={cx(own && 'v2-icon', extra.className, rest.className)}
+        className={cx(own && 'v2-icon', own && extra.className, rest.className)}
       >
         {body}
       </svg>

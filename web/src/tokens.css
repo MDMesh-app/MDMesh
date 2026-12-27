@@ -55,8 +55,8 @@
   --border-float: rgba(15, 23, 42, 0.12); /* crisp outer edge on dropdowns, popovers, command palette, drawers */
   --border-strong: #d6dae1; /* outline tags */
   --line-soft: #eef0f3; /* dividers inside one surface, bar tracks (opaque, so a bar is 3:1 on any ground) */
-  --input-border: rgba(15, 23, 42, 0.24); /* engineered slate edge on inputs, selects, checkboxes */
-  --input-border-hover: rgba(15, 23, 42, 0.42);
+  --input-border: #828996; /* text inputs, selects, checkboxes: 3:1 on white, --app and --surface-2 (1.4.11) */
+  --input-border-hover: #5b6474;
   --control-border: var(--input-border);
   --focus-halo: 0 0 0 3px rgba(19, 145, 90, 0.16);
   --focus-soft: rgba(19, 145, 90, 0.1);
@@ -121,8 +121,8 @@
   /* ---- controls ---- */
   --switch-on: var(--ink);
   --switch-on-knob: #ffffff;
-  --switch-off: #9aa3b2; /* a crisp filled track */
-  --switch-off-hover: #7f899b;
+  --switch-off: var(--input-border); /* a filled 3:1 track */
+  --switch-off-hover: #6d7585;
   --switch-off-knob: #ffffff;
   --switch-off-ring: var(--muted); /* no longer drawn (the off track is 3:1 itself); kept for extensions */
   --elev-switch-track: inset 0 1px 2px rgba(15, 23, 42, 0.16);
@@ -352,8 +352,8 @@
   --border-float: rgba(255, 255, 255, 0.13);
   --border-strong: #39404e;
   --line-soft: #21262f;
-  --input-border: rgba(255, 255, 255, 0.16);
-  --input-border-hover: rgba(255, 255, 255, 0.28);
+  --input-border: #6b7484;
+  --input-border-hover: #8b95a3;
   --focus-halo: 0 0 0 3px rgba(43, 185, 121, 0.22);
   --focus-soft: rgba(43, 185, 121, 0.14);
   --kbd-bg: #1c212c;
@@ -403,8 +403,8 @@
   --disabled-ink: #aeb6c1;
 
   --switch-on-knob: #111319;
-  --switch-off: #4a5364;
-  --switch-off-hover: #5c667a;
+  --switch-off: var(--input-border); /* the field edge: 3:1 on every ground a switch sits on */
+  --switch-off-hover: #7d8799;
   --switch-off-knob: #e3e7ed;
   --switch-off-ring: var(--muted);
   --elev-switch-track: inset 0 1px 2px rgba(0, 0, 0, 0.45);

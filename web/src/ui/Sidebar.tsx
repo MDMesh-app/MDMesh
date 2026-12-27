@@ -21,6 +21,7 @@ import {
   updateOffer,
 } from '../data/updateStatus';
 import { ExtensionBoundary } from '../ext/ExtensionBoundary';
+import { CORE_NAV_MESSAGES } from '../ext/core/nav';
 import { useContributions } from '../ext/useContributions';
 import { paths, UPDATES_HREF } from '../routes';
 import * as DM from '@radix-ui/react-dropdown-menu';
@@ -388,6 +389,10 @@ export function Sidebar({ onNavigate, id, className }: SidebarProps) {
               <ul role="list" className="v2-sidebar__group" aria-labelledby={labelId}>
                 {items.map((entry) => {
                   const { to, label, icon, badge } = entry.contribution;
+                  const text =
+                    entry.extension.core && entry.contribution.id in CORE_NAV_MESSAGES
+                      ? intl.formatMessage(CORE_NAV_MESSAGES[entry.contribution.id as keyof typeof CORE_NAV_MESSAGES])
+                      : label;
                   return (
                     <li key={entry.key}>
                       <NavLink
@@ -403,13 +408,13 @@ export function Sidebar({ onNavigate, id, className }: SidebarProps) {
                         </ExtensionBoundary>
                         {badge ? (
                           <>
-                            <span className="v2-navitem__label">{label}</span>
+                            <span className="v2-navitem__label">{text}</span>
                             <ExtensionBoundary entry={entry} fallback="none">
                               {createElement(badge)}
                             </ExtensionBoundary>
                           </>
                         ) : (
-                          label
+                          text
                         )}
                       </NavLink>
                     </li>

@@ -235,6 +235,7 @@ export declare const ORDER: Readonly<{
         configurations: 300;
         apps: 400;
         enroll: 500;
+        users: 550;
         settings: 600;
     }>;
     deviceTab: Readonly<{
@@ -346,6 +347,7 @@ export interface NavItemContribution extends Ordered {
     icon: ComponentType<IconProps>;
     to: string;
     badge?: ComponentType;
+    group?: 'fleet' | 'admin';
 }
 export interface RoutePageContribution extends Base {
     slot: 'route.page';
@@ -482,6 +484,7 @@ export declare const paths: {
     readonly configuration: (id: string | number) => string;
     readonly apps: '/apps';
     readonly enroll: '/enroll';
+    readonly users: '/users';
     readonly settings: '/settings';
     readonly login: '/login';
     readonly setPassword: '/set-password';
@@ -557,6 +560,7 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
     size?: IconButtonSize;
     tone?: 'default' | 'strong';
     filled?: boolean;
+    pending?: boolean;
     children: ReactNode;
 }
 export declare const IconButton: import("react").ForwardRefExoticComponent<IconButtonProps & import("react").RefAttributes<HTMLButtonElement>>;
@@ -586,10 +590,11 @@ export interface CardHeaderProps {
     inset?: boolean;
     size?: 16 | 17 | 18;
     number?: number;
+    of?: number;
     spacing?: 0 | 6 | 8 | 10 | 12;
     className?: string;
 }
-export declare function CardHeader({ title, titleId, subtitle, actions, level, inset, size: _size, spacing, number, className, }: CardHeaderProps): import("react").JSX.Element;
+export declare function CardHeader({ title, titleId, subtitle, actions, level, inset, size: _size, spacing, number, of, className, }: CardHeaderProps): import("react").JSX.Element;
 export declare function Notice({ tone, icon, title, children, action, className, 'aria-label': ariaLabel, }: {
     tone?: 'warn' | 'alert' | 'ok' | 'idle';
     icon: ReactNode;
@@ -1034,9 +1039,10 @@ export interface TableProps<Row> {
     };
     empty?: ReactNode;
     onRowClick?: (row: Row, event: MouseEvent<HTMLTableRowElement>) => void;
+    activeRowKey?: Key | null;
     className?: string;
 }
-export declare function Table<Row>({ columns, rows, rowKey, edge, minWidth, headless, rowPad, selection, sort, empty, onRowClick, className, ...aria }: TableProps<Row>): import("react").JSX.Element;
+export declare function Table<Row>({ columns, rows, rowKey, edge, minWidth, headless, rowPad, selection, sort, empty, onRowClick, activeRowKey, className, ...aria }: TableProps<Row>): import("react").JSX.Element;
 
 // ---- ui/Tabs ----
 export interface TabItem<K extends string> {

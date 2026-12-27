@@ -142,6 +142,14 @@ const messages = defineMessages<{
   show: NoMessageValues;
   stateChecking: NoMessageValues;
   stateNotChecked: NoMessageValues;
+  savedViews: NoMessageValues;
+  views: NoMessageValues;
+  resetView: NoMessageValues;
+  removeView: { name: string };
+  saveCurrentFilter: NoMessageValues;
+  nameThisView: NoMessageValues;
+  applyFilterFirst: NoMessageValues;
+  saveView: NoMessageValues;
 }>({
   reversed: { id: 'devices.sort.reversed', defaultMessage: '{sort}, reversed' },
   otherColumn: { id: 'devices.sort.otherColumn', defaultMessage: 'Another column' },
@@ -156,6 +164,14 @@ const messages = defineMessages<{
   show: { id: 'devices.check.show', defaultMessage: 'Show' },
   stateChecking: { id: 'devices.state.checking', defaultMessage: 'Checking' },
   stateNotChecked: { id: 'devices.state.notChecked', defaultMessage: 'Not checked' },
+  savedViews: { id: 'devices.views.title', defaultMessage: 'Saved views' },
+  views: { id: 'devices.views.button', defaultMessage: 'Views' },
+  resetView: { id: 'devices.views.reset', defaultMessage: 'Reset' },
+  removeView: { id: 'devices.views.remove', defaultMessage: 'Remove view {name}' },
+  saveCurrentFilter: { id: 'devices.views.saveHeading', defaultMessage: 'Save current filter' },
+  nameThisView: { id: 'devices.views.namePlaceholder', defaultMessage: 'Name this view' },
+  applyFilterFirst: { id: 'devices.views.applyFirstPlaceholder', defaultMessage: 'Apply a filter first' },
+  saveView: { id: 'devices.views.save', defaultMessage: 'Save' },
 });
 /** Table and cards: needs attention first, then the most recently seen. */
 const DEFAULT_SORT: Sort = { key: 'attention', dir: SORT_DEFAULT_DIR.attention };
@@ -250,7 +266,7 @@ export function DevicesPage() {
   const { views: fleetViews, saveView, removeView } = useFleetViews();
   const [saveViewName, setSaveViewName] = useState('');
   const [viewsOpen, setViewsOpen] = useState(false);
-  const batteryLevels = useFleetBattery(devices);
+  const batteryLevels = useFleetBattery(devices, viewsOpen || lowBatteryOnly);
   // ?config=<id> or ?config=none (Unassigned); the Configurations page links here with it.
   const configFilter = params.get('config') ?? 'all';
   const setConfigFilter = (v: string) =>
@@ -1271,22 +1287,22 @@ export function DevicesPage() {
         </Popover>
         {!noDevices ? (
           <Popover
-            label="Saved views"
+            label={intl.formatMessage(messages.savedViews)}
             align="start"
             open={viewsOpen}
             onOpenChange={setViewsOpen}
             trigger={
               <Button icon={<IconLibrary size={15} />}>
                 {activeViewId && activeViewId !== 'builtin:all'
-                  ? fleetViews.find((v) => v.id === activeViewId)?.name ?? 'Views'
-                  : 'Views'}
+                  ? fleetViews.find((v) => v.id === activeViewId)?.name ?? intl.formatMessage(messages.views)
+                  : intl.formatMessage(messages.views)}
                 <IconChevronDown size={13} />
               </Button>
             }
           >
             <div className="v2-viewsmenu">
               <div className="v2-viewsmenu__head">
-                <span className="v2-eyebrow">Saved views</span>
+                <span className="v2-eyebrow">{intl.formatMessage(messages.savedViews)}</span>
                 {filtersActive ? (
                   <button
                     type="button"
@@ -1296,7 +1312,7 @@ export function DevicesPage() {
                       setViewsOpen(false);
                     }}
                   >
-                    Reset
+                    {intl.formatMessage(messages.resetView)}
                   </button>
                 ) : null}
               </div>
@@ -1326,7 +1342,7 @@ export function DevicesPage() {
                         <button
                           type="button"
                           className="v2-viewsmenu__del"
-                          aria-label={`Remove view ${v.name}`}
+                          aria-label={intl.formatMessage(messages.removeView, { name: v.name })}
                           onClick={() => removeView(v.id)}
                         >
                           <IconClose size={12} />
@@ -1337,7 +1353,7 @@ export function DevicesPage() {
                 })}
               </ul>
               <div className="v2-viewsmenu__save">
-                <span className="v2-eyebrow">Save current filter</span>
+                <span className="v2-eyebrow">{intl.formatMessage(messages.saveCurrentFilter)}</span>
                 <form
                   className="v2-viewsmenu__saveform"
                   onSubmit={(e) => {
@@ -1351,7 +1367,7 @@ export function DevicesPage() {
                     size="sm"
                     value={saveViewName}
                     onChange={(e) => setSaveViewName(e.target.value)}
-                    placeholder={filtersActive ? 'Name this view…' : 'Apply a filter first…'}
+                    placeholder={intl.formatMessage(filtersActive ? messages.nameThisView : messages.applyFilterFirst)}
                     disabled={!filtersActive}
                   />
                   <Button
@@ -1360,7 +1376,7 @@ export function DevicesPage() {
                     type="submit"
                     disabled={!filtersActive || !saveViewName.trim()}
                   >
-                    Save
+                    {intl.formatMessage(messages.saveView)}
                   </Button>
                 </form>
               </div>

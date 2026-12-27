@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { defineMessages, useIntl, type IntlShape, type MessageDescriptor, type NoMessageValues } from 'react-intl';
 import { Link } from 'react-router';
 import {
   getDeviceState,
@@ -68,23 +69,181 @@ interface StreamItem {
   local?: boolean;
 }
 
-const COMMAND_LABELS: Record<string, string> = {
-  'device.sync': 'Sync configuration',
-  'device.lock': 'Lock screen',
-  'device.reboot': 'Reboot device',
-  'device.ring': 'Ring device',
-  'device.ringStop': 'Stop ringing',
-  'device.powerMode': 'Connection mode',
-  'device.locationMode': 'Location mode',
-  'config.apply': 'Apply configuration',
-  'app.install': 'Install app',
-  'app.uninstall': 'Uninstall app',
-  'kiosk.enter': 'Enter kiosk',
-  'kiosk.exit': 'Exit kiosk',
+const inspectorMessages = defineMessages<
+  Record<
+    | 'cmdSync'
+    | 'cmdLock'
+    | 'cmdReboot'
+    | 'cmdRing'
+    | 'cmdRingStop'
+    | 'cmdPowerMode'
+    | 'cmdLocationMode'
+    | 'cmdConfigApply'
+    | 'cmdAppInstall'
+    | 'cmdAppUninstall'
+    | 'cmdKioskEnter'
+    | 'cmdKioskExit'
+    | 'stateDone'
+    | 'stateFailed'
+    | 'stateDelivered'
+    | 'stateQueued'
+    | 'stateExpired'
+    | 'syncNextCheckIn'
+    | 'syncWakeLive'
+    | 'unassigned'
+    | 'undoFailed'
+    | 'changeFailed'
+    | 'prevDevice'
+    | 'nextDevice'
+    | 'close'
+    | 'seenPrefix'
+    | 'vitalsLabel'
+    | 'battery'
+    | 'charging'
+    | 'android'
+    | 'hardware'
+    | 'kioskUnit'
+    | 'agentIp'
+    | 'configuration'
+    | 'editPolicy'
+    | 'deviceConfigLabel'
+    | 'quickActions'
+    | 'syncing'
+    | 'syncNow'
+    | 'ringing'
+    | 'ring'
+    | 'lock'
+    | 'reboot'
+    | 'cancel'
+    | 'lockNow'
+    | 'rebootNow'
+    | 'commandStreamLabel'
+    | 'commandStreamTitle'
+    | 'updating'
+    | 'loadingCommands'
+    | 'noRecentCommands'
+    | 'openFullPage',
+    NoMessageValues
+  > & {
+    waitingCapability: { capability: string };
+    actionFailed: { action: string };
+    configNumberFallback: { id: number };
+    movedTitle: { number: string; name: string };
+    movedDetail: { name: string };
+    restoredTitle: { number: string };
+    restoredDetail: { name: string };
+    assignedTitle: { name: string };
+    assignedDetail: { number: string };
+    inspectLabel: { title: string };
+    agentVersion: { version: string };
+    confirmLock: { number: string };
+    confirmReboot: { number: string };
+  }
+>({
+  cmdSync: { id: 'ui.deviceInspector.cmd.sync', defaultMessage: 'Sync configuration' },
+  cmdLock: { id: 'ui.deviceInspector.cmd.lock', defaultMessage: 'Lock screen' },
+  cmdReboot: { id: 'ui.deviceInspector.cmd.reboot', defaultMessage: 'Reboot device' },
+  cmdRing: { id: 'ui.deviceInspector.cmd.ring', defaultMessage: 'Ring device' },
+  cmdRingStop: { id: 'ui.deviceInspector.cmd.ringStop', defaultMessage: 'Stop ringing' },
+  cmdPowerMode: { id: 'ui.deviceInspector.cmd.powerMode', defaultMessage: 'Connection mode' },
+  cmdLocationMode: { id: 'ui.deviceInspector.cmd.locationMode', defaultMessage: 'Location mode' },
+  cmdConfigApply: { id: 'ui.deviceInspector.cmd.configApply', defaultMessage: 'Apply configuration' },
+  cmdAppInstall: { id: 'ui.deviceInspector.cmd.appInstall', defaultMessage: 'Install app' },
+  cmdAppUninstall: { id: 'ui.deviceInspector.cmd.appUninstall', defaultMessage: 'Uninstall app' },
+  cmdKioskEnter: { id: 'ui.deviceInspector.cmd.kioskEnter', defaultMessage: 'Enter kiosk' },
+  cmdKioskExit: { id: 'ui.deviceInspector.cmd.kioskExit', defaultMessage: 'Exit kiosk' },
+  stateDone: { id: 'ui.deviceInspector.state.done', defaultMessage: 'Done' },
+  stateFailed: { id: 'ui.deviceInspector.state.failed', defaultMessage: 'Failed' },
+  stateDelivered: { id: 'ui.deviceInspector.state.delivered', defaultMessage: 'Delivered' },
+  stateQueued: { id: 'ui.deviceInspector.state.queued', defaultMessage: 'Queued' },
+  stateExpired: { id: 'ui.deviceInspector.state.expired', defaultMessage: 'Expired' },
+  syncNextCheckIn: { id: 'ui.deviceInspector.sync.nextCheckIn', defaultMessage: 'Will apply at next check-in.' },
+  syncWakeLive: { id: 'ui.deviceInspector.sync.wakeLive', defaultMessage: 'Wake delivered to live connection.' },
+  waitingCapability: { id: 'ui.deviceInspector.cmd.waitingCapability', defaultMessage: 'Waiting for capability {capability}' },
+  actionFailed: { id: 'ui.deviceInspector.cmd.failed', defaultMessage: '{action} failed' },
+  configNumberFallback: { id: 'ui.deviceInspector.config.numberFallback', defaultMessage: 'Configuration #{id}' },
+  unassigned: { id: 'ui.deviceInspector.config.unassigned', defaultMessage: 'Unassigned' },
+  movedTitle: { id: 'ui.deviceInspector.config.movedTitle', defaultMessage: 'Moved {number} to {name}' },
+  movedDetail: { id: 'ui.deviceInspector.config.movedDetail', defaultMessage: 'Previously on {name}' },
+  restoredTitle: { id: 'ui.deviceInspector.config.restoredTitle', defaultMessage: 'Restored {number}' },
+  restoredDetail: { id: 'ui.deviceInspector.config.restoredDetail', defaultMessage: 'Moved back to {name}.' },
+  undoFailed: { id: 'ui.deviceInspector.config.undoFailed', defaultMessage: 'Could not undo configuration change' },
+  assignedTitle: { id: 'ui.deviceInspector.config.assignedTitle', defaultMessage: 'Assigned {name}' },
+  assignedDetail: { id: 'ui.deviceInspector.config.assignedDetail', defaultMessage: 'Updated {number}.' },
+  changeFailed: { id: 'ui.deviceInspector.config.changeFailed', defaultMessage: 'Could not change configuration' },
+  inspectLabel: { id: 'ui.deviceInspector.label', defaultMessage: 'Inspect {title}' },
+  prevDevice: { id: 'ui.deviceInspector.prevDevice', defaultMessage: 'Previous device' },
+  nextDevice: { id: 'ui.deviceInspector.nextDevice', defaultMessage: 'Next device' },
+  close: { id: 'ui.deviceInspector.close', defaultMessage: 'Close inspector' },
+  seenPrefix: { id: 'ui.deviceInspector.seenPrefix', defaultMessage: 'Seen ' },
+  vitalsLabel: { id: 'ui.deviceInspector.vitals.label', defaultMessage: 'Device vitals' },
+  battery: { id: 'ui.deviceInspector.vitals.battery', defaultMessage: 'Battery' },
+  charging: { id: 'ui.deviceInspector.vitals.charging', defaultMessage: ' · Charging' },
+  android: { id: 'ui.deviceInspector.vitals.android', defaultMessage: 'Android' },
+  hardware: { id: 'ui.deviceInspector.vitals.hardware', defaultMessage: 'Hardware' },
+  kioskUnit: { id: 'ui.deviceInspector.vitals.kioskUnit', defaultMessage: 'Kiosk unit' },
+  agentIp: { id: 'ui.deviceInspector.vitals.agentIp', defaultMessage: 'Agent / IP' },
+  agentVersion: { id: 'ui.deviceInspector.vitals.agentVersion', defaultMessage: 'v{version}' },
+  configuration: { id: 'ui.deviceInspector.config.title', defaultMessage: 'Configuration' },
+  editPolicy: { id: 'ui.deviceInspector.config.editPolicy', defaultMessage: 'Edit policy ↗' },
+  deviceConfigLabel: { id: 'ui.deviceInspector.config.selectLabel', defaultMessage: 'Device configuration' },
+  quickActions: { id: 'ui.deviceInspector.actions.title', defaultMessage: 'Quick actions' },
+  syncing: { id: 'ui.deviceInspector.actions.syncing', defaultMessage: 'Syncing' },
+  syncNow: { id: 'ui.deviceInspector.actions.syncNow', defaultMessage: 'Sync now' },
+  ringing: { id: 'ui.deviceInspector.actions.ringing', defaultMessage: 'Ringing' },
+  ring: { id: 'ui.deviceInspector.actions.ring', defaultMessage: 'Ring' },
+  lock: { id: 'ui.deviceInspector.actions.lock', defaultMessage: 'Lock' },
+  reboot: { id: 'ui.deviceInspector.actions.reboot', defaultMessage: 'Reboot' },
+  confirmLock: {
+    id: 'ui.deviceInspector.actions.confirmLock',
+    defaultMessage: 'Lock {number}’s screen now?',
+    description: 'DESTRUCTIVE: confirmation prompt before locking a device screen',
+  },
+  confirmReboot: {
+    id: 'ui.deviceInspector.actions.confirmReboot',
+    defaultMessage: 'Restart {number}? It will be offline for ~1 minute.',
+    description: 'DESTRUCTIVE: confirmation prompt before rebooting a device',
+  },
+  cancel: { id: 'ui.deviceInspector.actions.cancel', defaultMessage: 'Cancel' },
+  lockNow: {
+    id: 'ui.deviceInspector.actions.lockNow',
+    defaultMessage: 'Lock now',
+    description: 'DESTRUCTIVE: confirm button to lock a device screen',
+  },
+  rebootNow: {
+    id: 'ui.deviceInspector.actions.rebootNow',
+    defaultMessage: 'Reboot now',
+    description: 'DESTRUCTIVE: confirm button to reboot a device',
+  },
+  commandStreamLabel: { id: 'ui.deviceInspector.stream.label', defaultMessage: 'Command stream' },
+  commandStreamTitle: { id: 'ui.deviceInspector.stream.title', defaultMessage: 'Live command stream' },
+  updating: { id: 'ui.deviceInspector.stream.updating', defaultMessage: 'Updating' },
+  loadingCommands: { id: 'ui.deviceInspector.stream.loading', defaultMessage: 'Loading recent commands' },
+  noRecentCommands: {
+    id: 'ui.deviceInspector.stream.empty',
+    defaultMessage: 'No recent commands queued for this device.',
+  },
+  openFullPage: { id: 'ui.deviceInspector.openFullPage', defaultMessage: 'Open full page ↗' },
+});
+
+const COMMAND_LABEL_MESSAGES: Record<string, MessageDescriptor> = {
+  'device.sync': inspectorMessages.cmdSync,
+  'device.lock': inspectorMessages.cmdLock,
+  'device.reboot': inspectorMessages.cmdReboot,
+  'device.ring': inspectorMessages.cmdRing,
+  'device.ringStop': inspectorMessages.cmdRingStop,
+  'device.powerMode': inspectorMessages.cmdPowerMode,
+  'device.locationMode': inspectorMessages.cmdLocationMode,
+  'config.apply': inspectorMessages.cmdConfigApply,
+  'app.install': inspectorMessages.cmdAppInstall,
+  'app.uninstall': inspectorMessages.cmdAppUninstall,
+  'kiosk.enter': inspectorMessages.cmdKioskEnter,
+  'kiosk.exit': inspectorMessages.cmdKioskExit,
 };
 
-function labelForCommand(type: string): string {
-  return COMMAND_LABELS[type] ?? type;
+function labelForCommand(intl: IntlShape, type: string): string {
+  const msg = COMMAND_LABEL_MESSAGES[type];
+  return msg ? intl.formatMessage(msg) : type;
 }
 
 function statusKindForCommand(status: string): StatusKind {
@@ -96,13 +255,15 @@ function statusKindForCommand(status: string): StatusKind {
   return 'pending';
 }
 
-function stateLabelForCommand(status: string): string {
+function stateLabelForCommand(intl: IntlShape, status: string): string {
   const s = status.toLowerCase();
-  if (s === 'done' || s === 'completed' || s === 'acked' || s === 'success') return 'Done';
-  if (s === 'failed' || s === 'error') return 'Failed';
-  if (s === 'delivered' || s === 'running') return 'Delivered';
-  if (s === 'queued' || s === 'pending') return 'Queued';
-  if (s === 'expired') return 'Expired';
+  if (s === 'done' || s === 'completed' || s === 'acked' || s === 'success') {
+    return intl.formatMessage(inspectorMessages.stateDone);
+  }
+  if (s === 'failed' || s === 'error') return intl.formatMessage(inspectorMessages.stateFailed);
+  if (s === 'delivered' || s === 'running') return intl.formatMessage(inspectorMessages.stateDelivered);
+  if (s === 'queued' || s === 'pending') return intl.formatMessage(inspectorMessages.stateQueued);
+  if (s === 'expired') return intl.formatMessage(inspectorMessages.stateExpired);
   return status;
 }
 
@@ -172,6 +333,7 @@ export function DeviceInspectorDrawer({
   onClose,
   onMutated,
 }: DeviceInspectorDrawerProps) {
+  const intl = useIntl();
   const isOpen = open ?? device !== null;
   const toast = useToast();
   const undo = useUndo();
@@ -304,7 +466,10 @@ export function DeviceInspectorDrawer({
     if (busyActionRef.current !== null || isSyncing) return;
     const reach = await triggerSync(device.number);
     if (!reach) return;
-    pushLocalCommand('device.sync', reach.connected === false ? 'Will apply at next check-in.' : 'Wake delivered to live connection.');
+    pushLocalCommand(
+      'device.sync',
+      intl.formatMessage(reach.connected === false ? inspectorMessages.syncNextCheckIn : inspectorMessages.syncWakeLive),
+    );
     void loadHistory(device.number);
   };
 
@@ -323,10 +488,19 @@ export function DeviceInspectorDrawer({
     try {
       const queued = await queueCommand(device.number, req);
       actionCooldownRef.current = Date.now() + 900;
-      pushLocalCommand(req.type, queued.missingCapability ? `Waiting for capability ${queued.missingCapability}` : undefined);
+      pushLocalCommand(
+        req.type,
+        queued.missingCapability
+          ? intl.formatMessage(inspectorMessages.waitingCapability, { capability: queued.missingCapability })
+          : undefined,
+      );
       void loadHistory(device.number);
     } catch (e) {
-      toast.push('err', `${labelForCommand(req.type)} failed`, apiErrorText(e));
+      toast.push(
+        'err',
+        intl.formatMessage(inspectorMessages.actionFailed, { action: labelForCommand(intl, req.type) }),
+        apiErrorText(e),
+      );
     } finally {
       busyActionRef.current = null;
       setBusyAction(null);
@@ -340,9 +514,13 @@ export function DeviceInspectorDrawer({
     const prevId = device.configurationId;
     const prevName =
       prevId != null
-        ? (configurations.find((c) => c.id === prevId)?.name ?? configName ?? `Configuration #${prevId}`)
-        : 'Unassigned';
-    const nextName = configurations.find((c) => c.id === nextId)?.name ?? `Configuration #${nextId}`;
+        ? (configurations.find((c) => c.id === prevId)?.name ??
+          configName ??
+          intl.formatMessage(inspectorMessages.configNumberFallback, { id: prevId }))
+        : intl.formatMessage(inspectorMessages.unassigned);
+    const nextName =
+      configurations.find((c) => c.id === nextId)?.name ??
+      intl.formatMessage(inspectorMessages.configNumberFallback, { id: nextId });
 
     movingCfgRef.current = true;
     setLocalCfgId(nextIdStr);
@@ -352,25 +530,33 @@ export function DeviceInspectorDrawer({
       await onMutated?.();
       if (prevId != null && prevId !== nextId) {
         undo.show({
-          title: `Moved ${device.number} to ${nextName}`,
-          detail: `Previously on ${prevName}`,
+          title: intl.formatMessage(inspectorMessages.movedTitle, { number: device.number, name: nextName }),
+          detail: intl.formatMessage(inspectorMessages.movedDetail, { name: prevName }),
           onUndo: async () => {
             try {
               await bulkSetConfiguration([device.id], prevId);
               setLocalCfgId(String(prevId));
               await onMutated?.();
-              toast.push('ok', `Restored ${device.number}`, `Moved back to ${prevName}.`);
+              toast.push(
+                'ok',
+                intl.formatMessage(inspectorMessages.restoredTitle, { number: device.number }),
+                intl.formatMessage(inspectorMessages.restoredDetail, { name: prevName }),
+              );
             } catch (err) {
-              toast.push('err', 'Could not undo configuration change', apiErrorText(err));
+              toast.push('err', intl.formatMessage(inspectorMessages.undoFailed), apiErrorText(err));
             }
           },
         });
       } else {
-        toast.push('ok', `Assigned ${nextName}`, `Updated ${device.number}.`);
+        toast.push(
+          'ok',
+          intl.formatMessage(inspectorMessages.assignedTitle, { name: nextName }),
+          intl.formatMessage(inspectorMessages.assignedDetail, { number: device.number }),
+        );
       }
     } catch (e) {
       setLocalCfgId(prevId != null ? String(prevId) : '');
-      toast.push('err', 'Could not change configuration', apiErrorText(e));
+      toast.push('err', intl.formatMessage(inspectorMessages.changeFailed), apiErrorText(e));
     } finally {
       movingCfgRef.current = false;
       setMovingCfg(false);
@@ -387,7 +573,7 @@ export function DeviceInspectorDrawer({
       )}
       role="dialog"
       aria-modal="false"
-      aria-label={`Inspect ${title}`}
+      aria-label={intl.formatMessage(inspectorMessages.inspectLabel, { title })}
     >
         <header className="v2-inspector__head">
           <div className="v2-inspector__identity">
@@ -402,7 +588,7 @@ export function DeviceInspectorDrawer({
               <span className="v2-inspector__stepper">
                 <IconButton
                   size="xs"
-                  label="Previous device"
+                  label={intl.formatMessage(inspectorMessages.prevDevice)}
                   disabled={position.index <= 0}
                   onClick={position.onPrev}
                 >
@@ -413,7 +599,7 @@ export function DeviceInspectorDrawer({
                 </span>
                 <IconButton
                   size="xs"
-                  label="Next device"
+                  label={intl.formatMessage(inspectorMessages.nextDevice)}
                   disabled={position.index >= position.total - 1}
                   onClick={position.onNext}
                 >
@@ -421,7 +607,7 @@ export function DeviceInspectorDrawer({
                 </IconButton>
               </span>
             ) : null}
-            <IconButton size="xs" label="Close inspector" onClick={onClose}>
+            <IconButton size="xs" label={intl.formatMessage(inspectorMessages.close)} onClick={onClose}>
               <IconClose size={14} />
             </IconButton>
           </div>
@@ -432,21 +618,21 @@ export function DeviceInspectorDrawer({
           <div className="v2-inspector__statusband">
             <PresenceStatus status={resolvedPresence} reason={syncReason} layout="inline" />
             <span className="v2-inspector__seen">
-              <RelativeTime value={device.lastUpdate} prefix="Seen " />
+              <RelativeTime value={device.lastUpdate} prefix={intl.formatMessage(inspectorMessages.seenPrefix)} />
             </span>
           </div>
 
           {/* Hardware & live telemetry summary */}
-          <section className="v2-inspector__section" aria-label="Device vitals">
+          <section className="v2-inspector__section" aria-label={intl.formatMessage(inspectorMessages.vitalsLabel)}>
             <div className="v2-inspector__vitals">
               <div className="v2-inspector__vital">
                 <span className="v2-inspector__vlabel">
-                  <IconBattery size={13} /> Battery
+                  <IconBattery size={13} /> {intl.formatMessage(inspectorMessages.battery)}
                 </span>
                 {battery.level !== null ? (
                   <div className="v2-inspector__battery">
                     <span className="v2-inspector__vval v2-num">
-                      {battery.level}%{battery.charging ? ' · Charging' : ''}
+                      {battery.level}%{battery.charging ? intl.formatMessage(inspectorMessages.charging) : ''}
                     </span>
                     <ProgressBar value={battery.level} tone={batteryTone(battery.level)} />
                   </div>
@@ -455,40 +641,44 @@ export function DeviceInspectorDrawer({
                 )}
               </div>
               <div className="v2-inspector__vital">
-                <span className="v2-inspector__vlabel">Android</span>
+                <span className="v2-inspector__vlabel">{intl.formatMessage(inspectorMessages.android)}</span>
                 <span className="v2-inspector__vval v2-num">{orDash(androidVer)}</span>
               </div>
               <div className="v2-inspector__vital">
-                <span className="v2-inspector__vlabel">Hardware</span>
-                <span className="v2-inspector__vval">{model ?? (device.kioskMode ? 'Kiosk unit' : '—')}</span>
+                <span className="v2-inspector__vlabel">{intl.formatMessage(inspectorMessages.hardware)}</span>
+                <span className="v2-inspector__vval">
+                  {model ?? (device.kioskMode ? intl.formatMessage(inspectorMessages.kioskUnit) : '—')}
+                </span>
               </div>
               <div className="v2-inspector__vital">
-                <span className="v2-inspector__vlabel">Agent / IP</span>
+                <span className="v2-inspector__vlabel">{intl.formatMessage(inspectorMessages.agentIp)}</span>
                 <span className="v2-inspector__vval v2-mono">
-                  {state?.agentVersion ? `v${state.agentVersion}` : orDash(device.publicIp)}
+                  {state?.agentVersion
+                    ? intl.formatMessage(inspectorMessages.agentVersion, { version: state.agentVersion })
+                    : orDash(device.publicIp)}
                 </span>
               </div>
             </div>
           </section>
 
           {/* Configuration switcher (with Optimistic Undo #7) */}
-          <section className="v2-inspector__section" aria-label="Configuration">
+          <section className="v2-inspector__section" aria-label={intl.formatMessage(inspectorMessages.configuration)}>
             <div className="v2-inspector__secrow">
-              <span className="v2-eyebrow">Configuration</span>
+              <span className="v2-eyebrow">{intl.formatMessage(inspectorMessages.configuration)}</span>
               {device.configurationId != null ? (
                 <Link to={paths.configuration(device.configurationId)} className="v2-inspector__seclink" onClick={onClose}>
-                  Edit policy ↗
+                  {intl.formatMessage(inspectorMessages.editPolicy)}
                 </Link>
               ) : null}
             </div>
             {canEdit && !wiped && configurations.length > 0 ? (
               <Select
-                aria-label="Device configuration"
+                aria-label={intl.formatMessage(inspectorMessages.deviceConfigLabel)}
                 value={localCfgId}
                 disabled={movingCfg}
                 onChange={(e) => void handleConfigChange(e.target.value)}
               >
-                {localCfgId === '' ? <option value="">Unassigned</option> : null}
+                {localCfgId === '' ? <option value="">{intl.formatMessage(inspectorMessages.unassigned)}</option> : null}
                 {configurations.map((c) => (
                   <option key={c.id} value={String(c.id)}>
                     {c.name}
@@ -496,34 +686,34 @@ export function DeviceInspectorDrawer({
                 ))}
               </Select>
             ) : (
-              <div className="v2-inspector__readonly">{configName ?? 'Unassigned'}</div>
+              <div className="v2-inspector__readonly">{configName ?? intl.formatMessage(inspectorMessages.unassigned)}</div>
             )}
           </section>
 
           {/* Quick remote actions */}
           {canEdit && !wiped ? (
-            <section className="v2-inspector__section" aria-label="Quick actions">
-              <span className="v2-eyebrow">Quick actions</span>
+            <section className="v2-inspector__section" aria-label={intl.formatMessage(inspectorMessages.quickActions)}>
+              <span className="v2-eyebrow">{intl.formatMessage(inspectorMessages.quickActions)}</span>
               <div className="v2-inspector__actions">
                 <Button
                   size="sm"
                   icon={<IconSync size={14} />}
                   pending={isSyncing}
-                  pendingLabel="Syncing"
+                  pendingLabel={intl.formatMessage(inspectorMessages.syncing)}
                   disabled={busyAction !== null}
                   onClick={() => void runSync()}
                 >
-                  Sync now
+                  {intl.formatMessage(inspectorMessages.syncNow)}
                 </Button>
                 <Button
                   size="sm"
                   icon={<IconRing size={14} />}
                   pending={busyAction === 'ring'}
-                  pendingLabel="Ringing"
+                  pendingLabel={intl.formatMessage(inspectorMessages.ringing)}
                   disabled={busyAction !== null}
                   onClick={() => void runQueuedAction('ring')}
                 >
-                  Ring
+                  {intl.formatMessage(inspectorMessages.ring)}
                 </Button>
                 <Button
                   size="sm"
@@ -531,7 +721,7 @@ export function DeviceInspectorDrawer({
                   disabled={busyAction !== null}
                   onClick={() => setConfirmAction('lock')}
                 >
-                  Lock
+                  {intl.formatMessage(inspectorMessages.lock)}
                 </Button>
                 <Button
                   size="sm"
@@ -539,19 +729,19 @@ export function DeviceInspectorDrawer({
                   disabled={busyAction !== null}
                   onClick={() => setConfirmAction('reboot')}
                 >
-                  Reboot
+                  {intl.formatMessage(inspectorMessages.reboot)}
                 </Button>
               </div>
               <Reveal open={confirmAction !== null}>
                 <div className="v2-inspector__confirm">
                   <span className="v2-inspector__confirmtext">
                     {confirmAction === 'lock'
-                      ? `Lock ${device.number}'s screen now?`
-                      : `Restart ${device.number}? It will be offline for ~1 minute.`}
+                      ? intl.formatMessage(inspectorMessages.confirmLock, { number: device.number })
+                      : intl.formatMessage(inspectorMessages.confirmReboot, { number: device.number })}
                   </span>
                   <div className="v2-inspector__confirmbtns">
                     <Button size="sm" variant="ghost" onClick={() => setConfirmAction(null)}>
-                      Cancel
+                      {intl.formatMessage(inspectorMessages.cancel)}
                     </Button>
                     <Button
                       size="sm"
@@ -559,7 +749,7 @@ export function DeviceInspectorDrawer({
                       pending={busyAction === confirmAction}
                       onClick={() => confirmAction && void runQueuedAction(confirmAction)}
                     >
-                      {confirmAction === 'lock' ? 'Lock now' : 'Reboot now'}
+                      {intl.formatMessage(confirmAction === 'lock' ? inspectorMessages.lockNow : inspectorMessages.rebootNow)}
                     </Button>
                   </div>
                 </div>
@@ -568,14 +758,14 @@ export function DeviceInspectorDrawer({
           ) : null}
 
           {/* Smart Calm Live Command Stream (#4) */}
-          <section className="v2-inspector__section" aria-label="Command stream">
+          <section className="v2-inspector__section" aria-label={intl.formatMessage(inspectorMessages.commandStreamLabel)}>
             <div className="v2-inspector__secrow">
-              <span className="v2-eyebrow">Live command stream</span>
-              {hasInFlight ? <span className="v2-inspector__live">Updating</span> : null}
+              <span className="v2-eyebrow">{intl.formatMessage(inspectorMessages.commandStreamTitle)}</span>
+              {hasInFlight ? <span className="v2-inspector__live">{intl.formatMessage(inspectorMessages.updating)}</span> : null}
             </div>
             {commands.length === 0 ? (
               <div className="v2-inspector__empty">
-                {loadingDetail ? 'Loading recent commands…' : 'No recent commands queued for this device.'}
+                {intl.formatMessage(loadingDetail ? inspectorMessages.loadingCommands : inspectorMessages.noRecentCommands)}
               </div>
             ) : (
               <ul className="v2-stream">
@@ -591,12 +781,15 @@ export function DeviceInspectorDrawer({
                         aria-expanded={hasDetail ? open : undefined}
                       >
                         <span className="v2-stream__main">
-                          <span className="v2-stream__label">{labelForCommand(cmd.type)}</span>
+                          <span className="v2-stream__label">{labelForCommand(intl, cmd.type)}</span>
                           <span className="v2-stream__time">
                             <RelativeTime value={cmd.completedAt ?? cmd.createdAt} />
                           </span>
                         </span>
-                        <StatusPill status={statusKindForCommand(cmd.status)} label={stateLabelForCommand(cmd.status)} />
+                        <StatusPill
+                          status={statusKindForCommand(cmd.status)}
+                          label={stateLabelForCommand(intl, cmd.status)}
+                        />
                       </button>
                       {hasDetail ? (
                         <Reveal open={open}>
@@ -616,7 +809,7 @@ export function DeviceInspectorDrawer({
 
         <footer className="v2-inspector__foot">
           <Link to={paths.device(device.number)} className="v2-inspector__full" onClick={onClose}>
-            Open full page ↗
+            {intl.formatMessage(inspectorMessages.openFullPage)}
           </Link>
         </footer>
       </aside>

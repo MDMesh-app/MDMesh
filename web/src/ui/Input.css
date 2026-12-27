@@ -193,6 +193,17 @@
   opacity: var(--disabled-opacity);
   cursor: default;
 }
+.v2 .v2-listbox__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.v2 .v2-listbox__desc {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-regular);
+  color: var(--secondary);
+}
 .v2 .v2-listbox__check {
   position: absolute;
   right: var(--space-2);

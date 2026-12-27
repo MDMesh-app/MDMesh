@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import { getDeviceState } from '../api/commands';
 import type { DeviceView } from '../api/devices';
 import type { Presence } from './fleetHealth';
@@ -32,13 +33,30 @@ export const EMPTY_VIEW_FILTER: FleetViewFilter = {
   lowBatteryOnly: false,
 };
 
-export const BUILTIN_FLEET_VIEWS: readonly SavedFleetView[] = [
-  { id: 'builtin:all', name: 'All fleet', builtin: true, filter: { ...EMPTY_VIEW_FILTER } },
-  { id: 'builtin:kiosks', name: 'Kiosks', builtin: true, filter: { ...EMPTY_VIEW_FILTER, type: 'kiosk' } },
-  { id: 'builtin:lowBattery', name: 'Low battery', builtin: true, filter: { ...EMPTY_VIEW_FILTER, lowBatteryOnly: true } },
-  { id: 'builtin:attention', name: 'Needs attention', builtin: true, filter: { ...EMPTY_VIEW_FILTER, status: 'attention' } },
-  { id: 'builtin:offline', name: 'Offline', builtin: true, filter: { ...EMPTY_VIEW_FILTER, status: 'offline' } },
+const builtinViewMessages = defineMessages<
+  Record<'all' | 'kiosks' | 'lowBattery' | 'attention' | 'offline', NoMessageValues>
+>({
+  all: { id: 'devices.views.builtin.all', defaultMessage: 'All fleet' },
+  kiosks: { id: 'devices.views.builtin.kiosks', defaultMessage: 'Kiosks' },
+  lowBattery: { id: 'devices.views.builtin.lowBattery', defaultMessage: 'Low battery' },
+  attention: { id: 'devices.views.builtin.attention', defaultMessage: 'Needs attention' },
+  offline: { id: 'devices.views.builtin.offline', defaultMessage: 'Offline' },
+});
+
+const BUILTIN_SPECS: readonly { id: string; key: keyof typeof builtinViewMessages; filter: FleetViewFilter }[] = [
+  { id: 'builtin:all', key: 'all', filter: { ...EMPTY_VIEW_FILTER } },
+  { id: 'builtin:kiosks', key: 'kiosks', filter: { ...EMPTY_VIEW_FILTER, type: 'kiosk' } },
+  { id: 'builtin:lowBattery', key: 'lowBattery', filter: { ...EMPTY_VIEW_FILTER, lowBatteryOnly: true } },
+  { id: 'builtin:attention', key: 'attention', filter: { ...EMPTY_VIEW_FILTER, status: 'attention' } },
+  { id: 'builtin:offline', key: 'offline', filter: { ...EMPTY_VIEW_FILTER, status: 'offline' } },
 ];
+
+export const BUILTIN_FLEET_VIEWS: readonly SavedFleetView[] = BUILTIN_SPECS.map((s) => ({
+  id: s.id,
+  name: builtinViewMessages[s.key].defaultMessage as string,
+  builtin: true,
+  filter: s.filter,
+}));
 
 export const LOW_BATTERY_THRESHOLD = 25;
 
@@ -81,7 +99,18 @@ export function sameViewFilter(a: FleetViewFilter, b: FleetViewFilter): boolean 
  * localStorage.
  */
 export function useFleetViews() {
+  const intl = useIntl();
   const [custom, setCustom] = useState<SavedFleetView[]>(() => readSavedViews());
+  const builtins = useMemo<SavedFleetView[]>(
+    () =>
+      BUILTIN_SPECS.map((s) => ({
+        id: s.id,
+        name: intl.formatMessage(builtinViewMessages[s.key]),
+        builtin: true,
+        filter: s.filter,
+      })),
+    [intl],
+  );
 
   const saveView = useCallback((name: string, filter: FleetViewFilter) => {
     const trimmed = name.trim();
@@ -108,7 +137,7 @@ export function useFleetViews() {
   }, []);
 
   return {
-    views: [...BUILTIN_FLEET_VIEWS, ...custom],
+    views: [...builtins, ...custom],
     saveView,
     removeView,
   };
@@ -120,18 +149,20 @@ export function useFleetViews() {
  */
 const BATTERY_CACHE_KEY = 'fleet:batteryLevels';
 
-export function useFleetBattery(devices: readonly DeviceView[]): ReadonlyMap<number, number> {
+export function useFleetBattery(devices: readonly DeviceView[], enabled = true): ReadonlyMap<number, number> {
   const [levels, setLevels] = useState<Map<number, number>>(
     () => new Map(getSwr<Array<[number, number]>>(BATTERY_CACHE_KEY) ?? []),
   );
-  const key = devices
-    .filter((d) => d.wipedAt == null)
-    .slice(0, 24)
-    .map((d) => `${d.id}:${d.number}`)
-    .join(',');
+  const key = enabled
+    ? devices
+        .filter((d) => d.wipedAt == null)
+        .slice(0, 24)
+        .map((d) => `${d.id}:${d.number}`)
+        .join(',')
+    : '';
 
   useEffect(() => {
-    if (!key) return;
+    if (!enabled || !key) return;
     let cancelled = false;
     const targets = devices.filter((d) => d.wipedAt == null).slice(0, 24);
     void Promise.allSettled(
@@ -154,7 +185,7 @@ export function useFleetBattery(devices: readonly DeviceView[]): ReadonlyMap<num
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [enabled, key]);
 
   return levels;
 }

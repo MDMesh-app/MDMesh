@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { defineMessages, FormattedMessage } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
 import { fetchCurrentUser } from '../../api/auth';
 import {
   getUser,
@@ -112,6 +112,68 @@ const userEditorBlockers = defineMessages({
   currentPassword: { id: 'users.editor.blocked.currentPassword', defaultMessage: 'Enter your current password.' },
 });
 
+const userEditorMessages = defineMessages<
+  Record<
+    | 'description'
+    | 'accountDetails'
+    | 'accountHeading'
+    | 'loginPlaceholder'
+    | 'displayNamePlaceholder'
+    | 'emailPlaceholder'
+    | 'roleSection'
+    | 'roleHelp'
+    | 'roleFullAdmin'
+    | 'roleStandard'
+    | 'fleetAccess'
+    | 'fleetScope'
+    | 'fleetScopeHelp'
+    | 'credentials'
+    | 'confirmPasswordLabel'
+    | 'confirmPasswordNewHelp'
+    | 'confirmPasswordEditHelp',
+    NoMessageValues
+  > & {
+    rolePermCount: { count: number };
+  }
+>({
+  description: {
+    id: 'users.editor.description',
+    defaultMessage: 'Configure account details, console permissions, and fleet scope.',
+  },
+  accountDetails: { id: 'users.editor.section.accountDetails', defaultMessage: 'Account details' },
+  accountHeading: { id: 'users.editor.section.accountHeading', defaultMessage: 'Account' },
+  loginPlaceholder: { id: 'users.editor.placeholder.login', defaultMessage: 'j.smith' },
+  displayNamePlaceholder: { id: 'users.editor.placeholder.displayName', defaultMessage: 'Jordan Smith' },
+  emailPlaceholder: { id: 'users.editor.placeholder.email', defaultMessage: 'jordan@company.com' },
+  roleSection: { id: 'users.editor.section.role', defaultMessage: 'Role' },
+  roleHelp: {
+    id: 'users.editor.section.roleHelp',
+    defaultMessage: 'Determines which console actions this account can perform.',
+  },
+  roleFullAdmin: { id: 'users.editor.role.fullAdmin', defaultMessage: 'Full administrative access' },
+  rolePermCount: {
+    id: 'users.editor.role.permCount',
+    defaultMessage: '{count, plural, one {# permission} other {# permissions}}',
+  },
+  roleStandard: { id: 'users.editor.role.standard', defaultMessage: 'Standard console role' },
+  fleetAccess: { id: 'users.editor.section.fleetAccess', defaultMessage: 'Fleet access' },
+  fleetScope: { id: 'users.editor.section.fleetScope', defaultMessage: 'Fleet scope' },
+  fleetScopeHelp: {
+    id: 'users.editor.section.fleetScopeHelp',
+    defaultMessage: 'Choose which device groups and configurations this account can see.',
+  },
+  credentials: { id: 'users.editor.section.credentials', defaultMessage: 'Credentials' },
+  confirmPasswordLabel: { id: 'users.editor.confirmPassword.label', defaultMessage: 'Confirm with your password' },
+  confirmPasswordNewHelp: {
+    id: 'users.editor.confirmPassword.newHelp',
+    defaultMessage: 'Required to authorize creating a new account.',
+  },
+  confirmPasswordEditHelp: {
+    id: 'users.editor.confirmPassword.editHelp',
+    defaultMessage: 'Required to change another account’s email or password.',
+  },
+});
+
 export function UserEditor({
   open = true,
   target,
@@ -126,6 +188,7 @@ export function UserEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const intl = useIntl();
   const [draft, setDraft] = useState<ManagedUser | null>(
     target === 'new'
       ? {
@@ -252,7 +315,7 @@ export function UserEditor({
       }}
       dismissOnBackdrop={false}
       dirty={!busy && (draft !== opened || !!(password || confirmation || currentPassword))}
-      description="Configure account details, console permissions, and fleet scope."
+      description={intl.formatMessage(userEditorMessages.description)}
       footer={
         <>
           <Button size="lg" disabled={busy} onClick={onClose}>
@@ -291,9 +354,9 @@ export function UserEditor({
           }}
         >
           <fieldset disabled={busy} className="v2-users-fields">
-            <section className="v2-user-section" aria-label="Account details">
+            <section className="v2-user-section" aria-label={intl.formatMessage(userEditorMessages.accountDetails)}>
               <div className="v2-user-section__head">
-                <span className="v2-eyebrow">Account</span>
+                <span className="v2-eyebrow">{intl.formatMessage(userEditorMessages.accountHeading)}</span>
               </div>
               <div className="v2-user-grid">
                 <Field label="Login">
@@ -301,7 +364,7 @@ export function UserEditor({
                     value={draft.login}
                     required
                     maxLength={30}
-                    placeholder="j.smith"
+                    placeholder={intl.formatMessage(userEditorMessages.loginPlaceholder)}
                     autoComplete="off"
                     onChange={(e) => update({ login: e.target.value })}
                   />
@@ -310,7 +373,7 @@ export function UserEditor({
                   <Input
                     value={draft.name ?? ''}
                     maxLength={50}
-                    placeholder="Jordan Smith"
+                    placeholder={intl.formatMessage(userEditorMessages.displayNamePlaceholder)}
                     onChange={(e) => update({ name: e.target.value })}
                   />
                 </Field>
@@ -318,7 +381,7 @@ export function UserEditor({
                   <Input
                     type="email"
                     maxLength={50}
-                    placeholder="jordan@company.com"
+                    placeholder={intl.formatMessage(userEditorMessages.emailPlaceholder)}
                     value={draft.email ?? ''}
                     onChange={(e) => update({ email: e.target.value })}
                   />
@@ -326,20 +389,20 @@ export function UserEditor({
               </div>
             </section>
 
-            <section className="v2-user-section" aria-label="Role">
+            <section className="v2-user-section" aria-label={intl.formatMessage(userEditorMessages.roleSection)}>
               <div className="v2-user-section__head">
-                <span className="v2-eyebrow">Role</span>
-                <span className="v2-users-help">Determines which console actions this account can perform.</span>
+                <span className="v2-eyebrow">{intl.formatMessage(userEditorMessages.roleSection)}</span>
+                <span className="v2-users-help">{intl.formatMessage(userEditorMessages.roleHelp)}</span>
               </div>
-              <div className="v2-role-cards" role="radiogroup" aria-label="Role">
+              <div className="v2-role-cards" role="radiogroup" aria-label={intl.formatMessage(userEditorMessages.roleSection)}>
                 {roles.map((r) => {
                   const active = draft.userRole?.id === r.id;
                   const permCount = r.permissions?.length ?? 0;
                   const summary = r.superAdmin
-                    ? 'Full administrative access'
+                    ? intl.formatMessage(userEditorMessages.roleFullAdmin)
                     : permCount > 0
-                      ? `${permCount} ${permCount === 1 ? 'permission' : 'permissions'}`
-                      : 'Standard console role';
+                      ? intl.formatMessage(userEditorMessages.rolePermCount, { count: permCount })
+                      : intl.formatMessage(userEditorMessages.roleStandard);
                   return (
                     <button
                       key={r.id}
@@ -362,10 +425,10 @@ export function UserEditor({
               </div>
             </section>
 
-            <section className="v2-user-section" aria-label="Fleet access">
+            <section className="v2-user-section" aria-label={intl.formatMessage(userEditorMessages.fleetAccess)}>
               <div className="v2-user-section__head">
-                <span className="v2-eyebrow">Fleet scope</span>
-                <span className="v2-users-help">Choose which device groups and configurations this account can see.</span>
+                <span className="v2-eyebrow">{intl.formatMessage(userEditorMessages.fleetScope)}</span>
+                <span className="v2-users-help">{intl.formatMessage(userEditorMessages.fleetScopeHelp)}</span>
               </div>
               <div className="v2-user-scopes">
                 <AccessPicker
@@ -391,9 +454,9 @@ export function UserEditor({
               </div>
             </section>
 
-            <section className="v2-user-section" aria-label="Credentials">
+            <section className="v2-user-section" aria-label={intl.formatMessage(userEditorMessages.credentials)}>
               <div className="v2-user-section__head">
-                <span className="v2-eyebrow">Credentials</span>
+                <span className="v2-eyebrow">{intl.formatMessage(userEditorMessages.credentials)}</span>
                 <span className="v2-users-help">
                   {target === 'new'
                     ? 'The server’s password reset policy applies at first sign-in.'
@@ -428,12 +491,10 @@ export function UserEditor({
             {needsCurrentPassword && (
               <div className="v2-user-verify">
                 <Field
-                  label="Confirm with your password"
-                  help={
-                    target === 'new'
-                      ? 'Required to authorize creating a new account.'
-                      : 'Required to change another account’s email or password.'
-                  }
+                  label={intl.formatMessage(userEditorMessages.confirmPasswordLabel)}
+                  help={intl.formatMessage(
+                    target === 'new' ? userEditorMessages.confirmPasswordNewHelp : userEditorMessages.confirmPasswordEditHelp,
+                  )}
                 >
                   <PasswordInput
                     value={currentPassword}

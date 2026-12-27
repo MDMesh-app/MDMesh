@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import { Button, IconButton } from './Button';
 import { cx } from './cx';
 import { IconClose, IconUndo } from './icons';
@@ -35,11 +36,18 @@ interface ActiveUndo extends UndoOffer {
   id: number;
 }
 
+const undoMessages = defineMessages<Record<'undo' | 'undoing' | 'dismiss', NoMessageValues>>({
+  undo: { id: 'ui.undo.action', defaultMessage: 'Undo' },
+  undoing: { id: 'ui.undo.pending', defaultMessage: 'Undoing' },
+  dismiss: { id: 'ui.undo.dismiss', defaultMessage: 'Dismiss' },
+});
+
 /**
  * Floating 5-second Optimistic Undo bar (#7): lets reversible fleet actions (like moving a device to another
  * configuration) apply immediately and revert in one click before the linear hairline finishes.
  */
 export function UndoProvider({ children }: { children: ReactNode }) {
+  const intl = useIntl();
   const [active, setActive] = useState<ActiveUndo | null>(null);
   const [undoing, setUndoing] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -160,12 +168,12 @@ export function UndoProvider({ children }: { children: ReactNode }) {
                   variant="primary"
                   icon={<IconUndo size={14} />}
                   pending={undoing}
-                  pendingLabel="Undoing"
+                  pendingLabel={intl.formatMessage(undoMessages.undoing)}
                   onClick={() => void runUndo()}
                 >
-                  Undo
+                  {intl.formatMessage(undoMessages.undo)}
                 </Button>
-                <IconButton size="xs" label="Dismiss" onClick={dismiss}>
+                <IconButton size="xs" label={intl.formatMessage(undoMessages.dismiss)} onClick={dismiss}>
                   <IconClose size={14} />
                 </IconButton>
               </div>

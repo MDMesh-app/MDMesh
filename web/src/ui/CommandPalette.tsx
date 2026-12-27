@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
 import { useNavigate } from 'react-router';
 import { listApplications, type Application } from '../api/applications';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
@@ -22,6 +23,116 @@ import {
 import { useTheme } from './theme';
 import { useExit } from './useExit';
 import './CommandPalette.css';
+
+type PaletteGroup = 'devices' | 'configurations' | 'apps' | 'navigate' | 'quickActions';
+
+const paletteMessages = defineMessages<
+  Record<
+    | 'triggerLabel'
+    | 'triggerText'
+    | 'dialogLabel'
+    | 'searchPlaceholder'
+    | 'searchLabel'
+    | 'syncing'
+    | 'resultsLabel'
+    | 'hintMove'
+    | 'hintOpen'
+    | 'groupDevices'
+    | 'groupConfigurations'
+    | 'groupApps'
+    | 'groupNavigate'
+    | 'groupQuickActions'
+    | 'configurationFallback'
+    | 'applicationFallback'
+    | 'navOverview'
+    | 'navOverviewMeta'
+    | 'navDevices'
+    | 'navConfigurations'
+    | 'navApps'
+    | 'navAppsMeta'
+    | 'navEnroll'
+    | 'navEnrollMeta'
+    | 'navUsers'
+    | 'navUsersMeta'
+    | 'navSettings'
+    | 'navSettingsMeta'
+    | 'actLightTheme'
+    | 'actDarkTheme'
+    | 'actThemeMeta'
+    | 'actOffline'
+    | 'actOfflineMeta'
+    | 'actAttention'
+    | 'actAttentionMeta',
+    NoMessageValues
+  > & {
+    empty: { query: string };
+    footerSummary: { devices: number; configs: number };
+    androidVersion: { version: string };
+    navDevicesMeta: { count: number };
+    navConfigurationsMeta: { count: number };
+  }
+>({
+  triggerLabel: { id: 'ui.commandPalette.triggerLabel', defaultMessage: 'Open command search' },
+  triggerText: { id: 'ui.commandPalette.triggerText', defaultMessage: 'Search' },
+  dialogLabel: { id: 'ui.commandPalette.dialogLabel', defaultMessage: 'MDMesh command palette' },
+  searchPlaceholder: {
+    id: 'ui.commandPalette.searchPlaceholder',
+    defaultMessage: 'Search devices, configurations, apps, or actions',
+  },
+  searchLabel: { id: 'ui.commandPalette.searchLabel', defaultMessage: 'Search fleet and commands' },
+  syncing: { id: 'ui.commandPalette.syncing', defaultMessage: 'Syncing' },
+  resultsLabel: { id: 'ui.commandPalette.resultsLabel', defaultMessage: 'Results' },
+  empty: { id: 'ui.commandPalette.empty', defaultMessage: 'No fleet matches for “{query}”' },
+  hintMove: { id: 'ui.commandPalette.hintMove', defaultMessage: 'Move' },
+  hintOpen: { id: 'ui.commandPalette.hintOpen', defaultMessage: 'Open' },
+  footerSummary: {
+    id: 'ui.commandPalette.footerSummary',
+    defaultMessage: '{devices, plural, one {# device} other {# devices}} · {configs, plural, one {# config} other {# configs}}',
+  },
+  groupDevices: { id: 'ui.commandPalette.group.devices', defaultMessage: 'Devices' },
+  groupConfigurations: { id: 'ui.commandPalette.group.configurations', defaultMessage: 'Configurations' },
+  groupApps: { id: 'ui.commandPalette.group.apps', defaultMessage: 'Apps' },
+  groupNavigate: { id: 'ui.commandPalette.group.navigate', defaultMessage: 'Navigate' },
+  groupQuickActions: { id: 'ui.commandPalette.group.quickActions', defaultMessage: 'Quick actions' },
+  androidVersion: { id: 'ui.commandPalette.device.androidVersion', defaultMessage: 'Android {version}' },
+  configurationFallback: { id: 'ui.commandPalette.config.fallback', defaultMessage: 'Configuration' },
+  applicationFallback: { id: 'ui.commandPalette.app.fallback', defaultMessage: 'Application' },
+  navOverview: { id: 'ui.commandPalette.nav.overview', defaultMessage: 'Overview' },
+  navOverviewMeta: { id: 'ui.commandPalette.nav.overviewMeta', defaultMessage: 'Fleet health & recent activity' },
+  navDevices: { id: 'ui.commandPalette.nav.devices', defaultMessage: 'Devices' },
+  navDevicesMeta: { id: 'ui.commandPalette.nav.devicesMeta', defaultMessage: '{count} enrolled' },
+  navConfigurations: { id: 'ui.commandPalette.nav.configurations', defaultMessage: 'Configurations' },
+  navConfigurationsMeta: {
+    id: 'ui.commandPalette.nav.configurationsMeta',
+    defaultMessage: '{count, plural, one {# policy} other {# policies}}',
+  },
+  navApps: { id: 'ui.commandPalette.nav.apps', defaultMessage: 'Apps' },
+  navAppsMeta: { id: 'ui.commandPalette.nav.appsMeta', defaultMessage: 'Custom APKs & F-Droid library' },
+  navEnroll: { id: 'ui.commandPalette.nav.enroll', defaultMessage: 'Enroll device' },
+  navEnrollMeta: { id: 'ui.commandPalette.nav.enrollMeta', defaultMessage: 'Generate provisioning QR or token' },
+  navUsers: { id: 'ui.commandPalette.nav.users', defaultMessage: 'Users' },
+  navUsersMeta: { id: 'ui.commandPalette.nav.usersMeta', defaultMessage: 'Roles & operator access' },
+  navSettings: { id: 'ui.commandPalette.nav.settings', defaultMessage: 'Settings' },
+  navSettingsMeta: { id: 'ui.commandPalette.nav.settingsMeta', defaultMessage: 'Server defaults, rollout & updates' },
+  actLightTheme: { id: 'ui.commandPalette.act.lightTheme', defaultMessage: 'Switch to Light theme' },
+  actDarkTheme: { id: 'ui.commandPalette.act.darkTheme', defaultMessage: 'Switch to Dark theme' },
+  actThemeMeta: { id: 'ui.commandPalette.act.themeMeta', defaultMessage: 'Toggle console appearance' },
+  actOffline: { id: 'ui.commandPalette.act.offline', defaultMessage: 'View offline devices' },
+  actOfflineMeta: { id: 'ui.commandPalette.act.offlineMeta', defaultMessage: 'Filter Devices list by offline status' },
+  actAttention: { id: 'ui.commandPalette.act.attention', defaultMessage: 'View devices needing attention' },
+  actAttentionMeta: {
+    id: 'ui.commandPalette.act.attentionMeta',
+    defaultMessage: 'Filter Devices list by configuration issues',
+  },
+});
+
+const GROUP_MESSAGE = {
+  devices: paletteMessages.groupDevices,
+  configurations: paletteMessages.groupConfigurations,
+  apps: paletteMessages.groupApps,
+  navigate: paletteMessages.groupNavigate,
+  quickActions: paletteMessages.groupQuickActions,
+} as const;
 
 interface PaletteContextValue {
   open: boolean;
@@ -50,7 +161,7 @@ const CACHE_TTL_MS = 20_000;
 
 interface PaletteItem {
   id: string;
-  group: 'Devices' | 'Configurations' | 'Apps' | 'Navigate' | 'Quick actions';
+  group: PaletteGroup;
   label: string;
   meta?: string;
   mono?: boolean;
@@ -118,6 +229,7 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
  * without pretending to be a separate inline input.
  */
 export function CommandDeckTrigger({ onOpen, compact = false }: { onOpen?: () => void; compact?: boolean }) {
+  const intl = useIntl();
   const { openPalette } = useCommandPalette();
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
   const activate = () => {
@@ -129,13 +241,13 @@ export function CommandDeckTrigger({ onOpen, compact = false }: { onOpen?: () =>
       type="button"
       className={cx('v2-decktrigger', compact && 'v2-decktrigger--compact')}
       onClick={activate}
-      aria-label="Open command search"
+      aria-label={intl.formatMessage(paletteMessages.triggerLabel)}
       aria-keyshortcuts="Meta+K Control+K"
     >
       <span className="v2-decktrigger__icon" aria-hidden="true">
         <IconSearch size={15} />
       </span>
-      <span className="v2-decktrigger__label">Search</span>
+      <span className="v2-decktrigger__label">{intl.formatMessage(paletteMessages.triggerText)}</span>
       <span className="v2-decktrigger__keys" aria-hidden="true">
         <kbd className="v2-kbd">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
       </span>
@@ -154,6 +266,7 @@ function CommandPaletteDialog({
   onAnimationEnd: (e: React.AnimationEvent) => void;
   onClose: () => void;
 }) {
+  const intl = useIntl();
   const navigate = useNavigate();
   const { theme, setPreference } = useTheme();
   const [query, setQuery] = useState('');
@@ -216,10 +329,14 @@ function CommandPaletteDialog({
     for (const d of devices) {
       const cfgName = d.configurationId != null ? configMap.get(d.configurationId) : undefined;
       const tone: PaletteItem['tone'] = d.wipedAt != null ? 'wiped' : isOnline(d.lastUpdate) ? 'online' : 'offline';
-      const metaParts = [d.description, cfgName, d.androidVersion ? `Android ${d.androidVersion}` : null].filter(Boolean);
+      const metaParts = [
+        d.description,
+        cfgName,
+        d.androidVersion ? intl.formatMessage(paletteMessages.androidVersion, { version: d.androidVersion }) : null,
+      ].filter(Boolean);
       items.push({
         id: `dev:${d.id}`,
-        group: 'Devices',
+        group: 'devices',
         label: d.number,
         meta: metaParts.join(' · ') || undefined,
         mono: true,
@@ -232,9 +349,9 @@ function CommandPaletteDialog({
     for (const c of configs) {
       items.push({
         id: `cfg:${c.id}`,
-        group: 'Configurations',
+        group: 'configurations',
         label: c.name,
-        meta: c.description || 'Configuration',
+        meta: c.description || intl.formatMessage(paletteMessages.configurationFallback),
         icon: <IconConfigurations size={15} />,
         keywords: `${c.name} ${c.description ?? ''} config policy kiosk`,
         run: go(paths.configuration(c.id)),
@@ -244,8 +361,8 @@ function CommandPaletteDialog({
     for (const a of apps) {
       items.push({
         id: `app:${a.id ?? a.pkg}`,
-        group: 'Apps',
-        label: a.name || a.pkg || 'Application',
+        group: 'apps',
+        label: a.name || a.pkg || intl.formatMessage(paletteMessages.applicationFallback),
         meta: a.pkg,
         icon: <IconApps size={15} />,
         keywords: `${a.name ?? ''} ${a.pkg ?? ''} apk app`,
@@ -256,63 +373,63 @@ function CommandPaletteDialog({
     items.push(
       {
         id: 'nav:overview',
-        group: 'Navigate',
-        label: 'Overview',
-        meta: 'Fleet health & recent activity',
+        group: 'navigate',
+        label: intl.formatMessage(paletteMessages.navOverview),
+        meta: intl.formatMessage(paletteMessages.navOverviewMeta),
         icon: <IconOverview size={15} />,
         keywords: 'home dashboard overview fleet health',
         run: go(paths.overview),
       },
       {
         id: 'nav:devices',
-        group: 'Navigate',
-        label: 'Devices',
-        meta: `${devices.length} enrolled`,
+        group: 'navigate',
+        label: intl.formatMessage(paletteMessages.navDevices),
+        meta: intl.formatMessage(paletteMessages.navDevicesMeta, { count: devices.length }),
         icon: <IconDevices size={15} />,
         keywords: 'devices phones tablets fleet list',
         run: go(paths.devices),
       },
       {
         id: 'nav:configurations',
-        group: 'Navigate',
-        label: 'Configurations',
-        meta: `${configs.length} policies`,
+        group: 'navigate',
+        label: intl.formatMessage(paletteMessages.navConfigurations),
+        meta: intl.formatMessage(paletteMessages.navConfigurationsMeta, { count: configs.length }),
         icon: <IconConfigurations size={15} />,
         keywords: 'configurations profiles kiosk policies',
         run: go(paths.configurations),
       },
       {
         id: 'nav:apps',
-        group: 'Navigate',
-        label: 'Apps',
-        meta: 'Custom APKs & F-Droid library',
+        group: 'navigate',
+        label: intl.formatMessage(paletteMessages.navApps),
+        meta: intl.formatMessage(paletteMessages.navAppsMeta),
         icon: <IconApps size={15} />,
         keywords: 'apps apk library fdroid',
         run: go(paths.apps),
       },
       {
         id: 'nav:enroll',
-        group: 'Navigate',
-        label: 'Enroll device',
-        meta: 'Generate provisioning QR or token',
+        group: 'navigate',
+        label: intl.formatMessage(paletteMessages.navEnroll),
+        meta: intl.formatMessage(paletteMessages.navEnrollMeta),
         icon: <IconEnroll size={15} />,
         keywords: 'enroll qr code provision setup add device',
         run: go(paths.enroll),
       },
       {
         id: 'nav:users',
-        group: 'Navigate',
-        label: 'Users',
-        meta: 'Roles & operator access',
+        group: 'navigate',
+        label: intl.formatMessage(paletteMessages.navUsers),
+        meta: intl.formatMessage(paletteMessages.navUsersMeta),
         icon: <IconUsers size={15} />,
         keywords: 'users admins roles accounts',
         run: go(paths.users),
       },
       {
         id: 'nav:settings',
-        group: 'Navigate',
-        label: 'Settings',
-        meta: 'Server defaults, rollout & updates',
+        group: 'navigate',
+        label: intl.formatMessage(paletteMessages.navSettings),
+        meta: intl.formatMessage(paletteMessages.navSettingsMeta),
         icon: <IconSettings size={15} />,
         keywords: 'settings updates server rollout',
         run: go(paths.settings),
@@ -322,9 +439,9 @@ function CommandPaletteDialog({
     items.push(
       {
         id: 'act:theme',
-        group: 'Quick actions',
-        label: theme === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme',
-        meta: 'Toggle console appearance',
+        group: 'quickActions',
+        label: intl.formatMessage(theme === 'dark' ? paletteMessages.actLightTheme : paletteMessages.actDarkTheme),
+        meta: intl.formatMessage(paletteMessages.actThemeMeta),
         icon: theme === 'dark' ? <IconSun size={15} /> : <IconMoon size={15} />,
         keywords: 'theme dark light mode appearance',
         run: () => {
@@ -334,18 +451,18 @@ function CommandPaletteDialog({
       },
       {
         id: 'act:offline',
-        group: 'Quick actions',
-        label: 'View offline devices',
-        meta: 'Filter Devices list by offline status',
+        group: 'quickActions',
+        label: intl.formatMessage(paletteMessages.actOffline),
+        meta: intl.formatMessage(paletteMessages.actOfflineMeta),
         icon: <IconDevices size={15} />,
         keywords: 'offline missing unreachable devices filter',
         run: go(`${paths.devices}?status=offline`),
       },
       {
         id: 'act:attention',
-        group: 'Quick actions',
-        label: 'View devices needing attention',
-        meta: 'Filter Devices list by configuration issues',
+        group: 'quickActions',
+        label: intl.formatMessage(paletteMessages.actAttention),
+        meta: intl.formatMessage(paletteMessages.actAttentionMeta),
         icon: <IconDevices size={15} />,
         keywords: 'attention failed out of sync error filter',
         run: go(`${paths.devices}?status=attention`),
@@ -353,23 +470,23 @@ function CommandPaletteDialog({
     );
 
     return items;
-  }, [devices, configs, apps, configMap, navigate, onClose, theme, setPreference]);
+  }, [devices, configs, apps, configMap, navigate, onClose, theme, setPreference, intl]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const caps: Record<PaletteItem['group'], number> = q
-      ? { Devices: 8, Configurations: 5, Apps: 5, Navigate: 5, 'Quick actions': 4 }
-      : { Devices: 5, Configurations: 3, Apps: 0, Navigate: 4, 'Quick actions': 3 };
+    const caps: Record<PaletteGroup, number> = q
+      ? { devices: 8, configurations: 5, apps: 5, navigate: 5, quickActions: 4 }
+      : { devices: 5, configurations: 3, apps: 0, navigate: 4, quickActions: 3 };
     const counts: Record<string, number> = {};
     const scored = allItems
       .map((item) => ({ item, score: scoreMatch(item, q) }))
       .filter((x) => x.score > 0);
     if (q) scored.sort((a, b) => b.score - a.score);
 
-    const grouped: { group: PaletteItem['group']; items: PaletteItem[] }[] = [];
-    const order: PaletteItem['group'][] = q
-      ? ['Devices', 'Configurations', 'Apps', 'Navigate', 'Quick actions']
-      : ['Devices', 'Quick actions', 'Configurations', 'Navigate'];
+    const grouped: { group: PaletteGroup; items: PaletteItem[] }[] = [];
+    const order: PaletteGroup[] = q
+      ? ['devices', 'configurations', 'apps', 'navigate', 'quickActions']
+      : ['devices', 'quickActions', 'configurations', 'navigate'];
 
     for (const g of order) {
       const cap = caps[g];
@@ -442,7 +559,7 @@ function CommandPaletteDialog({
         data-state={leaving ? 'closed' : 'open'}
         role="dialog"
         aria-modal="true"
-        aria-label="MDMesh command palette"
+        aria-label={intl.formatMessage(paletteMessages.dialogLabel)}
         onKeyDown={onKeyDown}
       >
         <div className="v2-cmd__head">
@@ -455,54 +572,57 @@ function CommandPaletteDialog({
             className="v2-cmd__input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search devices, configurations, apps, or actions…"
-            aria-label="Search fleet and commands"
+            placeholder={intl.formatMessage(paletteMessages.searchPlaceholder)}
+            aria-label={intl.formatMessage(paletteMessages.searchLabel)}
             spellCheck={false}
             autoComplete="off"
           />
-          {loading ? <span className="v2-cmd__status">Syncing…</span> : null}
+          {loading ? <span className="v2-cmd__status">{intl.formatMessage(paletteMessages.syncing)}</span> : null}
           <kbd className="v2-kbd">Esc</kbd>
         </div>
 
-        <div ref={listRef} className="v2-cmd__list" role="listbox" aria-label="Results">
+        <div ref={listRef} className="v2-cmd__list" role="listbox" aria-label={intl.formatMessage(paletteMessages.resultsLabel)}>
           {results.length === 0 ? (
             <div className="v2-cmd__empty">
-              No fleet matches for &ldquo;{query.trim()}&rdquo;
+              <FormattedMessage {...paletteMessages.empty} values={{ query: query.trim() }} />
             </div>
           ) : (
-            results.map((section) => (
-              <div key={section.group} className="v2-cmd__section" role="group" aria-label={section.group}>
-                <div className="v2-cmd__heading">{section.group}</div>
-                {section.items.map((item) => {
-                  runningIndex += 1;
-                  const idx = runningIndex;
-                  const isActive = idx === active;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="option"
-                      aria-selected={isActive}
-                      data-active={isActive ? 'true' : undefined}
-                      className={cx('v2-cmd__item', isActive && 'is-active')}
-                      onMouseEnter={() => setActive(idx)}
-                      onClick={() => item.run()}
-                    >
-                      <span className="v2-cmd__lead" aria-hidden="true">
-                        {item.tone ? (
-                          <span className={cx('v2-cmd__dot', `is-${item.tone}`)} />
-                        ) : (
-                          item.icon
-                        )}
-                      </span>
-                      <span className={cx('v2-cmd__label', item.mono && 'v2-mono')}>{item.label}</span>
-                      {item.meta ? <span className="v2-cmd__meta">{item.meta}</span> : null}
-                      {isActive ? <span className="v2-cmd__enter" aria-hidden="true">↵</span> : null}
-                    </button>
-                  );
-                })}
-              </div>
-            ))
+            results.map((section) => {
+              const heading = intl.formatMessage(GROUP_MESSAGE[section.group]);
+              return (
+                <div key={section.group} className="v2-cmd__section" role="group" aria-label={heading}>
+                  <div className="v2-cmd__heading">{heading}</div>
+                  {section.items.map((item) => {
+                    runningIndex += 1;
+                    const idx = runningIndex;
+                    const isActive = idx === active;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="option"
+                        aria-selected={isActive}
+                        data-active={isActive ? 'true' : undefined}
+                        className={cx('v2-cmd__item', isActive && 'is-active')}
+                        onMouseEnter={() => setActive(idx)}
+                        onClick={() => item.run()}
+                      >
+                        <span className="v2-cmd__lead" aria-hidden="true">
+                          {item.tone ? (
+                            <span className={cx('v2-cmd__dot', `is-${item.tone}`)} />
+                          ) : (
+                            item.icon
+                          )}
+                        </span>
+                        <span className={cx('v2-cmd__label', item.mono && 'v2-mono')}>{item.label}</span>
+                        {item.meta ? <span className="v2-cmd__meta">{item.meta}</span> : null}
+                        {isActive ? <span className="v2-cmd__enter" aria-hidden="true">↵</span> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })
           )}
         </div>
 
@@ -510,14 +630,17 @@ function CommandPaletteDialog({
           <span className="v2-cmd__hint">
             <kbd className="v2-kbd">↑</kbd>
             <kbd className="v2-kbd">↓</kbd>
-            Move
+            {intl.formatMessage(paletteMessages.hintMove)}
           </span>
           <span className="v2-cmd__hint">
             <kbd className="v2-kbd">↵</kbd>
-            Open
+            {intl.formatMessage(paletteMessages.hintOpen)}
           </span>
           <span className="v2-cmd__hint v2-cmd__hint--right">
-            {devices.length} devices · {configs.length} configs
+            <FormattedMessage
+              {...paletteMessages.footerSummary}
+              values={{ devices: devices.length, configs: configs.length }}
+            />
           </span>
         </div>
       </div>

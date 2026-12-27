@@ -116,6 +116,7 @@ const fromItem = (v: string) => (v === EMPTY ? '' : v);
 interface ParsedOption {
   value: string;
   label: ReactNode;
+  description?: string;
   disabled?: boolean;
 }
 type ParsedEntry = ParsedOption | { group: ReactNode; options: ParsedOption[] };
@@ -123,9 +124,12 @@ type ParsedEntry = ParsedOption | { group: ReactNode; options: ParsedOption[] };
 /** The `<option>` and `<optgroup>` children a native select would take, as Radix items. */
 function parseOptions(children: ReactNode): ParsedEntry[] {
   const out: ParsedEntry[] = [];
-  const option = (el: ReactElement<{ value?: unknown; children?: ReactNode; disabled?: boolean }>): ParsedOption => ({
+  const option = (
+    el: ReactElement<{ value?: unknown; children?: ReactNode; disabled?: boolean; 'data-description'?: string }>,
+  ): ParsedOption => ({
     value: el.props.value !== undefined ? String(el.props.value) : String(el.props.children ?? ''),
     label: el.props.children,
+    description: el.props['data-description'],
     disabled: el.props.disabled,
   });
   Children.forEach(children, (child) => {
@@ -289,7 +293,14 @@ function Item({ option }: { option: ParsedOption }) {
       disabled={option.disabled}
       className="v2-listbox__item"
     >
-      <RSelect.ItemText>{option.label}</RSelect.ItemText>
+      {option.description ? (
+        <span className="v2-listbox__body">
+          <RSelect.ItemText>{option.label}</RSelect.ItemText>
+          <span className="v2-listbox__desc">{option.description}</span>
+        </span>
+      ) : (
+        <RSelect.ItemText>{option.label}</RSelect.ItemText>
+      )}
       <RSelect.ItemIndicator className="v2-listbox__check">
         <IconCheck size={14} />
       </RSelect.ItemIndicator>

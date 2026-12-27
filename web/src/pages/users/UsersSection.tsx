@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useIntl } from 'react-intl';
+import { defineMessages, useIntl, type IntlShape, type NoMessageValues } from 'react-intl';
 import { useAuth } from '../../auth/AuthContext';
 import { getSwr, setSwr } from '../../data/swrCache';
 import {
@@ -58,11 +58,148 @@ type Deleting = { kind: 'user' | 'role'; id: number; name: string };
 type View = 'users' | 'roles';
 
 const TABS_ID = 'v2-users-tabs';
+
+const sectionMessages = defineMessages<
+  Record<
+    | 'allDevices'
+    | 'selectedGroups'
+    | 'allConfigs'
+    | 'selectedConfigs'
+    | 'newRole'
+    | 'newUser'
+    | 'userDeleted'
+    | 'roleDeleted'
+    | 'edit'
+    | 'delete'
+    | 'noMatchingUsers'
+    | 'noUsersYet'
+    | 'badgeYou'
+    | 'beyondAccessTitle'
+    | 'beyondAccess'
+    | 'colUser'
+    | 'colEmail'
+    | 'colRole'
+    | 'colAccess'
+    | 'colActions'
+    | 'rolesLabel'
+    | 'noMatchingRoles'
+    | 'noEditableRoles'
+    | 'colDescription'
+    | 'colPermissions'
+    | 'manageLabel'
+    | 'tabUsers'
+    | 'tabRoles'
+    | 'searchRoles'
+    | 'searchUsers'
+    | 'adminRolesProtected'
+    | 'userSaved'
+    | 'userSavedBody'
+    | 'roleSaved'
+    | 'roleSavedBody'
+    | 'cancel'
+    | 'deleting'
+    | 'deleteRole'
+    | 'deleteUser'
+    | 'deleteRoleNote'
+    | 'deleteUserNote'
+    | 'currentPassword'
+    | 'currentPasswordHelp'
+    | 'showCurrentPassword',
+    NoMessageValues
+  > & {
+    rowActionAria: { action: string; name: string };
+    moreActions: { name: string };
+    userDeletedBody: { name: string };
+    roleDeletedBody: { name: string };
+    deleteTitle: { name: string };
+  }
+>({
+  allDevices: { id: 'users.section.access.allDevices', defaultMessage: 'All devices' },
+  selectedGroups: { id: 'users.section.access.selectedGroups', defaultMessage: 'Selected device groups' },
+  allConfigs: { id: 'users.section.access.allConfigs', defaultMessage: 'All configurations' },
+  selectedConfigs: { id: 'users.section.access.selectedConfigs', defaultMessage: 'Selected configurations' },
+  rowActionAria: { id: 'users.section.rowActionAria', defaultMessage: '{action} {name}' },
+  moreActions: { id: 'users.section.moreActions', defaultMessage: 'More actions for {name}' },
+  newRole: { id: 'users.section.newRole', defaultMessage: 'New role' },
+  newUser: { id: 'users.section.newUser', defaultMessage: 'New user' },
+  userDeleted: { id: 'users.section.toast.userDeleted', defaultMessage: 'User deleted' },
+  userDeletedBody: { id: 'users.section.toast.userDeletedBody', defaultMessage: '{name} can no longer sign in.' },
+  roleDeleted: { id: 'users.section.toast.roleDeleted', defaultMessage: 'Role deleted' },
+  roleDeletedBody: { id: 'users.section.toast.roleDeletedBody', defaultMessage: '{name} is no longer available.' },
+  edit: { id: 'users.section.action.edit', defaultMessage: 'Edit' },
+  delete: { id: 'users.section.action.delete', defaultMessage: 'Delete' },
+  noMatchingUsers: { id: 'users.section.empty.matchingUsers', defaultMessage: 'No matching users' },
+  noUsersYet: { id: 'users.section.empty.noUsers', defaultMessage: 'No users yet' },
+  badgeYou: { id: 'users.section.badge.you', defaultMessage: 'You' },
+  beyondAccessTitle: {
+    id: 'users.section.badge.beyondAccessTitle',
+    defaultMessage: 'This account reaches more than you do, or only a super-admin manages it.',
+  },
+  beyondAccess: { id: 'users.section.badge.beyondAccess', defaultMessage: 'Beyond your access' },
+  colUser: { id: 'users.section.col.user', defaultMessage: 'User' },
+  colEmail: { id: 'users.section.col.email', defaultMessage: 'Email' },
+  colRole: { id: 'users.section.col.role', defaultMessage: 'Role' },
+  colAccess: { id: 'users.section.col.access', defaultMessage: 'Access' },
+  colActions: { id: 'users.section.col.actions', defaultMessage: 'Actions' },
+  rolesLabel: { id: 'users.section.roles.label', defaultMessage: 'Roles' },
+  noMatchingRoles: { id: 'users.section.empty.matchingRoles', defaultMessage: 'No matching roles' },
+  noEditableRoles: { id: 'users.section.empty.noRoles', defaultMessage: 'No editable roles yet' },
+  colDescription: { id: 'users.section.col.description', defaultMessage: 'Description' },
+  colPermissions: { id: 'users.section.col.permissions', defaultMessage: 'Permissions' },
+  manageLabel: { id: 'users.section.tabs.label', defaultMessage: 'Manage' },
+  tabUsers: { id: 'users.section.tabs.users', defaultMessage: 'Users' },
+  tabRoles: { id: 'users.section.tabs.roles', defaultMessage: 'Roles' },
+  searchRoles: { id: 'users.section.search.roles', defaultMessage: 'Search roles' },
+  searchUsers: { id: 'users.section.search.users', defaultMessage: 'Search users' },
+  adminRolesProtected: {
+    id: 'users.section.roles.protectedNote',
+    defaultMessage: 'Administrator roles are protected, so only roles you can edit are listed.',
+  },
+  userSaved: { id: 'users.section.toast.userSaved', defaultMessage: 'User saved' },
+  userSavedBody: { id: 'users.section.toast.userSavedBody', defaultMessage: 'The account list is up to date.' },
+  roleSaved: { id: 'users.section.toast.roleSaved', defaultMessage: 'Role saved' },
+  roleSavedBody: { id: 'users.section.toast.roleSavedBody', defaultMessage: 'The role list is up to date.' },
+  deleteTitle: {
+    id: 'users.section.delete.title',
+    defaultMessage: 'Delete {name}?',
+    description: 'DESTRUCTIVE: confirmation dialog title when deleting a user or role',
+  },
+  cancel: { id: 'users.section.delete.cancel', defaultMessage: 'Cancel' },
+  deleting: { id: 'users.section.delete.pending', defaultMessage: 'Deleting' },
+  deleteRole: {
+    id: 'users.section.delete.role',
+    defaultMessage: 'Delete role',
+    description: 'DESTRUCTIVE: confirm button to delete a role',
+  },
+  deleteUser: {
+    id: 'users.section.delete.user',
+    defaultMessage: 'Delete user',
+    description: 'DESTRUCTIVE: confirm button to delete a user account',
+  },
+  deleteRoleNote: {
+    id: 'users.section.delete.roleNote',
+    defaultMessage: 'Only a role no one is assigned to can be deleted.',
+  },
+  deleteUserNote: {
+    id: 'users.section.delete.userNote',
+    defaultMessage: 'This account can no longer sign in to the console.',
+  },
+  currentPassword: { id: 'users.section.delete.currentPassword', defaultMessage: 'Your current password' },
+  currentPasswordHelp: {
+    id: 'users.section.delete.currentPasswordHelp',
+    defaultMessage: 'Needed to delete an account.',
+  },
+  showCurrentPassword: {
+    id: 'users.section.delete.showCurrentPassword',
+    defaultMessage: 'Show your current password',
+  },
+});
+
 /** What the account reaches, as one line. */
-const accessText = (u: ManagedUser) =>
-  `${u.allDevicesAvailable ? 'All devices' : 'Selected device groups'} · ${
-    u.allConfigAvailable ? 'All configurations' : 'Selected configurations'
-  }`;
+const accessText = (intl: IntlShape, u: ManagedUser) =>
+  `${intl.formatMessage(u.allDevicesAvailable ? sectionMessages.allDevices : sectionMessages.selectedGroups)} · ${intl.formatMessage(
+    u.allConfigAvailable ? sectionMessages.allConfigs : sectionMessages.selectedConfigs,
+  )}`;
 
 /** Parts of a stacked row's line, joined by " · " (an empty part is left out). */
 const joined = (...parts: Array<string | undefined>) => parts.filter(Boolean).join('\u00a0· ');
@@ -80,16 +217,22 @@ function CellText({ text, sub }: { text: string; sub?: boolean }) {
 
 /** Row actions, shown at rest on every row: a "…" menu, or its one safe action as a visible button (loneButtonItem). */
 function RowActions({ name, items }: { name: string; items: MenuItem[] }) {
+  const intl = useIntl();
   if (items.length === 0) return null;
   const only = loneButtonItem(items);
   return (
     <div className="v2-rowactions">
       {only ? (
-        <Button size="sm" variant="ghost" aria-label={`${only.textValue} ${name}`} onClick={only.onSelect}>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={intl.formatMessage(sectionMessages.rowActionAria, { action: only.textValue ?? '', name })}
+          onClick={only.onSelect}
+        >
           {only.label}
         </Button>
       ) : (
-        <Menu label={`More actions for ${name}`} iconSize="xs" items={items} />
+        <Menu label={intl.formatMessage(sectionMessages.moreActions, { name })} iconSize="xs" items={items} />
       )}
     </div>
   );
@@ -100,9 +243,10 @@ function RowActions({ name, items }: { name: string; items: MenuItem[] }) {
  * it from the first frame and nothing moves when the page can use it.
  */
 export function NewButton({ roles = false, onClick }: { roles?: boolean; onClick?: () => void }) {
+  const intl = useIntl();
   return (
     <Button variant="primary" size="lg" icon={<IconPlus />} disabled={!onClick} onClick={onClick}>
-      {roles ? 'New role' : 'New user'}
+      {intl.formatMessage(roles ? sectionMessages.newRole : sectionMessages.newUser)}
     </Button>
   );
 }
@@ -118,6 +262,7 @@ export function UsersSection({
   capabilities: ManagementCapabilities;
   header: (actions?: ReactNode) => ReactNode;
 }) {
+  const intl = useIntl();
   const { user } = useAuth();
   const toast = useToast();
   const usersCacheKey = `users:snapshot:${user?.id ?? user?.login ?? ''}`;
@@ -216,8 +361,17 @@ export function UsersSection({
         if (kind === 'user') return { ...d, users: d.users.filter((u) => u.id !== id) };
         return { ...d, roles: d.roles.filter((r) => r.id !== id), assignable: d.assignable.filter((r) => r.id !== id) };
       });
-      if (deleting.kind === 'user') saved('User deleted', `${deleting.name} can no longer sign in.`);
-      else saved('Role deleted', `${deleting.name} is no longer available.`);
+      if (deleting.kind === 'user') {
+        saved(
+          intl.formatMessage(sectionMessages.userDeleted),
+          intl.formatMessage(sectionMessages.userDeletedBody, { name: deleting.name }),
+        );
+      } else {
+        saved(
+          intl.formatMessage(sectionMessages.roleDeleted),
+          intl.formatMessage(sectionMessages.roleDeletedBody, { name: deleting.name }),
+        );
+      }
     } catch (e) {
       setDeleteError(managementError(e));
     } finally {
@@ -235,7 +389,6 @@ export function UsersSection({
     setDeleting(null);
     setDeletePassword('');
   };
-  const intl = useIntl();
   const [usersBox, tableFits] = useTableFits();
   if (!capabilities.users) return null;
   const needle = q.trim().toLowerCase();
@@ -244,15 +397,18 @@ export function UsersSection({
   // The server decides (UserResource.getUsers, UserDAO.manageableAccounts); the caller's own row has its own routes.
   const beyondReach = (u: ManagedUser) => u.id !== user?.id && u.editable === false;
 
+  const editLabel = intl.formatMessage(sectionMessages.edit);
+  const deleteLabel = intl.formatMessage(sectionMessages.delete);
+
   /** What this account may do to another one (the server enforces the same). */
   const userActions = (u: ManagedUser): MenuItem[] => {
     if (u.id === user?.id || u.editable === false || (u.userRole?.superAdmin && !iAmSuper)) return [];
-    const items: MenuItem[] = [{ key: 'edit', label: 'Edit', textValue: 'Edit', onSelect: () => editUser(u) }];
+    const items: MenuItem[] = [{ key: 'edit', label: editLabel, textValue: editLabel, onSelect: () => editUser(u) }];
     if (!u.userRole?.superAdmin) {
       items.push({
         key: 'delete',
-        label: 'Delete',
-        textValue: 'Delete',
+        label: deleteLabel,
+        textValue: deleteLabel,
         danger: true,
         onSelect: () => askDelete('user', u.id!, u.login),
       });
@@ -260,23 +416,31 @@ export function UsersSection({
     return items;
   };
   const roleActions = (r: UserRole): MenuItem[] => [
-    { key: 'edit', label: 'Edit', textValue: 'Edit', onSelect: () => editRole(r) },
-    { key: 'delete', label: 'Delete', textValue: 'Delete', danger: true, onSelect: () => askDelete('role', r.id!, r.name) },
+    { key: 'edit', label: editLabel, textValue: editLabel, onSelect: () => editRole(r) },
+    {
+      key: 'delete',
+      label: deleteLabel,
+      textValue: deleteLabel,
+      danger: true,
+      onSelect: () => askDelete('role', r.id!, r.name),
+    },
   ];
 
   const shownUsers = data
     ? data.users.filter((u) => `${u.login} ${u.name ?? ''} ${u.email ?? ''}`.toLowerCase().includes(needle))
     : [];
-  const noUsers = <EmptyState bare title={needle ? 'No matching users' : 'No users yet'} />;
+  const noUsers = (
+    <EmptyState bare title={intl.formatMessage(needle ? sectionMessages.noMatchingUsers : sectionMessages.noUsersYet)} />
+  );
   const openUser = (u: ManagedUser) => {
     if (userActions(u).length) editUser(u);
   };
   const badges = (u: ManagedUser) => (
     <>
-      {u.id === user?.id ? <Badge tone="neutral">You</Badge> : null}
+      {u.id === user?.id ? <Badge tone="neutral">{intl.formatMessage(sectionMessages.badgeYou)}</Badge> : null}
       {beyondReach(u) ? (
-        <Badge tone="neutral" title="This account reaches more than you do, or only a super-admin manages it.">
-          Beyond your access
+        <Badge tone="neutral" title={intl.formatMessage(sectionMessages.beyondAccessTitle)}>
+          {intl.formatMessage(sectionMessages.beyondAccess)}
         </Badge>
       ) : null}
     </>
@@ -307,7 +471,7 @@ export function UsersSection({
               {u.name || u.email ? (
                 <span className="v2-users-row__meta">{joined(u.name ? u.login : undefined, u.email)}</span>
               ) : null}
-              <span className="v2-users-row__meta">{joined(u.userRole?.name, accessText(u))}</span>
+              <span className="v2-users-row__meta">{joined(u.userRole?.name, accessText(intl, u))}</span>
             </span>
             <RowActions name={u.login} items={userActions(u)} />
           </li>
@@ -327,7 +491,7 @@ export function UsersSection({
       columns={[
         {
           key: 'user',
-          header: 'User',
+          header: intl.formatMessage(sectionMessages.colUser),
           className: 'v2-users-col v2-users-col--wide',
           cell: (u) => (
             <span className="v2-users-who">
@@ -339,17 +503,27 @@ export function UsersSection({
             </span>
           ),
         },
-        { key: 'email', header: 'Email', className: 'v2-users-col', cell: (u) => (u.email ? <CellText text={u.email} /> : '—') },
-        { key: 'role', header: 'Role', className: 'v2-users-col', cell: (u) => <CellText text={u.userRole?.name || '—'} /> },
+        {
+          key: 'email',
+          header: intl.formatMessage(sectionMessages.colEmail),
+          className: 'v2-users-col',
+          cell: (u) => (u.email ? <CellText text={u.email} /> : '—'),
+        },
+        {
+          key: 'role',
+          header: intl.formatMessage(sectionMessages.colRole),
+          className: 'v2-users-col',
+          cell: (u) => <CellText text={u.userRole?.name || '—'} />,
+        },
         {
           key: 'access',
-          header: 'Access',
+          header: intl.formatMessage(sectionMessages.colAccess),
           className: 'v2-users-col v2-users-col--wide',
-          cell: (u) => <CellText text={accessText(u)} />,
+          cell: (u) => <CellText text={accessText(intl, u)} />,
         },
         {
           key: 'actions',
-          header: 'Actions',
+          header: intl.formatMessage(sectionMessages.colActions),
           headerHidden: true,
           shrink: true,
           align: 'right',
@@ -363,30 +537,40 @@ export function UsersSection({
   const rolesTable = data ? (
     <Table
       minWidth={480}
-      aria-label="Roles"
+      aria-label={intl.formatMessage(sectionMessages.rolesLabel)}
       className="v2-users-table"
-      empty={<EmptyState bare title={needle ? 'No matching roles' : 'No editable roles yet'} />}
+      empty={
+        <EmptyState
+          bare
+          title={intl.formatMessage(needle ? sectionMessages.noMatchingRoles : sectionMessages.noEditableRoles)}
+        />
+      }
       rowKey={(r) => r.id!}
       rows={data.roles.filter((r) => `${r.name} ${r.description ?? ''}`.toLowerCase().includes(needle))}
       onRowClick={(r) => editRole(r)}
       columns={[
-        { key: 'name', header: 'Role', className: 'v2-users-col', cell: (r) => <CellText text={r.name} /> },
+        {
+          key: 'name',
+          header: intl.formatMessage(sectionMessages.colRole),
+          className: 'v2-users-col',
+          cell: (r) => <CellText text={r.name} />,
+        },
         {
           key: 'description',
-          header: 'Description',
+          header: intl.formatMessage(sectionMessages.colDescription),
           className: 'v2-users-col v2-users-col--wide',
           cell: (r) => (r.description ? <CellText text={r.description} /> : '—'),
         },
         {
           key: 'permissions',
-          header: 'Permissions',
+          header: intl.formatMessage(sectionMessages.colPermissions),
           align: 'right',
           shrink: true,
           cell: (r) => <span className="v2-num">{(r.permissions ?? []).length}</span>,
         },
         {
           key: 'actions',
-          header: 'Actions',
+          header: intl.formatMessage(sectionMessages.colActions),
           headerHidden: true,
           shrink: true,
           align: 'right',
@@ -395,6 +579,8 @@ export function UsersSection({
       ]}
     />
   ) : null;
+
+  const searchLabel = intl.formatMessage(rolesTab ? sectionMessages.searchRoles : sectionMessages.searchUsers);
 
   return (
     <>
@@ -410,17 +596,17 @@ export function UsersSection({
       <Card padding="list" className="v2-users">
         {error ? (
           <div className="v2-users-pad">
-            <ErrorState thing="users and roles" detail={error} onRetry={() => setRevision((r) => r + 1)} />
+            <ErrorState thing={intl.formatMessage(m.failed)} detail={error} onRetry={() => setRevision((r) => r + 1)} />
           </div>
         ) : null}
         {loading && !data ? (
-          <SkeletonRows count={3} label="Loading users and roles" />
+          <SkeletonRows count={3} label={intl.formatMessage(m.loading)} />
         ) : data ? (
           <>
             <div className="v2-users-toolbar">
               {data.capabilities.roles ? (
                 <Tabs<View>
-                  aria-label="Manage"
+                  aria-label={intl.formatMessage(sectionMessages.manageLabel)}
                   size="md"
                   idBase={TABS_ID}
                   value={tab}
@@ -430,8 +616,8 @@ export function UsersSection({
                     setQ('');
                   }}
                   items={[
-                    { key: 'users', label: 'Users' },
-                    { key: 'roles', label: 'Roles' },
+                    { key: 'users', label: intl.formatMessage(sectionMessages.tabUsers) },
+                    { key: 'roles', label: intl.formatMessage(sectionMessages.tabRoles) },
                   ]}
                 />
               ) : null}
@@ -439,8 +625,8 @@ export function UsersSection({
                 className="v2-users-search"
                 value={q}
                 onChange={setQ}
-                placeholder={rolesTab ? 'Search roles' : 'Search users'}
-                aria-label={rolesTab ? 'Search roles' : 'Search users'}
+                placeholder={searchLabel}
+                aria-label={searchLabel}
               />
             </div>
             {data.capabilities.roles ? (
@@ -448,7 +634,7 @@ export function UsersSection({
                 {rolesTab ? (
                   <>
                     <div className="v2-users-pad">
-                      <Callout>Administrator roles are protected, so only roles you can edit are listed.</Callout>
+                      <Callout>{intl.formatMessage(sectionMessages.adminRolesProtected)}</Callout>
                     </div>
                     {rolesTable}
                   </>
@@ -468,7 +654,9 @@ export function UsersSection({
             target={shownUser}
             roles={data?.assignable ?? []}
             onClose={() => setEditingUser(null)}
-            onSaved={() => saved('User saved', 'The account list is up to date.')}
+            onSaved={() =>
+              saved(intl.formatMessage(sectionMessages.userSaved), intl.formatMessage(sectionMessages.userSavedBody))
+            }
           />
         ) : null}
         {shownRole ? (
@@ -478,14 +666,16 @@ export function UsersSection({
             target={shownRole}
             permissions={data?.permissions ?? []}
             onClose={() => setEditingRole(null)}
-            onSaved={() => saved('Role saved', 'The role list is up to date.')}
+            onSaved={() =>
+              saved(intl.formatMessage(sectionMessages.roleSaved), intl.formatMessage(sectionMessages.roleSavedBody))
+            }
           />
         ) : null}
         <Modal
           open={deleting !== null}
           role="alertdialog"
           size="sm"
-          title={`Delete ${shownDelete?.name ?? ''}?`}
+          title={intl.formatMessage(sectionMessages.deleteTitle, { name: shownDelete?.name ?? '' })}
           dismissOnBackdrop={false}
           onClose={() => {
             if (!busy) cancelDelete();
@@ -493,25 +683,27 @@ export function UsersSection({
           footer={
             <>
               <Button size="lg" disabled={busy} onClick={cancelDelete}>
-                Cancel
+                {intl.formatMessage(sectionMessages.cancel)}
               </Button>
               <Button
                 variant="danger-primary"
                 size="lg"
                 disabled={shownDelete?.kind === 'user' && !deletePassword}
                 pending={busy}
-                pendingLabel="Deleting"
+                pendingLabel={intl.formatMessage(sectionMessages.deleting)}
                 onClick={() => void confirmDelete()}
               >
-                {shownDelete?.kind === 'role' ? 'Delete role' : 'Delete user'}
+                {intl.formatMessage(
+                  shownDelete?.kind === 'role' ? sectionMessages.deleteRole : sectionMessages.deleteUser,
+                )}
               </Button>
             </>
           }
         >
           <p className="v2-users-text">
-            {shownDelete?.kind === 'role'
-              ? 'Only a role no one is assigned to can be deleted.'
-              : 'This account can no longer sign in to the console.'}
+            {intl.formatMessage(
+              shownDelete?.kind === 'role' ? sectionMessages.deleteRoleNote : sectionMessages.deleteUserNote,
+            )}
           </p>
           {shownDelete?.kind === 'user' ? (
             <form
@@ -520,13 +712,16 @@ export function UsersSection({
                 void confirmDelete();
               }}
             >
-              <Field label="Your current password" help="Needed to delete an account.">
+              <Field
+                label={intl.formatMessage(sectionMessages.currentPassword)}
+                help={intl.formatMessage(sectionMessages.currentPasswordHelp)}
+              >
                 <PasswordInput
                   value={deletePassword}
                   required
                   disabled={busy}
                   autoComplete="current-password"
-                  toggleLabel="Show your current password"
+                  toggleLabel={intl.formatMessage(sectionMessages.showCurrentPassword)}
                   onChange={(e) => setDeletePassword(e.target.value)}
                 />
               </Field>

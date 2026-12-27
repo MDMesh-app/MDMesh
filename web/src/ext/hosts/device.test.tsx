@@ -160,6 +160,20 @@ describe('the device page without extensions', () => {
     await settled();
   });
 
+  it('shows the native SIM inventory rail group without any fork extension', async () => {
+    stubApi((path, init) => path.endsWith('/telemetry')
+      ? { hardware: { model: 'TC52' }, identity: { simSubscriptions: [
+          { slotIndex: 0, carrierName: 'Test Operator', embedded: false, iccid: '8939012345678901234' },
+        ] } }
+      : deviceApi(path, init));
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1' });
+    await screen.findByText('SIM inventory');
+    expect(railTitles()).toEqual(['Status', 'Location', 'Hardware', 'SIM inventory', 'Management']);
+    expect(within(rail()).getByText('Slot 1 · Test Operator · Physical SIM')).toBeTruthy();
+    expect(within(rail()).getByText('ICCID: 8939012345678901234')).toBeTruthy();
+    await settled();
+  });
+
   it('closes its own dialog and shows a requested mode as pending once queued, before the sync nudge answers', async () => {
     // A slow nudge (POST /sync) must not hold the confirm dialog open or hide "Waiting for the device". Each nudge
     // waits until the test answers it.

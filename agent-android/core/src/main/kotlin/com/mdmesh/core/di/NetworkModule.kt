@@ -32,13 +32,7 @@ object NetworkModule {
     @Singleton
     @ApiHttpClient
     fun provideApiOkHttp(serverConfig: ServerConfigStore): OkHttpClient {
-        val logging = HttpLoggingInterceptor().apply {
-            level = if (BuildConfig.DEBUG) {
-                HttpLoggingInterceptor.Level.BODY
-            } else {
-                HttpLoggingInterceptor.Level.NONE
-            }
-        }
+        val logging = apiLoggingInterceptor(BuildConfig.DEBUG)
         return OkHttpClient.Builder()
             // Resolve the real server (provisioned at enrollment) per-request, so the Retrofit base
             // below is only a placeholder and one APK serves every deployment.
@@ -66,6 +60,18 @@ object NetworkModule {
             .readTimeout(DOWNLOAD_READ_TIMEOUT_S, TimeUnit.SECONDS)
             .callTimeout(0, TimeUnit.SECONDS)
             .build()
+
+    // Request and response bodies may contain sensitive device identity data.
+    internal fun apiLoggingInterceptor(
+        debug: Boolean,
+        logger: HttpLoggingInterceptor.Logger = HttpLoggingInterceptor.Logger.DEFAULT,
+    ): HttpLoggingInterceptor = HttpLoggingInterceptor(logger).apply {
+        level = if (debug) {
+            HttpLoggingInterceptor.Level.BASIC
+        } else {
+            HttpLoggingInterceptor.Level.NONE
+        }
+    }
 
     private const val API_READ_TIMEOUT_S = 30L
     private const val DOWNLOAD_CONNECT_TIMEOUT_S = 30L

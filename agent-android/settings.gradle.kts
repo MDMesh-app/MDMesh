@@ -30,3 +30,5 @@ include(":devicepolicy")
 include(":remote")
 include(":oem")
 include(":proto")
+
+include(":sim-inventory")

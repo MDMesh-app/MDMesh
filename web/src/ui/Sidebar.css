@@ -53,8 +53,32 @@
 }
 
 .v2 .v2-sidebar__nav {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
+}
+.v2 .v2-sidebar__indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: var(--z-below);
+  height: var(--nav-h, var(--nav-item));
+  border-radius: var(--radius-control);
+  background: var(--seg-selected);
+  box-shadow: var(--elev-1);
+  opacity: 0;
+  transform: translate3d(0, var(--nav-y, 0), 0);
+  pointer-events: none;
+}
+.v2 .v2-sidebar__nav[data-indicator] > .v2-sidebar__indicator {
+  opacity: 1;
+}
+.v2 .v2-sidebar__nav[data-indicator='ready'] > .v2-sidebar__indicator {
+  transition-property: transform, height, opacity;
+  transition-duration: var(--dur-glide);
+  transition-timing-function: var(--ease);
 }
 /* A group's quiet name: mono caps on the icon edge; it names its list (aria-labelledby). */
 .v2 .v2-sidebar__label {
@@ -124,6 +148,10 @@
   color: var(--ink);
   font-weight: var(--weight-medium);
 }
+.v2 .v2-sidebar__nav[data-indicator] .v2-navitem.is-active {
+  background: transparent;
+  box-shadow: none;
+}
 .v2 .v2-navitem.is-active > svg {
   color: var(--ink);
 }
@@ -140,6 +168,9 @@
   }
 }
 @media (forced-colors: active) {
+  .v2 .v2-sidebar__indicator {
+    display: none;
+  }
   .v2 .v2-navitem.is-active {
     outline: var(--indicator) solid Highlight;
     outline-offset: calc(var(--indicator) * -1);

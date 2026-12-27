@@ -46,13 +46,13 @@
   padding-bottom: calc(var(--row) + var(--space-12));
 }
 
-/* One page: its sections stacked with the grid gutter; arrives with a short fade (opacity only, nothing moves). */
+/* One page: its sections stacked with the grid gutter; arrives with a short settle and fade. */
 .v2 .v2-route {
   display: flex;
   flex-direction: column;
   gap: var(--grid-gap);
   min-width: 0;
-  animation: v2-fade-in var(--dur-enter) var(--ease);
+  animation: v2-route-in var(--dur-enter) var(--ease);
 }
 .v2 .v2-pageskel {
   display: flex;

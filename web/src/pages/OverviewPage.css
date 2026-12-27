@@ -1,13 +1,18 @@
 /* Overview. Shared parts (fleet card, stat cells, attention rows, activity feed, cards) come from ui/; the layout is
    the page Grid. This file holds the aside column and the By configuration / Server card bodies. */
 
-/* The two card columns: each stacks its cards on the grid gutter, each card as tall as its content. */
+/* The two card columns: each stacks its cards on the grid gutter, each card as tall as its content.
+   When a row's paired aside (or main) renders empty, its sibling claims all 12 columns so no dead void appears. */
 .v2 .v2-ov-main,
 .v2 .v2-ov-aside {
   gap: var(--grid-gap);
 }
 .v2 .v2-grid__cell:empty {
   display: none;
+}
+.v2 .v2-grid__cell.v2-ov-main:has(+ .v2-ov-aside:empty),
+.v2 .v2-grid__cell.v2-ov-main:empty + .v2-grid__cell.v2-ov-aside {
+  grid-column: span 12;
 }
 .v2 .v2-ov-stats {
   justify-content: center;
@@ -45,12 +50,14 @@
 
 .v2 .v2-ov-statlink {
   color: inherit;
-  text-decoration: underline;
-  text-decoration-color: var(--border-strong);
+  text-decoration: underline transparent;
   text-underline-offset: 0.2em;
-  transition: text-decoration-color var(--dur-micro) var(--ease);
+  transition:
+    color var(--dur-micro) var(--ease),
+    text-decoration-color var(--dur-micro) var(--ease);
 }
 .v2 .v2-ov-statlink:hover {
+  color: var(--ink);
   text-decoration-color: currentColor;
 }
 

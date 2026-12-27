@@ -20,7 +20,8 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --ease-clock: linear; /* a change that keeps time with a clock: the Overview's dot dimming as its data ages */
   --dur-press: 100ms; /* a button's press */
-  --dur-micro: 140ms; /* hover fills, tab indicator, switch */
+  --dur-micro: 140ms; /* hover fills, switch */
+  --dur-glide: 180ms; /* gliding active indicators: segmented pill, sidebar, tabs, section rail */
   --dur-enter: 200ms; /* dialogs, menus, popovers, toasts opening; route and tab content */
   --dur-exit: 140ms; /* the same closing */
   --dur-expand: 280ms; /* a section opening in place, so what is below glides; it folds in --dur-enter */
@@ -43,7 +44,7 @@
   --seg-selected: #ffffff; /* raised segment */
 
   /* ---- lines: nothing is outlined; a raised surface's edge is a shadow ring (--ring) ---- */
-  --border: rgba(21, 24, 29, 0.08); /* the edge of a card or panel (decorative), drawn as a ring */
+  --border: rgba(15, 23, 42, 0.08); /* the edge of a card or panel (decorative), drawn as a ring */
   --border-strong: #d6dae1; /* outline tags */
   --line-soft: #eef0f3; /* dividers inside one surface, bar tracks (opaque, so a bar is 3:1 on any ground) */
   --input-border: #828996; /* text inputs, selects, checkboxes: 3:1 on white, --app and --surface-2 (1.4.11) */
@@ -121,8 +122,8 @@
   --ring: 0 0 0 1px var(--border);
   --elev-field: inset 0 1px 2px rgba(20, 30, 55, 0.06); /* recessed: text fields */
   --elev-ctl: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(20, 30, 55, 0.2); /* ink buttons */
-  --elev-1: 0 1px 2px rgba(20, 30, 55, 0.16), 0 0 0 0.5px rgba(20, 30, 55, 0.06); /* raised segment, switch knob */
-  --elev-card: var(--ring), 0 1px 2px rgba(20, 30, 55, 0.04); /* grounded: cards on the page */
+  --elev-1: 0 1px 2px rgba(15, 23, 42, 0.12), 0 0 0 0.5px rgba(15, 23, 42, 0.06); /* raised segment, switch knob */
+  --elev-card: var(--ring), 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 6px -2px rgba(15, 23, 42, 0.03); /* grounded: cards on the page */
   --elev-map-control: var(--ring), var(--elev-1); /* the map's zoom buttons, over the tiles */
   --elev-2: 0 2px 4px rgba(20, 30, 55, 0.04), 0 12px 32px -6px rgba(20, 30, 55, 0.16); /* menus, popovers, toasts, bars */
   --elev-3: 0 4px 8px rgba(20, 30, 55, 0.04), 0 28px 64px -12px rgba(20, 30, 55, 0.26); /* dialogs */
@@ -142,8 +143,8 @@
   --text-input: 14px; /* text in a field: the UI size */
   --text-lead: 15px; /* emphasised values, empty-state titles */
   --text-title: 16px; /* card titles */
-  --text-page: 22px; /* page titles, stat values */
-  --text-display: 28px; /* display numerals (fleet total) */
+  --text-page: 24px; /* page titles, stat values */
+  --text-display: 32px; /* display numerals (fleet total) */
 
   --lh-caps: 16px;
   --lh-meta: 18px;
@@ -151,15 +152,15 @@
   --lh-input: 20px;
   --lh-lead: 22px;
   --lh-title: 24px;
-  --lh-page: 28px;
-  --lh-display: 32px;
+  --lh-page: 30px;
+  --lh-display: 36px;
 
   --weight-regular: 400;
   --weight-medium: 500; /* emphasis, labels, selected states, buttons */
-  --weight-semibold: 600; /* page and card titles only */
+  --weight-semibold: 600; /* page and card titles, display stats */
 
-  --track-title: -0.006em; /* card and dialog titles */
-  --track-tight: -0.015em; /* page titles, display numerals */
+  --track-title: -0.012em; /* card and dialog titles */
+  --track-tight: -0.024em; /* page titles, display numerals */
   --track-caps: 0.04em; /* 11px caps meta */
 
   /* ---- spacing: a 4px grid ---- */
@@ -219,6 +220,7 @@
 
   /* ---- motion: one easing, transform and opacity only (the easing and durations are on :root, above) ---- */
   --lift: 4px; /* how far a popover travels in */
+  --route-lift: 4px; /* subtle vertical settle for route and tab content arrivals */
   --scale-in: 0.97; /* a dialog's starting scale */
   --press-scale: 0.97; /* a pressed button sinks (transform only) */
   --skeleton-delay: 150ms; /* most loads finish sooner: no flash of placeholders */
@@ -292,21 +294,21 @@
    ------------------------------------------------------------------------- */
 [data-theme='dark'] .v2,
 .v2[data-theme='dark'] {
-  --app: #0f1115;
-  --surface: #161922;
-  --surface-raised: #1b1f28;
-  --surface-2: #20242e;
-  --surface-sunken: #13161c;
-  --field: #11141a; /* recessed: darker than the card */
-  --row-selected: rgba(255, 255, 255, 0.05);
-  --hover: rgba(255, 255, 255, 0.05);
-  --pressed: rgba(255, 255, 255, 0.09);
+  --app: #0c0e13;
+  --surface: #13161e;
+  --surface-raised: #191d28;
+  --surface-2: #1f2430;
+  --surface-sunken: #0f1218;
+  --field: #0e1016; /* recessed: darker than the card */
+  --row-selected: rgba(255, 255, 255, 0.055);
+  --hover: rgba(255, 255, 255, 0.055);
+  --pressed: rgba(255, 255, 255, 0.095);
   --fill: rgba(255, 255, 255, 0.075);
   --fill-hover: rgba(255, 255, 255, 0.11);
   --fill-pressed: rgba(255, 255, 255, 0.15);
-  --seg-selected: #2c313c;
+  --seg-selected: #282e3b;
 
-  --border: rgba(255, 255, 255, 0.075);
+  --border: rgba(255, 255, 255, 0.08);
   --border-strong: #39404e;
   --line-soft: #21262f;
   --input-border: #6b7484;
@@ -365,8 +367,8 @@
   --skeleton-shine: rgba(255, 255, 255, 0.04);
 
   --elev-ctl: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 1px 2px rgba(0, 0, 0, 0.5);
-  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.5);
-  --elev-card: var(--ring), inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  --elev-1: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 3px rgba(0, 0, 0, 0.45);
+  --elev-card: var(--ring), inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 1px 3px rgba(0, 0, 0, 0.28);
   --elev-2: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 16px 40px -8px rgba(0, 0, 0, 0.65);
   --elev-3: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 32px 72px -12px rgba(0, 0, 0, 0.75);
 
@@ -598,6 +600,12 @@ body,
     opacity: 0;
   }
 }
+@keyframes v2-route-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--route-lift));
+  }
+}
 @keyframes v2-fade-out {
   to {
     opacity: 0;
@@ -660,6 +668,7 @@ body,
   /* A press doesn't sink (Button.css): a transform is motion even when it doesn't animate. */
   .v2 {
     --press-scale: 1;
+    --route-lift: 0px;
   }
   .v2 *,
   .v2 *::before,

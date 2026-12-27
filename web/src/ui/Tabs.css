@@ -26,7 +26,7 @@
   opacity: 1;
 }
 .v2 .v2-tabs[data-indicator='ready']::after {
-  transition: transform var(--dur-micro) var(--ease);
+  transition: transform var(--dur-glide) var(--ease);
 }
 .v2 .v2-tabs__tab {
   position: relative;
@@ -126,9 +126,9 @@
   color: var(--secondary);
 }
 
-/* The open tab's content arrives with a short fade (no movement, so nothing reflows). */
+/* The open tab's content arrives with a short vertical settle and fade. */
 .v2 .v2-tabpanel {
-  animation: v2-fade-in var(--dur-enter) var(--ease);
+  animation: v2-route-in var(--dur-enter) var(--ease);
 }
 .v2 .v2-tabpanel:focus-visible {
   outline-offset: var(--space-1);

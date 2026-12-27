@@ -12,6 +12,7 @@ export interface FleetViewFilter {
   type: 'all' | DeviceKind;
   configFilter: string;
   android: string;
+  agentVersion: string;
   lowBatteryOnly: boolean;
 }
 
@@ -30,6 +31,7 @@ export const EMPTY_VIEW_FILTER: FleetViewFilter = {
   type: 'all',
   configFilter: 'all',
   android: 'all',
+  agentVersion: 'all',
   lowBatteryOnly: false,
 };
 
@@ -78,6 +80,8 @@ function sanitizeFilter(raw: unknown): FleetViewFilter {
         : EMPTY_VIEW_FILTER.type,
     configFilter: typeof f.configFilter === 'string' ? f.configFilter : EMPTY_VIEW_FILTER.configFilter,
     android: typeof f.android === 'string' ? f.android : EMPTY_VIEW_FILTER.android,
+    agentVersion:
+      typeof f.agentVersion === 'string' && f.agentVersion !== '' ? f.agentVersion : EMPTY_VIEW_FILTER.agentVersion,
     lowBatteryOnly: typeof f.lowBatteryOnly === 'boolean' ? f.lowBatteryOnly : EMPTY_VIEW_FILTER.lowBatteryOnly,
   };
 }
@@ -121,6 +125,7 @@ export function sameViewFilter(a: FleetViewFilter, b: FleetViewFilter): boolean 
     a.type === b.type &&
     a.configFilter === b.configFilter &&
     a.android === b.android &&
+    a.agentVersion === b.agentVersion &&
     a.lowBatteryOnly === b.lowBatteryOnly
   );
 }

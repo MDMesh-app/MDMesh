@@ -166,6 +166,11 @@ public class DeviceView {
         return device.getAndroidVersion();
     }
 
+    @ApiModelProperty("Version of the MDMesh agent last reported by the device")
+    public String getAgentVersion() {
+        return device.getAgentVersion();
+    }
+
     @ApiModelProperty("Date and time of the device enrollment")
     public Long getEnrollTime() {
         return device.getEnrollTime();

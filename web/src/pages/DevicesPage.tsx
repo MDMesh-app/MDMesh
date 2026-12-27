@@ -3,8 +3,10 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { FormattedMessage, defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import type { CommandTemplateExt } from '../api/commands';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
-import type { DeviceView } from '../api/devices';
+import { AGENT_VERSION_NONE, listAgentVersions, type DeviceView } from '../api/devices';
+import { versionAtLeast } from '../data/kiosk';
 import { LOAD_DEVICES_FAILED, useDevices } from '../data/useDevices';
+import { useSupervisor } from '../data/useSupervisor';
 import { useNow } from '../data/useNow';
 import { field, readStorage, useSavedView } from '../data/useSavedView';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
@@ -63,6 +65,7 @@ import {
   RelativeTime,
   SearchInput,
   Segmented,
+  StatusDot,
   Table,
   cx,
   deriveDeviceKind,
@@ -95,7 +98,7 @@ import { apiErrorText, asSentence } from '../api/errorText';
 
 type View = 'table' | 'cards';
 type StatusFilter = 'all' | Presence;
-type SortKey = 'attention' | 'lastSeen' | 'name' | 'config' | 'android';
+type SortKey = 'attention' | 'lastSeen' | 'name' | 'config' | 'android' | 'agent';
 interface Sort {
   /** One of core's keys, or an extension column's (table view only). */
   key: SortKey | string;
@@ -112,14 +115,16 @@ const CARDS_PAGE_SIZE = 12;
 /** Below this the table becomes cards and the switch hides. */
 const NARROW_QUERY = '(max-width: 900px)';
 
+const SORT_KEYS: readonly SortKey[] = ['attention', 'lastSeen', 'name', 'config', 'android', 'agent'];
 const SORT_DEFAULT_DIR: Record<SortKey, SortDir> = {
   attention: 'ascending',
   lastSeen: 'descending',
   name: 'ascending',
   config: 'ascending',
   android: 'descending',
+  agent: 'descending',
 };
-const SORT_LABEL: Record<SortKey, string> = {
+const SORT_LABEL: Record<Exclude<SortKey, 'agent'>, string> = {
   attention: 'Needs attention first',
   lastSeen: 'Last seen',
   name: 'Name',
@@ -150,6 +155,12 @@ const messages = defineMessages<{
   nameThisView: NoMessageValues;
   applyFilterFirst: NoMessageValues;
   saveView: NoMessageValues;
+  colAgent: NoMessageValues;
+  sortAgent: NoMessageValues;
+  filterAgent: NoMessageValues;
+  filterAgentAll: NoMessageValues;
+  filterAgentNone: NoMessageValues;
+  agentOutdated: { latest: string };
 }>({
   reversed: { id: 'devices.sort.reversed', defaultMessage: '{sort}, reversed' },
   otherColumn: { id: 'devices.sort.otherColumn', defaultMessage: 'Another column' },
@@ -172,11 +183,17 @@ const messages = defineMessages<{
   nameThisView: { id: 'devices.views.namePlaceholder', defaultMessage: 'Name this view' },
   applyFilterFirst: { id: 'devices.views.applyFirstPlaceholder', defaultMessage: 'Apply a filter first' },
   saveView: { id: 'devices.views.save', defaultMessage: 'Save' },
+  colAgent: { id: 'devices.col.agent', defaultMessage: 'Agent' },
+  sortAgent: { id: 'devices.sort.agent', defaultMessage: 'Agent version' },
+  filterAgent: { id: 'devices.filter.agent', defaultMessage: 'Agent version' },
+  filterAgentAll: { id: 'devices.filter.agentAll', defaultMessage: 'All versions' },
+  filterAgentNone: { id: 'devices.filter.agentNone', defaultMessage: 'Not reported' },
+  agentOutdated: { id: 'devices.agent.outdated', defaultMessage: 'Outdated (latest {latest})' },
 });
 /** Table and cards: needs attention first, then the most recently seen. */
 const DEFAULT_SORT: Sort = { key: 'attention', dir: SORT_DEFAULT_DIR.attention };
 const PRESENCE_RANK: Record<Presence, number> = { attention: 0, online: 1, offline: 2, wiped: 3 };
-const isCoreSort = (key: string): key is SortKey => Object.prototype.hasOwnProperty.call(SORT_LABEL, key);
+const isCoreSort = (key: string): key is SortKey => (SORT_KEYS as readonly string[]).includes(key);
 
 /** What Devices saves (data/useSavedView.ts). `sort` null is the default; an extension column's key is checked at use. */
 interface DevicesLook {
@@ -209,7 +226,22 @@ export function DevicesPage() {
   const intl = useIntl();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const { devices, total, configurations, loading, error, known, query: serverQuery, reload } = useDevices();
+  const {
+    devices,
+    total,
+    configurations,
+    loading,
+    error,
+    known,
+    query: serverQuery,
+    agentVersion: serverAgentVersion,
+    reload,
+  } = useDevices();
+  const { status: updateStatus } = useSupervisor();
+  const latestAgentVersion =
+    updateStatus?.apk?.version && versionAtLeast(updateStatus.apk.version, '0.0.0') !== null
+      ? updateStatus.apk.version
+      : null;
   // Sync now and Enroll write to devices (ext/core/access.ts); the row and bulk actions say so themselves
   // (ext/core/lists.tsx). A role without edit_devices gets the list to read.
   const canEdit = usePermission(CORE_ACTION_ACCESS.editDevices);
@@ -258,6 +290,8 @@ export function DevicesPage() {
   const [issue, setIssue] = useState<IssueKind | null>(null);
   const [type, setType] = useState<'all' | DeviceKind>('all');
   const [android, setAndroid] = useState('all');
+  const [agentVersion, setAgentVersion] = useState('all');
+  const [serverAgentVersions, setServerAgentVersions] = useState<string[]>([]);
   const [dupOnly, setDupOnly] = useState(false);
   const [lowBatteryOnly, setLowBatteryOnly] = useState(false);
   // Slide-over Device Inspector Drawer (#2), anchored cleanly to the table/card surface.
@@ -313,27 +347,44 @@ export function DevicesPage() {
       });
   }, []);
 
+  useEffect(() => {
+    const ctl = new AbortController();
+    listAgentVersions(ctl.signal)
+      .then((vs) => {
+        if (!ctl.signal.aborted) setServerAgentVersions(vs);
+      })
+      .catch(() => {
+        // Keep versions discovered from loaded devices when the lookup fails.
+      });
+    return () => ctl.abort();
+  }, []);
+
   // Online / offline decays as devices go quiet.
   const now = useNow(30_000);
 
-  // Server-side search (debounced): the list is one request of up to 1000, so the query goes to the API too. Until
-  // that answer arrives the loaded list is filtered here; after it, the server's matches are shown as they are (it
-  // also matches serial, model, IMEI, group names and other fields this page does not hold).
-  // useDevices applies only the latest request's answer and reports which search it answers (serverQuery).
-  const firstSearch = useRef(true);
-  const requested = useRef('');
+  // Server-side search (debounced) and agent-version filter: the list is one request of up to 1000, so the query and
+  // agent version go to the API too. Until that answer arrives the loaded list is filtered here; after it, the server's
+  // matches are shown (it also matches serial, model, IMEI, group names and devices past the first 1000).
+  // useDevices applies only the latest request's answer and reports which search it answers (serverQuery, serverAgentVersion).
+  const requested = useRef({ value: '', agentVersion: '' });
+  const prevSearch = useRef({ q: '', agentVersion: 'all' });
   useEffect(() => {
-    if (firstSearch.current) {
-      firstSearch.current = false;
+    if (prevSearch.current.q === q && prevSearch.current.agentVersion === agentVersion) return;
+    const qChanged = prevSearch.current.q !== q;
+    prevSearch.current = { q, agentVersion };
+    const value = q.trim();
+    const av = agentVersion === 'all' ? '' : agentVersion;
+    const run = () => {
+      requested.current = { value, agentVersion: av };
+      void reload(value, av || undefined);
+    };
+    if (!qChanged) {
+      run();
       return;
     }
-    const value = q.trim();
-    const t = setTimeout(() => {
-      requested.current = value;
-      void reload(value);
-    }, 300);
+    const t = setTimeout(run, 300);
     return () => clearTimeout(t);
-  }, [q, reload]);
+  }, [q, agentVersion, reload]);
 
   const configName = useCallback(
     (d: DeviceView) =>
@@ -376,6 +427,9 @@ export function DevicesPage() {
           if (d.configurationId != null) return false;
         } else if (configFilter !== 'all' && String(d.configurationId) !== configFilter) return false;
         if (android !== 'all' && d.androidVersion !== android) return false;
+        if (agentVersion === AGENT_VERSION_NONE) {
+          if (d.agentVersion) return false;
+        } else if (agentVersion !== 'all' && d.agentVersion !== agentVersion) return false;
         if (type !== 'all' && kind(d) !== type) return false;
         if (dupOnly && dupOf(d) <= 1) return false;
         if (lowBatteryOnly) {
@@ -391,7 +445,7 @@ export function DevicesPage() {
         }
         return true;
       }),
-    [devices, configFilter, android, type, kind, dupOnly, dupOf, lowBatteryOnly, batteryLevels, textFilter, needle, configName],
+    [devices, configFilter, android, agentVersion, type, kind, dupOnly, dupOf, lowBatteryOnly, batteryLevels, textFilter, needle, configName],
   );
 
   const [visible, setVisible] = useState<DeviceView[]>([]);
@@ -433,7 +487,7 @@ export function DevicesPage() {
     return { value, label, count, ariaLabel };
   };
   // No devices at all: the status and view choices have nothing to sort, so only the empty state shows.
-  const noDevices = countsKnown && devices.length === 0 && !serverQuery;
+  const noDevices = countsKnown && devices.length === 0 && !serverQuery && !serverAgentVersion;
 
   const issues = useMemo(() => {
     const m: Partial<Record<IssueKind, number>> = {};
@@ -481,6 +535,8 @@ export function DevicesPage() {
           return sign * compareText(configName(a), configName(b)) || byName(a, b);
         case 'android':
           return sign * compareText(a.androidVersion ?? '', b.androidVersion ?? '') || byName(a, b);
+        case 'agent':
+          return sign * compareText(a.agentVersion ?? '', b.agentVersion ?? '') || byName(a, b);
         default:
           return byName(a, b); // not reached: `sort` is core's or a live extension column's
       }
@@ -508,7 +564,7 @@ export function DevicesPage() {
   useEffect(() => {
     setPage(1);
     if (answered.current) release();
-  }, [release, q, status, issue, type, configFilter, android, dupOnly, lowBatteryOnly, sort.key, sort.dir, view, pageSize]);
+  }, [release, q, status, issue, type, configFilter, android, agentVersion, dupOnly, lowBatteryOnly, sort.key, sort.dir, view, pageSize]);
 
   // ---- options for the selects (values present in the list) ----
   const typeOptions = useMemo(() => {
@@ -539,6 +595,12 @@ export function DevicesPage() {
     if (android !== 'all') s.add(android);
     return [...s].sort((a, b) => compareText(b, a));
   }, [devices, android]);
+  const agentVersionOptions = useMemo(() => {
+    const s = new Set<string>(serverAgentVersions);
+    for (const d of devices) if (d.agentVersion) s.add(d.agentVersion);
+    if (agentVersion !== 'all' && agentVersion !== AGENT_VERSION_NONE) s.add(agentVersion);
+    return [...s].sort((a, b) => compareText(b, a));
+  }, [serverAgentVersions, devices, agentVersion]);
 
   // ---- selection ----
   // Only rows that match the filters stay selected: a reload, search or filter change drops the rest, so the bar's
@@ -632,7 +694,10 @@ export function DevicesPage() {
   const shownInspected = useStickyValue(inspectedDevice);
 
   // The latest search asked for (its answer may still be on the way), so a refresh never brings back an older one.
-  const refreshList = useCallback(() => reload(requested.current), [reload]);
+  const refreshList = useCallback(
+    () => reload(requested.current.value, requested.current.agentVersion || undefined),
+    [reload],
+  );
   const listHelpers = useDeviceActionHelpers(refreshList);
 
   // ---- per-device actions ----
@@ -733,6 +798,22 @@ export function DevicesPage() {
     />
   );
 
+  const agentCell = (d: DeviceView) => {
+    if (!d.agentVersion) return DASH;
+    const outdated = latestAgentVersion !== null && versionAtLeast(d.agentVersion, latestAgentVersion) === false;
+    if (!outdated) return d.agentVersion;
+    const label = intl.formatMessage(messages.agentOutdated, { latest: latestAgentVersion });
+    return (
+      <Tooltip content={label}>
+        <span className="v2-devices-agent is-outdated">
+          <span>{d.agentVersion}</span>
+          <StatusDot tone="warn" size={6} />
+          <span className="v2-visually-hidden"> {label}</span>
+        </span>
+      </Tooltip>
+    );
+  };
+
   // Core's columns stay the page's own: their cells and sorting read the page's sync and presence state, and the
   // cards view and its sort menu share them. Extension columns take their places among them (ORDER.devicesColumn).
   const C = ORDER.devicesColumn;
@@ -749,7 +830,17 @@ export function DevicesPage() {
     { key: 'config', order: C.configuration, header: 'Configuration', sortable: true, cell: (d) => configCell(d, 'stack') },
     ...(inspectedDevice
       ? []
-      : [{ key: 'android', order: C.android, header: 'Android', sortable: true, mono: true, cell: (d: DeviceView) => orDash(d.androidVersion) }]),
+      : [
+          { key: 'android', order: C.android, header: 'Android', sortable: true, mono: true, cell: (d: DeviceView) => orDash(d.androidVersion) },
+          {
+            key: 'agent',
+            order: C.agent,
+            header: intl.formatMessage(messages.colAgent),
+            sortable: true,
+            mono: true,
+            cell: (d: DeviceView) => agentCell(d),
+          },
+        ]),
     {
       key: 'lastSeen',
       order: C.lastSeen,
@@ -816,6 +907,7 @@ export function DevicesPage() {
     type !== 'all' ||
     configFilter !== 'all' ||
     android !== 'all' ||
+    agentVersion !== 'all' ||
     dupOnly ||
     lowBatteryOnly;
   const clearFilters = () => {
@@ -833,13 +925,14 @@ export function DevicesPage() {
       { replace: true },
     );
     setAndroid('all');
+    setAgentVersion('all');
     setDupOnly(false);
     setLowBatteryOnly(false);
   };
 
   const currentViewFilter: FleetViewFilter = useMemo(
-    () => ({ q, status, type, configFilter, android, lowBatteryOnly }),
-    [q, status, type, configFilter, android, lowBatteryOnly],
+    () => ({ q, status, type, configFilter, android, agentVersion, lowBatteryOnly }),
+    [q, status, type, configFilter, android, agentVersion, lowBatteryOnly],
   );
   const activeViewId = useMemo(
     () => fleetViews.find((v) => sameViewFilter(v.filter, currentViewFilter))?.id ?? null,
@@ -850,6 +943,7 @@ export function DevicesPage() {
     setIssue(null);
     setType(v.filter.type);
     setAndroid(v.filter.android);
+    setAgentVersion(v.filter.agentVersion);
     setDupOnly(false);
     setLowBatteryOnly(v.filter.lowBatteryOnly);
     setParams(
@@ -883,23 +977,25 @@ export function DevicesPage() {
   };
 
   // The filters behind the Filter button: how many are on, and clearing just them.
-  const filterCount = [type !== 'all', configFilter !== 'all', android !== 'all', dupOnly].filter(Boolean).length;
+  const filterCount = [type !== 'all', configFilter !== 'all', android !== 'all', agentVersion !== 'all', dupOnly].filter(Boolean).length;
+  const sortLabel = (key: SortKey) => (key === 'agent' ? intl.formatMessage(messages.sortAgent) : SORT_LABEL[key]);
   // The Sort picker offers each core sort in its usual direction. A column header can also reverse one, or sort by an
   // extension column: the picker then names that too, as its current choice.
   const sortPicked = isCoreSort(sort.key) && sort.dir === SORT_DEFAULT_DIR[sort.key];
   const sortName = isCoreSort(sort.key)
-    ? intl.formatMessage(messages.reversed, { sort: SORT_LABEL[sort.key] })
+    ? intl.formatMessage(messages.reversed, { sort: sortLabel(sort.key) })
     : (extensionColumns.headerText(sort.key) ?? intl.formatMessage(messages.otherColumn));
   // The Filter button counts a sort other than the default as one more choice on, so the way back is findable.
   const menuCount = filterCount + (isDefaultSort ? 0 : 1);
   const menuLabel = [
     filterCount ? intl.formatMessage(messages.filtersOn, { count: filterCount }) : null,
-    isDefaultSort ? null : intl.formatMessage(messages.sortedBy, { sort: sortPicked ? SORT_LABEL[sort.key as SortKey] : sortName }),
+    isDefaultSort ? null : intl.formatMessage(messages.sortedBy, { sort: sortPicked ? sortLabel(sort.key as SortKey) : sortName }),
   ].filter(Boolean);
   const clearMenuFilters = () => {
     setType('all');
     setConfigFilter('all');
     setAndroid('all');
+    setAgentVersion('all');
     setDupOnly(false);
   };
 
@@ -940,12 +1036,12 @@ export function DevicesPage() {
             ? (s) => saveLook({ pageSize: s })
             : undefined
         }
-        suffix={view === 'cards' && isCoreSort(sort.key) ? `· ${SORT_LABEL[sort.key].toLowerCase()}` : undefined}
+        suffix={view === 'cards' && isCoreSort(sort.key) ? `· ${sortLabel(sort.key).toLowerCase()}` : undefined}
       />
     ) : null;
 
   const empty =
-    devices.length === 0 ? (
+    devices.length === 0 && !serverAgentVersion ? (
       <EmptyState
         icon={<IconDevices />}
         title={serverQuery ? 'No devices match this search' : 'No devices yet'}
@@ -1075,7 +1171,7 @@ export function DevicesPage() {
             columns={columns}
             rows={pageRows}
             rowKey={(d) => d.id}
-            minWidth={inspectedDevice ? 660 : 860}
+            minWidth={inspectedDevice ? 660 : 940}
             selection={selection}
             sort={{ key: sort.key, dir: sort.dir, onSort }}
             activeRowKey={inspectedId}
@@ -1127,6 +1223,10 @@ export function DevicesPage() {
                     <div>
                       <dt>Android</dt>
                       <dd className="v2-num">{orDash(d.androidVersion)}</dd>
+                    </div>
+                    <div>
+                      <dt>{intl.formatMessage(messages.colAgent)}</dt>
+                      <dd className="v2-num">{agentCell(d)}</dd>
                     </div>
                     <div>
                       <dt>Last seen</dt>
@@ -1246,6 +1346,17 @@ export function DevicesPage() {
                 ))}
               </Select>
             </Field>
+            <Field label={intl.formatMessage(messages.filterAgent)}>
+              <Select value={agentVersion} onChange={(e) => setAgentVersion(e.target.value)}>
+                <option value="all">{intl.formatMessage(messages.filterAgentAll)}</option>
+                {agentVersionOptions.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+                <option value={AGENT_VERSION_NONE}>{intl.formatMessage(messages.filterAgentNone)}</option>
+              </Select>
+            </Field>
             <Field label="Sort">
               <Select
                 value={sortPicked ? sort.key : CURRENT_SORT}
@@ -1254,9 +1365,9 @@ export function DevicesPage() {
                   if (isCoreSort(k)) setSort({ key: k, dir: SORT_DEFAULT_DIR[k] });
                 }}
               >
-                {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => (
+                {SORT_KEYS.map((k) => (
                   <option key={k} value={k}>
-                    {SORT_LABEL[k]}
+                    {sortLabel(k)}
                   </option>
                 ))}
                 {sortPicked ? null : <option value={CURRENT_SORT}>{sortName}</option>}

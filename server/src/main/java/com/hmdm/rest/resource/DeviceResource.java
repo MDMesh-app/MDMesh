@@ -170,6 +170,18 @@ public class DeviceResource {
 
     // =================================================================================================================
     @ApiOperation(
+            value = "List reported agent versions",
+            notes = "List distinct MDMesh agent versions reported by devices accessible to the current user"
+    )
+    @GET
+    @Path("/agentVersions")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response getAgentVersions() {
+        return Response.OK(this.deviceDAO.getDistinctAgentVersions());
+    }
+
+    // =================================================================================================================
+    @ApiOperation(
             value = "Get the device info by number",
             notes = "Get the device info by number",
             response = DeviceListView.class

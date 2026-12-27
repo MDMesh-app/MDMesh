@@ -4,11 +4,12 @@
 // Rendered through the real routes against a stubbed API.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { AuthUser } from '../api/auth';
 import type { stubApi as StubApi } from '../test/console';
 import { AppRoutes } from '../App';
-import { renderInConsole, settled, stubApi } from '../test/console';
+import { ROLES, renderInConsole, role, settled, stubApi } from '../test/console';
 
-function open(commit: () => unknown): ReturnType<typeof StubApi> {
+function open(commit: () => unknown, user: AuthUser = ROLES.superAdmin): ReturnType<typeof StubApi> {
   const api = stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
     if (p === '/web-ui-files' && init?.method === 'POST') {
@@ -17,7 +18,7 @@ function open(commit: () => unknown): ReturnType<typeof StubApi> {
     if (p === '/web-ui-files/update') return commit();
     return null;
   });
-  renderInConsole(<AppRoutes />, { path: '/apps?source=custom' });
+  renderInConsole(<AppRoutes />, { path: '/apps?source=custom', user });
   return api;
 }
 
@@ -209,5 +210,333 @@ describe('an upload that is tried again', () => {
     await drop('scanner.apk');
     await waitFor(() => expect(titles()).toEqual(['APK ready']), { timeout: 10_000 });
     await settled();
+  });
+});
+
+describe('version uploads for existing and new Library apps', () => {
+  const EXISTING_TENANT_APP = {
+    id: 42,
+    name: 'Scanner',
+    pkg: 'com.acme.scanner',
+    version: '1.0',
+    versionCode: 1,
+    commonApplication: false,
+    system: false,
+    type: 'app',
+  };
+
+  function jsonBody(call: [RequestInfo | URL, RequestInit?]) {
+    return JSON.parse(String(call[1]?.body));
+  }
+
+  it('adds a new version via PUT /private/applications/versions when a tenant app with the same pkg exists', async () => {
+    const api = stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/web-ui-files' && init?.method === 'POST') {
+        return {
+          serverPath: 'tmp/scanner-2.0.apk',
+          fileDetails: { name: 'Scanner', pkg: 'com.acme.scanner', version: '2.0', versionCode: 2 },
+        };
+      }
+      if (p === '/web-ui-files/update') return { url: 'https://mdm.example/files/scanner-2.0.apk' };
+      if (p === '/applications/search/com.acme.scanner') return [EXISTING_TENANT_APP];
+      if (p === '/applications/42/versions') return [{ id: 100, applicationId: 42, version: '1.0', versionCode: 1 }];
+      if (p === '/applications/versions' && init?.method === 'PUT') return { id: 101, applicationId: 42, version: '2.0', versionCode: 2 };
+      return null;
+    });
+    renderInConsole(<AppRoutes />, { path: '/apps?source=custom', user: ROLES.admin });
+
+    await drop('scanner-2.0.apk');
+    const title = await screen.findByText('New version added', undefined, { timeout: 10_000 });
+    await settled();
+
+    expect(title.closest('.toast')?.classList.contains('ok')).toBe(true);
+    expect(title.closest('.toast')?.textContent).toContain('Added v2.0 to Scanner. Configurations following latest versions will update.');
+    expect(posted(api, '/applications/android')).toHaveLength(0);
+    const versionCalls = posted(api, '/applications/versions');
+    expect(versionCalls).toHaveLength(1);
+    expect(jsonBody(versionCalls[0])).toEqual({
+      applicationId: 42,
+      version: '2.0',
+      versionCode: 2,
+      url: 'https://mdm.example/files/scanner-2.0.apk',
+    });
+    expect(main().getByRole('button', { name: 'In library' })).toBeTruthy();
+  });
+
+  it('shows Version updated when uploading an existing version string', async () => {
+    const api = stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/web-ui-files' && init?.method === 'POST') {
+        return {
+          serverPath: 'tmp/scanner-1.0.apk',
+          fileDetails: { name: 'Scanner', pkg: 'com.acme.scanner', version: '1.0', versionCode: 1 },
+        };
+      }
+      if (p === '/web-ui-files/update') return { url: 'https://mdm.example/files/scanner-1.0.apk' };
+      if (p === '/applications/search/com.acme.scanner') return [EXISTING_TENANT_APP];
+      if (p === '/applications/42/versions') return [{ id: 100, applicationId: 42, version: '1.0', versionCode: 1 }];
+      if (p === '/applications/versions' && init?.method === 'PUT') return { id: 100, applicationId: 42, version: '1.0', versionCode: 1 };
+      return null;
+    });
+    renderInConsole(<AppRoutes />, { path: '/apps?source=custom', user: ROLES.admin });
+
+    await drop('scanner-1.0.apk');
+    const title = await screen.findByText('Version updated', undefined, { timeout: 10_000 });
+    await settled();
+
+    expect(title.closest('.toast')?.classList.contains('ok')).toBe(true);
+    expect(title.closest('.toast')?.textContent).toContain('Updated v1.0 of Scanner.');
+    expect(posted(api, '/applications/android')).toHaveLength(0);
+    expect(posted(api, '/applications/versions')).toHaveLength(1);
+  });
+
+  it('preserves split-bundle parts on PUT /private/applications/versions when uploading a bundle for an existing app', async () => {
+    const parts = [
+      { url: 'https://mdm.example/files/base.apk', sha256: 'a'.repeat(64), name: 'base.apk' },
+      { url: 'https://mdm.example/files/arm64.apk', sha256: 'b'.repeat(64), name: 'config.arm64_v8a.apk' },
+    ];
+    const api = stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/web-ui-files/bundle' && init?.method === 'POST') {
+        return { name: 'Scanner', packageName: 'com.acme.scanner', version: '2.0', versionCode: 2, parts };
+      }
+      if (p === '/applications/search/com.acme.scanner') return [EXISTING_TENANT_APP];
+      if (p === '/applications/42/versions') return [{ id: 100, applicationId: 42, version: '1.0', versionCode: 1 }];
+      if (p === '/applications/versions' && init?.method === 'PUT') return { id: 102, applicationId: 42, version: '2.0', versionCode: 2 };
+      return null;
+    });
+    renderInConsole(<AppRoutes />, { path: '/apps?source=custom', user: ROLES.admin });
+
+    await drop('scanner-2.0.apks');
+    await screen.findByText('New version added', undefined, { timeout: 10_000 });
+    await settled();
+
+    expect(posted(api, '/applications/android')).toHaveLength(0);
+    const versionCalls = posted(api, '/applications/versions');
+    expect(versionCalls).toHaveLength(1);
+    expect(jsonBody(versionCalls[0])).toEqual({
+      applicationId: 42,
+      version: '2.0',
+      versionCode: 2,
+      parts: JSON.stringify(parts),
+    });
+  });
+
+  it('preserves sha256 and falls back to versionCode or "1" when adding a version from a link', async () => {
+    const sha = 'A'.repeat(64);
+    const api = stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/applications/search/com.acme.scanner') return [EXISTING_TENANT_APP];
+      if (p === '/applications/42/versions') return [{ id: 100, applicationId: 42, version: '1.0', versionCode: 1 }];
+      if (p === '/applications/versions' && init?.method === 'PUT') return { id: 103, applicationId: 42, version: '3', versionCode: 3 };
+      return null;
+    });
+    renderInConsole(<AppRoutes />, { path: '/apps?source=custom', user: ROLES.admin });
+
+    await main().findByRole('heading', { name: 'Add your own app' });
+    await settled();
+    fireEvent.click(main().getByRole('radio', { name: 'Use a link' }));
+    fireEvent.change(main().getByRole('textbox', { name: 'Link to the APK' }), {
+      target: { value: 'https://downloads.example/scanner-3.apk' },
+    });
+    fireEvent.change(main().getByRole('textbox', { name: 'Package name' }), {
+      target: { value: 'com.acme.scanner' },
+    });
+    fireEvent.change(main().getByRole('spinbutton', { name: 'Version code' }), { target: { value: '3' } });
+    fireEvent.change(main().getByRole('textbox', { name: 'SHA-256 checksum' }), { target: { value: sha } });
+    fireEvent.click(main().getByRole('button', { name: 'Add to library' }));
+
+    await screen.findByText('New version added', undefined, { timeout: 10_000 });
+    await settled();
+
+    expect(posted(api, '/applications/android')).toHaveLength(0);
+    const versionCalls = posted(api, '/applications/versions');
+    expect(versionCalls).toHaveLength(1);
+    expect(jsonBody(versionCalls[0])).toEqual({
+      applicationId: 42,
+      version: '3',
+      versionCode: 3,
+      url: 'https://downloads.example/scanner-3.apk',
+      sha256: sha.toLowerCase(),
+    });
+  });
+
+  it('defaults version to "1" when adding a version from a link with no version code', async () => {
+    const sha = 'c'.repeat(64);
+    const api = stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/applications/search/com.acme.scanner') return [EXISTING_TENANT_APP];
+      if (p === '/applications/42/versions') return [];
+      if (p === '/applications/versions' && init?.method === 'PUT') return { id: 104, applicationId: 42, version: '1' };
+      return null;
+    });
+    renderInConsole(<AppRoutes />, { path: '/apps?source=custom', user: ROLES.admin });
+
+    await main().findByRole('heading', { name: 'Add your own app' });
+    await settled();
+    fireEvent.click(main().getByRole('radio', { name: 'Use a link' }));
+    fireEvent.change(main().getByRole('textbox', { name: 'Link to the APK' }), {
+      target: { value: 'https://downloads.example/scanner.apk' },
+    });
+    fireEvent.change(main().getByRole('textbox', { name: 'Package name' }), {
+      target: { value: 'com.acme.scanner' },
+    });
+    fireEvent.change(main().getByRole('textbox', { name: 'SHA-256 checksum' }), { target: { value: sha } });
+    fireEvent.click(main().getByRole('button', { name: 'Add to library' }));
+
+    await screen.findByText('New version added', undefined, { timeout: 10_000 });
+    await settled();
+
+    const versionCalls = posted(api, '/applications/versions');
+    expect(versionCalls).toHaveLength(1);
+    expect(jsonBody(versionCalls[0])).toEqual({
+      applicationId: 42,
+      version: '1',
+      url: 'https://downloads.example/scanner.apk',
+      sha256: sha,
+    });
+  });
+
+  it('warns and does not call PUT /private/applications/versions when role lacks edit_application_versions', async () => {
+    const noVersionEdit = role(55, ['applications', 'edit_applications', 'edit_files', 'edit_devices']);
+    const api = stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/web-ui-files' && init?.method === 'POST') {
+        return {
+          serverPath: 'tmp/scanner-2.0.apk',
+          fileDetails: { name: 'Scanner', pkg: 'com.acme.scanner', version: '2.0', versionCode: 2 },
+        };
+      }
+      if (p === '/web-ui-files/update') return { url: 'https://mdm.example/files/scanner-2.0.apk' };
+      if (p === '/applications/search/com.acme.scanner') return [EXISTING_TENANT_APP];
+      return null;
+    });
+    renderInConsole(<AppRoutes />, { path: '/apps?source=custom', user: noVersionEdit });
+
+    await drop('scanner-2.0.apk');
+    const title = await screen.findByText('Hosted for one-off deploy', undefined, { timeout: 10_000 });
+    await settled();
+
+    expect(title.closest('.toast')?.classList.contains('warn')).toBe(true);
+    expect(title.closest('.toast')?.textContent).toContain('Your role cannot add versions to existing Library apps.');
+    expect(posted(api, '/applications/versions')).toHaveLength(0);
+    expect(posted(api, '/applications/android')).toHaveLength(0);
+  });
+
+  it.each([
+    ['brand-new package', []],
+    [
+      'master commonApplication override for a non-master tenant',
+      [{ ...EXISTING_TENANT_APP, id: 7, commonApplication: true }],
+    ],
+  ])('calls PUT /private/applications/android for %s', async (_, searchResult) => {
+    const api = stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/web-ui-files' && init?.method === 'POST') {
+        return {
+          serverPath: 'tmp/scanner.apk',
+          fileDetails: { name: 'Scanner', pkg: 'com.acme.scanner', version: '1.0', versionCode: 1 },
+        };
+      }
+      if (p === '/web-ui-files/update') return { url: 'https://mdm.example/files/scanner.apk' };
+      if (p === '/applications/search/com.acme.scanner') return searchResult;
+      if (p === '/applications/android' && init?.method === 'PUT') return { id: 88, pkg: 'com.acme.scanner', name: 'Scanner' };
+      return null;
+    });
+    renderInConsole(<AppRoutes />, { path: '/apps?source=custom', user: ROLES.admin });
+
+    await drop('scanner.apk');
+    const title = await screen.findByText('APK ready', undefined, { timeout: 10_000 });
+    await settled();
+
+    expect(title.closest('.toast')?.classList.contains('ok')).toBe(true);
+    expect(posted(api, '/applications/android')).toHaveLength(1);
+    expect(posted(api, '/applications/versions')).toHaveLength(0);
+  });
+
+  it('falls back to PUT /private/applications/versions on a concurrent error.duplicate.application race', async () => {
+    let searchCount = 0;
+    const api = open(() => ({ url: 'https://mdm.example/files/scanner-2.0.apk' }), ROLES.admin);
+    const answer = api.getMockImplementation()!;
+    api.mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith('/applications/search/com.acme.scanner')) {
+        searchCount++;
+        const data = searchCount === 1 ? [] : [EXISTING_TENANT_APP];
+        return Promise.resolve(Response.json({ status: 'OK', message: null, data }));
+      }
+      if (url.endsWith('/applications/android') && init?.method === 'PUT') {
+        return Promise.resolve(Response.json({ status: 'ERROR', message: 'error.duplicate.application', data: null }));
+      }
+      if (url.endsWith('/applications/42/versions')) {
+        return Promise.resolve(Response.json({ status: 'OK', message: null, data: [] }));
+      }
+      if (url.endsWith('/applications/versions') && init?.method === 'PUT') {
+        return Promise.resolve(Response.json({ status: 'OK', message: null, data: { id: 105, applicationId: 42, version: '1.0' } }));
+      }
+      return answer(input, init);
+    });
+
+    await drop('scanner-2.0.apk');
+    const title = await screen.findByText('New version added', undefined, { timeout: 10_000 });
+    await settled();
+
+    expect(title.closest('.toast')?.classList.contains('ok')).toBe(true);
+    expect(posted(api, '/applications/android')).toHaveLength(1);
+    expect(posted(api, '/applications/versions')).toHaveLength(1);
+  });
+
+  it('surfaces a translated error toast when PUT /private/applications/versions fails', async () => {
+    const api = open(() => ({ url: 'https://mdm.example/files/scanner-2.0.apk' }), ROLES.admin);
+    const answer = api.getMockImplementation()!;
+    api.mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith('/applications/search/com.acme.scanner')) {
+        return Promise.resolve(Response.json({ status: 'OK', message: null, data: [EXISTING_TENANT_APP] }));
+      }
+      if (url.endsWith('/applications/42/versions')) {
+        return Promise.resolve(Response.json({ status: 'OK', message: null, data: [] }));
+      }
+      if (url.endsWith('/applications/versions') && init?.method === 'PUT') {
+        return Promise.resolve(Response.json({ status: 'ERROR', message: 'error.application.sha256.invalid', data: null }));
+      }
+      return answer(input, init);
+    });
+
+    await drop('scanner-2.0.apk');
+    const title = await screen.findByText('Could not save version', undefined, { timeout: 10_000 });
+    await settled();
+
+    expect(title.closest('.toast')?.classList.contains('err')).toBe(true);
+    expect(title.closest('.toast')?.textContent).toContain('SHA-256 must be 64 hexadecimal characters.');
+  });
+
+  it('leaving the page while saving a version produces no toast', async () => {
+    const api = open(() => ({ url: 'https://mdm.example/files/scanner-2.0.apk' }), ROLES.admin);
+    const answer = api.getMockImplementation()!;
+    let release = () => {};
+    api.mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith('/applications/search/com.acme.scanner')) {
+        return Promise.resolve(Response.json({ status: 'OK', message: null, data: [EXISTING_TENANT_APP] }));
+      }
+      if (url.endsWith('/applications/42/versions')) {
+        return Promise.resolve(Response.json({ status: 'OK', message: null, data: [] }));
+      }
+      if (url.endsWith('/applications/versions') && init?.method === 'PUT') {
+        const res = Response.json({ status: 'OK', message: null, data: { id: 106, applicationId: 42, version: '1.0' } });
+        return new Promise<Response>((done) => (release = () => done(res)));
+      }
+      return answer(input, init);
+    });
+
+    await drop('scanner-2.0.apk');
+    await waitFor(() => expect(posted(api, '/applications/versions')).toHaveLength(1));
+    fireEvent.click(screen.getByRole('link', { name: 'Devices' }));
+    await screen.findByRole('heading', { name: 'Devices', level: 1 });
+    release();
+    await settled();
+    expect(toasts()).toHaveLength(0);
   });
 });

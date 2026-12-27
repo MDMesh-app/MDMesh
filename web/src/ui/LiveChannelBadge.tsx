@@ -107,7 +107,7 @@ export function LiveChannelBadge({
       content={tip}
       className={cx('v2-livechan', `v2-livechan--${variant}`, `v2-livechan--${tone}`, className)}
     >
-      <StatusDot tone={tone} shape={shape} size={variant === 'inline' ? 6 : 7} />
+      <StatusDot tone={tone} shape={shape} size={7} />
       <span>{label}</span>
     </Toggletip>
   );

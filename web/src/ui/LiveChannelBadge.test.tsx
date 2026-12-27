@@ -58,4 +58,18 @@ describe('LiveChannelBadge', () => {
     const tipId = btn.getAttribute('aria-describedby');
     expect(document.getElementById(tipId!)?.textContent).toContain('Outside check-in window');
   });
+
+  it.each([
+    ['adaptive', { wsConnected: false, powerMode: 'adaptive' }, 'Checks in ~10m'],
+    ['polling', { wsConnected: false, powerMode: null }, 'Polling'],
+    ['scheduledQuiet', { wsConnected: false, outsideSchedule: true }, 'Scheduled quiet'],
+  ] as const)('keeps 7px ring dot (never .v2-sdot--s6) in inline variant for %s', (_state, props, name) => {
+    render(<LiveChannelBadge {...props} variant="inline" />);
+    const btn = screen.getByRole('button', { name });
+    const dot = btn.querySelector('.v2-sdot');
+    expect(dot).toBeTruthy();
+    expect(dot?.classList.contains('v2-sdot--ring')).toBe(true);
+    expect(dot?.classList.contains('v2-sdot--s7')).toBe(true);
+    expect(dot?.classList.contains('v2-sdot--s6')).toBe(false);
+  });
 });

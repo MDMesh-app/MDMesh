@@ -458,7 +458,19 @@ def glob_to_regex(glob: str) -> re.Pattern[str]:
     return re.compile("^" + "".join(out) + "$")
 
 
-_BLOCK_SCALAR_RE = re.compile(r":\s*[|>][+-]?\d*(?:\s+#.*)?$")
+_BLOCK_SCALAR_RE = re.compile(r"(?:^-\s+|:\s*)[|>][+-]?\d*(?:\s+#.*)?$")
+
+
+def _block_scalar_indent(indent: int, stripped: str) -> int:
+    """Return the parent indentation threshold for a block scalar header line.
+
+    For a sequence-item mapping key like `- instructions: >-`, sibling keys sit at the
+    mapping key column (`indent + len(stripped) - len(stripped.lstrip("- "))`), so content
+    must be indented strictly past that column. For bare `- |` or `key: |`, use `indent`.
+    """
+    if re.match(r"^-\s+[^|>\s]", stripped):
+        return indent + len(stripped) - len(stripped.lstrip("- "))
+    return indent
 
 
 def _strip_yaml_comment(raw: str) -> str:
@@ -586,11 +598,15 @@ def _parse_coderabbit_patterns_stdlib(text: str) -> list[tuple[str, str]]:
                 sec_name = m.group(1)
                 rest = _strip_yaml_comment(m.group(2)).strip()
                 if rest.startswith("["):
+                    items = _parse_yaml_flow_list(rest)
                     if sec_name == "path_filters":
-                        for item in _parse_yaml_flow_list(rest):
+                        for item in items:
                             patterns.append(("reviews.path_filters", item))
-                    else:
-                        _parse_yaml_flow_list(rest)
+                    elif items:
+                        raise ValueError(
+                            "inline flow path_instructions is not supported by the stdlib fallback; "
+                            "install PyYAML or use block sequence syntax"
+                        )
                 elif rest:
                     # Non-empty unexpected inline scalar/mapping under a list section
                     pass
@@ -598,7 +614,7 @@ def _parse_coderabbit_patterns_stdlib(text: str) -> list[tuple[str, str]]:
                     section = sec_name
                     section_indent = indent
             elif _BLOCK_SCALAR_RE.search(stripped):
-                block_indent = indent
+                block_indent = _block_scalar_indent(indent, stripped)
             continue
 
         if section == "path_filters":
@@ -614,7 +630,7 @@ def _parse_coderabbit_patterns_stdlib(text: str) -> list[tuple[str, str]]:
                 if val:
                     patterns.append(("reviews.path_instructions", val))
             elif _BLOCK_SCALAR_RE.search(stripped):
-                block_indent = indent
+                block_indent = _block_scalar_indent(indent, stripped)
 
     return patterns
 

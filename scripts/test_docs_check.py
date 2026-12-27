@@ -237,6 +237,33 @@ class DocsCheckUnitTests(unittest.TestCase):
                 self.assertEqual(len(yaml_errors), 1)
                 self.assertIn("invalid YAML", yaml_errors[0])
 
+                # `- instructions: >-` preceding `path:` must not swallow sibling `path:`.
+                cfg.write_text(
+                    "reviews:\n"
+                    "  path_instructions:\n"
+                    "    - instructions: >-\n"
+                    "        path: 'ignored/inside/block/**'\n"
+                    "        keep checks in filters\n"
+                    "      path: 'broken/glob/**'\n",
+                    encoding="utf-8",
+                )
+                reordered_errors = dc.check_coderabbit_globs(root, tracked, cfg)
+                self.assertEqual(len(reordered_errors), 1)
+                self.assertIn("broken/glob/**", reordered_errors[0])
+
+                # Non-empty inline flow path_instructions fails closed instead of silently skipping;
+                # empty `[]` passes cleanly.
+                cfg.write_text(
+                    "reviews:\n  path_instructions: [{path: 'broken/**'}]\n",
+                    encoding="utf-8",
+                )
+                flow_errors = dc.check_coderabbit_globs(root, tracked, cfg)
+                self.assertEqual(len(flow_errors), 1)
+                self.assertIn("invalid YAML", flow_errors[0])
+
+                cfg.write_text("reviews:\n  path_instructions: []\n", encoding="utf-8")
+                self.assertEqual(dc.check_coderabbit_globs(root, tracked, cfg), [])
+
         # Fallback parses the real repo .coderabbit.yaml identically to PyYAML.
         repo_root = Path(__file__).resolve().parent.parent
         repo_cfg = repo_root / ".coderabbit.yaml"

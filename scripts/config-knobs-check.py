@@ -87,8 +87,41 @@ FIXED_RUNTIME_PARAMS: dict[str, str] = {
 }
 
 _XML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_CONTEXT_BLOCK_RE = re.compile(r"<Context\b[^>]*>.*?</Context>", re.DOTALL)
 _PARAM_NAME_RE = re.compile(r"""<Parameter\b[^>]*\bname\s*=\s*(?:"([^"]+)"|'([^']+)')""")
-_BLOCK_SCALAR_RE = re.compile(r":\s*[|>][+-]?\d*(?:\s+#.*)?$")
+_BLOCK_SCALAR_RE = re.compile(r"(?:^-\s+|:\s*)[|>][+-]?\d*(?:\s+#.*)?$")
+
+
+def _strip_yaml_comment(raw: str) -> str:
+    """Strip an unquoted YAML `# ...` comment from a single line fragment."""
+    quote: str | None = None
+    i = 0
+    while i < len(raw):
+        ch = raw[i]
+        if quote is None:
+            if ch in ("'", '"'):
+                quote = ch
+            elif ch == "#" and (i == 0 or raw[i - 1].isspace()):
+                return raw[:i].rstrip()
+        elif quote == '"':
+            if ch == "\\" and i + 1 < len(raw):
+                i += 1
+            elif ch == '"':
+                quote = None
+        else:
+            if ch == "'" and i + 1 < len(raw) and raw[i + 1] == "'":
+                i += 1
+            elif ch == "'":
+                quote = None
+        i += 1
+    return raw.rstrip()
+
+
+def _block_scalar_indent(indent: int, stripped: str) -> int:
+    """Return the parent indentation threshold for a block scalar header line."""
+    if re.match(r"^-\s+[^|>\s]", stripped):
+        return indent + len(stripped) - len(stripped.lstrip("- "))
+    return indent
 
 
 def env_to_param(env_key: str) -> str:
@@ -155,16 +188,22 @@ def _parse_compose_envs_stdlib(text: str) -> dict[str, set[str]]:
                 in_env = True
                 env_indent = indent
             elif _BLOCK_SCALAR_RE.search(stripped):
-                block_indent = indent
+                block_indent = _block_scalar_indent(indent, stripped)
             continue
 
-        m_list = re.match(r"^-\s+['\"]?([A-Za-z_][A-Za-z0-9_]*)(?:=.*)?$", stripped)
-        if m_list:
-            result[current_service].add(m_list.group(1))
+        if stripped.startswith("-"):
+            item_body = _strip_yaml_comment(stripped[1:]).strip()
+            m_list = re.match(r"""^(['"]?)([A-Za-z_][A-Za-z0-9_]*)(?:=.*|\1)$""", item_body)
+            if m_list:
+                result[current_service].add(m_list.group(2))
+            elif _BLOCK_SCALAR_RE.search(stripped):
+                block_indent = _block_scalar_indent(indent, stripped)
             continue
         m_map = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*:", stripped)
         if m_map:
             result[current_service].add(m_map.group(1))
+            if _BLOCK_SCALAR_RE.search(stripped):
+                block_indent = indent
 
     return result
 
@@ -212,13 +251,20 @@ def parse_context_xml_params(path: Path) -> set[str]:
 
 
 def parse_shell_xml_params(path: Path) -> set[str]:
-    """Extract active `<Parameter name="..."/>` names from a shell script's XML template."""
-    text = _XML_COMMENT_RE.sub("", path.read_text(encoding="utf-8"))
+    """Extract active `<Parameter name="..."/>` names inside `<Context>...</Context>` blocks."""
+    # Drop shell `#` comment lines first so commented-out `<Context>` or `<Parameter>` lines never match.
+    active_lines = [
+        line for line in path.read_text(encoding="utf-8").splitlines()
+        if not line.lstrip().startswith("#")
+    ]
+    text = "\n".join(active_lines)
     params: set[str] = set()
-    for m in _PARAM_NAME_RE.finditer(text):
-        name = m.group(1) or m.group(2)
-        if name:
-            params.add(name)
+    for block_match in _CONTEXT_BLOCK_RE.finditer(text):
+        block = _XML_COMMENT_RE.sub("", block_match.group(0))
+        for m in _PARAM_NAME_RE.finditer(block):
+            name = m.group(1) or m.group(2)
+            if name:
+                params.add(name)
     return params
 
 

@@ -131,12 +131,13 @@ describe('multi-host command confirmation invariants', () => {
         </IntlProvider>,
       );
 
-      const dialog = screen.getByRole('alertdialog', { name: expectedTitle });
+      const dialogRole = t.danger ? 'alertdialog' : 'dialog';
+      const dialog = screen.getByRole(dialogRole, { name: expectedTitle });
       expect(dialog).toBeTruthy();
       expect(onSend).not.toHaveBeenCalled();
 
       if (t.titleMessage && pseudoTitle) {
-        expect(screen.queryByRole('alertdialog', { name: t.title })).toBeNull();
+        expect(screen.queryByRole(dialogRole, { name: t.title })).toBeNull();
       }
 
       if (t.confirm === 'type-to-confirm') {
@@ -171,6 +172,7 @@ describe('multi-host command confirmation invariants', () => {
   it('gates bulkable disruptive commands in RunActionModal and honors en-XA titleMessage', async () => {
     const bulkDisruptive = confirmedTemplates.filter((t) => !isBulkForbidden(t.request.type));
     expect(bulkDisruptive.map((t) => t.key)).toEqual(expect.arrayContaining(['lock', 'reboot', 'kiosk-exit']));
+    expect(bulkDisruptive.some((t) => t.titleMessage)).toBe(true);
 
     for (const t of bulkDisruptive) {
       const sent: unknown[] = [];
@@ -211,6 +213,7 @@ describe('multi-host command confirmation invariants', () => {
       }
 
       await settled();
+      expect(sent).toEqual([]);
       unmount();
     }
   });

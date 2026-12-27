@@ -157,6 +157,65 @@ class ConfigKnobsCheckUnitTests(unittest.TestCase):
             errors = ck.check_config_knobs(root)
             self.assertTrue(any("install/install-native.sh" in e and "swagger.enabled" in e for e in errors))
 
+    def test_ignores_shell_hash_comments_and_non_context_xml_parameters(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Shell `#` comment line or stray `<Parameter>` outside `<Context>...</Context>` must not satisfy the guard.
+            native = (
+                "#!/usr/bin/env bash\n"
+                '# Removed <Parameter name="swagger.enabled" value="0"/>\n'
+                '# Value of <Parameter name="$1" value="..."/>\n'
+                'echo \'<Parameter name="swagger.enabled" value="0"/>\'\n'
+                "cat <<EOF\n"
+                "<Context>\n"
+                '    <Parameter name="JDBC.driver" value="org.postgresql.Driver"/>\n'
+                '    <Parameter name="base.url" value="${BASE_URL}"/>\n'
+                '    # <Parameter name="swagger.enabled" value="0"/>\n'
+                "</Context>\n"
+                "EOF\n"
+            )
+            write_fixture(root, native=native)
+            parsed = ck.parse_shell_xml_params(root / "install" / "install-native.sh")
+            self.assertEqual(parsed, {"JDBC.driver", "base.url"})
+            errors = ck.check_config_knobs(root)
+            self.assertTrue(any("install/install-native.sh" in e and "swagger.enabled" in e for e in errors))
+
+    def test_stdlib_compose_parser_handles_quoted_and_commented_list_envs(self) -> None:
+        compose = (
+            "services:\n"
+            "  server:\n"
+            "    environment:\n"
+            '      - "FOO"\n'
+            "      - 'BAR'\n"
+            "      - BAZ # trailing comment\n"
+            '      - "QUX=val#notcomment" # comment\n'
+            "      - PLAIN=1\n"
+        )
+        parsed = ck._parse_compose_envs_stdlib(compose)
+        self.assertEqual(parsed["server"], {"FOO", "BAR", "BAZ", "QUX", "PLAIN"})
+
+    def test_stdlib_compose_parser_skips_sequence_and_env_block_scalars(self) -> None:
+        compose = (
+            "services:\n"
+            "  postgres:\n"
+            "    entrypoint:\n"
+            "      - sh\n"
+            "      - -c\n"
+            "      - |\n"
+            "        environment:\n"
+            "          FAKE_FROM_ENTRYPOINT: 1\n"
+            "    environment:\n"
+            "      REAL_PG_ENV: 1\n"
+            "  server:\n"
+            "    environment:\n"
+            "      MULTILINE_CERT: |\n"
+            "        FAKE_INSIDE_MULTILINE: 1\n"
+            "      BASE_URL: https://mdm.example\n"
+        )
+        parsed = ck._parse_compose_envs_stdlib(compose)
+        self.assertEqual(parsed["postgres"], {"REAL_PG_ENV"})
+        self.assertEqual(parsed["server"], {"MULTILINE_CERT", "BASE_URL"})
+
     def test_real_repo_passes_and_stdlib_matches_pyyaml(self) -> None:
         repo_root = Path(__file__).resolve().parent.parent
         self.assertEqual(ck.check_config_knobs(repo_root), [])

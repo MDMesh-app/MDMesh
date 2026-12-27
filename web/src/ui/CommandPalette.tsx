@@ -6,6 +6,9 @@ import { listApplications, type Application } from '../api/applications';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import { searchDevices, type DeviceView } from '../api/devices';
 import { isOnline } from '../data/presence';
+import { getSwr, setSwr } from '../data/swrCache';
+import { CORE_PAGE_ACCESS } from '../ext/core/access';
+import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
 import { cx } from './cx';
 import {
@@ -28,7 +31,6 @@ type PaletteGroup = 'devices' | 'configurations' | 'apps' | 'navigate' | 'quickA
 
 const paletteMessages = defineMessages<
   Record<
-    | 'triggerLabel'
     | 'triggerText'
     | 'dialogLabel'
     | 'searchPlaceholder'
@@ -72,7 +74,6 @@ const paletteMessages = defineMessages<
     navConfigurationsMeta: { count: number };
   }
 >({
-  triggerLabel: { id: 'ui.commandPalette.triggerLabel', defaultMessage: 'Open command search' },
   triggerText: { id: 'ui.commandPalette.triggerText', defaultMessage: 'Search' },
   dialogLabel: { id: 'ui.commandPalette.dialogLabel', defaultMessage: 'MDMesh command palette' },
   searchPlaceholder: {
@@ -151,12 +152,13 @@ export function useCommandPalette(): PaletteContextValue {
 }
 
 interface PaletteCache {
-  at: number;
   devices: DeviceView[];
+  totalDevices: number;
   configs: ConfigurationSummary[];
   apps: Application[];
 }
 
+const PALETTE_CACHE_KEY = 'commandPalette:data';
 const CACHE_TTL_MS = 20_000;
 
 interface PaletteItem {
@@ -241,7 +243,6 @@ export function CommandDeckTrigger({ onOpen, compact = false }: { onOpen?: () =>
       type="button"
       className={cx('v2-decktrigger', compact && 'v2-decktrigger--compact')}
       onClick={activate}
-      aria-label={intl.formatMessage(paletteMessages.triggerLabel)}
       aria-keyshortcuts="Meta+K Control+K"
     >
       <span className="v2-decktrigger__icon" aria-hidden="true">
@@ -255,7 +256,8 @@ export function CommandDeckTrigger({ onOpen, compact = false }: { onOpen?: () =>
   );
 }
 
-let sharedCache: PaletteCache | null = null;
+const FOCUSABLE_SELECTOR =
+  'input:not([disabled]), button:not([disabled]), a[href], select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function CommandPaletteDialog({
   leaving,
@@ -269,12 +271,19 @@ function CommandPaletteDialog({
   const intl = useIntl();
   const navigate = useNavigate();
   const { theme, setPreference } = useTheme();
+  const canConfigurations = usePermission(CORE_PAGE_ACCESS.configurations);
+  const canApps = usePermission(CORE_PAGE_ACCESS.apps);
+  const canEnroll = usePermission(CORE_PAGE_ACCESS.enroll);
+  const canUsers = usePermission(CORE_PAGE_ACCESS.users);
+  const initialCache = getSwr<PaletteCache>(PALETTE_CACHE_KEY, CACHE_TTL_MS);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const [loading, setLoading] = useState(!sharedCache);
-  const [devices, setDevices] = useState<DeviceView[]>(sharedCache?.devices ?? []);
-  const [configs, setConfigs] = useState<ConfigurationSummary[]>(sharedCache?.configs ?? []);
-  const [apps, setApps] = useState<Application[]>(sharedCache?.apps ?? []);
+  const [loading, setLoading] = useState(!initialCache);
+  const [devices, setDevices] = useState<DeviceView[]>(initialCache?.devices ?? []);
+  const [totalDevices, setTotalDevices] = useState<number>(initialCache?.totalDevices ?? 0);
+  const [configs, setConfigs] = useState<ConfigurationSummary[]>(canConfigurations ? (initialCache?.configs ?? []) : []);
+  const [apps, setApps] = useState<Application[]>(canApps ? (initialCache?.apps ?? []) : []);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -290,20 +299,70 @@ function CommandPaletteDialog({
   }, []);
 
   useEffect(() => {
-    if (sharedCache && Date.now() - sharedCache.at < CACHE_TTL_MS) return;
+    if (leaving) return;
+    const onWindowKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const root = dialogRef.current;
+      if (!root) return;
+      const focusables = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+      if (focusables.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (!current || !root.contains(current)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && current === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && current === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', onWindowKey);
+    return () => window.removeEventListener('keydown', onWindowKey);
+  }, [leaving, onClose]);
+
+  useEffect(() => {
+    const cached = getSwr<PaletteCache>(PALETTE_CACHE_KEY, CACHE_TTL_MS);
+    if (cached) {
+      setDevices(cached.devices);
+      setTotalDevices(cached.totalDevices);
+      setConfigs(canConfigurations ? cached.configs : []);
+      setApps(canApps ? cached.apps : []);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     void Promise.allSettled([
       searchDevices({ pageSize: 100, pageNum: 1 }),
-      listConfigurations(),
-      listApplications(),
+      canConfigurations ? listConfigurations() : Promise.resolve<ConfigurationSummary[]>([]),
+      canApps ? listApplications() : Promise.resolve<Application[]>([]),
     ]).then(([devRes, cfgRes, appRes]) => {
       if (cancelled) return;
       const nextDevices = devRes.status === 'fulfilled' ? devRes.value.devices.items : [];
-      const nextConfigs = cfgRes.status === 'fulfilled' ? cfgRes.value : [];
-      const nextApps = appRes.status === 'fulfilled' ? appRes.value : [];
-      sharedCache = { at: Date.now(), devices: nextDevices, configs: nextConfigs, apps: nextApps };
+      const nextTotalDevices =
+        devRes.status === 'fulfilled' ? (devRes.value.devices.totalItemsCount ?? nextDevices.length) : 0;
+      const nextConfigs = canConfigurations && cfgRes.status === 'fulfilled' ? cfgRes.value : [];
+      const nextApps = canApps && appRes.status === 'fulfilled' ? appRes.value : [];
+      setSwr<PaletteCache>(PALETTE_CACHE_KEY, {
+        devices: nextDevices,
+        totalDevices: nextTotalDevices,
+        configs: nextConfigs,
+        apps: nextApps,
+      });
       setDevices(nextDevices);
+      setTotalDevices(nextTotalDevices);
       setConfigs(nextConfigs);
       setApps(nextApps);
       setLoading(false);
@@ -311,7 +370,7 @@ function CommandPaletteDialog({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [canConfigurations, canApps]);
 
   const configMap = useMemo(() => {
     const map = new Map<number, string>();
@@ -346,28 +405,32 @@ function CommandPaletteDialog({
       });
     }
 
-    for (const c of configs) {
-      items.push({
-        id: `cfg:${c.id}`,
-        group: 'configurations',
-        label: c.name,
-        meta: c.description || intl.formatMessage(paletteMessages.configurationFallback),
-        icon: <IconConfigurations size={15} />,
-        keywords: `${c.name} ${c.description ?? ''} config policy kiosk`,
-        run: go(paths.configuration(c.id)),
-      });
+    if (canConfigurations) {
+      for (const c of configs) {
+        items.push({
+          id: `cfg:${c.id}`,
+          group: 'configurations',
+          label: c.name,
+          meta: c.description || intl.formatMessage(paletteMessages.configurationFallback),
+          icon: <IconConfigurations size={15} />,
+          keywords: `${c.name} ${c.description ?? ''} config policy kiosk`,
+          run: go(paths.configuration(c.id)),
+        });
+      }
     }
 
-    for (const a of apps) {
-      items.push({
-        id: `app:${a.id ?? a.pkg}`,
-        group: 'apps',
-        label: a.name || a.pkg || intl.formatMessage(paletteMessages.applicationFallback),
-        meta: a.pkg,
-        icon: <IconApps size={15} />,
-        keywords: `${a.name ?? ''} ${a.pkg ?? ''} apk app`,
-        run: go(paths.apps),
-      });
+    if (canApps) {
+      for (const a of apps) {
+        items.push({
+          id: `app:${a.id ?? a.pkg}`,
+          group: 'apps',
+          label: a.name || a.pkg || intl.formatMessage(paletteMessages.applicationFallback),
+          meta: a.pkg,
+          icon: <IconApps size={15} />,
+          keywords: `${a.name ?? ''} ${a.pkg ?? ''} apk app`,
+          run: go(paths.apps),
+        });
+      }
     }
 
     items.push(
@@ -384,12 +447,14 @@ function CommandPaletteDialog({
         id: 'nav:devices',
         group: 'navigate',
         label: intl.formatMessage(paletteMessages.navDevices),
-        meta: intl.formatMessage(paletteMessages.navDevicesMeta, { count: devices.length }),
+        meta: intl.formatMessage(paletteMessages.navDevicesMeta, { count: totalDevices }),
         icon: <IconDevices size={15} />,
         keywords: 'devices phones tablets fleet list',
         run: go(paths.devices),
       },
-      {
+    );
+    if (canConfigurations) {
+      items.push({
         id: 'nav:configurations',
         group: 'navigate',
         label: intl.formatMessage(paletteMessages.navConfigurations),
@@ -397,8 +462,10 @@ function CommandPaletteDialog({
         icon: <IconConfigurations size={15} />,
         keywords: 'configurations profiles kiosk policies',
         run: go(paths.configurations),
-      },
-      {
+      });
+    }
+    if (canApps) {
+      items.push({
         id: 'nav:apps',
         group: 'navigate',
         label: intl.formatMessage(paletteMessages.navApps),
@@ -406,8 +473,10 @@ function CommandPaletteDialog({
         icon: <IconApps size={15} />,
         keywords: 'apps apk library fdroid',
         run: go(paths.apps),
-      },
-      {
+      });
+    }
+    if (canEnroll) {
+      items.push({
         id: 'nav:enroll',
         group: 'navigate',
         label: intl.formatMessage(paletteMessages.navEnroll),
@@ -415,8 +484,10 @@ function CommandPaletteDialog({
         icon: <IconEnroll size={15} />,
         keywords: 'enroll qr code provision setup add device',
         run: go(paths.enroll),
-      },
-      {
+      });
+    }
+    if (canUsers) {
+      items.push({
         id: 'nav:users',
         group: 'navigate',
         label: intl.formatMessage(paletteMessages.navUsers),
@@ -424,17 +495,17 @@ function CommandPaletteDialog({
         icon: <IconUsers size={15} />,
         keywords: 'users admins roles accounts',
         run: go(paths.users),
-      },
-      {
-        id: 'nav:settings',
-        group: 'navigate',
-        label: intl.formatMessage(paletteMessages.navSettings),
-        meta: intl.formatMessage(paletteMessages.navSettingsMeta),
-        icon: <IconSettings size={15} />,
-        keywords: 'settings updates server rollout',
-        run: go(paths.settings),
-      },
-    );
+      });
+    }
+    items.push({
+      id: 'nav:settings',
+      group: 'navigate',
+      label: intl.formatMessage(paletteMessages.navSettings),
+      meta: intl.formatMessage(paletteMessages.navSettingsMeta),
+      icon: <IconSettings size={15} />,
+      keywords: 'settings updates server rollout',
+      run: go(paths.settings),
+    });
 
     items.push(
       {
@@ -470,7 +541,22 @@ function CommandPaletteDialog({
     );
 
     return items;
-  }, [devices, configs, apps, configMap, navigate, onClose, theme, setPreference, intl]);
+  }, [
+    devices,
+    totalDevices,
+    configs,
+    apps,
+    configMap,
+    canConfigurations,
+    canApps,
+    canEnroll,
+    canUsers,
+    navigate,
+    onClose,
+    theme,
+    setPreference,
+    intl,
+  ]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -555,6 +641,7 @@ function CommandPaletteDialog({
       }}
     >
       <div
+        ref={dialogRef}
         className="v2-cmd"
         data-state={leaving ? 'closed' : 'open'}
         role="dialog"
@@ -639,7 +726,7 @@ function CommandPaletteDialog({
           <span className="v2-cmd__hint v2-cmd__hint--right">
             <FormattedMessage
               {...paletteMessages.footerSummary}
-              values={{ devices: devices.length, configs: configs.length }}
+              values={{ devices: totalDevices, configs: configs.length }}
             />
           </span>
         </div>

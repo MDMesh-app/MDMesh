@@ -647,4 +647,30 @@ describe('Users & roles administration', () => {
     const row = screen.getByRole('button', { name: 'More actions for packer' }).closest('tr')!;
     await waitFor(() => expect(row.contains(document.activeElement)).toBe(true));
   });
+
+  it('re-entering /users with a warm SWR cache renders the table and enabled New user button immediately', async () => {
+    const fetch = open();
+    const firstTable = await screen.findByRole('table', { name: 'Users' });
+    expect(within(firstTable).getByText('operator')).toBeTruthy();
+    await settled();
+
+    // Hold the background revalidation on revisit to verify the warm cache isn't wiped on mount.
+    const base = fetch.getMockImplementation()!;
+    let release!: () => void;
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    fetch.mockImplementation(async (input, init) => {
+      if (String(input).includes('/users/all')) await held;
+      return base(input, init);
+    });
+
+    const revisited = renderInConsole(<AppRoutes />, { user: ROLES.admin, path: '/users' });
+    const table = await within(revisited.container).findByRole('table', { name: 'Users' });
+    expect(within(table).getByText('operator')).toBeTruthy();
+    expect(within(revisited.container).getByRole('button', { name: 'New user' })).toHaveProperty('disabled', false);
+
+    release();
+    await settled();
+  });
 });

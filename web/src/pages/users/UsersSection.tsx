@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { defineMessages, useIntl, type IntlShape, type NoMessageValues } from 'react-intl';
 import { useAuth } from '../../auth/AuthContext';
 import { getSwr, setSwr } from '../../data/swrCache';
@@ -323,12 +323,16 @@ export function UsersSection({
   }, [revision, user, capabilities]);
   // The shell remounts pages across account changes. A permission refresh also closes open administration forms and
   // drops the lists loaded for the old permissions until the new ones are in.
+  const prevUser = useRef(user);
   useEffect(() => {
+    if (prevUser.current === user) return;
+    prevUser.current = user;
     setEditingUser(null);
     setEditingRole(null);
     setDeleting(null);
     setDeletePassword('');
     setData(null);
+    setLoading(true);
   }, [user]);
   const editUser = (target: ManagedUser | 'new') => {
     setSession((n) => n + 1);

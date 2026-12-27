@@ -67,7 +67,15 @@ export function useDevices(
       const key = `devices:${pageSize}:${value}`;
       const hit = getSwr<CachedDevices>(key);
       // Only show a blocking loading state when we have no warm data for this query yet.
-      if (!hit) setLoading(true);
+      if (hit) {
+        setDevices(hit.devices);
+        setTotal(hit.total);
+        setConfigurations(hit.configurations);
+        setQuery(hit.query);
+        setKnown(true);
+      } else {
+        setLoading(true);
+      }
       setError(null);
       try {
         const res = await searchDevices({ value, pageSize });

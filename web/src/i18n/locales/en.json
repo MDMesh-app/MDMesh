@@ -1311,9 +1311,6 @@
   "ui.commandPalette.syncing": {
     "defaultMessage": "Syncing"
   },
-  "ui.commandPalette.triggerLabel": {
-    "defaultMessage": "Open command search"
-  },
   "ui.commandPalette.triggerText": {
     "defaultMessage": "Search"
   },

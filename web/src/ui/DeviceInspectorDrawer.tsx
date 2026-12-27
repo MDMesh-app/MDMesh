@@ -16,6 +16,8 @@ import { apiErrorText } from '../api/errorText';
 import { isOnline } from '../data/presence';
 import type { Presence } from '../data/fleetHealth';
 import { useSyncNow } from '../data/useSyncNow';
+import { CORE_PAGE_ACCESS } from '../ext/core/access';
+import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
 import { ProgressBar, batteryTone } from './Bars';
 import { Button, IconButton } from './Button';
@@ -38,6 +40,7 @@ import { Reveal } from './Reveal';
 import { StatusPill, type StatusKind } from './Status';
 import { useToast } from './toast';
 import { useUndo } from './UndoBar';
+import { useStickyValue } from './useStickyValue';
 import './DeviceInspectorDrawer.css';
 
 export interface DeviceInspectorDrawerProps {
@@ -306,10 +309,45 @@ export function InspectorStage({
   className?: string;
   children: ReactNode;
 }) {
+  const slotRef = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const hadFocusRef = useRef(false);
+
+  useEffect(() => {
+    if (open) {
+      returnFocus.current =
+        document.activeElement instanceof HTMLElement && !slotRef.current?.contains(document.activeElement)
+          ? document.activeElement
+          : null;
+      return;
+    }
+    const focusInside = hadFocusRef.current || !!slotRef.current?.contains(document.activeElement);
+    hadFocusRef.current = false;
+    if (focusInside) {
+      const target = returnFocus.current;
+      if (target && document.contains(target) && !slotRef.current?.contains(target)) {
+        target.focus();
+      } else if (document.activeElement instanceof HTMLElement && slotRef.current?.contains(document.activeElement)) {
+        document.activeElement.blur();
+      }
+    }
+  }, [open]);
+
   return (
     <div className={cx('v2-inspect-stage', open && 'is-open', className)}>
       <div className="v2-inspect-stage__main">{children}</div>
-      <div className="v2-inspect-stage__slot" aria-hidden={!open || undefined}>
+      <div
+        ref={slotRef}
+        className="v2-inspect-stage__slot"
+        inert={!open || undefined}
+        aria-hidden={!open || undefined}
+        onFocusCapture={() => {
+          if (open) hadFocusRef.current = true;
+        }}
+        onBlurCapture={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hadFocusRef.current = false;
+        }}
+      >
         {inspector}
       </div>
     </div>
@@ -337,6 +375,7 @@ export function DeviceInspectorDrawer({
   const isOpen = open ?? device !== null;
   const toast = useToast();
   const undo = useUndo();
+  const canEditConfig = usePermission(CORE_PAGE_ACCESS.configurations);
   const { spinning: syncSpinning, sync: triggerSync } = useSyncNow();
 
   const [state, setState] = useState<DeviceState | null>(null);
@@ -346,6 +385,7 @@ export function DeviceInspectorDrawer({
   const [expandedCmd, setExpandedCmd] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<'lock' | 'reboot' | null>(null);
+  const shownConfirm = useStickyValue(confirmAction);
   const [localCfgId, setLocalCfgId] = useState<string>(device?.configurationId != null ? String(device.configurationId) : '');
   const [movingCfg, setMovingCfg] = useState(false);
 
@@ -353,18 +393,26 @@ export function DeviceInspectorDrawer({
   const busyActionRef = useRef<string | null>(null);
   const movingCfgRef = useRef(false);
   const actionCooldownRef = useRef(0);
+  const activeDeviceIdRef = useRef<number | null>(device?.id ?? null);
+  activeDeviceIdRef.current = device?.id ?? null;
+  useEffect(() => () => {
+    activeDeviceIdRef.current = null;
+  }, []);
+
+  const deviceId = device?.id ?? null;
+  const deviceNumber = device?.number ?? null;
 
   useEffect(() => {
     setLocalCfgId(device?.configurationId != null ? String(device.configurationId) : '');
     setConfirmAction(null);
     setExpandedCmd(null);
-  }, [device?.id, device?.configurationId]);
+  }, [deviceId, device?.configurationId]);
 
   const loadHistory = useCallback(
-    async (deviceNumber: string, signal?: AbortSignal) => {
+    async (targetNumber: string, targetId: number, signal?: AbortSignal) => {
       try {
-        const list: CommandHistoryItem[] = await listCommandHistory(deviceNumber, 0, signal);
-        if (signal?.aborted) return;
+        const list: CommandHistoryItem[] = await listCommandHistory(targetNumber, 0, signal);
+        if (signal?.aborted || activeDeviceIdRef.current !== targetId) return;
         const normalized: StreamItem[] = [...list]
           .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
           .slice(0, 8)
@@ -386,42 +434,42 @@ export function DeviceInspectorDrawer({
   );
 
   useEffect(() => {
-    if (!device || !isOpen) return;
+    if (deviceId === null || !deviceNumber || !isOpen) return;
     const ctl = new AbortController();
     setLoadingDetail(true);
     setState(null);
     setTelemetry(null);
     setCommands([]);
     void Promise.allSettled([
-      getDeviceState(device.number),
-      getTelemetry(device.number),
-      loadHistory(device.number, ctl.signal),
+      getDeviceState(deviceNumber),
+      getTelemetry(deviceNumber),
+      loadHistory(deviceNumber, deviceId, ctl.signal),
     ]).then(([stRes, telRes]) => {
-      if (ctl.signal.aborted) return;
+      if (ctl.signal.aborted || activeDeviceIdRef.current !== deviceId) return;
       if (stRes.status === 'fulfilled') setState(stRes.value);
       if (telRes.status === 'fulfilled') setTelemetry(telRes.value);
       setLoadingDetail(false);
     });
     return () => ctl.abort();
-  }, [device, isOpen, loadHistory]);
+  }, [deviceId, deviceNumber, isOpen, loadHistory]);
 
   // Smart calm polling (#4): only polls gently while commands are in flight (every 3.5s).
   const hasInFlight = useMemo(() => commands.some((c) => isInFlight(c.status)), [commands]);
   useEffect(() => {
-    if (!device || !isOpen || !hasInFlight) return;
+    if (deviceId === null || !deviceNumber || !isOpen || !hasInFlight) return;
     const ctl = new AbortController();
     const id = window.setInterval(() => {
-      void loadHistory(device.number, ctl.signal);
+      void loadHistory(deviceNumber, deviceId, ctl.signal);
     }, 3500);
     return () => {
       ctl.abort();
       window.clearInterval(id);
     };
-  }, [device, isOpen, hasInFlight, loadHistory]);
+  }, [deviceId, deviceNumber, isOpen, hasInFlight, loadHistory]);
 
   // Escape closes the drawer.
   useEffect(() => {
-    if (!device || !isOpen) return;
+    if (deviceId === null || !isOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
         if (confirmAction) {
@@ -435,7 +483,7 @@ export function DeviceInspectorDrawer({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [device, isOpen, confirmAction, onClose]);
+  }, [deviceId, isOpen, confirmAction, onClose]);
 
   if (!device) return null;
 
@@ -448,7 +496,8 @@ export function DeviceInspectorDrawer({
   const model = readModel(telemetry);
   const androidVer = state?.androidRelease || device.androidVersion;
 
-  const pushLocalCommand = (type: string, detail?: string) => {
+  const pushLocalCommand = (targetId: number, type: string, detail?: string) => {
+    if (activeDeviceIdRef.current !== targetId) return;
     const entry: StreamItem = {
       id: `local-${Date.now()}`,
       type,
@@ -464,18 +513,23 @@ export function DeviceInspectorDrawer({
 
   const runSync = async () => {
     if (busyActionRef.current !== null || isSyncing) return;
-    const reach = await triggerSync(device.number);
-    if (!reach) return;
+    const targetId = device.id;
+    const targetNumber = device.number;
+    const reach = await triggerSync(targetNumber);
+    if (!reach || activeDeviceIdRef.current !== targetId) return;
     pushLocalCommand(
+      targetId,
       'device.sync',
       intl.formatMessage(reach.connected === false ? inspectorMessages.syncNextCheckIn : inspectorMessages.syncWakeLive),
     );
-    void loadHistory(device.number);
+    void loadHistory(targetNumber, targetId);
   };
 
   const runQueuedAction = async (key: 'ring' | 'lock' | 'reboot') => {
     const now = Date.now();
     if (busyActionRef.current !== null || now < actionCooldownRef.current) return;
+    const targetId = device.id;
+    const targetNumber = device.number;
     busyActionRef.current = key;
     setBusyAction(key);
     setConfirmAction(null);
@@ -486,15 +540,18 @@ export function DeviceInspectorDrawer({
           ? { type: 'device.lock', requiresCapability: 'device.lock' }
           : { type: 'device.reboot', requiresCapability: 'device.reboot' };
     try {
-      const queued = await queueCommand(device.number, req);
+      const queued = await queueCommand(targetNumber, req);
       actionCooldownRef.current = Date.now() + 900;
-      pushLocalCommand(
-        req.type,
-        queued.missingCapability
-          ? intl.formatMessage(inspectorMessages.waitingCapability, { capability: queued.missingCapability })
-          : undefined,
-      );
-      void loadHistory(device.number);
+      if (activeDeviceIdRef.current === targetId) {
+        pushLocalCommand(
+          targetId,
+          req.type,
+          queued.missingCapability
+            ? intl.formatMessage(inspectorMessages.waitingCapability, { capability: queued.missingCapability })
+            : undefined,
+        );
+        void loadHistory(targetNumber, targetId);
+      }
     } catch (e) {
       toast.push(
         'err',
@@ -511,6 +568,8 @@ export function DeviceInspectorDrawer({
     if (movingCfgRef.current) return;
     const nextId = Number(nextIdStr);
     if (!Number.isFinite(nextId) || nextId <= 0) return;
+    const targetId = device.id;
+    const targetNumber = device.number;
     const prevId = device.configurationId;
     const prevName =
       prevId != null
@@ -526,20 +585,20 @@ export function DeviceInspectorDrawer({
     setLocalCfgId(nextIdStr);
     setMovingCfg(true);
     try {
-      await bulkSetConfiguration([device.id], nextId);
+      await bulkSetConfiguration([targetId], nextId);
       await onMutated?.();
       if (prevId != null && prevId !== nextId) {
         undo.show({
-          title: intl.formatMessage(inspectorMessages.movedTitle, { number: device.number, name: nextName }),
+          title: intl.formatMessage(inspectorMessages.movedTitle, { number: targetNumber, name: nextName }),
           detail: intl.formatMessage(inspectorMessages.movedDetail, { name: prevName }),
           onUndo: async () => {
             try {
-              await bulkSetConfiguration([device.id], prevId);
-              setLocalCfgId(String(prevId));
+              await bulkSetConfiguration([targetId], prevId);
+              if (activeDeviceIdRef.current === targetId) setLocalCfgId(String(prevId));
               await onMutated?.();
               toast.push(
                 'ok',
-                intl.formatMessage(inspectorMessages.restoredTitle, { number: device.number }),
+                intl.formatMessage(inspectorMessages.restoredTitle, { number: targetNumber }),
                 intl.formatMessage(inspectorMessages.restoredDetail, { name: prevName }),
               );
             } catch (err) {
@@ -551,11 +610,11 @@ export function DeviceInspectorDrawer({
         toast.push(
           'ok',
           intl.formatMessage(inspectorMessages.assignedTitle, { name: nextName }),
-          intl.formatMessage(inspectorMessages.assignedDetail, { number: device.number }),
+          intl.formatMessage(inspectorMessages.assignedDetail, { number: targetNumber }),
         );
       }
     } catch (e) {
-      setLocalCfgId(prevId != null ? String(prevId) : '');
+      if (activeDeviceIdRef.current === targetId) setLocalCfgId(prevId != null ? String(prevId) : '');
       toast.push('err', intl.formatMessage(inspectorMessages.changeFailed), apiErrorText(e));
     } finally {
       movingCfgRef.current = false;
@@ -665,7 +724,7 @@ export function DeviceInspectorDrawer({
           <section className="v2-inspector__section" aria-label={intl.formatMessage(inspectorMessages.configuration)}>
             <div className="v2-inspector__secrow">
               <span className="v2-eyebrow">{intl.formatMessage(inspectorMessages.configuration)}</span>
-              {device.configurationId != null ? (
+              {canEditConfig && device.configurationId != null ? (
                 <Link to={paths.configuration(device.configurationId)} className="v2-inspector__seclink" onClick={onClose}>
                   {intl.formatMessage(inspectorMessages.editPolicy)}
                 </Link>
@@ -735,7 +794,7 @@ export function DeviceInspectorDrawer({
               <Reveal open={confirmAction !== null}>
                 <div className="v2-inspector__confirm">
                   <span className="v2-inspector__confirmtext">
-                    {confirmAction === 'lock'
+                    {shownConfirm === 'lock'
                       ? intl.formatMessage(inspectorMessages.confirmLock, { number: device.number })
                       : intl.formatMessage(inspectorMessages.confirmReboot, { number: device.number })}
                   </span>
@@ -749,7 +808,7 @@ export function DeviceInspectorDrawer({
                       pending={busyAction === confirmAction}
                       onClick={() => confirmAction && void runQueuedAction(confirmAction)}
                     >
-                      {intl.formatMessage(confirmAction === 'lock' ? inspectorMessages.lockNow : inspectorMessages.rebootNow)}
+                      {intl.formatMessage(shownConfirm === 'lock' ? inspectorMessages.lockNow : inspectorMessages.rebootNow)}
                     </Button>
                   </div>
                 </div>

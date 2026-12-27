@@ -60,16 +60,47 @@ export const BUILTIN_FLEET_VIEWS: readonly SavedFleetView[] = BUILTIN_SPECS.map(
 
 export const LOW_BATTERY_THRESHOLD = 25;
 
+const VALID_STATUSES = new Set<FleetViewFilter['status']>(['all', 'online', 'attention', 'offline', 'wiped']);
+const VALID_TYPES = new Set<FleetViewFilter['type']>(['all', 'kiosk', 'signage', 'tablet', 'phone', 'scanner']);
+
+function sanitizeFilter(raw: unknown): FleetViewFilter {
+  if (!raw || typeof raw !== 'object') return { ...EMPTY_VIEW_FILTER };
+  const f = raw as Record<string, unknown>;
+  return {
+    q: typeof f.q === 'string' ? f.q : EMPTY_VIEW_FILTER.q,
+    status:
+      typeof f.status === 'string' && VALID_STATUSES.has(f.status as FleetViewFilter['status'])
+        ? (f.status as FleetViewFilter['status'])
+        : EMPTY_VIEW_FILTER.status,
+    type:
+      typeof f.type === 'string' && VALID_TYPES.has(f.type as FleetViewFilter['type'])
+        ? (f.type as FleetViewFilter['type'])
+        : EMPTY_VIEW_FILTER.type,
+    configFilter: typeof f.configFilter === 'string' ? f.configFilter : EMPTY_VIEW_FILTER.configFilter,
+    android: typeof f.android === 'string' ? f.android : EMPTY_VIEW_FILTER.android,
+    lowBatteryOnly: typeof f.lowBatteryOnly === 'boolean' ? f.lowBatteryOnly : EMPTY_VIEW_FILTER.lowBatteryOnly,
+  };
+}
+
 function readSavedViews(): SavedFleetView[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (v): v is SavedFleetView =>
-        v && typeof v === 'object' && typeof v.id === 'string' && typeof v.name === 'string' && v.filter && typeof v.filter === 'object',
-    );
+    const views: SavedFleetView[] = [];
+    for (const v of parsed) {
+      if (!v || typeof v !== 'object') continue;
+      const entry = v as Record<string, unknown>;
+      if (typeof entry.id !== 'string' || typeof entry.name !== 'string') continue;
+      if (!entry.filter || typeof entry.filter !== 'object') continue;
+      views.push({
+        id: entry.id,
+        name: entry.name,
+        filter: sanitizeFilter(entry.filter),
+      });
+    }
+    return views;
   } catch {
     return [];
   }

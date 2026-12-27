@@ -120,6 +120,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
 
   const runUndo = async () => {
     if (!active || undoingRef.current) return;
+    const id = active.id;
     undoingRef.current = true;
     clearTimer();
     setPaused(false);
@@ -127,9 +128,11 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     try {
       await active.onUndo();
     } finally {
-      undoingRef.current = false;
-      setActive(null);
-      setUndoing(false);
+      if (seq.current === id) {
+        undoingRef.current = false;
+        setUndoing(false);
+      }
+      setActive((cur) => (cur?.id === id ? null : cur));
     }
   };
 

@@ -53,6 +53,7 @@ import {
   IconButton,
   Input,
   LinkButton,
+  LiveChannelBadge,
   StatusText,
   deriveDeviceKind,
   kindInputFromTelemetry,
@@ -968,7 +969,19 @@ export function DeviceDetailPage() {
     // The telemetry's screenOn, as of the last check-in: the compact state's `locked` is always false (#373).
     { key: 'screen', label: 'Screen', value: dyn.screenOn === true ? 'On' : dyn.screenOn === false ? 'Off' : DASH },
     { key: 'kiosk', label: 'Kiosk', value: kioskText },
-    { key: 'conn', label: 'Connection', value: connection },
+    {
+      key: 'conn',
+      label: 'Connection',
+      value:
+        !wiped && typeof ds?.wsConnected === 'boolean' ? (
+          <span className="v2-device-conn">
+            <LiveChannelBadge wsConnected={ds.wsConnected} powerMode={ds.powerMode} variant="inline" />
+            {connection !== DASH ? <span className="v2-device-conn__meta">{connection}</span> : null}
+          </span>
+        ) : (
+          connection
+        ),
+    },
   ];
 
   const loc = latestFix

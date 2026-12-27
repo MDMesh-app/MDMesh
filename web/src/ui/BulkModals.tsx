@@ -14,6 +14,7 @@ import {
   commandErrorText,
   isBulkForbidden,
   mayHaveBeenQueued,
+  requiresActionDialog,
   type AppInstallSpec,
   type CommandTemplateExt,
 } from '../api/commands';
@@ -69,7 +70,7 @@ const BULK_GROUPS: Array<{ id: 'safe' | 'disruptive'; title: string }> = [
 
 function bulkable(t: CommandTemplateExt): boolean {
   if (isBulkForbidden(t.request.type)) return false;
-  return t.key !== 'kiosk-enter';
+  return !t.customDialog;
 }
 
 /** A Library app as an install spec (single url or split bundle parts); null when nothing is hosted. */
@@ -347,8 +348,8 @@ export function RunActionModal({
   }
 
   function pick(t: CommandTemplateExt) {
-    // Inputs or a confirmation (Reboot) first; everything else queues at once, as in the v0.3 console.
-    if ((t.params && t.params.length > 0) || t.confirm) {
+    // Inputs or a confirmation first; everything else queues at once.
+    if (requiresActionDialog(t)) {
       setValues({});
       setStep({ kind: 'params', t });
       return;
@@ -392,7 +393,7 @@ export function RunActionModal({
         {BULK_GROUPS.map((g) => (
           <ActionGroup key={g.id} title={g.title}>
             {ACTION_TEMPLATES.filter(bulkable)
-              .filter((t) => (t.group ?? 'safe') === g.id)
+              .filter((t) => t.group === g.id)
               .map((t) => {
                 return (
                   <Tooltip key={t.key} content={t.description}>
@@ -437,7 +438,7 @@ export function RunActionModal({
   } else if (step.kind === 'params') {
     const t = step.t;
     const missing = t.params?.find((p) => p.required && !values[p.key]);
-    title = t.title ?? t.label;
+    title = t.titleMessage ? intl.formatMessage(t.titleMessage) : (t.title ?? t.label);
     description = t.description;
     body = (
       <>

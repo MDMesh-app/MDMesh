@@ -151,6 +151,8 @@ describe('what a sync says', () => {
     open('/devices', { connected: false });
     fireEvent.click(await main().findByRole('button', { name: 'More actions for WH-3' }, LOAD));
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Lock' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Lock device?' }, LOAD);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Lock' }));
     expect(await screen.findByText('Lock queued', undefined, LOAD)).toBeTruthy();
     expect(await screen.findByText('WH-3 isn’t connected right now', undefined, LOAD)).toBeTruthy();
     expect(screen.getByText('It gets the command at its next check-in.')).toBeTruthy();

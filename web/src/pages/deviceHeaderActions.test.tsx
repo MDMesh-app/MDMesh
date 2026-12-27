@@ -96,8 +96,9 @@ describe('device header actions', () => {
     });
     renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
     const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
-    await waitFor(() => expect(usable(bar.getByRole('button', { name: 'Lock' }))).toBe(true), LOAD);
-    fireEvent.click(bar.getByRole('button', { name: 'Lock' }));
+    await waitFor(() => expect(usable(bar.getByRole('button', { name: 'More actions' }))).toBe(true), LOAD);
+    fireEvent.click(bar.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Ring' }));
     await waitFor(() => expect(bar.getByRole('button', { name: 'Sync now' }).getAttribute('aria-disabled')).toBe('true'), LOAD);
     answer();
     await waitFor(() => expect(usable(bar.getByRole('button', { name: 'Sync now' }))).toBe(true), LOAD);
@@ -137,6 +138,8 @@ describe('device header actions', () => {
     const lock = bar.getByRole('button', { name: 'Lock' });
     await waitFor(() => expect(usable(lock)).toBe(true), LOAD);
     fireEvent.click(lock);
+    const confirm = await screen.findByRole('alertdialog', { name: 'Lock device?' }, LOAD);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Lock' }));
     const toast = (await screen.findByText('Lock queued', undefined, LOAD)).closest('.toast');
     expect(toast?.classList.contains('warn')).toBe(true);
     expect(toast?.textContent).toContain('The device’s agent doesn’t report that it can do this yet.');

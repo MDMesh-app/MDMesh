@@ -1,4 +1,4 @@
-import { defineMessages, type IntlShape, type NoMessageValues } from 'react-intl';
+import { defineMessages, type IntlShape, type NoMessageValues, type TypedMessageDescriptor } from 'react-intl';
 import { ApiError, apiClient, isUnreachable } from './client';
 import { apiErrorText } from './errorText';
 
@@ -156,18 +156,64 @@ export interface ActionParam {
   placeholder?: string;
 }
 
-export interface CommandTemplateExt extends CommandTemplate {
+interface CommandTemplateExtBase extends CommandTemplate {
   /** Inputs gathered before sending; values folded into the payload by `build`. */
   params?: ActionParam[];
-  /** Confirmation strength required before queueing. */
-  confirm?: 'simple' | 'type-to-confirm';
-  /** The title of the dialog that asks first ("Reboot device?"); defaults to `label`, which is the verb. */
-  title?: string;
-  /** Bucket for grouping in the UI. */
-  group?: 'safe' | 'disruptive' | 'destructive';
+  /** Optional translatable descriptor for `title` (when migrated to react-intl). */
+  titleMessage?: TypedMessageDescriptor<NoMessageValues>;
   /** Builds the request from gathered params (overrides static `request` when present). */
   build?: (values: Record<string, string>) => QueueCommandRequest;
 }
+
+/**
+ * A user-facing command template with its UI grouping and confirmation contract.
+ * Disruptive and destructive actions must declare a confirmation mode and dialog title at compile time
+ * (unless handled by a dedicated custom dialog such as the kiosk app picker).
+ */
+export type CommandTemplateExt =
+  | (CommandTemplateExtBase & {
+      group: 'safe';
+      confirm?: 'simple';
+      title?: string;
+      customDialog?: false;
+    })
+  | (CommandTemplateExtBase & {
+      group: 'disruptive';
+      confirm: 'simple' | 'type-to-confirm';
+      title: string;
+      customDialog?: false;
+    })
+  | (CommandTemplateExtBase & {
+      group: 'disruptive';
+      /** Handled by a dedicated modal (e.g. kiosk-enter app-picker) rather than ActionDialog. */
+      customDialog: true;
+      confirm?: undefined;
+      title?: string;
+    })
+  | (CommandTemplateExtBase & {
+      group: 'destructive';
+      confirm: 'simple' | 'type-to-confirm';
+      title: string;
+      danger: true;
+      customDialog?: false;
+    });
+
+/**
+ * Whether an action template must open a parameter or confirmation dialog before queueing.
+ * Disruptive and destructive actions always gate here as defense in depth alongside the union type.
+ */
+export function requiresActionDialog(t: CommandTemplateExt): boolean {
+  return (
+    t.group === 'disruptive' ||
+    t.group === 'destructive' ||
+    (t.params != null && t.params.length > 0) ||
+    t.confirm != null
+  );
+}
+
+const actionTitleMessages = defineMessages<{ exitKiosk: NoMessageValues }>({
+  exitKiosk: { id: 'device.action.exitKiosk.title', defaultMessage: 'Exit kiosk mode?' },
+});
 
 export const ACTION_TEMPLATES: CommandTemplateExt[] = [
   {
@@ -208,7 +254,7 @@ export const ACTION_TEMPLATES: CommandTemplateExt[] = [
   },
   {
     key: 'lock', label: 'Lock', title: 'Lock device?', group: 'disruptive', danger: true,
-    description: 'Locks the screen now.',
+    description: 'Locks the screen now.', confirm: 'simple',
     request: { type: 'device.lock', requiresCapability: 'device.lock' },
   },
   {
@@ -267,13 +313,14 @@ export const ACTION_TEMPLATES: CommandTemplateExt[] = [
     // The custom (one-time) kiosk, handled specially: opens the app-picker dialog (library or a scan of the device,
     // builds the KioskApplyPayload, queues kiosk.enter ungated). Listed here only for the button + grouping. The
     // kiosk a configuration defines is "Return to configured kiosk" (data/kiosk.ts configuredKiosk).
-    key: 'kiosk-enter', label: 'Custom kiosk', group: 'disruptive', danger: true,
+    key: 'kiosk-enter', label: 'Custom kiosk', group: 'disruptive', danger: true, customDialog: true,
     description: 'Locks the device to apps you pick now, as a one-time kiosk its configuration doesn’t define.',
     request: { type: 'kiosk.enter' },
   },
   {
-    key: 'kiosk-exit', label: 'Exit kiosk', group: 'disruptive',
-    description: 'Ends kiosk mode and restores the normal home screen.',
+    key: 'kiosk-exit', label: 'Exit kiosk', title: String(actionTitleMessages.exitKiosk.defaultMessage),
+    titleMessage: actionTitleMessages.exitKiosk, group: 'disruptive', danger: true,
+    description: 'Ends kiosk mode and restores the normal home screen.', confirm: 'simple',
     request: { type: 'kiosk.exit' },
   },
   {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { FormattedMessage, defineMessages, useIntl, type NoMessageValues } from 'react-intl';
+import type { CommandTemplateExt } from '../api/commands';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import type { DeviceView } from '../api/devices';
 import { LOAD_DEVICES_FAILED, useDevices } from '../data/useDevices';
@@ -8,6 +9,7 @@ import { useNow } from '../data/useNow';
 import { field, readStorage, useSavedView } from '../data/useSavedView';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { withCoreDevicesParts } from '../ext/core/lists';
+import { ActionDialog } from './DeviceDetailControl';
 import { ORDER } from '../ext/core/order';
 import {
   BulkActions,
@@ -256,8 +258,10 @@ export function DevicesPage() {
   const [dialog, setDialog] = useState<
     | { kind: 'run'; ids: number[]; devices: DeviceView[] }
     | { kind: 'move' | 'delete'; ids: number[]; label?: string; fromSelection: boolean }
+    | { kind: 'action'; device: DeviceView; template: CommandTemplateExt }
     | null
   >(null);
+  const [actionBusy, setActionBusy] = useState(false);
   const [allConfigs, setAllConfigs] = useState<ConfigurationSummary[] | null>(null);
   const [allConfigsError, setAllConfigsError] = useState<string | null>(null);
 
@@ -574,6 +578,17 @@ export function DevicesPage() {
   async function syncNow(d: DeviceView) {
     if (await sync(d.number)) refresh(d);
   }
+  async function runConfirmedAction(device: DeviceView, template: CommandTemplateExt, values: Record<string, string>) {
+    setActionBusy(true);
+    try {
+      const command = template.build
+        ? { label: template.label, build: template.build }
+        : { label: template.label, request: template.request };
+      if (await listHelpers.sendCommand([device], command, values)) setDialog(null);
+    } finally {
+      setActionBusy(false);
+    }
+  }
 
   // The row menu and the bulk bar come from the registry: core's actions (ext/core/lists.tsx) pick the page's dialogs
   // out of these helpers, and extensions' get the same helpers' public part.
@@ -591,6 +606,7 @@ export function DevicesPage() {
         onSelect: () => setDialog({ kind: 'delete', ids: [d.id], label: d.number, fromSelection: false }),
       }),
     },
+    action: (device, template) => setDialog({ kind: 'action', device, template }),
     bulk: {
       run: () => setDialog({ kind: 'run', ids: selectedIds, devices: devices.filter((d) => selected.has(d.id)) }),
       move: () => setDialog({ kind: 'move', ids: selectedIds, fromSelection: true }),
@@ -1171,6 +1187,19 @@ export function DevicesPage() {
 
       {/* The dialogs stay mounted while they close (their exit motion), showing the last subject; a new opening is a
           fresh dialog (its key), so nothing typed in an earlier one carries over. */}
+      {shown?.kind === 'action' ? (
+        <ActionDialog
+          key={opening}
+          open={dialog?.kind === 'action'}
+          template={shown.template}
+          device={shown.device}
+          busy={actionBusy}
+          onCancel={() => setDialog(null)}
+          onSend={(values) => {
+            if (dialog?.kind === 'action') void runConfirmedAction(dialog.device, dialog.template, values);
+          }}
+        />
+      ) : null}
       {shown?.kind === 'run' ? (
         <RunActionModal
           key={opening}

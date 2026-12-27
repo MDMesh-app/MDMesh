@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError, UNREACHABLE } from './client';
-import { commandErrorText, isBulkForbidden, mayHaveBeenQueued } from './commands';
+import {
+  ACTION_TEMPLATES,
+  commandErrorText,
+  isBulkForbidden,
+  mayHaveBeenQueued,
+  requiresActionDialog,
+  type CommandTemplateExt,
+} from './commands';
 
 describe('isBulkForbidden', () => {
   it('refuses what the server refuses in bulk, in any case', () => {
@@ -55,5 +62,57 @@ describe('mayHaveBeenQueued', () => {
     expect(mayHaveBeenQueued(new ApiError('error.internal.server', 'ERROR', 500))).toBe(true);
     expect(mayHaveBeenQueued(new ApiError('error.permission.denied', 'ERROR', 200))).toBe(false);
     expect(mayHaveBeenQueued(new ApiError('error.request.refused', 'ERROR', 404))).toBe(false);
+  });
+});
+
+describe('ACTION_TEMPLATES confirmation invariants', () => {
+  it('requires confirmation (or a custom dialog) and title on every disruptive or destructive action', () => {
+    const guarded = ACTION_TEMPLATES.filter((t) => t.group === 'disruptive' || t.group === 'destructive');
+    expect(guarded.length).toBeGreaterThan(0);
+
+    for (const t of guarded) {
+      expect(requiresActionDialog(t), `${t.key} must gate on a dialog`).toBe(true);
+      if (t.customDialog) {
+        expect(t.group).toBe('disruptive');
+      } else {
+        expect(t.confirm, `${t.key} must specify confirm`).toMatch(/^(simple|type-to-confirm)$/);
+        expect(t.title?.trim(), `${t.key} must have a non-empty dialog title`).toBeTruthy();
+      }
+      if (t.group === 'destructive') {
+        expect(t.danger, `${t.key} must set danger: true`).toBe(true);
+      }
+    }
+  });
+
+  it('confirms Lock and Exit kiosk and marks Custom kiosk as a custom dialog', () => {
+    const byKey = Object.fromEntries(ACTION_TEMPLATES.map((t) => [t.key, t]));
+    expect(byKey.lock).toMatchObject({ group: 'disruptive', confirm: 'simple', title: 'Lock device?', danger: true });
+    expect(byKey['kiosk-exit']).toMatchObject({
+      group: 'disruptive',
+      confirm: 'simple',
+      title: 'Exit kiosk mode?',
+      danger: true,
+    });
+    expect(byKey['kiosk-enter']).toMatchObject({ group: 'disruptive', customDialog: true, danger: true });
+  });
+
+  it('keeps parameterless safe actions immediate while gating parameterized safe actions', () => {
+    const byKey = Object.fromEntries(ACTION_TEMPLATES.map((t) => [t.key, t]));
+    expect(requiresActionDialog(byKey.ring)).toBe(false);
+    expect(requiresActionDialog(byKey['ring-stop'])).toBe(false);
+    expect(requiresActionDialog(byKey['power-adaptive'])).toBe(false);
+    expect(requiresActionDialog(byKey.alert)).toBe(true);
+    expect(requiresActionDialog(byKey['lockscreen-message'])).toBe(true);
+  });
+
+  it('gates disruptive/destructive templates at runtime even if confirm is omitted dynamically', () => {
+    const forged = {
+      key: 'forged',
+      label: 'Forged',
+      description: 'Forged disruptive action',
+      group: 'disruptive',
+      request: { type: 'device.lock' },
+    } as unknown as CommandTemplateExt;
+    expect(requiresActionDialog(forged)).toBe(true);
   });
 });

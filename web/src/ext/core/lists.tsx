@@ -1,9 +1,9 @@
-// Core's row and bulk actions on the Devices and Apps lists. Lock and Ring are plain commands, written as a fork
-// would write one. The others open the page's own dialogs (Change configuration, Delete, Run action, the checksum
-// and remove dialogs), so the page builds them and hands them over with the list's helpers (withCore*Parts), and the
-// contributions here only pick theirs out. Core's columns stay the page's own: see ORDER.devicesColumn.
+// Core's row and bulk actions on the Devices and Apps lists. Ring is a plain command, written as a fork would write
+// one. Lock and the other actions open the page's own dialogs (ActionDialog, Change configuration, Delete, Run action,
+// the checksum and remove dialogs), so the page builds them and hands them over with the list's helpers (withCore*Parts),
+// and the contributions here only pick theirs out. Core's columns stay the page's own: see ORDER.devicesColumn.
 import type { Application } from '../../api/applications';
-import { ACTION_TEMPLATES } from '../../api/commands';
+import { ACTION_TEMPLATES, requiresActionDialog, type CommandTemplateExt } from '../../api/commands';
 import type { DeviceView } from '../../api/devices';
 import { IconPlay, IconSliders, IconTrash } from '../../ui/icons';
 import type { MenuItem } from '../../ui/Menu';
@@ -20,6 +20,8 @@ import { ORDER } from './order';
 export interface CoreDevicesParts {
   /** "Change configuration" and "Delete" for one row. */
   row: Record<'move' | 'delete', (device: DeviceView) => MenuItem>;
+  /** Opens a confirmation or parameter dialog before queueing a core command template on one device. */
+  action: (device: DeviceView, template: CommandTemplateExt) => void;
   /** The bulk bar's own buttons, on the page's selection. */
   bulk: Record<'run' | 'move' | 'delete', () => void>;
 }
@@ -53,26 +55,33 @@ export function withCoreAppsParts(helpers: RowActionHelpers, parts: CoreAppsPart
 const editDevices = CORE_ACTION_ACCESS.editDevices;
 
 /**
- * A command sent straight from the menu, as before: no confirmation. Its toasts say "Lock queued". Greyed out
- * for a wiped device: it erased itself, so nothing would run it.
+ * A command from the device row menu: templates requiring confirmation or inputs route through the page's
+ * ActionDialog, while safe zero-input commands (Ring) dispatch immediately. Greyed out for a wiped device: it erased
+ * itself, so nothing would run it.
  */
 function command(id: 'lock' | 'ring', label: string): ListRowActionContribution {
-  const request = ACTION_TEMPLATES.find((t) => t.key === id)?.request;
+  const template = ACTION_TEMPLATES.find((t) => t.key === id);
   return {
     slot: 'list.rowAction',
     list: 'devices',
     id,
     order: ORDER.devicesRowAction[id],
     requires: editDevices,
-    item: (device, helpers) =>
-      request
-        ? {
-            key: id,
-            label,
-            disabled: device.wipedAt != null,
-            onSelect: () => void helpers.sendCommand([device], { label, request }),
-          }
-        : null,
+    item: (device, helpers) => {
+      if (!template) return null;
+      const needsDialog = requiresActionDialog(template);
+      const openDialog = needsDialog ? DEVICES.get(helpers)?.action : undefined;
+      if (needsDialog && !openDialog) return null;
+      return {
+        key: id,
+        label,
+        disabled: device.wipedAt != null,
+        onSelect: () => {
+          if (openDialog) openDialog(device, template);
+          else void helpers.sendCommand([device], { label, request: template.request });
+        },
+      };
+    },
   };
 }
 

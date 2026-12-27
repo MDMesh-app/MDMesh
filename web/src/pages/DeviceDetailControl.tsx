@@ -54,6 +54,7 @@ import { commandBy, commandDetail, commandName, commandTime, type CommandBy } fr
 import { parseOutcomes } from '../api/configSync';
 import { fmtDateTime } from '../ui/format';
 import { versionAtLeast } from '../data/kiosk';
+import './DeviceDetailPage.css';
 
 export const TEMPLATE: Record<string, CommandTemplateExt> = Object.fromEntries(ACTION_TEMPLATES.map((t) => [t.key, t]));
 
@@ -699,10 +700,12 @@ export function ActionDialog({
   onCancel: () => void;
   onSend: (values: Record<string, string>) => void;
 }) {
+  const intl = useIntl();
   const [values, setValues] = useState<Record<string, string>>({});
   const [confirmText, setConfirmText] = useState('');
   const formId = useId();
   const t = template;
+  const dialogTitle = t.titleMessage ? intl.formatMessage(t.titleMessage) : (t.title ?? t.label);
   const typeToConfirm = t.confirm === 'type-to-confirm';
   const canSend = typeToConfirm
     ? confirmText === 'WIPE'
@@ -720,7 +723,7 @@ export function ActionDialog({
       open={open}
       size="sm"
       role={t.danger ? 'alertdialog' : 'dialog'}
-      title={t.title ?? t.label}
+      title={dialogTitle}
       description={t.description}
       onClose={busy ? () => undefined : onCancel}
       dismissOnBackdrop={!hasInputs}

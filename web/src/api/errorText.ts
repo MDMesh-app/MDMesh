@@ -3,6 +3,7 @@
 // apiErrorText, so a common key never reaches the screen as it is.
 import { createIntl, createIntlCache, defineMessages, type IntlShape } from 'react-intl';
 import { SOURCE_LOCALE, type Catalog } from '../i18n/locales';
+import { REFUSED, UNREACHABLE, UNREADABLE } from './client';
 
 const common = defineMessages({
   'error.internal.server': {
@@ -40,7 +41,16 @@ const common = defineMessages({
     id: 'api.error.commandInvalid',
     defaultMessage: 'The command was incomplete, so it wasn’t queued. Reload the page and try again.',
   },
+  // The client's own reasons (api/client.ts).
+  [UNREACHABLE]: { id: 'api.error.unreachable', defaultMessage: 'The server can’t be reached.' },
+  [REFUSED]: { id: 'api.error.refused', defaultMessage: 'The server turned the request down.' },
+  [UNREADABLE]: { id: 'api.error.unreadable', defaultMessage: 'The server’s answer couldn’t be read.' },
+  // A server key this console has no words for.
+  unknownKey: { id: 'api.error.unknownKey', defaultMessage: 'The server couldn’t do this.' },
 });
+
+/** A server error key ("error.configuration.not.found"), not a sentence. */
+const SERVER_KEY = /^error(\.[\w-]+)+$/;
 
 const cache = createIntlCache();
 let intl: IntlShape = createIntl({ locale: SOURCE_LOCALE, defaultLocale: SOURCE_LOCALE }, cache);
@@ -61,10 +71,12 @@ export function asSentence(text: string): string {
   return /[.!?…]["'”’»)\]]*$/.test(t) ? t : `${t}.`;
 }
 
-/** A failed request's message, in words when the server answered with a common key; '' for anything not an Error. */
+/**
+ * A failed request's message in words: a common key's sentence, a key this console doesn't know as a plain sentence,
+ * the server's own sentence as it is; '' for anything not an Error. Callers that know their own keys look them up first.
+ */
 export function apiErrorText(e: unknown): string {
   const message = e instanceof Error ? e.message : '';
-  return Object.prototype.hasOwnProperty.call(common, message)
-    ? intl.formatMessage(common[message as keyof typeof common])
-    : message;
+  if (Object.prototype.hasOwnProperty.call(common, message)) return intl.formatMessage(common[message as keyof typeof common]);
+  return SERVER_KEY.test(message) ? intl.formatMessage(common.unknownKey) : message;
 }

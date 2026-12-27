@@ -315,7 +315,7 @@ object TextPlates {
 
     private const val TAG = "KioskBackdrop"
 
-    /** The plate's corner radius for [density]: the console's small radius (`--radius-sm`, 10px). */
+    /** The plate's corner radius for [density]: 10 dp, fixed by docs/kiosk-background-scrim.md. */
     fun radius(density: Float): Float = (RADIUS_DP * density).roundToInt().toFloat()
 
     const val RADIUS_DP = 10

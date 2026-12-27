@@ -1,8 +1,8 @@
 // Which component edges must reach 3:1 (WCAG 1.4.11), and that each really paints with a token whose pairs
 // tokenContrast.test.ts checks. Owner's rule, "inputs strong, buttons soft": inputs, selects, the search box, toggles,
 // the password toggle, the colour picker, the selected tab's indicator,
-// the focus ring and the not-reported bar segment are 3:1. Text buttons, chips and cards keep the soft v2
-// edges: their visible label identifies them (rows of kind 'exempt' in contrastPairs.ts).
+// the focus ring and the not-reported bar segment are 3:1. Text buttons (filled, no edge), chips and cards
+// stay soft: their visible label identifies them (rows of kind 'exempt' in contrastPairs.ts).
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -26,7 +26,8 @@ const STRONG_EDGES: Array<[what: string, file: string, selector: string, token: 
   ['selected tab indicator', 'ui/Tabs.css', '.v2 .v2-tabs::after {', 'ink'],
   ['kiosk background focal point picker', 'pages/configurations/KioskPlacement.css', '.v2 .v2-kbp__area {', 'control-border'],
   ['selected kiosk preview thumbnail (ring around the device)', 'pages/configurations/KioskPreview.css', ".v2 .v2-kbg__thumb-button[aria-pressed='true'] .v2-kbg__device {", 'ink'],
-  ['toggle (off) track', 'ui/Toggle.css', '.v2 .v2-toggle__track {', 'switch-off-ring'],
+  ['toggle (off) track, filled', 'ui/Toggle.css', '.v2 .v2-toggle__track {', 'switch-off'],
+  ['selected card (2px ink ring)', 'ui/Card.css', '.v2 .v2-card--selected {', 'ink'],
   ['focus ring', 'tokens.css', '.v2 :focus-visible {', 'focus'],
   ['not-reported bar segment', 'ui/Bars.css', '.v2 .v2-bar--pending {', 'muted'],
 ];
@@ -48,16 +49,17 @@ function rule(file: string, selector: string): string {
  * - Toast Dismiss: a borderless icon button; the × itself is --text-2 (≥ 3:1, "Icon in a button" pairs) on the toast.
  */
 const SOFT_BY_DESIGN: Array<[what: string, file: string, selector: string, token: string]> = [
-  ['secondary text button', 'ui/Button.css', '.v2 .v2-btn--secondary:hover,', 'border-strong'],
-  ['danger text button', 'ui/Button.css', '.v2 .v2-btn--danger:hover {', 'border-strong'],
+  // Text buttons are filled, never outlined: a tonal fill (or a red tint) behind a label that is 4.5:1 on it.
+  ['secondary text button (tonal fill, no edge)', 'ui/Button.css', '.v2 .v2-btn--secondary,', 'fill'],
+  ['danger text button (red tint, no edge)', 'ui/Button.css', '.v2 .v2-btn--danger,', 'alert-soft'],
   ['read-only input', 'ui/Input.css', ".v2 .v2-input[readonly] {", 'border'],
-  ['disabled input', 'ui/Input.css', '.v2 .v2-input[data-disabled] {', 'border'],
+  ['disabled input (recessed, a quieter edge)', 'ui/Input.css', '.v2 .v2-input[data-disabled] {', 'border-strong'],
   // Icon-only buttons are ghost buttons: the icon itself (--text-2, ≥ 3:1, "Icon in a button" pairs) identifies them.
   ['icon-only button (no edge; its icon is 3:1)', 'ui/Button.css', '.v2 .v2-iconbtn {', 'text-2'],
-  // Selected segment and current nav item: a fill plus the label's 500 weight and ink, never colour alone.
+  // Selected segment and current nav items: a fill or an ink bar, plus the label's 500 weight and ink, never colour alone.
   ['selected segment (raised fill, 500 ink label)', 'ui/Segmented.css', '.v2 .v2-seg__opt.is-selected {', 'weight-medium'],
   ['current sidebar item (fill, 500 ink label)', 'ui/Sidebar.css', '.v2 .v2-navitem.is-active {', 'weight-medium'],
-  ['current section-nav item (fill, 500 ink label)', 'ui/SectionNav.css', '.v2 .v2-secnav__item.is-current {', 'weight-medium'],
+  ['current section-nav item (ink bar, 500 ink label)', 'ui/SectionNav.css', '.v2 .v2-secnav__item.is-current {', 'weight-medium'],
   ['toast Dismiss (icon only, no edge)', 'ui/Toast.css', '.v2 .toast .t-close {', 'text-2'],
 ];
 

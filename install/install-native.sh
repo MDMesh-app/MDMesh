@@ -48,7 +48,8 @@ REPO="$PWD"   # repo root — used for absolute paths inside subshells (e.g. exp
 # shellcheck source=lib/jdk.sh
 . "$REPO/install/lib/jdk.sh"
 
-# Answers given in advance (install/lib/answers.sh, install/options.json), all checked here, before anything else.
+# Answers given in advance (install/lib/answers.sh, install/options.json), all checked here, before anything else (a base
+# URL that isn't the install's current one gets the rest of its rule below, once ROOT.xml is read).
 mdm_answers_load
 mdm_answer assume-yes ASSUME_YES flag MDMESH_ASSUME_YES ASSUME_YES
 mdm_answer base-url BASE_URL base-url MDMESH_BASE_URL BASE_URL
@@ -90,6 +91,9 @@ if [ "${MDMESH_DRY_RUN:-0}" = 1 ]; then
   else mdm_plan_row base-url '(current)' keep; _keep=1; fi
   ! mdm_given base-url || ! http_refused "$BASE_URL" \
     || echo "  base-url: http:// stops the install unless MDMESH_ALLOW_HTTP=1 or it is the install's current base URL."
+  if mdm_given base-url && ! _why=$(mdm_check_base_url BASE_URL 2>&1); then
+    printf '  base-url: this stops the install unless it is the install'\''s current base URL. %s\n' "$_why"
+  fi
   mdm_plan_line http-port 8080 "$ASSUME_YES"
   mdm_plan_line replace-data no "$ASSUME_YES"
   [ "$_keep" = 0 ] || echo "  base-url: a re-run keeps the current one; a fresh install stops without one (set MDMESH_BASE_URL)."
@@ -213,7 +217,7 @@ cat <<WARN
   ${c_yel}⚠  This will modify THIS host:${c_reset}
     • apt-get install postgresql, maven, curl, python3, aapt (and openjdk-17-jdk where the distro packages it)
     • download Node.js 24 and/or a JDK 17 into /opt/mdmesh-runtime when this host has no suitable one
-    • create or alter a PostgreSQL role and database "mdmesh" (resets that role's password)
+    • create or alter a PostgreSQL role and database "mdmesh" (an update keeps the role's password)
     • download and unpack Apache Tomcat 9 into /opt/mdmesh-tc (clears its webapps/)
     • write config and uploaded files under /opt/mdmesh (the server logs to the systemd journal)
     • write the updater's settings and the installed release to /etc/mdmesh
@@ -418,10 +422,13 @@ refuse_svc_user_jobs() {
   printf '  Find out how they got there (it can mean the server was compromised), remove them, then re-run.\n'
   if [ "${1:-}" = stopped ]; then
     printf '  %sThe server and the updater supervisor are stopped now%s: this run stopped them before it found the jobs.\n' "$c_yel" "$c_reset"
-    printf '    Remove the jobs and re-run this installer: that finishes the upgrade and starts both. Do not start the old\n'
-    printf '    units by hand: the database role already has a new password the old server config lacks'
-    [ "${REPLACE_DATA:-}" = yes ] && printf ' (and the database\n    was already recreated empty)'
-    printf ',\n    and an updater unit from before v0.4 runs as root code that %s can change.\n' "$SVC_USER"
+    printf '    Remove the jobs and re-run this installer: that finishes the upgrade and starts both.\n'
+    if [ "$DB_PASSWORD_KEPT" = 1 ]; then
+      printf '    Until then, starting %s by hand runs the old release' "$SVC_UNIT"
+    else
+      printf '    Do not start %s by hand: the database role already has a new password the old server config lacks' "$SVC_UNIT"
+    fi
+    printf '.\n    Do not start the updater by hand: a unit from before v0.4 runs as root code that %s can change.\n' "$SVC_USER"
   fi
   exit 1
 }
@@ -518,7 +525,7 @@ heal_trees() {
 
 # Upgrades re-run this script. hash.secret signs enrollment/sync requests and download URLs, so rotating
 # it would silently break every already-enrolled device; reuse the value from the existing ROOT.xml.
-# (DB_PASSWORD is different: it is re-applied to the role via ALTER USER below, so a fresh one is fine.)
+# The database password is kept too (adopt_db_password, below).
 _old_root="$CATALINA/conf/Catalina/localhost/ROOT.xml"
 # It is read as $SVC_USER (svc_cat), whose tree $CATALINA is. If that account cannot read it because it is root-owned (a
 # run interrupted before it handed the tree over; see readable_after_heal), it is read again after heal_trees, before
@@ -540,41 +547,50 @@ old_root_param() { printf '%s\n' "$_old_xml" | sed -n "s/.*name=\"$1\"[[:space:]
 # Public base URL. BASE_URL=https://mdm.example.com sets it; a fresh install with -y requires it. Otherwise a re-run keeps
 # the one the install already has (base.url in ROOT.xml): -y uses it, an interactive run offers it as the default. Erase
 # (REPLACE_DATA=yes) keeps it too: it is this host's public address, not data in the database, and the devices that will
-# enroll again are given the same address. The value from ROOT.xml is checked like any other (mdm_check_base_url) before
-# it is used, since $SVC_USER can write that file; one that fails is ignored, as on a fresh install. When ROOT.xml can
+# enroll again are given the same address. The value from ROOT.xml is checked (mdm_check_current_base_url) before it is
+# used, since $SVC_USER can write that file; one that fails stops -y, and an interactive run asks for another. An address given
+# now, in advance or typed, gets that same check when it is the current one, and the full rule otherwise. When ROOT.xml can
 # only be read after heal_trees (see above), -y (or Enter at the prompt) reads it there instead.
-BASE_URL="${BASE_URL:-}"; _url_deferred=0
+BASE_URL="${BASE_URL:-}"; _url_deferred=0; _url_checked=0
+_url_docs="Enrolled devices keep the address they have: before you set another, read docs/UPGRADING.md (Unreleased or v0.7.0, the installers check BASE_URL's host)."
 if [ -z "$BASE_URL" ]; then
   _cur_url=$(old_root_param base.url)
-  if [ -n "$_cur_url" ] && ! mdm_check_base_url _cur_url; then
-    info "That is the base URL in the existing ROOT.xml: ignoring it"; _cur_url=
+  if [ -n "$_cur_url" ] && ! mdm_check_current_base_url _cur_url; then
+    printf '  That is the base URL in the existing ROOT.xml, and it can'\''t be used. %s\n' "$_url_docs"; _cur_url=
+    [ "$ASSUME_YES" != 1 ] || exit 1
   fi
   if [ -n "$_cur_url" ]; then
     [ "$ASSUME_YES" = 1 ] || { mdm_ask base-url; read -rp "  Public base URL [${_cur_url}]: " BASE_URL; }   # answer: base-url
-    if [ -z "$BASE_URL" ]; then BASE_URL=$_cur_url; info "Keeping the base URL ${BASE_URL} (from ROOT.xml; set BASE_URL to change it)"; fi
+    if [ -z "$BASE_URL" ]; then BASE_URL=$_cur_url; _url_checked=1; info "Keeping the base URL ${BASE_URL} (from ROOT.xml; set BASE_URL to change it)"; fi
   elif [ "$_old_root_deferred" = 1 ]; then
     [ "$ASSUME_YES" = 1 ] || { mdm_ask base-url; read -rp "  Public base URL [keep the current one]: " BASE_URL; }   # answer: base-url
-    [ -n "$BASE_URL" ] || { _url_deferred=1; info "Keeping the base URL in ROOT.xml (read once this run has handed the tree back)"; }
+    [ -n "$BASE_URL" ] || { _url_deferred=1; _url_checked=1; info "Keeping the base URL in ROOT.xml (read once this run has handed the tree back)"; }
   else
     [ "$ASSUME_YES" = 1 ] && { echo "  BASE_URL must be set when running with -y or from --update, which ask nothing (e.g. BASE_URL=https://mdm.example.com)."; exit 1; }
     mdm_ask base-url
     read -rp "  Public base URL (e.g. https://mdm.example.com): " BASE_URL   # answer: base-url
   fi
 fi
-# install/lib/url.sh: http(s)://host[:port][/path]; lower-cases the scheme.
-[ "$_url_deferred" = 1 ] || mdm_check_base_url BASE_URL || exit 1
+# Is the address given now the install's current one? Compared in any case, with a trailing / or none.
+_new_url=${BASE_URL%/}; _root_url=$(old_root_param base.url); _root_url=${_root_url%/}; _url_same=0
+[ "${_new_url,,}" != "${_root_url,,}" ] || _url_same=1
+# url_deferred_hint: for an address refused as new while ROOT.xml can't be read yet, so it may be the current one.
+url_deferred_hint() {
+  [ "$_old_root_deferred" = 1 ] || return 0
+  printf '    If it is this install'\''s current address, leave BASE_URL out (or press Enter at the question):\n'
+  printf '    the run keeps the one in ROOT.xml.\n'
+}
+# install/lib/url.sh: http(s)://host[:port][/path]; lower-cases the scheme. The kept one was checked above, or is below.
+if [ "$_url_checked" = 1 ]; then :
+elif [ "$_url_same" = 1 ]; then mdm_check_current_base_url BASE_URL || exit 1
+else mdm_check_base_url BASE_URL || { url_deferred_hint; exit 1; }; fi
 # A new http:// base URL stops here (http_refused); the install's current one (a re-run, an update) is kept as it is.
-# Compared in any case, with a trailing / or none.
-_new_url=${BASE_URL%/}; _root_url=$(old_root_param base.url); _root_url=${_root_url%/}
-if http_refused "$BASE_URL" && [ "${_new_url,,}" != "${_root_url,,}" ]; then
+if http_refused "$BASE_URL" && [ "$_url_same" = 0 ]; then
   printf '  %s✗ %s is plain http://.%s Android 9 and later phones can'\''t enroll against an http:// address,\n' "$c_red" "$BASE_URL" "$c_reset"
   printf '    and the address can'\''t change once devices have enrolled. Use https:// (your TLS proxy in front of MDMesh).\n'
   printf '    For a lab or test install, allow http:// with MDMESH_ALLOW_HTTP=1, as in\n'
   printf '      sudo MDMESH_ALLOW_HTTP=1 BASE_URL=%s ./setup.sh --native\n' "$BASE_URL"
-  if [ "$_old_root_deferred" = 1 ]; then
-    printf '    If it is this install'\''s current address, leave BASE_URL out (or press Enter at the question):\n'
-    printf '    the run keeps the one in ROOT.xml.\n'
-  fi
+  url_deferred_hint
   exit 1
 fi
 # AGENT_ADDRESSES, or the list kept in ROOT.xml when it is unset (install/lib/url.sh): most bad values stop here, before
@@ -638,7 +654,24 @@ adopt_old_secrets() {
   if jwt_key_ok "$_old_jwt"; then JWT_SECRET="$_old_jwt"; info "Reusing jwt.secretkey from the existing install (API clients stay signed in)"
   elif [ -n "$_old_jwt" ]; then info "Replacing the existing jwt.secretkey: it is not hex, a multiple of 4 and at least 128 characters (the JWT library would drop characters)"; fi
 }
-[ "$_old_root_deferred" = 1 ] || adopt_old_secrets
+# adopt_db_password: keep JDBC.password from the existing ROOT.xml (_old_xml) when it is letters and digits (every
+# installer release wrote 48 hex characters). The Database step then sets the role to the password the running server
+# already uses, which it doesn't notice, so a run that stops or is killed before the deploy leaves that server able to
+# open new connections. Any other value (a hand-set one) is replaced, as before. Only before the Database step: on the
+# deferred read below, the role already has this run's fresh password, which ROOT.xml must then get. DB_PASSWORD_KEPT
+# is 1 when it was kept.
+DB_PASSWORD_KEPT=0
+adopt_db_password() {
+  local pw
+  pw=$(old_root_param JDBC.password)
+  case "$pw" in
+    '') ;;
+    *[!${_MDM_ALNUM}]*) info "The database password in the existing ROOT.xml is not letters and digits only: this run sets a new one" ;;
+    *) DB_PASSWORD=$pw; DB_PASSWORD_KEPT=1; info "Reusing the database password from the existing install (the running server keeps working)" ;;
+  esac
+  return 0
+}
+[ "$_old_root_deferred" = 1 ] || { adopt_old_secrets; adopt_db_password; }
 
 step "Installing dependencies"
 # HERMETIC BUILD: pin JDK 17 and never fall back to the host default JDK. JDK 17 is the one supported server
@@ -797,7 +830,7 @@ if [ "$(uname -m)" = x86_64 ] && mdm_jdk17_base64_affected "$(javac -version 2>&
     "$c_yel" "$c_reset"
   printf '    a mitigation; updating the JDK to 17.0.21.1 or later is still recommended.\n'
 fi
-# TOMCAT_VER is fetched now, before this run changes the server or its data (the next step rotates a password), and the
+# TOMCAT_VER is fetched now, before this run changes the server or its data (the next step sets up the role), and the
 # deploy step lays it over $CATALINA, unless $CATALINA holds a newer Tomcat (sort -V: never a downgrade) or this one with
 # every file below. The version is read as Tomcat's version.sh reads it, from lib/catalina.jar, without bin/setenv.sh, as
 # $SVC_USER. One it can't read (no account yet, a jar a killed run left root's, no Tomcat) counts as older.
@@ -826,8 +859,9 @@ if [ "$_pg_rc" = 2 ]; then
   printf "  %s✗ PostgreSQL isn't running: start it with %s, then re-run.%s\n" "$c_red" "$_pg_start" "$c_reset"
   exit 1
 fi
-# Idempotent: every run generates a fresh DB_PASSWORD, so ALWAYS set the role's password to match — ALTER
-# if the role already exists from a previous run, else CREATE — so ROOT.xml + seeding always authenticate.
+# Idempotent: ALWAYS set the role's password to DB_PASSWORD (on a re-run usually the one ROOT.xml has: adopt_db_password)
+# — ALTER if the role already exists from a previous run, else CREATE — so ROOT.xml + seeding always authenticate. An
+# ALTER to the password the running server uses changes nothing for it, and re-hashes it under password_encryption.
 # The password reaches psql on stdin as a psql variable (:'pw' quotes it as an SQL literal), never on its command line,
 # which every local user can read (ps, /proc/<pid>/cmdline). A psql error here can still echo the
 # statement (password included) into $LOGFILE, which is owner-only (above).
@@ -853,7 +887,8 @@ fi
 # Data safety: the seed (hmdm_init.en.sql) is FRESH-DB-ONLY — it DELETEs configurations and re-inserts its
 # own. So decide now whether to seed. If the DB already holds data (an existing install), default
 # to KEEPING it: we only deploy new code + run Liquibase migrations (non-destructive). Replacing is opt-in
-# and drops the DB for a clean slate. Override non-interactively with REPLACE_DATA=yes|no.
+# and drops the DB for a clean slate, once it is dumped (after the server stops, below). Override non-interactively
+# with REPLACE_DATA=yes|no.
 q() { PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U mdmesh -d mdmesh -tAc "$1" 2>/dev/null | tr -d '[:space:]'; }
 # A function, not `env PGPASSWORD=... psql`: env would carry the password on its command line.
 mdmesh_psql() { PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U mdmesh -d mdmesh "$@"; }
@@ -885,7 +920,7 @@ if [ "$DB_STATE" = seeded ]; then
       printf '\n  %s%s⚠  Existing MDMesh data found: %s device(s), %s user(s).%s\n' "$c_red" "$c_bold" "$dc" "$uc" "$c_reset"
       printf '  What should the installer do with it?\n'
       printf '    %s[K]eep%s  — deploy new code + run migrations; devices, users and configs untouched %s(default)%s\n' "$c_bold" "$c_reset" "$c_bold" "$c_reset"
-      printf '    %s[E]rase%s — drop the database and start from an empty seed. %sThis cannot be undone.%s\n' "$c_bold" "$c_reset" "$c_red" "$c_reset"
+      printf '    %s[E]rase%s — drop the database and start from an empty seed. The old data is backed up to %s/backups first.\n' "$c_bold" "$c_reset" "$BASE_DIR"
       printf '  Choice %s[K/e]%s: ' "$c_bold" "$c_reset"
       read -r _r   # answer: replace-data
       case "$_r" in
@@ -899,23 +934,15 @@ if [ "$DB_STATE" = seeded ]; then
     fi
   fi
   if [ "$REPLACE_DATA" = yes ]; then
-    info "Replacing the database — dropping $dc device(s), $uc user(s)"
-    stop_tomcat   # release DB connections first
-    {
-      as_postgres psql -X -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='mdmesh' AND pid<>pg_backend_pid();"
-      as_postgres psql -X -c "DROP DATABASE mdmesh;"
-      as_postgres psql -X -c "CREATE DATABASE mdmesh OWNER mdmesh;"
-    } >> "$LOGFILE" 2>&1
-    SEED=yes
+    info "The database is replaced once it is backed up, after the builds — $dc device(s), $uc user(s) go"
   else
     SEED=no
     ok "Keeping existing data — $dc device(s), $uc user(s) preserved (code + migrations only)"
     # Configuration names must keep the rule this release's migration enforces: checked before the server stops.
     names=$(mdm_config_names_check server/src/main/resources/liquibase/configuration-names-check.sql) || case $? in
       1) printf '  %s✗ %s%s\n' "$c_red" "$names" "$c_reset"
-         # The Database step gave the role a new password: give back the one the running server has in ROOT.xml.
-         _old_pw=$(old_root_param JDBC.password)
-         if [ -n "$_old_pw" ] && DB_PASSWORD=$_old_pw role_password_sql ALTER | as_postgres psql -X -q -v ON_ERROR_STOP=1 >> "$LOGFILE" 2>&1; then
+         # Without the kept password, the Database step gave the role a new one the running server lacks.
+         if [ "$DB_PASSWORD_KEPT" = 1 ]; then
            printf '  %sThe server was not stopped or changed: rename them on Configurations, then re-run.%s\n' "$c_yel" "$c_reset"
          else
            printf '  %sRename them with SQL (docs/UPGRADING.md), then re-run: the running server may not reach its database.%s\n' "$c_yel" "$c_reset"
@@ -1058,15 +1085,56 @@ step "Building the admin console"
 # VITE_AGENT_* (set above: the release's agent, or the one an earlier run verified) bake the QR's package/checksum/APK URL.
 run "npm ci + vite build (web/)" bash -c 'cd web && npm ci --no-audit --no-fund && npm run build'
 
-step "Tomcat 9 + app deploy"
-# Stop the previous instance first: dropping a new ROOT.war into a running Tomcat triggers a hot redeploy
-# against the old context parameters (and the DB password we just rotated). The supervisor is stopped too, and then any
-# other $SVC_USER process is killed: from here until the supervisor is started again below, root writes into $CATALINA
-# and $BASE_DIR, which that account owns.
+if [ "$DB_STATE" = seeded ]; then step "Backing up the database"; fi
+# Stop the previous instance first: dropping a new ROOT.war into a running Tomcat triggers a hot redeploy against the old
+# context parameters. The supervisor is stopped too, and then any other $SVC_USER process is killed: from here until the
+# supervisor is started again below, root writes into $CATALINA and $BASE_DIR, which that account owns.
+SERVER_WAS_UP=0; ! have_systemd || ! systemctl is-active --quiet "$SVC_UNIT" || SERVER_WAS_UP=1
 stop_tomcat
 stop_supervisor
 kill_svc_user
 refuse_svc_user_jobs stopped
+# The dump comes before this run's first write into those trees (Erase and the migrations come after it), so a failed one
+# leaves the install as this run found it. The server is started again only if it was running: an earlier run may have
+# stopped halfway through the deploy. Everything that can fail here is in the condition, to get there.
+if [ "$DB_STATE" = seeded ]; then
+  BK_DIR="$BASE_DIR/backups"; BK="$BK_DIR/mdmesh-pre-upgrade-$(date +%Y%m%d-%H%M%S).dump"; _bk_tmp=
+  # Dumped into a fresh mktemp file that is renamed over $BK (mv -fT replaces a link planted at that name instead of
+  # writing through it; mktemp already made it mode 600). Temp dumps a killed run left behind are removed first, by
+  # their own .mdmesh-tmp. names only (as in write_under).
+  # Dumped as the mdmesh role, not as the postgres superuser (as_mdmesh_role in lib/runas.sh says why); root opens the
+  # output file (a root-owned mktemp file).
+  if ( base_guard backups ) && mkdir -p "$BK_DIR" && chmod 700 "$BK_DIR" && sync -- "$BASE_DIR" \
+    && rm -f "$BK_DIR"/.mdmesh-pre-upgrade-*.dump.mdmesh-tmp.?????? \
+    && _bk_tmp=$(mktemp "$BK_DIR/.${BK##*/}.mdmesh-tmp.XXXXXX") \
+    && as_mdmesh_role "$DB_PASSWORD" pg_dump -Fc > "$_bk_tmp" 2>>"$LOGFILE" \
+    && sync -- "$_bk_tmp" && mv -fT "$_bk_tmp" "$BK" && sync -- "$BK_DIR"; then
+    ok "pg_dump written: $BK"
+    printf '    '; mdm_restore_hint "$BK"
+  else
+    [ -z "$_bk_tmp" ] || rm -f "$_bk_tmp" || true   # must not end the run before the restart
+    printf '  %s✗ The database backup failed — not upgrading without one. See %s%s\n' "$c_red" "$LOGFILE" "$c_reset"
+    printf '  %sThis run changed none of the install'\''s files or data.%s ' "$c_yel" "$c_reset"
+    if [ "$DB_PASSWORD_KEPT" != 1 ]; then
+      printf 'The server stays stopped: its database role has a new password it lacks. Fix the cause and re-run.\n'
+    elif ! unit_installed "$SVC_UNIT"; then printf 'The server is stopped. Fix the cause and re-run, or, if it was running before this run, start it as you did then.\n'
+    elif [ "$SERVER_WAS_UP" = 0 ]; then printf '%s was not running before this run, so it stays stopped. Fix the cause and re-run.\n' "$SVC_UNIT"
+    elif systemctl start "$SVC_UNIT" >> "$LOGFILE" 2>&1; then printf '%s is starting again (check: systemctl status %s). Fix the cause and re-run.\n' "$SVC_UNIT" "$SVC_UNIT"
+    else printf '%s did not start again (journalctl -u %s). Fix the cause and re-run.\n' "$SVC_UNIT" "$SVC_UNIT"; fi
+    printf '  The updater supervisor stays stopped until a re-run finishes.\n'
+    exit 1
+  fi
+  if [ "$REPLACE_DATA" = yes ]; then
+    info "Replacing the database — dropping $dc device(s), $uc user(s)"
+    {
+      as_postgres psql -X -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='mdmesh' AND pid<>pg_backend_pid();"
+      as_postgres psql -X -c "DROP DATABASE mdmesh;"
+      as_postgres psql -X -c "CREATE DATABASE mdmesh OWNER mdmesh;"
+    } >> "$LOGFILE" 2>&1
+  fi
+fi
+
+step "Tomcat 9 + app deploy"
 heal_trees
 # What could not be read before the heal (root-owned leftovers of an interrupted run) is read now, the same way.
 if [ "$_old_root_deferred" = 1 ]; then
@@ -1075,8 +1143,8 @@ if [ "$_old_root_deferred" = 1 ]; then
 fi
 if [ "$_url_deferred" = 1 ]; then
   BASE_URL=$(old_root_param base.url)
-  mdm_check_base_url BASE_URL \
-    || _fail "No valid base URL in $_old_root. The server stays down until you re-run with BASE_URL=https://mdm.example.com (your public address) set."
+  mdm_check_current_base_url BASE_URL \
+    || _fail "No valid base URL in $_old_root. The server stays down until you re-run with BASE_URL set to your public address. $_url_docs"
   info "Keeping the base URL ${BASE_URL} (read from ROOT.xml after handing the tree back)"
 fi
 # The kept AGENT_ADDRESSES list could not be checked before the stop either; ROOT.xml isn't rewritten until it passes.
@@ -1261,27 +1329,6 @@ fi
 # chown -R follows no links, but it would chown a hard link's target: relies on fs.protected_hardlinks=1 (the default).
 chown -R "$SVC_USER:$SVC_USER" "$CATALINA" "$BASE_DIR"
 ok "server + console deployed (console at /, API at /rest); ROOT.xml written; owned by $SVC_USER"
-
-if [ "$SEED" = no ]; then
-  step "Backing up the database before upgrading"
-  # Liquibase migrations run against live data on the next start; keep a restorable dump first.
-  BK_DIR="$BASE_DIR/backups"; base_guard backups; mkdir -p "$BK_DIR"; chmod 700 "$BK_DIR"
-  BK="$BK_DIR/mdmesh-pre-upgrade-$(date +%Y%m%d-%H%M%S).dump"
-  # Dumped into a fresh mktemp file that is renamed over $BK (mv -fT replaces a link planted at that name instead of
-  # writing through it; mktemp already made it mode 600). Temp dumps a killed run left behind are removed first, by
-  # their own .mdmesh-tmp. names only (as in write_under).
-  rm -f "$BK_DIR"/.mdmesh-pre-upgrade-*.dump.mdmesh-tmp.??????
-  _bk_tmp=$(mktemp "$BK_DIR/.${BK##*/}.mdmesh-tmp.XXXXXX")
-  # Dumped as the mdmesh role, not as the postgres superuser (as_mdmesh_role in lib/runas.sh says why); root opens the
-  # output file (a root-owned mktemp file).
-  if as_mdmesh_role "$DB_PASSWORD" pg_dump -Fc > "$_bk_tmp" 2>>"$LOGFILE" && mv -fT "$_bk_tmp" "$BK"; then
-    ok "pg_dump written: $BK"
-    printf '    '; mdm_restore_hint "$BK"
-  else
-    rm -f "$_bk_tmp"
-    printf '  %s✗ pg_dump failed — not upgrading without a backup. See %s%s\n' "$c_red" "$LOGFILE" "$c_reset"; exit 1
-  fi
-fi
 
 step "Updater supervisor (release polling + verified agent-APK mirror)"
 # The same supervisor the Docker stack runs, as a systemd unit on loopback :9000. It polls GitHub

@@ -50,7 +50,7 @@ export function AppsPage() {
   const setDeploy = (subject: DeploySubject | null) =>
     setDeployState(subject ? { subject, n: ++deployOpenings.current } : null);
   const [deployingId, setDeployingId] = useState<number | null>(null);
-  const { usedIn, invalidate: invalidateUsedIn } = useUsedIn(library.apps, source === 'library');
+  const { usedIn, invalidate: invalidateUsedIn, retry: retryUsedIn } = useUsedIn(library.apps, source === 'library');
   // Bumped when the source tab changes, so a Deploy still resolving on the Library tab doesn't open its dialog
   // over another tab.
   const deploySeq = useRef(0);
@@ -118,7 +118,7 @@ export function AppsPage() {
 
   return (
     <>
-      <PageHeader title="Apps" subtitle="Apps in the library can be added to a configuration or pushed straight to devices." />
+      <PageHeader title="Apps" subtitle="Apps in the library can be added to a configuration or installed once on chosen devices." />
 
       {source === 'library' ? (
         <AppsLibrary
@@ -128,6 +128,7 @@ export function AppsPage() {
           onDeploy={mayDeploy ? deployLibraryApp : undefined}
           deployingId={deployingId}
           usedIn={usedIn}
+          onRetryUsedIn={retryUsedIn}
         />
       ) : source === 'custom' ? (
         <AppsCustom

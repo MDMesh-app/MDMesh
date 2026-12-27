@@ -142,7 +142,7 @@ export function arrivalChanges(prev: readonly Arrival[], next: readonly Arrival[
 
 /** What the page says of a device in each state: its pill, and the announcement of one device. */
 export const ARRIVAL_LABEL: Record<ArrivalState, string> = {
-  settingUp: 'Enrolled, getting its configuration…',
+  settingUp: 'Enrolled, getting its configuration',
   online: 'Online',
   silent: 'Enrolled, hasn’t checked in yet',
   offline: `Enrolled, but not heard from in the last ${ONLINE_WINDOW_MS / 60_000} minutes`,

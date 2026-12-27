@@ -10,6 +10,8 @@ set -euo pipefail
 cd "$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=install/lib/db.sh
 . install/lib/db.sh
+# shellcheck source=scripts/lib/server-ready.sh
+. scripts/lib/server-ready.sh
 DC=(docker compose --env-file docker/dev.env)
 # shellcheck disable=SC2034  # PSQL is used by install/lib/db.sh
 PSQL=("${DC[@]}" exec -T postgres psql -U mdmesh -d mdmesh)
@@ -61,15 +63,8 @@ for svc in postgres server; do
 done
 API="http://$("${DC[@]}" port server 8080)"   # the published host port, wherever DEV_API_PORT put it
 
-# docker/entrypoint.sh removes initialized.txt at every start, and the server writes it when its initialization is over
-# (with "OK" or the error), so also wait for the API to answer, which it does only after a boot that worked. Both
-# probes are silent: while Tomcat boots, refused or reset connections are expected, not errors worth printing.
-ready() { "${DC[@]}" exec -T server test -f /opt/mdmesh/initialized.txt >/dev/null 2>&1 \
-          && curl -fs -o /dev/null -m 5 "$API/rest/public/auth/options" 2>/dev/null; }
 printf 'dev stack %s: waiting for the server (the first boot runs Liquibase)' "$project"
-up=
-for _ in $(seq 1 60); do ready && { up=1; break; }; printf '.'; sleep 5; done
-if [ -n "$up" ]; then echo " ready"; else
+if server_ready; then echo " ready"; else
   echo " timed out"
   echo "the server did not answer $API/rest/public/auth/options within 5 minutes;" \
        "see its log: docker compose --env-file docker/dev.env logs server" >&2

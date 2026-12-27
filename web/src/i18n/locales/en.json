@@ -20,6 +20,18 @@
   "api.error.permissionDenied": {
     "defaultMessage": "You don’t have permission to do this."
   },
+  "api.error.refused": {
+    "defaultMessage": "The server turned the request down."
+  },
+  "api.error.unknownKey": {
+    "defaultMessage": "The server couldn’t do this."
+  },
+  "api.error.unreachable": {
+    "defaultMessage": "The server can’t be reached."
+  },
+  "api.error.unreadable": {
+    "defaultMessage": "The server’s answer couldn’t be read."
+  },
   "app.notFound.empty": {
     "defaultMessage": "No page here"
   },
@@ -33,23 +45,74 @@
   "app.notFound.title": {
     "defaultMessage": "Page not found"
   },
+  "apps.custom.error.file": {
+    "defaultMessage": "Choose an APK or a split bundle first."
+  },
+  "apps.custom.error.link": {
+    "defaultMessage": "Enter the link to the APK."
+  },
+  "apps.custom.error.package": {
+    "defaultMessage": "Enter the package name."
+  },
+  "apps.custom.upload.reading": {
+    "defaultMessage": "Reading {name}"
+  },
+  "apps.custom.upload.sending": {
+    "defaultMessage": "Uploading {name}"
+  },
+  "apps.deploy.added": {
+    "defaultMessage": "{name}: devices with a live connection get it within seconds, the others at their next check-in, usually within 10 minutes."
+  },
   "apps.deploy.blocked.configuration": {
     "defaultMessage": "Pick a configuration."
   },
   "apps.deploy.blocked.device": {
     "defaultMessage": "Pick at least one device."
   },
+  "apps.deploy.configuration.help": {
+    "defaultMessage": "Devices on it with a live connection install the app within seconds, the others at their next check-in, usually within 10 minutes."
+  },
+  "apps.deploy.installOnce": {
+    "defaultMessage": "Install once"
+  },
+  "apps.deploy.installOnce.note": {
+    "defaultMessage": "Not part of a configuration: a kiosk won’t show it, and new or reset devices won’t get it."
+  },
   "apps.deploy.pending": {
-    "defaultMessage": "Deploying…"
+    "defaultMessage": "Deploying"
+  },
+  "apps.deploy.version": {
+    "defaultMessage": "· version {name}"
+  },
+  "apps.library.remove.usedIn": {
+    "defaultMessage": "Used in {names}: remove it there first",
+    "description": "A disabled menu item in place of Remove from library; names are one or two configurations"
+  },
+  "apps.library.remove.usedInCount": {
+    "defaultMessage": "Used in {count, plural, one {# configuration} other {# configurations}}: remove it there first",
+    "description": "A disabled menu item in place of Remove from library"
   },
   "apps.library.sha.invalid": {
     "defaultMessage": "Enter the 64-character hexadecimal checksum."
+  },
+  "apps.library.usedIn.failed": {
+    "defaultMessage": "which configurations use these apps"
   },
   "auth.signIn.localhostNotKept": {
     "defaultMessage": "This browser didn’t keep the sign-in. The console’s address (BASE_URL) is https, and this browser keeps its sign-in only over https, not on localhost (Safari does this). Open the console’s https address, or use Chrome or Firefox."
   },
   "auth.signIn.needsHttps": {
     "defaultMessage": "This console needs https. Its address (BASE_URL) is https, so your browser won’t keep the sign-in at this http address. Open its https address. In Chrome or Firefox, an SSH tunnel also works: run {command}, then open {url}. Safari needs the https address."
+  },
+  "configEditor.apps.actionColumn": {
+    "defaultMessage": "On devices"
+  },
+  "configEditor.apps.controlName": {
+    "defaultMessage": "{column}, {app}",
+    "description": "The name of a control in an app's row: its column header, then the app, e.g. \"On devices, Chrome\"."
+  },
+  "configEditor.apps.kioskColumn": {
+    "defaultMessage": "Show in kiosk"
   },
   "configEditor.enrollment.qrInvalid": {
     "defaultMessage": "Not one JSON object yet. Fix it to save."
@@ -78,6 +141,18 @@
   "configEditor.enrollment.qrUnusedWifi": {
     "defaultMessage": "{keys}: left out of the Enroll page's code. Wi-Fi comes from the setup Wi-Fi above and the Enroll page."
   },
+  "configEditor.kiosk.folded": {
+    "defaultMessage": "Kiosk mode is off, so {count, plural, one {# kiosk setting doesn’t} other {# kiosk settings don’t}} apply"
+  },
+  "configEditor.kiosk.hide": {
+    "defaultMessage": "Hide them"
+  },
+  "configEditor.kiosk.show": {
+    "defaultMessage": "Show them"
+  },
+  "configEditor.kiosk.turnOn": {
+    "defaultMessage": "Turn on kiosk mode"
+  },
   "configs.appPicker.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
   },
@@ -90,6 +165,18 @@
   "configs.editor.blocked.uploading": {
     "defaultMessage": "The background image is still uploading."
   },
+  "configs.field.unsetDefault": {
+    "defaultMessage": "{option} (default)"
+  },
+  "configuration.editor.reach": {
+    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
+  },
+  "configuration.editor.reachExcept": {
+    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes, except {count, plural, one {# device that has an agent} other {# devices that have agents}} too old for configuration sync."
+  },
+  "configuration.saved.reach": {
+    "defaultMessage": "{name}: devices with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
+  },
   "configurations.delete.codes": {
     "defaultMessage": "{codes, plural, one {# enrollment code} other {# enrollment codes}} for this configuration still {codes, plural, one {works} other {work}}, until {until}."
   },
@@ -100,7 +187,7 @@
     "defaultMessage": "Stop these codes"
   },
   "configurations.delete.deleting": {
-    "defaultMessage": "Deleting…"
+    "defaultMessage": "Deleting"
   },
   "configurations.delete.devices.link": {
     "defaultMessage": "Show them on Devices"
@@ -131,6 +218,18 @@
   },
   "configurations.name.duplicate": {
     "defaultMessage": "Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end."
+  },
+  "configurations.subtitle": {
+    "defaultMessage": "The apps, kiosk rules and restrictions a device follows. Devices with a live connection pick up a change within seconds, the others usually within 10 minutes."
+  },
+  "connection.down": {
+    "defaultMessage": "Can’t reach the server."
+  },
+  "connection.down.retry": {
+    "defaultMessage": "The console keeps trying."
+  },
+  "connection.down.since": {
+    "defaultMessage": "It last answered {when}."
   },
   "device.command.someWaitForCapability": {
     "defaultMessage": "{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command waits up to an hour for them."
@@ -195,6 +294,71 @@
   "device.kiosk.setupWait.waiting": {
     "defaultMessage": "Waiting for setup to finish"
   },
+  "device.location.coordinates": {
+    "defaultMessage": "Coordinates"
+  },
+  "device.location.list": {
+    "defaultMessage": "Locations ({count})"
+  },
+  "device.location.range12h": {
+    "defaultMessage": "12h",
+    "description": "Location time range: the last 12 hours"
+  },
+  "device.location.range1h": {
+    "defaultMessage": "1h",
+    "description": "Location time range: the last hour"
+  },
+  "device.location.range24h": {
+    "defaultMessage": "24h",
+    "description": "Location time range: the last 24 hours"
+  },
+  "device.location.range30m": {
+    "defaultMessage": "30m",
+    "description": "Location time range: the last 30 minutes"
+  },
+  "device.location.range3d": {
+    "defaultMessage": "3d",
+    "description": "Location time range: the last 3 days"
+  },
+  "device.location.range6h": {
+    "defaultMessage": "6h",
+    "description": "Location time range: the last 6 hours"
+  },
+  "device.location.range7d": {
+    "defaultMessage": "7d",
+    "description": "Location time range: the last 7 days"
+  },
+  "device.location.rangeAll": {
+    "defaultMessage": "All",
+    "description": "Location time range: every fix, however old"
+  },
+  "device.location.tiles": {
+    "defaultMessage": "Map tiles"
+  },
+  "device.location.tilesMuted": {
+    "defaultMessage": "Muted"
+  },
+  "device.location.tilesStandard": {
+    "defaultMessage": "Standard"
+  },
+  "device.locationMap.keyAccuracy": {
+    "defaultMessage": "Accuracy"
+  },
+  "device.locationMap.keyEarlier": {
+    "defaultMessage": "Earlier fixes"
+  },
+  "device.locationMap.keyLatest": {
+    "defaultMessage": "Latest"
+  },
+  "device.locationMap.latestAt": {
+    "defaultMessage": "Latest {time}"
+  },
+  "device.locationMap.oldestAt": {
+    "defaultMessage": "Oldest {time}"
+  },
+  "device.presence.syncUnchecked": {
+    "defaultMessage": "configuration sync could not be checked"
+  },
   "device.retryApply.appPermissionsUnsupported": {
     "defaultMessage": "The device applied all but the app permission rules, which its agent can’t apply. Sending it again changes nothing."
   },
@@ -235,6 +399,36 @@
   "device.simInventory.unknownType": {
     "defaultMessage": "Unknown type"
   },
+  "device.sync.failed": {
+    "defaultMessage": "Sync failed"
+  },
+  "device.sync.noCheckIn": {
+    "defaultMessage": "No check-in yet"
+  },
+  "device.sync.noCheckInBody": {
+    "defaultMessage": "No check-in from {number} has shown up after a minute. It syncs when it checks in."
+  },
+  "device.sync.now": {
+    "defaultMessage": "Sync now"
+  },
+  "device.sync.requested": {
+    "defaultMessage": "Sync requested"
+  },
+  "device.sync.requestedBody": {
+    "defaultMessage": "{number} checks in now."
+  },
+  "device.sync.stage.applying": {
+    "defaultMessage": "Applying"
+  },
+  "device.sync.stage.checkedIn": {
+    "defaultMessage": "Checked in"
+  },
+  "device.sync.stage.sending": {
+    "defaultMessage": "Sending"
+  },
+  "device.sync.stage.waiting": {
+    "defaultMessage": "Waiting"
+  },
   "devices.bulk.blocked.configuration": {
     "defaultMessage": "Pick a configuration."
   },
@@ -264,11 +458,56 @@
   "devices.bulk.returnKiosk": {
     "defaultMessage": "Return to configured kiosk"
   },
+  "devices.check.failed": {
+    "defaultMessage": "Couldn’t check which need attention"
+  },
+  "devices.check.found": {
+    "defaultMessage": "{count, plural, one {{shown} needs attention} other {{shown} need attention}}"
+  },
+  "devices.check.none": {
+    "defaultMessage": "None need attention"
+  },
+  "devices.check.partial": {
+    "defaultMessage": "Not all devices were checked"
+  },
+  "devices.check.pending": {
+    "defaultMessage": "Checking which need attention"
+  },
+  "devices.check.show": {
+    "defaultMessage": "Show"
+  },
   "devices.event.appsNotHidden": {
     "defaultMessage": "Apps not hidden at enrollment"
   },
   "devices.event.launchersUnhidden": {
     "defaultMessage": "Hidden launchers shown again"
+  },
+  "devices.filter.atLeast": {
+    "defaultMessage": "{name}, at least {count}"
+  },
+  "devices.filter.notKnown": {
+    "defaultMessage": "{name}, not known"
+  },
+  "devices.filter.on": {
+    "defaultMessage": "{count} on"
+  },
+  "devices.filter.sortedBy": {
+    "defaultMessage": "sorted by {sort}"
+  },
+  "devices.sort.otherColumn": {
+    "defaultMessage": "Another column"
+  },
+  "devices.sort.reversed": {
+    "defaultMessage": "{sort}, reversed"
+  },
+  "devices.state.checking": {
+    "defaultMessage": "Checking"
+  },
+  "devices.state.notChecked": {
+    "defaultMessage": "Not checked"
+  },
+  "devices.subtitle.offline": {
+    "defaultMessage": "{offline} of {active} offline."
   },
   "enroll.config.noServerDefault": {
     "defaultMessage": "No server default"
@@ -286,7 +525,7 @@
     "defaultMessage": "Setup"
   },
   "enroll.setup.loading": {
-    "defaultMessage": "Loading the configurations…"
+    "defaultMessage": "Loading the configurations"
   },
   "enroll.setup.mobileData": {
     "defaultMessage": "mobile data"
@@ -322,6 +561,9 @@
     "defaultMessage": "WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone supports it.",
     "description": "Help under the Wi-Fi Security field: a QR code has no WPA3 choice (Android setup has none)"
   },
+  "errorState.waiting": {
+    "defaultMessage": "Couldn’t load {thing}. It loads once the server answers."
+  },
   "kiosk.custom.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
   },
@@ -330,6 +572,122 @@
   },
   "kiosk.custom.blocked.pin": {
     "defaultMessage": "Fix the exit PIN."
+  },
+  "overview.attention.allOnline": {
+    "defaultMessage": "Every device is online."
+  },
+  "overview.attention.checkFailed": {
+    "defaultMessage": "Couldn’t check the online devices"
+  },
+  "overview.attention.checking": {
+    "defaultMessage": "Checking the online devices"
+  },
+  "overview.attention.found": {
+    "defaultMessage": "{count, plural, one {{shown} online needs attention} other {{shown} online need attention}}"
+  },
+  "overview.attention.none": {
+    "defaultMessage": "No online device needs attention"
+  },
+  "overview.attention.partly": {
+    "defaultMessage": "Not all online devices were checked"
+  },
+  "overview.attention.show": {
+    "defaultMessage": "Show"
+  },
+  "overview.byConfiguration.atLast": {
+    "defaultMessage": "{state} at the last check"
+  },
+  "overview.byConfiguration.checking": {
+    "defaultMessage": "Checking sync"
+  },
+  "overview.fresh.check": {
+    "defaultMessage": "Configuration check",
+    "description": "Freshness card row"
+  },
+  "overview.fresh.checkComplete": {
+    "defaultMessage": "Complete",
+    "description": "Configuration check"
+  },
+  "overview.fresh.checkFailed": {
+    "defaultMessage": "Couldn’t check",
+    "description": "Configuration check"
+  },
+  "overview.fresh.checkPartial": {
+    "defaultMessage": "Partial",
+    "description": "Configuration check: some devices were not checked (too many, or a check failed)"
+  },
+  "overview.fresh.checkPending": {
+    "defaultMessage": "Checking",
+    "description": "Configuration check"
+  },
+  "overview.fresh.dataFrom": {
+    "defaultMessage": "Showing data from",
+    "description": "Freshness card row, failed: how old the data on screen is"
+  },
+  "overview.fresh.devices": {
+    "defaultMessage": "Devices",
+    "description": "Freshness card row label"
+  },
+  "overview.fresh.devicesFailed": {
+    "defaultMessage": "{loaded, number}, from that load",
+    "description": "Freshness card, failed: the devices on screen come from the last good load"
+  },
+  "overview.fresh.devicesLive": {
+    "defaultMessage": "{loaded, number} loaded, {online, number} online",
+    "description": "Freshness card: devices in the last load, and how many of them are online"
+  },
+  "overview.fresh.error": {
+    "defaultMessage": "Error",
+    "description": "Freshness card row, failed"
+  },
+  "overview.fresh.failed": {
+    "defaultMessage": "Refresh failed",
+    "description": "Overview pill"
+  },
+  "overview.fresh.inSeconds": {
+    "defaultMessage": "in {seconds, number}s",
+    "description": "Next refresh: in how many seconds"
+  },
+  "overview.fresh.live": {
+    "defaultMessage": "Live",
+    "description": "Overview pill: the latest refresh worked"
+  },
+  "overview.fresh.nextRefresh": {
+    "defaultMessage": "Next refresh",
+    "description": "Freshness card row"
+  },
+  "overview.fresh.nextTry": {
+    "defaultMessage": "Next try",
+    "description": "Freshness card row, failed"
+  },
+  "overview.fresh.now": {
+    "defaultMessage": "Now",
+    "description": "Next refresh: it is due"
+  },
+  "overview.fresh.updated": {
+    "defaultMessage": "Updated",
+    "description": "Freshness card row label"
+  },
+  "overview.rollout.stalled": {
+    "defaultMessage": "Stalled: newer than the server ({server})"
+  },
+  "overview.subtitle.offlineCheckFailed": {
+    "defaultMessage": "{count, plural, one {# device is} other {# devices are}} offline. Configuration sync could not be checked."
+  },
+  "overview.subtitle.offlineChecking": {
+    "defaultMessage": "{count, plural, one {# device is} other {# devices are}} offline. Checking configuration sync on the others"
+  },
+  "overview.subtitle.offlinePartly": {
+    "defaultMessage": "{count, plural, one {# device is} other {# devices are}} offline. Configuration sync was only partly checked."
+  },
+  "overview.sync.all": {
+    "defaultMessage": "All in sync"
+  },
+  "overview.sync.fromLast": {
+    "defaultMessage": "From the last check"
+  },
+  "rollout.stalled": {
+    "defaultMessage": "This rollout is stalled: agent {version} is newer than the server ({server}), so the updater won’t give it to devices. {finishing, select, true {Finish} other {Cancel}} the rollout, or update the server to {version}."
   },
   "settings.nav.updates.rollingBack": {
     "defaultMessage": "Rolling back"
@@ -395,6 +753,48 @@
   "settings.updates.oldUpdater": {
     "defaultMessage": "This install runs an updater from before 0.7.0, and updates don’t move it to newer versions. Move it once by hand: <link>Updating from 0.6.x</link>."
   },
+  "settings.updates.plan.backup": {
+    "defaultMessage": "Database backed up first"
+  },
+  "settings.updates.plan.devices": {
+    "defaultMessage": "Devices keep working and reconnect"
+  },
+  "settings.updates.plan.downtime": {
+    "defaultMessage": "Takes about 2 minutes, offline for part of it"
+  },
+  "settings.updates.plan.keep": {
+    "defaultMessage": "Keep this"
+  },
+  "settings.updates.plan.notes": {
+    "defaultMessage": "Full release notes ↗"
+  },
+  "settings.updates.plan.now": {
+    "defaultMessage": "Right now"
+  },
+  "settings.updates.plan.recovery": {
+    "defaultMessage": "If the console doesn’t come back, open recovery to roll back. While the server is down it asks for a token, which you read in the server’s shell."
+  },
+  "settings.updates.plan.recoveryLabel": {
+    "defaultMessage": "Recovery address"
+  },
+  "settings.updates.plan.rollback": {
+    "defaultMessage": "Rolls back on its own if it fails"
+  },
+  "settings.updates.plan.rollout": {
+    "defaultMessage": "Agent rollout"
+  },
+  "settings.updates.plan.rolloutValue": {
+    "defaultMessage": "{version}, {stage, select, canary {Canary} other {Everyone else}} stage"
+  },
+  "settings.updates.plan.security": {
+    "defaultMessage": "Security"
+  },
+  "settings.updates.plan.securityValue": {
+    "defaultMessage": "Also brings {count, plural, one {security release} other {security releases}} {versions}"
+  },
+  "settings.updates.plan.version": {
+    "defaultMessage": "Version"
+  },
   "settings.updates.refused": {
     "defaultMessage": "{trigger, select, rollback {A Roll back} other {An update}} {ago} didn’t start: {reason}"
   },
@@ -427,6 +827,9 @@
   },
   "ui.discard.keep": {
     "defaultMessage": "Keep editing"
+  },
+  "ui.fileDrop.cancel": {
+    "defaultMessage": "Cancel"
   },
   "updates.card.rollbackFailed": {
     "defaultMessage": "Roll back failed"

@@ -12,8 +12,8 @@
 #   - securityReleases is CHANGELOG.md's list (release/security-releases.py: a version with a Security heading), the
 #     release workflow's check refuses a manifest whose list differs, and the rule itself holds on a fixture changelog;
 #   - the manifest records quickstart.sh's own SHA-256, and release.yml publishes quickstart.sh as a release asset;
-#   - docs/UPGRADING.md's PostgreSQL 18 block runs scripts/pg-upgrade-18.sh only when it matches the signed manifest;
-#   - DEPLOY.md carries the one install block and shortcut, with release/minisign.pub's key, and the manifest's
+#   - docs/POSTGRESQL_18.md's block runs scripts/pg-upgrade-18.sh only when it matches the signed manifest;
+#   - docs/INSTALL.md carries the one install block and shortcut, with release/minisign.pub's key, and the manifest's
 #     version line is what that block checks; README.md runs the latest release's quickstart.sh asset, never main's;
 #   - each host kind's signature check: install/lib/release.sh and setup.sh's release check with minisign, with only
 #     the supervisor image's (OpenSSL 1.1.1, apt failing) or none, and quickstart.sh's with OpenSSL 3, 1.1.1 or none.
@@ -310,30 +310,30 @@ grep -q '^  "files": {$' "$T/manifest.json" || fail "quickstart.sh would not fin
 for f in $MDM_QUICKSTART_FILES quickstart.sh scripts/pg-upgrade-18.sh; do
   [ "$(mdm_manifest_field "$T/manifest.json" "$f" "$MDM_SHA256_ERE")" = "$(mdm_sha256 "$ROOT/$f")" ] || fail "sha256 of $f not read or wrong"
 done
-# The release asset quickstart.sh, which README.md and DEPLOY.md's install block download, is in the files: list of
+# The release asset quickstart.sh, which README.md and docs/INSTALL.md's checked block download, is in the files: list of
 # release.yml's GitHub Release step.
 awk '/^ +files: \|$/ { on = 1; next } on && /^ +[a-z0-9._-]+$/ { print $1; next } { on = 0 }' \
     "$ROOT/.github/workflows/release.yml" | grep -qx 'quickstart\.sh' \
   || fail "release.yml no longer uploads quickstart.sh as a release asset"
-# DEPLOY.md's install block greps this exact version line (grep -qxF '  "version": "X.Y.Z",').
+# docs/INSTALL.md's checked block greps this exact version line (grep -qxF '  "version": "X.Y.Z",').
 grep -qxF '  "version": "9.8.7",' "$T/manifest.json" || fail "the manifest's version line is not what the install block greps for"
-# DEPLOY.md has the install block and the unchecked shortcut once each, and the block's key is the release key.
+# docs/INSTALL.md has the checked install block and the unchecked one once each, and the block's key is the release key.
 # README.md's quick start is the one-line command that runs the latest release's quickstart.sh asset (never main's).
-python3 - "$ROOT" "$(sed -n 2p "$ROOT/release/minisign.pub")" <<'PY' || fail "README.md / DEPLOY.md install commands (details above)"
+python3 - "$ROOT" "$(sed -n 2p "$ROOT/release/minisign.pub")" <<'PY' || fail "README.md / docs/INSTALL.md install commands (details above)"
 import re, sys
 root, key = sys.argv[1], sys.argv[2]
 def bash_blocks(name):
     return re.findall(r"```bash\n(.*?)```", open(f"{root}/{name}").read(), re.S)
-found = bash_blocks("DEPLOY.md")
+found = bash_blocks("docs/INSTALL.md")
 checked = [b for b in found if "minisign -V -m" in b]
 shortcut = [b for b in found if "/refs/tags/$t/quickstart.sh" in b]
 if len(checked) != 1 or len(shortcut) != 1:
-    sys.exit(f"DEPLOY.md: expected one install block and one shortcut, found {len(checked)} and {len(shortcut)}")
+    sys.exit(f"docs/INSTALL.md: expected one install block and one shortcut, found {len(checked)} and {len(shortcut)}")
 keys = re.findall(r"-P (\S+)", checked[0])
 if keys != [key]: sys.exit(f"install block key {keys} is not release/minisign.pub's {key}")
-pg = [b for b in bash_blocks("docs/UPGRADING.md") if "minisign -V -m" in b]
+pg = [b for b in bash_blocks("docs/POSTGRESQL_18.md") if "minisign -V -m" in b]
 if len(pg) != 1 or re.findall(r"-P (\S+)", pg[0]) != [key]:
-    sys.exit("docs/UPGRADING.md: expected one checked PostgreSQL 18 block, with release/minisign.pub's key")
+    sys.exit("docs/POSTGRESQL_18.md: expected one checked block, with release/minisign.pub's key")
 one_liner = "bash <(curl -fsSL https://github.com/MDMesh-app/MDMesh/releases/latest/download/quickstart.sh)\n"
 readme = [b for b in bash_blocks("README.md") if "quickstart.sh" in b]
 if readme != [one_liner]:
@@ -471,6 +471,9 @@ sed -n '/^say "Checking GitHub Releases for the signed agent APK…"$/,/^export 
   "$ROOT/setup.sh" > "$S/co/qr.sh"
 grep -q '^      MDM_MINISIGN=mdm_container_minisign$' "$S/co/qr.sh" && grep -q 'mdm_fetch_release_apk ' "$S/co/qr.sh" \
   || fail "setup.sh's release check (from 'Checking GitHub Releases' to 'export VITE_AGENT_PACKAGE') was not found"
+# The block only collects what it found (_pins); this line of setup.sh, after the build, writes it to .env.
+grep -xF 'setenv "${_pins[@]}" || { err "Could not write .env (above). The stack was not changed: re-run ./setup.sh once fixed."; exit 1; }' "$ROOT/setup.sh" > "$S/co/write.sh" && [ "$(wc -l < "$S/co/write.sh")" = 1 ] \
+  || fail "setup.sh's one write of the versions and the QR keys to .env was not found"
 cp -- "$T/k.pub" "$S/co/release/minisign.pub"
 CK=$(printf 'A%.0s' $(seq 43))
 ck_manifest() {  # ck_manifest CK [VERSION]: the release's manifest with that APK signing checksum (and version, else 9.8.7)
@@ -485,20 +488,24 @@ rel_fixture() {  # rel_fixture NAME MANIFEST [SIG]: the release the curl stub se
 }
 rel_fixture good "$S/m.json" "$S/k.sig"; rel_fixture otherkey "$S/m.json" "$S/x.sig"
 rel_fixture changed "$S/changed.json" "$S/k.sig"; rel_fixture unsigned "$S/m.json"
-# qr RELEASE PATH [NAME=VALUE...]: the block, run as setup.sh runs it; its output in $S/out, docker's and apt-get's
-# calls in $S/calls, the checksum it bakes into the console's QR (empty: the debug defaults) from qr_ck.
+# qr RELEASE PATH [NAME=VALUE...]: the block and its write, run as setup.sh runs them; the output in $S/out, docker's and
+# apt-get's calls in $S/calls, the checksum it bakes into the console's QR (empty: the debug defaults) from qr_ck. What
+# it exports (this run's web build reads that) must be what it writes to .env (a later rebuild reads that).
 qr() {
   local r=$1 p=$2; shift 2
   : > "$S/calls"; : > "$S/co/setenv.out"; : > "$S/rel/$r/fetch.5xx"
   ( cd "$S/co" && env -i HOME="$S" PATH="$p" FAKE_T="$S/rel/$r" STUB_LOG="$S/calls" STUB_OPENSSL="$STUB_OPENSSL" GITHUB_REPO=o/r "$@" \
       bash -c 'set -euo pipefail
-        say() { echo "$*"; }; warn() { echo "$*"; }; setenv() { while [ $# -ge 2 ]; do echo "$1=$2" >> setenv.out; shift 2; done; }; COMPOSE_ARGS=()
-        . "$1/install/lib/apt.sh"; . "$1/install/lib/release.sh"; . ./qr.sh' _ "$ROOT" ) > "$S/out" 2>&1 \
+        say() { echo "$*"; }; warn() { echo "$*"; }; setenv() { while [ $# -ge 2 ]; do echo "$1=$2" >> setenv.out; shift 2; done; }; COMPOSE_ARGS=(); _pins=()
+        . "$1/install/lib/apt.sh"; . "$1/install/lib/release.sh"; . ./qr.sh; . ./write.sh
+        for v in PACKAGE CHECKSUM APK_URL; do echo "VITE_AGENT_$v=$(printenv "VITE_AGENT_$v")"; done > exported.out' _ "$ROOT" ) > "$S/out" 2>&1 \
     || { cat "$S/out" >&2; fail "setup.sh's release check stopped setup.sh ($r)"; }
+  cmp -s "$S/co/exported.out" "$S/co/setenv.out" \
+    || { cat "$S/out" "$S/co/exported.out" "$S/co/setenv.out" >&2; fail "setup.sh's release check gives the web build other QR keys than it writes to .env ($r)"; }
 }
 qr_ck() { sed -n 's/^VITE_AGENT_CHECKSUM=//p' "$S/co/setenv.out"; }
-debug_qr() {  # debug_qr WHY TEXT: the last qr kept the debug QR, saying TEXT
-  { [ -z "$(qr_ck)" ] && grep -qF -- "$2" "$S/out" && grep -qF 'the console keeps its debug enrollment defaults' "$S/out"; } \
+debug_qr() {  # debug_qr WHY TEXT: the last qr kept the debug QR, all three keys written empty, saying TEXT
+  { [ "$(tr '\n' ' ' < "$S/co/setenv.out")" = "VITE_AGENT_PACKAGE= VITE_AGENT_CHECKSUM= VITE_AGENT_APK_URL= " ] && grep -qF -- "$2" "$S/out" && grep -qF 'the console keeps its debug enrollment defaults' "$S/out"; } \
     || { cat "$S/out" >&2; fail "setup.sh's release check: $1 does not keep the debug QR saying \"$2\""; }
 }
 INVALID="The release manifest's signature is invalid (it does not verify with ./release/minisign.pub)"
@@ -604,7 +611,7 @@ native otherkey "$S/curl:$PATH" CLONE_VERSION=9.8.6 INSTALLED_VERSION=9.8.7; kep
 native good "$S/curl:$PATH" GITHUB_REPO= INSTALLED_VERSION=9.8.7; kept_native "no GitHub repo" "No GitHub repo detected"
 native good "$S/curl:$PATH" GITHUB_REPO=; native_refused "no GitHub repo, nothing kept" "No GitHub repo detected"
 
-# docs/UPGRADING.md's PostgreSQL 18 block, as written but for the key (this run's), in a directory whose .env says it
+# docs/POSTGRESQL_18.md's block, as written but for the key (this run's), in a directory whose .env says it
 # runs release 9.8.7: it runs the script it downloaded (which, run here, says this is no install directory), and refuses a script the manifest doesn't
 # list. curl stubbed: the manifest built above, the checkout's files, or UP_SCRIPT for the script.
 mkdir -p "$T/up/bin"
@@ -613,7 +620,7 @@ import re, sys
 b = [b for b in re.findall(r"```bash\n(.*?)```", open(sys.argv[1]).read(), re.S) if "minisign -V -m" in b][0]
 b = b.replace(sys.argv[2], sys.argv[3])
 print("\n".join(l for l in b.splitlines() if not l.startswith("cd ")))
-' "$ROOT/docs/UPGRADING.md" "$(sed -n 2p "$ROOT/release/minisign.pub")" "$(sed -n 2p "$T/k.pub")" > "$T/up/block.sh"
+' "$ROOT/docs/POSTGRESQL_18.md" "$(sed -n 2p "$ROOT/release/minisign.pub")" "$(sed -n 2p "$T/k.pub")" > "$T/up/block.sh"
 # shellcheck disable=SC2016  # the stub expands them when it runs
 printf '%s\n' '#!/usr/bin/env bash' 'out=""; url=""' \
   'while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; https://*) url=$1 ;; esac; shift; done' \
@@ -631,17 +638,19 @@ echo CURRENT_VERSION=9.8.7 > "$T/up/.env"
 # script it runs, as $T/up is no install directory.
 up_block() { ( cd "$T/up" && PATH="$T/up/bin:$PATH" FAKE_T="$T" FAKE_ROOT="$ROOT" bash block.sh ) > "$T/up/out" 2>&1; }
 { up_block || :; } && grep -q 'run this in the install directory' "$T/up/out" \
-  || { cat "$T/up/out" >&2; fail "docs/UPGRADING.md's PostgreSQL 18 block did not run the script it checked"; }
+  || { cat "$T/up/out" >&2; fail "docs/POSTGRESQL_18.md's block did not run the script it checked"; }
 { cat "$ROOT/scripts/pg-upgrade-18.sh"; echo '# changed'; } > "$T/up/pg-upgrade-18.sh"
 { ! UP_SCRIPT="$T/up/pg-upgrade-18.sh" up_block && grep -q '^Not running pg-upgrade-18.sh' "$T/up/out" \
   && ! grep -q 'run this in the install directory' "$T/up/out"; } \
-  || { cat "$T/up/out" >&2; fail "docs/UPGRADING.md's PostgreSQL 18 block ran a script the manifest doesn't list"; }
+  || { cat "$T/up/out" >&2; fail "docs/POSTGRESQL_18.md's block ran a script the manifest doesn't list"; }
 [ "$(ls -A "$T/up" | tr '\n' ' ')" = ".env bin block.sh out pg-upgrade-18.sh " ] \
-  || fail "docs/UPGRADING.md's PostgreSQL 18 block left files behind in the install directory"
+  || fail "docs/POSTGRESQL_18.md's block left files behind in the install directory"
 # docs/TESTING-RC.md's native block, as written but for the key (this run's), the version and the installer it runs
 # after its checks: in a clone whose origin has the release candidate's tag, it checks out the commit the signed
-# manifest names; with the tag on another commit, or the manifest signed by another key, it checks out nothing.
-# curl stubbed: the RC's manifest built above, with the commit the tag points to, signed by $RCT_KEY.
+# manifest names; with the tag on another commit, or the manifest signed by another key, it checks out nothing. A clone
+# that then holds anything but that commit's files is refused, naming them.
+# curl stubbed: the RC's manifest built above, with the commit the tag points to, signed by $RCT_KEY. sudo stubbed: it
+# logs the command and runs it as this user.
 R=$T/rct; mkdir -p "$R/bin" "$R/rel"
 python3 - "$ROOT/docs/TESTING-RC.md" "$(sed -n 2p "$ROOT/release/minisign.pub")" "$(sed -n 2p "$T/k.pub")" > "$R/block.sh" <<'PY' \
   || fail "docs/TESTING-RC.md's native block (details above)"
@@ -660,18 +669,22 @@ printf '%s\n' '#!/usr/bin/env bash' 'out=""; url=""' \
   'while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; https://*) url=$1 ;; esac; shift; done' \
   'case "$url" in */releases/download/v9.9.0-rc.1/manifest.json*) cat "$RCT_REL/${url##*/}" > "$out" ;; *) exit 22 ;; esac' \
   > "$R/bin/curl"
-chmod +x "$R/bin/curl"
+# shellcheck disable=SC2016  # the stub expands them when it runs
+printf '%s\n' '#!/usr/bin/env bash' 'echo "$*" >> "$RCT_REL/sudo.log"; exec "$@"' > "$R/bin/sudo"
+chmod +x "$R/bin/curl" "$R/bin/sudo"
 gitr() { git -c user.name=t -c user.email=t@example.invalid -c advice.detachedHead=false "$@"; }
-gitr init -q "$R/src" && gitr -C "$R/src" commit -q --allow-empty -m old && gitr -C "$R/src" commit -q --allow-empty -m rc
+gitr init -q "$R/src" && echo 1 > "$R/src/f" && gitr -C "$R/src" add f && gitr -C "$R/src" commit -q -m old \
+  && gitr -C "$R/src" commit -q --allow-empty -m rc
 old=$(git -C "$R/src" rev-parse HEAD~1); rc=$(git -C "$R/src" rev-parse HEAD)
 gitr -C "$R/src" tag -a v9.9.0-rc.1 -m rc
 gitr clone -q --bare "$R/src" "$R/origin.git"
 # rct_run COMMIT KEY [VERSION]: a clone of origin on the older commit, without the tag; the block run there with the
 # manifest naming COMMIT (and VERSION, default 9.9.0-rc.1), signed by KEY (k or x); its output in $R/out. Prints the
-# clone's commit afterwards.
+# clone's commit afterwards. With RCT_DIRTY=FILE, FILE is written in the clone first, whose git config hides untracked files.
 rct_run() {
   rm -rf -- "$R/clone"; gitr clone -q "$R/origin.git" "$R/clone" && gitr -C "$R/clone" checkout -q --detach "$old" \
     && gitr -C "$R/clone" tag -d v9.9.0-rc.1 > /dev/null
+  [ -z "${RCT_DIRTY:-}" ] || { echo 2 > "$R/clone/$RCT_DIRTY"; git -C "$R/clone" config status.showUntrackedFiles no; }
   sed -e "s/^  \"commit\": \"[0-9a-f]*\",\$/  \"commit\": \"$1\",/" \
     -e "s/^  \"version\": \"9.9.0-rc.1\",\$/  \"version\": \"${3:-9.9.0-rc.1}\",/" "$T/rcm/manifest.json" > "$R/rel/manifest.json"
   [ "$(grep -c "^  \"version\": \"${3:-9.9.0-rc.1}\",\$" "$R/rel/manifest.json")" = 1 ] || fail "rct_run: no version line to set"
@@ -681,6 +694,19 @@ rct_run() {
 }
 [ "$(rct_run "$rc" k | paste -sd' ')" = "ok $rc" ] \
   || { cat "$R/out" >&2; fail "docs/TESTING-RC.md's native block did not check out the release candidate's signed commit"; }
+# As root: after `sudo ./setup.sh --update --native` the clone holds root's folders, where a user's git checkout leaves
+# old files behind and exits 0. A user's git also refuses a clone root owns, and can't read a tag fetched with umask 077.
+for g in fetch rev-parse checkout status; do
+  grep -q "^git .*\b$g " "$R/rel/sudo.log" || fail "docs/TESTING-RC.md's native block does not run git $g with sudo"
+done
+# In zsh, "$V:r" is $V without its extension, in quotes too.
+! grep -n '\$[A-Za-z_][A-Za-z_0-9]*:[a-zA-Z]' "$R/block.sh" \
+  || fail "docs/TESTING-RC.md's native block has a \$VAR:letter, which zsh changes: write \${VAR}: there"
+for f in f left-behind; do   # a tracked file that differs, an untracked one
+  { [ "$(RCT_DIRTY=$f rct_run "$rc" k | paste -sd' ')" = "refused $rc" ] && grep -q "^\( M\|??\) $f\$" "$R/out" \
+    && grep -q '^Not installing the release candidate' "$R/out"; } \
+    || { cat "$R/out" >&2; fail "docs/TESTING-RC.md's native block goes on in a clone with other files than the release candidate's ($f)"; }
+done
 [ "$(rct_run "$old" k | paste -sd' ')" = "refused $old" ] && grep -q '^Not installing the release candidate' "$R/out" \
   || { cat "$R/out" >&2; fail "docs/TESTING-RC.md's native block checked out a tag its signed manifest doesn't name"; }
 [ "$(rct_run "$rc" x | paste -sd' ')" = "refused $old" ] && grep -q '^Not installing the release candidate' "$R/out" \

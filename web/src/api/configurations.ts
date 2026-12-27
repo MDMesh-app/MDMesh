@@ -1,4 +1,5 @@
 import { ApiError, apiClient } from './client';
+import { defineMessages, type NoMessageValues } from 'react-intl';
 
 // Configurations list — see com.hmdm.rest.resource.ConfigurationResource#getAllConfigurations
 //   GET /rest/private/configurations/search  ->  ConfigurationView[]
@@ -14,6 +15,51 @@ export interface ConfigurationSummary {
   qrCodeKey?: string;
   description?: string;
 }
+
+/**
+ * When a configuration change reaches its devices, said where the console makes one. A save, or an app added to the
+ * configuration, wakes each device with a live connection 1.5 s later (AgentConfigUpdatedListener.WAKE_DELAY_MS);
+ * the others pick it up at their next check-in, the agent's 10-minute heartbeat (WakeKeepAlive.INTERVAL_MS).
+ */
+export const configReachMessages = defineMessages<{
+  saved: { name: string };
+  appAdded: { name: string };
+  appWillReach: NoMessageValues;
+  editorReach: NoMessageValues;
+  editorReachExcept: { count: number };
+  listSubtitle: NoMessageValues;
+}>({
+  saved: {
+    id: 'configuration.saved.reach',
+    defaultMessage:
+      '{name}: devices with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes.',
+  },
+  appAdded: {
+    id: 'apps.deploy.added',
+    defaultMessage:
+      '{name}: devices with a live connection get it within seconds, the others at their next check-in, usually within 10 minutes.',
+  },
+  appWillReach: {
+    id: 'apps.deploy.configuration.help',
+    defaultMessage:
+      'Devices on it with a live connection install the app within seconds, the others at their next check-in, usually within 10 minutes.',
+  },
+  editorReach: {
+    id: 'configuration.editor.reach',
+    defaultMessage:
+      'Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes.',
+  },
+  editorReachExcept: {
+    id: 'configuration.editor.reachExcept',
+    defaultMessage:
+      'Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes, except {count, plural, one {# device that has an agent} other {# devices that have agents}} too old for configuration sync.',
+  },
+  listSubtitle: {
+    id: 'configurations.subtitle',
+    defaultMessage:
+      'The apps, kiosk rules and restrictions a device follows. Devices with a live connection pick up a change within seconds, the others usually within 10 minutes.',
+  },
+});
 
 export async function listConfigurations(): Promise<ConfigurationSummary[]> {
   return apiClient.get<ConfigurationSummary[]>('/private/configurations/search');

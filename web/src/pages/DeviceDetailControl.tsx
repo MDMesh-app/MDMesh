@@ -84,7 +84,7 @@ function OutcomeGrid({ list }: { list: Outcome[] }) {
           <span className="v2-device-cfg__oicon" aria-hidden="true">
             <OutcomeIcon kind={o.kind} />
           </span>
-          <span className="v2-device-cfg__okey" title={o.key}>
+          <span className="v2-device-cfg__okey">
             {o.label}
             {o.reason && o.kind !== 'failed' ? <span className="v2-device-cfg__oreason">{o.reason}</span> : null}
           </span>
@@ -210,7 +210,7 @@ export function ConfigPanel({
     </details>
   );
   const edit = (
-    <ButtonLink to={paths.configuration(cfgId)}>
+    <ButtonLink to={paths.configuration(cfgId)} className="v2-btn--wrap">
       Edit {configName ?? 'configuration'}
     </ButtonLink>
   );
@@ -277,7 +277,7 @@ export function ConfigPanel({
       b: (chunks) => <strong>{chunks}</strong>,
       updates: (chunks) => <Link to={`${paths.settings}#updates`}>{chunks}</Link>,
     });
-  } else if (verdict.label === 'Applying…') {
+  } else if (verdict.label === 'Applying') {
     tone = 'idle';
     title = 'Applying configuration';
     text = <>{strongName} is on its way to the device.</>;
@@ -338,7 +338,7 @@ export function ConfigPanel({
       {outcomes.length ? <OutcomeGrid list={outcomes} /> : null}
       <div className="v2-device-cfg__actions">
         {retryable && onRetry ? (
-          <Button variant="primary" icon={<IconSync />} disabled={busy} onClick={onRetry}>
+          <Button variant="primary" icon={<IconSync />} pending={busy} onClick={onRetry}>
             Retry apply
           </Button>
         ) : null}
@@ -387,7 +387,7 @@ function PanelShell({
 }
 
 /* ===============================================================================================================
-   Remote actions (Message / Kiosk & apps / Device / Power use / Destructive)
+   Remote actions (Message / Kiosk & apps / Device / Power use / Reset and wipe)
    =============================================================================================================== */
 
 /** The Remote actions card's id: the header menu's "All actions" scrolls to it and focuses it. */
@@ -405,7 +405,7 @@ interface Tile {
   tip?: string;
   /** Default subtle; the row's main action is primary. */
   variant?: 'primary' | 'subtle';
-  /** Unavailable for a reason the row's hint gives. */
+  /** Can't run on this device: left out, and the row's hint says why. */
   disabled?: boolean;
   /** Whether it is available isn't known yet: a placeholder of its size stands in for it. */
   loading?: boolean;
@@ -433,16 +433,15 @@ function ActionRow({
   sub: string;
   tiles: Tile[];
   busy: boolean;
-  /** A note under the buttons (why one is unavailable); disabled buttons point at it. */
+  /** A note under the buttons: why one is left out. */
   hint?: ReactNode;
 }) {
   const id = useId();
-  const hintId = `${id}-hint`;
   return (
     <div className="v2-device-actions__row" role="group" aria-labelledby={id}>
       <ActionHead id={id} title={title} sub={sub} />
       <div className="v2-device-actions__tiles">
-        {tiles.map((t) =>
+        {tiles.filter((t) => !t.disabled).map((t) =>
           t.loading ? (
             <Skeleton key={t.key} width="11em" height="control" />
           ) : (
@@ -450,8 +449,7 @@ function ActionRow({
               <Button
                 variant={t.variant ?? 'subtle'}
                 icon={t.icon}
-                disabled={busy || t.disabled}
-                aria-describedby={t.disabled && hint ? hintId : undefined}
+                pending={busy}
                 onClick={t.run}
               >
                 {t.label}
@@ -460,7 +458,7 @@ function ActionRow({
           ),
         )}
         {hint ? (
-          <p id={hintId} className="v2-device-actions__hint">
+          <p className="v2-device-actions__hint">
             {hint}
           </p>
         ) : null}
@@ -473,7 +471,7 @@ function ActionRow({
 export interface KioskReturnOffer {
   /** Show "Return to configured kiosk". */
   offered: boolean;
-  /** Offered but unavailable: the hint says why. */
+  /** Offered but unavailable: left out, and the hint says why. */
   disabled?: boolean;
   /** Under the kiosk buttons: why there is no configured kiosk, or why it can't be used now. */
   hint?: ReactNode;
@@ -646,22 +644,22 @@ export function RemoteActions({
           ) : null}
         </div>
       </div>
-      {/* C4: a plain row under a hairline, red-text buttons; each opens a confirmation. */}
-      <div className="v2-device-actions__row is-danger" role="group" aria-labelledby={`${titleId}-dz`}>
-        <ActionHead id={`${titleId}-dz`} title="Destructive" sub="Asks you to confirm" />
+      {/* Closed at the end, so they never sit beside Ring; each opens a confirmation. */}
+      <details className="v2-device-actions__row v2-device-actions__reset">
+        <summary>Reset and wipe</summary>
         <div className="v2-device-actions__tiles">
           <Tooltip content={TEMPLATE['passcode-reset'].description}>
-            <Button variant="danger" icon={<IconKey />} disabled={busy} onClick={() => send('passcode-reset')}>
+            <Button variant="danger" icon={<IconKey />} pending={busy} onClick={() => send('passcode-reset')}>
               Reset passcode
             </Button>
           </Tooltip>
           <Tooltip content={TEMPLATE.wipe.description}>
-            <Button variant="danger" icon={<IconFactoryReset />} disabled={busy} onClick={() => send('wipe')}>
+            <Button variant="danger" icon={<IconFactoryReset />} pending={busy} onClick={() => send('wipe')}>
               Factory reset
             </Button>
           </Tooltip>
         </div>
-      </div>
+      </details>
     </Card>
   );
 }
@@ -714,6 +712,8 @@ export function ActionDialog({
   const submit = () => {
     if (open && !busy && canSend) onSend(values);
   };
+  // Escape asks before typed input is lost. While a send runs the dialog can't close: closing would hide its outcome.
+  const typed = confirmText !== '' || Object.values(values).some(Boolean);
 
   return (
     <Modal
@@ -722,8 +722,9 @@ export function ActionDialog({
       role={t.danger ? 'alertdialog' : 'dialog'}
       title={t.title ?? t.label}
       description={t.description}
-      onClose={onCancel}
+      onClose={busy ? () => undefined : onCancel}
       dismissOnBackdrop={!hasInputs}
+      dirty={typed && !busy}
       footer={
         <>
           <Button size="lg" disabled={busy} onClick={onCancel}>
@@ -732,7 +733,8 @@ export function ActionDialog({
           <Button
             size="lg"
             variant={irreversible ? 'danger-primary' : 'primary'}
-            disabled={busy || !canSend}
+            disabled={!canSend}
+            pending={busy}
             onClick={hasInputs ? undefined : submit}
             form={hasInputs ? formId : undefined}
             type={hasInputs ? 'submit' : 'button'}
@@ -857,9 +859,7 @@ export function CommandsCard({
         const detail = commandDetail(c);
         return (
           <>
-            <span className="v2-device-cmds__name" title={c.type}>
-              {commandName(c.type)}
-            </span>{' '}
+            <span className="v2-device-cmds__name">{commandName(c.type)}</span>{' '}
             <span className="v2-device-cmds__by">· {commandByLabel(intl, commandBy(c))}</span>
             {detail ? (
               <>

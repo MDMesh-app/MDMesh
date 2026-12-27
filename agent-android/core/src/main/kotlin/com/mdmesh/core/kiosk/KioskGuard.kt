@@ -20,7 +20,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
- * Answers a kiosk's permission requests itself and protects its kiosk apps. While lock task is (or may be) active:
+ * Answers a kiosk's permission requests itself and protects its kiosk apps. While lock task is (or may be) active
+ * (not while a kiosk waits for the setup wizard, with lock task off and the allowlist cleared):
  * permission requests are answered by the device-wide auto-grant, without asking the person; the kiosk apps can't be
  * stopped, cleared or uninstalled, nor the device reset, from the device.
  *

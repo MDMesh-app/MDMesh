@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { getSlow } from './client';
 
 // Server-side F-Droid catalogue proxy — see com.hmdm.rest.resource.FDroidResource.
 //   GET /rest/private/fdroid/search?q=&limit=  -> FDroidApp[]
@@ -22,5 +22,6 @@ export async function searchFdroid(q: string, limit = 50): Promise<FDroidApp[]> 
   const params = new URLSearchParams();
   if (q.trim()) params.set('q', q.trim());
   params.set('limit', String(limit));
-  return apiClient.get<FDroidApp[]>(`/private/fdroid/search?${params.toString()}`);
+  // The first search after a while waits for the server to download the index.
+  return getSlow<FDroidApp[]>(`/private/fdroid/search?${params.toString()}`);
 }

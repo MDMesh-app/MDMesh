@@ -12,6 +12,7 @@ import liquibase.resource.ClassLoaderResourceAccessor;
 import liquibase.resource.ResourceAccessor;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -38,13 +39,29 @@ public class LiquibaseChangelogParseTest {
      */
     @Test
     public void theFitFocalChangeSetAcceptsTheEarlierBuildsChecksum() throws Exception {
-        ChangeSet fitFocal = null;
-        for (ChangeSet cs : parse().getChangeSets()) {
-            if ("26.11.11-configurations-backgroundImageFitFocal".equals(cs.getId())) fitFocal = cs;
-        }
-        assertNotNull(fitFocal);
+        ChangeSet fitFocal = changeSet("26.11.11-configurations-backgroundImageFitFocal");
         assertTrue(fitFocal.isCheckSumValid(CheckSum.parse("9:cb0e74fa797947549547ac1d31d0a37f")));
         // And the current one, of course.
         assertTrue(fitFocal.isCheckSumValid(fitFocal.generateCheckSum(liquibase.ChecksumVersion.latest())));
+    }
+
+    /**
+     * 0.6.5 and 0.7.0 ship this changeSet from two branches, and a database records its checksum once: a copy that
+     * differs by a character on either one stops every database that ran the other from starting.
+     */
+    @Test
+    public void theDefaultAdminChangeSetKeepsItsChecksumOnEveryBranch() throws Exception {
+        ChangeSet unset = changeSet("26.12.17-users-default-admin-unset");
+        assertEquals("9:e4c1b14f4813fad98593ab3434e6bc6e",
+                unset.generateCheckSum(liquibase.ChecksumVersion.latest()).toString());
+    }
+
+    private static ChangeSet changeSet(String id) throws Exception {
+        ChangeSet found = null;
+        for (ChangeSet cs : parse().getChangeSets()) {
+            if (id.equals(cs.getId())) found = cs;
+        }
+        assertNotNull(id, found);
+        return found;
     }
 }

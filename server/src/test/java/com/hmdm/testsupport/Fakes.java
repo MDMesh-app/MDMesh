@@ -14,6 +14,7 @@ import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+import org.mybatis.guice.transactional.Transactional;
 
 import javax.servlet.ServletContext;
 import javax.ws.rs.BadRequestException;
@@ -125,6 +126,15 @@ public final class Fakes {
         String s = sql.replaceAll("\\s+", " ").toLowerCase();
         int i = s.indexOf(" where ");
         return i < 0 ? "" : s.substring(i);
+    }
+
+    /** Whether a public method is {@code @Transactional}, so mybatis-guice runs it in one transaction. */
+    public static boolean isTransactional(Class<?> type, String method, Class<?>... params) {
+        try {
+            return type.getMethod(method, params).isAnnotationPresent(Transactional.class);
+        } catch (NoSuchMethodException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /**

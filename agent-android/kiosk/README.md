@@ -31,14 +31,14 @@ Constructed directly with `(dpm: DevicePolicyManager, admin: ComponentName)` —
 
 - **`enter(homeComponent: ComponentName, allowedPackages: List<String>, features: Int)`** —
   `setLockTaskPackages` (allowlist + the agent's own package), `setLockTaskFeatures(features)`
-  on API 28+ (`features` is a `LOCK_TASK_FEATURE_*` bitmask, usually from
+  on API 28 or later (`features` is a `LOCK_TASK_FEATURE_*` bitmask, usually from
   `lockTaskFeatures(KioskToggles)`).
 - **`claimHome(homeComponent: ComponentName)`** — `addPersistentPreferredActivity` for
   `ACTION_MAIN` + `CATEGORY_HOME` + `CATEGORY_DEFAULT` so the agent owns HOME. Separate from `enter`, because
   every claim announces a HOME change to the device: `KioskApplier` claims once the kiosk has locked, from the run
   each lock-task change queues.
 - **`exit()`** — clears the allowlist, `clearPackagePersistentPreferredActivities`,
-  sets lock-task features to `LOCK_TASK_FEATURE_NONE` (API 28+).
+  sets lock-task features to `LOCK_TASK_FEATURE_NONE` (API 28 or later).
 - **`isLocked(context)`** — `ActivityManager.lockTaskModeState == LOCK_TASK_MODE_LOCKED`.
 - **`allowedPackages()`** — `getLockTaskPackages(admin)`.
 
@@ -86,16 +86,16 @@ loop. `:app` is responsible for (done there, not here):
    foreground (and `stopLockTask()` on exit).
 
 3. **Kiosk guard** — `KioskApplier` arms `KioskGuard` (`:core`) before it locks a kiosk, and disarms it only
-   once lock task has ended. While armed, the device answers app permission requests itself (auto-grant; on
-   Android 12+ devices set up without admin sensor grants, the guard leaves foreground sensor requests to Android
-   and denies the kiosk apps the background ones), the kiosk apps can't be stopped, cleared or uninstalled
-   (`DISALLOW_APPS_CONTROL`, an uninstall block per app), factory reset and installs from unknown sources are
-   blocked, and `DISALLOW_CREATE_WINDOWS` keeps other apps from drawing over the kiosk, unless a kiosk app has
-   overlay access granted (`OverlayAccess`, read raw, API 29+). The restriction blinds that read, so the guard lifts
-   it for one read when a kiosk app's access may have changed unseen: an app not read in this process since its last
-   change, which includes an app that joins the kiosk. It waits up to 500 ms for the lift to apply and, failing that,
+   once lock task has ended. While armed, the device answers app permission requests itself (auto-grant; on Android 12
+   or later, on a device set up without admin sensor grants, the guard leaves foreground sensor requests to Android and
+   denies the kiosk apps the background ones), the kiosk apps can't be stopped, cleared or uninstalled
+   (`DISALLOW_APPS_CONTROL`, an uninstall block per app), factory reset and installs from unknown sources are blocked,
+   and `DISALLOW_CREATE_WINDOWS` keeps other apps from drawing over the kiosk, unless a kiosk app has overlay access
+   granted (`OverlayAccess`, read raw, API 29 or later). The restriction blinds that read, so the guard lifts it for one
+   read when a kiosk app's access may have changed unseen: an app not read in this process since its last change, which
+   includes an app that joins the kiosk. It waits up to 500 ms for the lift to apply and, failing that,
    keeps the restriction. The kiosk HOME also hides other apps' overlays while it shows (`setHideOverlayWindows`, API
-   31+), under the same rule, and sets it again on each change of overlay access while started (`OverlayHide`). Disarming makes the device ask
+   31 or later), under the same rule, and sets it again on each change of overlay access while started (`OverlayHide`). Disarming makes the device ask
    again (deny, if it denied before), the grants made in kiosk released to revocable ones (not those of apps the
    agent installed, which `KioskGuard.settleBaseline` keeps granted outside kiosk), and sets Factory reset to what
    the configuration says (or, when it doesn't manage it, what the device had).

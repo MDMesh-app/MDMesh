@@ -15,6 +15,12 @@ export interface MenuItem {
   /** Destructive action (Delete, Factory reset): alert ink. */
   danger?: boolean;
   disabled?: boolean;
+  /**
+   * Why the item can't run now ("Used in Field Ops: remove it there first"), said under its label. Unlike `disabled`,
+   * the item stays reachable by the arrow keys so the reason can be read, and choosing it does nothing. With both set,
+   * `reason` wins: the item is shown with its reason, not hidden from the arrow keys.
+   */
+  reason?: string;
   /** The item moves focus itself (to the part of the page it shows), so the menu doesn't return it to the trigger. */
   movesFocus?: boolean;
 }
@@ -26,11 +32,12 @@ export interface MenuProps {
   /** Accessible name of the trigger ("More actions for KSK-0151"). */
   label: string;
   /**
-   * - `icon` (default): the "…" ghost IconButton (`iconSize`, default `sm`)
+   * - `icon` (default): the "…" bare IconButton (`iconSize`, default `sm`; `iconFilled` beside text buttons)
    * - `button`: a text Button (`buttonText` with a chevron, or "…" alone), sizes as Button
    */
   trigger?: 'icon' | 'button';
   iconSize?: IconButtonSize;
+  iconFilled?: boolean;
   buttonText?: ReactNode;
   buttonVariant?: ButtonVariant;
   buttonSize?: ButtonSize;
@@ -53,6 +60,7 @@ export function Menu({
   label,
   trigger = 'icon',
   iconSize = 'sm',
+  iconFilled,
   buttonText,
   buttonVariant = 'secondary',
   buttonSize = 'md',
@@ -76,7 +84,7 @@ export function Menu({
       <DM.Root modal={false} open={open} onOpenChange={setOpen}>
         <DM.Trigger ref={triggerRef} asChild disabled={disabled} onClick={onClick}>
           {trigger === 'icon' ? (
-            <IconButton label={label} size={iconSize}>
+            <IconButton label={label} size={iconSize} filled={iconFilled}>
               <IconMore size={iconSize === 'xs' || iconSize === 'sm' ? 14 : 16} />
             </IconButton>
           ) : buttonText ? (
@@ -108,10 +116,16 @@ export function Menu({
               ) : (
                 <DM.Item
                   key={it.key}
-                  disabled={it.disabled}
+                  disabled={it.disabled && !it.reason}
+                  // Only when set: undefined would clear the aria-disabled Radix gives a `disabled` item.
+                  {...(it.reason ? { 'aria-disabled': true } : {})}
                   textValue={it.textValue ?? (typeof it.label === 'string' ? it.label : undefined)}
-                  className={cx('v2-menu__item', it.danger && 'is-danger')}
-                  onSelect={() => {
+                  className={cx('v2-menu__item', it.reason ? 'is-unavailable' : it.danger && 'is-danger')}
+                  onSelect={(e) => {
+                    if (it.reason) {
+                      e.preventDefault();
+                      return;
+                    }
                     // Focus goes back to the trigger first: a dialog the item opens then returns focus there when it
                     // closes (the item itself is gone by then). An item that moves focus itself keeps it there.
                     keepFocus.current = !!it.movesFocus;
@@ -124,7 +138,14 @@ export function Menu({
                       {it.icon}
                     </span>
                   ) : null}
-                  {it.label}
+                  {it.reason ? (
+                    <span className="v2-menu__text">
+                      {it.label}
+                      <span className="v2-menu__reason">{it.reason}</span>
+                    </span>
+                  ) : (
+                    it.label
+                  )}
                 </DM.Item>
               ),
             )}

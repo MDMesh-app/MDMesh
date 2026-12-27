@@ -344,6 +344,26 @@ function recoveryPage(html, applySupported) {
   return html.replace('<body>', '<body data-apply="' + (applySupported ? '1' : '0') + '">');
 }
 
+/** True when a GET /rest/private/users/current answer (the caller's session, forwarded) is a signed-in user, any
+ *  role: HTTP 200 with {status:"OK", data:<the user>}. Without a user, data is null. */
+function signedIn(body) {
+  const u = body && typeof body === 'object' && body.status === 'OK' ? body.data : null;
+  return !!u && typeof u === 'object' && !Array.isArray(u);
+}
+
+/** What /update/status tells a caller with neither a session nor the recovery token: whether one-click apply works,
+ *  the running version, and the last run's progress while it runs and for 15 minutes after it ends (so whoever
+ *  watched it sees how it ended). The run's error, the rollback and auto-update state, the newer and missed releases
+ *  and the rest need a session or the token. */
+const PUBLIC_RUN_MS = 15 * 60 * 1000;
+function publicStatus(s, now = Date.now()) {
+  const a = s.apply;
+  const shown = a && (!isTerminal(a.phase) || now - a.finishedAt < PUBLIC_RUN_MS);
+  return { view: 'public', applySupported: s.applySupported, current: s.current,
+    apply: shown ? { phase: a.phase, trigger: a.trigger, startedAt: a.startedAt, finishedAt: a.finishedAt,
+      fromVersion: a.fromVersion, toVersion: a.toVersion } : null };
+}
+
 /** What a GET /rest/private/users/current answer (the caller's session, forwarded) says about managing the
  *  deployment. The server answers HTTP 200 with {status:"OK", data:<the session's user>}, and from 0.3.8 on the user
  *  carries deploymentAdmin: true for a super-admin, or for the org admin of a single-customer install (its operator),
@@ -351,9 +371,8 @@ function recoveryPage(html, applySupported) {
  *  Returns true or false from that field; null when the answer is a signed-in user without the field (a server before
  *  0.3.8); false for anything else (an ERROR, no user, another shape). */
 function deploymentAdminVerdict(body) {
-  if (!body || typeof body !== 'object' || body.status !== 'OK') return false;
+  if (!signedIn(body)) return false;
   const u = body.data;
-  if (!u || typeof u !== 'object' || Array.isArray(u)) return false;
   if (typeof u.deploymentAdmin === 'boolean') return u.deploymentAdmin;
   return 'deploymentAdmin' in u ? false : null;
 }
@@ -366,9 +385,8 @@ function deploymentAdminVerdict(body) {
 const ORG_ADMIN_ROLE_ID = 2;
 const OPERATOR_CUSTOMER_ID = 1;
 function legacyDeploymentAdmin(body) {
-  if (!body || typeof body !== 'object' || body.status !== 'OK') return false;
+  if (!signedIn(body)) return false;
   const u = body.data;
-  if (!u || typeof u !== 'object' || Array.isArray(u)) return false;
   const role = u.userRole;
   if (!role || typeof role !== 'object' || Array.isArray(role)) return false;
   if (role.superAdmin === true) return true;
@@ -379,5 +397,5 @@ module.exports = {
   parseSemver, semverGt, isReleaseVersion, agentOffer, pickRelease, shapeStatus, updateBlocked, blockedLogLine, hostPlatform, missedSecurity,
   imageTags, imagePins, nextPhase, isTerminal, refusal, APPLY_PHASES, APPLY_TERMINAL,
   apkAsset, sha256Matches, recoveryPage, isPublishTemp, assetRequest, fetchAsset, envValue, applyLine, applyRefusal,
-  deploymentAdminVerdict, legacyDeploymentAdmin,
+  deploymentAdminVerdict, legacyDeploymentAdmin, signedIn, publicStatus,
 };

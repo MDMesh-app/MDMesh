@@ -41,24 +41,21 @@
   flex-direction: column;
   min-width: 0;
 }
+/* A name, package or source note wraps in full (a package anywhere) rather than widening the table: no tooltip
+   could show a cut one on a phone. */
 .v2 .v2-apps-lib__name {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: var(--weight-medium);
 }
 .v2 .v2-apps-lib__pkg {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
 }
-/* A long name or package ends in an ellipsis (the full one is its tooltip) before it widens the table. */
 .v2 .v2-apps-lib__table .v2-apps-lib__text {
   max-width: 280px;
 }
@@ -71,8 +68,8 @@
 .v2 .v2-apps-lib__srcnote {
   min-width: 0;
   max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
@@ -101,7 +98,8 @@
   min-width: 0;
   overflow: hidden;
   background: var(--surface);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
+  box-shadow: var(--elev-card);
   border-radius: var(--radius-card);
 }
 .v2 .v2-apps-libcard__top {
@@ -223,7 +221,8 @@
   min-width: 0;
   overflow: hidden;
   background: var(--surface);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
+  box-shadow: var(--elev-card);
   border-radius: var(--radius-card);
 }
 .v2 .v2-apps-fd__body {
@@ -250,9 +249,7 @@
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .v2 .v2-apps-fd__summary {
   margin: var(--space-1) 0 0;

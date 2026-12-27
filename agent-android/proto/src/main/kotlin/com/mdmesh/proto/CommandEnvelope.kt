@@ -20,7 +20,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable
 data class CommandEnvelope(
     val protocolVersion: String = ProtocolJson.PROTOCOL_VERSION,
-    /** UUID; idempotency key. The device must dedupe by this. */
+    /** Opaque idempotency key: the device dedupes by it and returns it as sent. */
     val commandId: String,
     /** ISO-8601 date-time. */
     val issuedAt: String,

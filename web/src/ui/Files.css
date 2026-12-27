@@ -23,7 +23,8 @@
   box-sizing: border-box;
   border-radius: var(--radius-chip);
   background: var(--surface);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent; /* the ring is the edge; forced colours draw this border */
+  box-shadow: var(--elev-card);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -76,6 +77,11 @@
 .v2 .v2-drop__hint {
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+.v2 .v2-drop__progress {
+  margin-inline-start: var(--space-2);
+  font-variant-numeric: tabular-nums;
   color: var(--secondary);
 }
 

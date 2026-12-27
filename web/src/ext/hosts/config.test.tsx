@@ -227,6 +227,11 @@ describe('configuration sections: changes', () => {
     // netaccess has no section in this build: it goes back as stored, as does every namespace nobody changed.
     expect(puts[0].extensions).toEqual({ demo: { on: false, label: 'Back' }, netaccess: { port: 443 } });
     await waitFor(() => expect(toastText()).toContain('Configuration saved'));
+    // When its devices get the change (AgentConfigUpdatedListener's wake, the agent's 10-minute heartbeat).
+    expect(toastText()).toContain(
+      'Warehouse: devices with a live connection get the changes within seconds, the others at their next check-in, '
+        + 'usually within 10 minutes.',
+    );
   });
 
   it.each([
@@ -279,6 +284,7 @@ describe('configuration sections: problems', () => {
   it('runs validate on Save: the problem shows in the toast and the section, blocks the save and the kiosk confirm', async () => {
     const { puts } = open({ config: { kioskMode: true, password: '4931' } });
     await demoLabel();
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Demo on' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Kiosk mode' }));
     await save();
@@ -289,8 +295,11 @@ describe('configuration sections: problems', () => {
     expect(navEntry('Demo').textContent).toContain('1 problem');
     expect(screen.queryByRole('dialog', { name: /Change kiosk/ })).toBeNull();
     expect(puts).toHaveLength(0);
-    // The cursor is put in the section's first field.
+    // The page glides to the section's first field, centred clear of the save bar, and the cursor is put in it.
     expect(document.activeElement).toBe(screen.getByLabelText('Demo label'));
+    expect(scrolled.mock.contexts.slice(-1)[0]).toBe(screen.getByLabelText('Demo label'));
+    expect(scrolled).toHaveBeenLastCalledWith({ block: 'center', behavior: 'smooth' });
+    scrolled.mockRestore();
 
     // Fixing it clears the problem, and the save goes on (through the kiosk confirm).
     fireEvent.change(screen.getByLabelText('Demo label'), { target: { value: 'Front' } });
@@ -299,6 +308,20 @@ describe('configuration sections: problems', () => {
     fireEvent.click(within(await screen.findByRole('dialog', { name: /Change kiosk/ })).getByRole('button', { name: 'Save and apply' }));
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0].extensions).toEqual({ demo: { label: 'Front', on: true } });
+  });
+
+  it('takes you to a blank name on Save, with the cursor in it', async () => {
+    const { puts } = open({ config: { name: '' } });
+    await typeDescription('Scanners');
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    await save();
+    await waitFor(() => expect(toastText()).toContain('Name required'));
+    const name = screen.getByRole('textbox', { name: /^Name/ });
+    expect(document.activeElement).toBe(name);
+    expect(scrolled.mock.contexts.slice(-1)[0]).toBe(name);
+    expect(scrolled).toHaveBeenLastCalledWith({ block: 'center', behavior: 'smooth' });
+    expect(puts).toHaveLength(0);
+    scrolled.mockRestore();
   });
 
   it('says what the rule is when another configuration has the name', async () => {
@@ -862,8 +885,9 @@ describe('configuration editor: the exit PIN', () => {
     const row = () => field.closest('fieldset')!;
     expect(row().disabled).toBe(false);
     expect(within(kioskCard()).getByText(/The exit PIN must be 6 to 12 digits/)).toBeTruthy();
+    // Cleared, it stays editable (kiosk off keeps it out of the fold), so a new PIN can still be typed.
     fireEvent.change(field, { target: { value: '' } });
-    expect(row().disabled).toBe(true);
+    expect(row().disabled).toBe(false);
     await save();
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0].password ?? '').toBe('');
@@ -883,6 +907,131 @@ describe('configuration editor: the exit PIN', () => {
     // The save goes back to the list: let its load finish inside the test.
     await waitFor(() => expect(fetch.mock.calls.some(([u]) => String(u).includes('/configurations/search'))).toBe(true));
     await screen.findByRole('link', { name: /Warehouse/ });
+  });
+});
+
+describe('configuration editor: kiosk mode off', () => {
+  const kioskCard = () => document.getElementById('kiosk')!;
+  const foldLine = () => screen.findByText(/^Kiosk mode is off, so \d+ kiosk settings don’t apply$/);
+  const kioskSwitch = () => within(kioskCard()).getByRole('switch', { name: 'Kiosk mode' });
+  const homeRow = () => within(kioskCard()).getByText('Home button').closest('.v2-fieldrow')!;
+  /** Folded: inside a wrapper that keyboard and screen reader skip. */
+  const folded = (el: Element) => el.closest('[inert]') != null;
+  const button = (name: string) => within(kioskCard()).getByRole('button', { name });
+
+  it('folds the 12 kiosk rows into one line, said once, and Show them opens them disabled', async () => {
+    open();
+    expect((await foldLine()).textContent).toContain('12 kiosk settings');
+    expect(within(kioskCard()).queryByText(/Turn on kiosk mode to change|Only applies in kiosk mode/)).toBeNull();
+    expect(folded(homeRow())).toBe(true);
+    expect(folded(kioskSwitch())).toBe(false);
+
+    fireEvent.click(button('Show them'));
+    expect(button('Hide them').getAttribute('aria-expanded')).toBe('true');
+    expect(folded(homeRow())).toBe(false);
+    expect(homeRow().querySelector('fieldset')!.disabled).toBe(true);
+
+    fireEvent.click(button('Hide them'));
+    expect(folded(homeRow())).toBe(true);
+  });
+
+  it('opens the rows when kiosk mode is turned on, with focus left on the switch, and folds them again when it is off', async () => {
+    open();
+    await foldLine();
+    fireEvent.click(button('Show them'));
+    kioskSwitch().focus();
+    fireEvent.click(kioskSwitch());
+    expect(document.activeElement).toBe(kioskSwitch());
+    expect(folded(homeRow())).toBe(false);
+    expect(homeRow().querySelector('fieldset')!.disabled).toBe(false);
+    expect(folded(await foldLine())).toBe(true);
+
+    // Off again folds them, Show them included: it was for kiosk mode off.
+    fireEvent.click(kioskSwitch());
+    expect(document.activeElement).toBe(kioskSwitch());
+    expect(folded(homeRow())).toBe(true);
+    expect(folded(await foldLine())).toBe(false);
+    expect(button('Show them').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('Turn on kiosk mode turns it on and puts focus on the switch, as the line folds away', async () => {
+    open();
+    await foldLine();
+    fireEvent.click(button('Turn on kiosk mode'));
+    expect(kioskSwitch().getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(kioskSwitch());
+    expect(folded(homeRow())).toBe(false);
+    expect(saveBar()).not.toBeNull();
+  });
+
+  it('offers no Turn on kiosk mode on a configuration that can’t be edited', async () => {
+    open({ config: { id: 2, name: 'MIUI (Xiaomi Redmi)' } });
+    await foldLine();
+    expect(within(kioskCard()).queryByRole('button', { name: 'Turn on kiosk mode' })).toBeNull();
+    expect(button('Show them')).toBeTruthy();
+  });
+
+  it('keeps a PIN that stops the save out of the fold, and there once it is fixed', async () => {
+    open({ config: { kioskMode: false, password: '4931' } }, { path: '/configurations/new?from=7' });
+    expect((await foldLine()).textContent).toContain('11 kiosk settings');
+    const field = (await screen.findByLabelText('Kiosk exit PIN')) as HTMLInputElement;
+    expect(folded(field)).toBe(false);
+    fireEvent.change(field, { target: { value: '' } });
+    expect(folded(field)).toBe(false);
+    expect((await foldLine()).textContent).toContain('11 kiosk settings');
+  });
+});
+
+describe('configuration editor: typing an exit PIN with kiosk mode off', () => {
+  it('keeps the field editable and focused key by key, past the 6 digits that make it valid', async () => {
+    open({ config: { kioskMode: false, password: '12' } }, { path: '/configurations/new?from=7' });
+    const field = (await screen.findByLabelText('Kiosk exit PIN')) as HTMLInputElement;
+    field.focus();
+    for (const typed of ['123', '1234', '12345', '123456', '1234567', '12345678']) {
+      expect(field.closest('fieldset')!.disabled).toBe(false);
+      fireEvent.change(field, { target: { value: typed } });
+    }
+    expect(field.closest('fieldset')!.disabled).toBe(false);
+    expect(field.value).toBe('12345678');
+    expect(document.activeElement).toBe(field);
+    await settled();
+  });
+});
+
+describe('configuration editor: back on the list after a save', () => {
+  it('settles the saved card once, and has its sync bar follow its devices to the end', async () => {
+    const { fetch } = open({ config: { extensions: { demo: { on: false, label: 'Front' } } } });
+    fireEvent.change(await demoLabel(), { target: { value: 'Back' } });
+    const polls = () => fetch.mock.calls.filter(([u]) => String(u).includes('/syncSummary')).length;
+    // Time runs, so the page loads as usual, and the test can still skip ahead to the list's next poll.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await save();
+      const card = await screen.findByRole('article', { name: 'Warehouse' });
+      await waitFor(() => expect(card.querySelector('.v2-stack')).not.toBeNull());
+      expect(card.classList).toContain('v2-configs-card--settle');
+      expect(card.querySelector('.v2-stack--grow')).not.toBeNull();
+      // jsdom has no AnimationEvent, so React listens for the prefixed name there.
+      fireEvent(card, new Event('webkitAnimationEnd', { bubbles: true }));
+      expect(card.classList).not.toContain('v2-configs-card--settle');
+
+      // The next poll finds every device in sync, which ends the watch: the bar still glides for that last step.
+      const before = polls();
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(polls()).toBe(before + 1);
+      expect(card.querySelector('.v2-stack--grow')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+    await settled();
+  });
+
+  it('settles nothing on a visit that follows no save', async () => {
+    open({}, { path: '/configurations' });
+    const card = await screen.findByRole('article', { name: 'Warehouse' });
+    await settled();
+    expect(card.classList).not.toContain('v2-configs-card--settle');
+    expect(card.querySelector('.v2-stack--grow')).toBeNull();
   });
 });
 
@@ -994,5 +1143,20 @@ describe('Extra QR parameters', () => {
     expect(
       await screen.findByText(/android\.app\.extra\.__proto__, android\.app\.extra\.constructor: left out of the Enroll page's code/),
     ).toBeTruthy();
+  });
+});
+
+describe('a save that is tried again', () => {
+  it('takes the last try’s failure away, so it never sits above the success', async () => {
+    let taken = true;
+    open({ onPut: (body) => (taken ? new Refusal('error.duplicate.configuration') : { id: 7, ...body }) });
+    await typeDescription('Changed');
+    await save();
+    await waitFor(() => expect(toastText()).toContain('Save failed'));
+    taken = false;
+    await save();
+    await waitFor(() => expect(toastText()).toContain('Configuration saved'));
+    expect(toastText()).not.toContain('Save failed');
+    await settled();
   });
 });

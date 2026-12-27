@@ -53,6 +53,7 @@ readers disagree, a reader's test fails.
 |------|----------------|
 | `vectors/server-addresses.json` | server `AgentAddressesTest`, agent `ServerUrlsTest`, `tests/installer-answers/run.sh` |
 | `vectors/kiosk-scrim.json` | console `kioskScrim.test.ts` and `kioskLabelLines.test.ts`; agent `KioskScrimVectorsTest`, `LabelLineVectorsTest` and `LabelViewTest` |
+| `vectors/wake-signal.json` | server `AgentWakeHubTest`, agent `WakeSignalTest` |
 
 The console's `configFields.test.ts` also reads `payloads/config-apply.schema.json`. The rules behind
 `kiosk-scrim.json` are in [docs/kiosk-background-scrim.md](../docs/kiosk-background-scrim.md).
@@ -65,6 +66,11 @@ server, `TransportManager` in the agent): when a command is queued the server se
 signal and the agent checks in. The socket carries no commands. A periodic WorkManager check-in is
 the fallback when it is down. The matrix is posted on the enrollment and check-in calls. Nothing here
 assumes the wake channel is reliable; it is an optimization, the check-in loop is the source of truth.
+
+A wake signal is one JSON text frame: `{"wake":"commands"}` (check in now) or
+`{"wake":"interactive","ttlSec":120}` (a console is open: check in every few seconds for `ttlSec` seconds). The agent
+ignores keys it doesn't know, treats a kind it doesn't know like `commands`, and drops a frame without `wake`.
+`vectors/wake-signal.json` has the exact frames.
 
 ## Capability tiers for remote control
 

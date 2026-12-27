@@ -3,10 +3,13 @@
 // image's cells come from a colour function of the position in image pixels.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { KioskBackgroundImageInfo } from '../../api/configurations';
 import { AppRoutes } from '../../App';
 import { renderInConsole } from '../../test/console';
+import { applyCssAt } from '../../test/cssAt';
 
 type Paint = ((x: number, y: number) => number) | null;
 const sampling = vi.hoisted(() => ({ paint: null as Paint, reads: 0 }));
@@ -548,6 +551,10 @@ describe('readout', () => {
 });
 
 describe('the configuration editor', () => {
+  // A stylesheet by its path from here. Its rules sit under the `v2` class index.html puts on the body.
+  const css = (path: string) => readFileSync(resolve(import.meta.dirname, path), 'utf8');
+  afterEach(() => document.body.classList.remove('v2'));
+
   function open(configuration: Record<string, unknown>, assigned: Record<string, unknown>[] = []) {
     const calls: string[] = [];
     vi.stubGlobal(
@@ -619,6 +626,44 @@ describe('the configuration editor', () => {
     open({ ...withImage, mainAppId: 101 }, [row(1, 'Signage Player', 'com.example.signage')]);
     expect(await screen.findByRole('img', { name: /^Phone, portrait: Signage Player pinned/ })).toBeTruthy();
     expect(document.querySelector('.v2-kbg__large .v2-kbg__header')).toBeNull();
+  });
+
+  it('puts the image, its facts and buttons under the Background image label, across the row', async () => {
+    open(withImage);
+    const thumb = await screen.findByRole('img', { name: /Current kiosk background: beach\.jpg/ });
+    const row = thumb.closest('.v2-fieldrow');
+    expect(row?.classList.contains('v2-cfged-row--under')).toBe(true);
+    expect(row?.querySelector('.v2-fieldrow__label')?.textContent).toBe('Background image');
+    // jsdom lays nothing out, so the cascade: over FieldRow's own rule, the control takes a line of its own from the
+    // left edge, on a phone and a wide screen.
+    const control = row!.querySelector('.v2-fieldrow__control')!;
+    document.body.classList.add('v2');
+    for (const width of [390, 1440]) {
+      const sheet = applyCssAt(`${css('../../ui/Field.css')}\n${css('../ConfigEditorPage.css')}`, width);
+      expect([getComputedStyle(control).flexBasis, getComputedStyle(control).marginLeft], `${width}px`).toEqual(['100%', '0px']);
+      sheet.remove();
+    }
+  });
+
+  it('puts the wide controls under their labels too, and leaves switches and Allow/Block on the right', async () => {
+    open(withImage);
+    await screen.findByRole('img', { name: /Current kiosk background: beach\.jpg/ });
+    const row = (label: string) =>
+      [...document.querySelectorAll('.v2-fieldrow')].find((r) => r.querySelector('.v2-fieldrow__label')?.textContent === label);
+    for (const label of ['Main app', 'Kiosk exit', 'Kiosk exit PIN', 'Background color', 'Text color', 'Icon size']) {
+      expect(row(label)?.classList.contains('v2-cfged-row--under'), label).toBe(true);
+    }
+    for (const label of ['Kiosk mode', 'Home button', 'System info', 'Lock hardware buttons']) {
+      expect(row(label)?.classList.contains('v2-cfged-row--under'), label).toBe(false);
+    }
+    // Fit and the focal point picker, inside the background image's row, go under their own labels the same way.
+    expect([...document.querySelectorAll('.v2-kbp__row .v2-kbp__label')].map((l) => l.textContent)).toEqual(['Fit', 'Focal point']);
+    document.body.classList.add('v2');
+    const sheet = applyCssAt(css('KioskPlacement.css'), 1440);
+    for (const label of document.querySelectorAll('.v2-kbp__row .v2-kbp__label')) {
+      expect(getComputedStyle(label).flexBasis, label.textContent!).toBe('100%');
+    }
+    sheet.remove();
   });
 
   it('asks for nothing without an image', async () => {

@@ -93,7 +93,7 @@ export function ChangePasswordModal({ open, user, onClose }: { open: boolean; us
           <Button size="lg" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" form={formId} variant="primary" size="lg" disabled={!valid} pending={busy} pendingLabel="Saving…">
+          <Button type="submit" form={formId} variant="primary" size="lg" disabled={!valid} pending={busy} pendingLabel="Saving">
             Change password
           </Button>
         </>

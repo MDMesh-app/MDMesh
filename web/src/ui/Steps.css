@@ -74,7 +74,7 @@
   gap: var(--space-3);
   padding: var(--card-pad);
   background: var(--surface-sunken);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid var(--line-soft);
   border-radius: var(--radius-control);
 }
 .v2 .v2-rollout__step.is-active {
@@ -93,6 +93,9 @@
 .v2 .v2-rollout__state {
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
+}
+.v2 .v2-rollout__state.is-alert {
+  color: var(--alert-ink);
 }
 .v2 .v2-rollout__state.is-warn {
   color: var(--warn-ink);

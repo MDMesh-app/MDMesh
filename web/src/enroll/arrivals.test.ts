@@ -76,7 +76,7 @@ describe('arrivalNews', () => {
   const a = (number: string, state: Arrival['state'], name = number): Arrival => ({ number, name, enrollTime: NOW, state });
 
   it('names a single device and its state, in a whole sentence', () => {
-    expect(arrivalNews([], [a('n1', 'settingUp', 'Front desk')])).toEqual(['Front desk: Enrolled, getting its configuration….']);
+    expect(arrivalNews([], [a('n1', 'settingUp', 'Front desk')])).toEqual(['Front desk: Enrolled, getting its configuration.']);
     expect(arrivalNews([a('n1', 'settingUp')], [a('n1', 'online')])).toEqual(['n1: Online.']);
   });
 

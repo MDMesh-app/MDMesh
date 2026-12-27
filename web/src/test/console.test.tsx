@@ -45,7 +45,7 @@ describe('settled', () => {
     refuse();
     vi.useFakeTimers();
     try {
-      await expect(apiClient.get('/x')).rejects.toThrow('HTTP 500');
+      await expect(apiClient.get('/x')).rejects.toMatchObject({ httpStatus: 500 });
     } finally {
       vi.useRealTimers();
     }
@@ -109,7 +109,7 @@ describe('a test that ends before its page has loaded', () => {
 
   it('passes one that awaited a refused call', async () => {
     refuse();
-    await expect(apiClient.get('/x')).rejects.toThrow('HTTP 500');
+    await expect(apiClient.get('/x')).rejects.toMatchObject({ httpStatus: 500 });
   });
 
   // Passes only because the guard fails it: take the guard out, and this reads "Expect test to fail".

@@ -1,5 +1,6 @@
 // Update status from the decoupled supervisor. NOT under /rest — it's served at the origin by Caddy
 // (handle /update/* → supervisor), independent of the Java server.
+import { REQUEST_TIMEOUT_MS, SLOW_REQUEST_TIMEOUT_MS } from './client';
 
 /** Live state of an in-progress (or last) apply. Phases: authorizing→backup→pull→recreate→
  *  healthcheck→done; failures end at rollback→rolled_back or failed. A Roll back (trigger 'rollback', pressed on
@@ -72,15 +73,30 @@ export interface UpdateStatus {
   release: { notes: string | null; url: string | null; publishedAt: string | null } | null;
 }
 
+/** What /update/status answers a caller with neither a session nor the recovery token (0.7.0 on; older ones answer
+ *  everyone in full): the running version and the last run's progress, while it runs and for 15 minutes after it
+ *  ends, without its error. A Docker update recreates the server, so an open console gets this until it signs in again. */
+export interface PublicStatus {
+  view: 'public';
+  applySupported?: boolean;
+  current: string;
+  apply: Omit<ApplyState, 'error'> | null;
+}
+
+export const isPublic = (s: UpdateStatus | PublicStatus | null): s is PublicStatus => !!s && 'view' in s && s.view === 'public';
+
 /** Phases that mean an apply has settled and the UI should stop spinning. */
 export const APPLY_TERMINAL = ['done', 'rolled_back', 'failed'];
 export const isApplyTerminal = (p?: string | null): boolean => !!p && APPLY_TERMINAL.includes(p);
 
-export async function getUpdateStatus(): Promise<UpdateStatus | null> {
+export async function getUpdateStatus(): Promise<UpdateStatus | PublicStatus | null> {
   try {
-    const r = await fetch('/update/status', { headers: { Accept: 'application/json' } });
+    const r = await fetch('/update/status', {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
     if (!r.ok) return null;
-    return (await r.json()) as UpdateStatus;
+    return (await r.json()) as UpdateStatus | PublicStatus;
   } catch {
     return null; // supervisor not reachable (e.g. dev without the stack) → no banner
   }
@@ -93,6 +109,8 @@ export async function checkForUpdates(): Promise<UpdateStatus | null> {
       method: 'POST',
       credentials: 'include',
       headers: { Accept: 'application/json', 'X-MDMesh-Console': '1' },
+      // The updater asks GitHub before it answers.
+      signal: AbortSignal.timeout(SLOW_REQUEST_TIMEOUT_MS),
     });
     return r.ok ? ((await r.json()) as UpdateStatus) : null;
   } catch {
@@ -100,15 +118,30 @@ export async function checkForUpdates(): Promise<UpdateStatus | null> {
   }
 }
 
+/**
+ * The updater's own reason for a refusal, if it gave one. Without one (or with no answer at all) the caller says its
+ * plain sentence, never an HTTP status or a browser error.
+ */
+async function updaterReason(r: Response): Promise<string | undefined> {
+  const body: unknown = await r.json().catch(() => null);
+  const error = (body as { error?: unknown } | null)?.error;
+  return typeof error === 'string' && error ? error : undefined;
+}
+
 /** Kick off a one-click apply. credentials:'include' forwards JSESSIONID for the supervisor's authz. */
 export async function applyUpdate(): Promise<{ ok: boolean; error?: string }> {
   try {
-    const r = await fetch('/update/apply', { method: 'POST', credentials: 'include', headers: { Accept: 'application/json', 'X-MDMesh-Console': '1' } });
+    const r = await fetch('/update/apply', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { Accept: 'application/json', 'X-MDMesh-Console': '1' },
+      // A start that is only slow must not read as refused.
+      signal: AbortSignal.timeout(SLOW_REQUEST_TIMEOUT_MS),
+    });
     if (r.status === 202) return { ok: true };
-    const body = await r.json().catch(() => ({}));
-    return { ok: false, error: (body as { error?: string }).error || `HTTP ${r.status}` };
-  } catch (e) {
-    return { ok: false, error: String((e as Error)?.message || e) };
+    return { ok: false, error: await updaterReason(r) };
+  } catch {
+    return { ok: false };
   }
 }
 
@@ -119,11 +152,11 @@ export async function setAutoUpdate(auto: boolean): Promise<{ ok: boolean; error
       method: 'POST', credentials: 'include',
       headers: { 'content-type': 'application/json', Accept: 'application/json', 'X-MDMesh-Console': '1' },
       body: JSON.stringify({ auto }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (r.ok) return { ok: true };
-    const body = await r.json().catch(() => ({}));
-    return { ok: false, error: (body as { error?: string }).error || `HTTP ${r.status}` };
-  } catch (e) {
-    return { ok: false, error: String((e as Error)?.message || e) };
+    return { ok: false, error: await updaterReason(r) };
+  } catch {
+    return { ok: false };
   }
 }

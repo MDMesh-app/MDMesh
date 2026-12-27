@@ -130,8 +130,9 @@ rollback() {
   # The dump is used: Roll back won't restore it again. Unchecked: should it stay, .env no longer names UPDATED_TO, so
   # rollback.sh refuses it all the same.
   rm -f "$BACKUP_DIR/latest"
-  if ! dc up -d --no-deps server caddy; then
-    errln "could not start the old server (see the log above); .env names the old versions and the database is restored: run 'docker compose up -d server caddy' in the install directory."
+  # The pull's limit: the old images may have been pruned since, and `up` then pulls them.
+  if ! dc_within "$UPD_PULL_LIMIT" up -d --no-deps server caddy; then
+    errln "could not start the old server (${DC_LATE:+it did not start within ${DC_LATE}s; }see the log above); .env names the old versions and the database is restored: run 'docker compose up -d server caddy' in the install directory."
     phase failed
     return
   fi
@@ -146,7 +147,7 @@ mkdir -p "$BACKUP_DIR"
 # UPDATED_TO: the update this backup undoes. rollback.sh restores it only while .env still names that server pin.
 { echo "SERVER_VERSION=$OLD_SERVER"; echo "WEB_VERSION=$OLD_WEB"; echo "CURRENT_VERSION=$OLD_CURRENT"
   echo "UPDATED_TO=$SERVER_PIN"; } > "$BACKUP_ENV"
-if ! dc exec -T postgres pg_dump --clean --if-exists -U "$DB_USER" "$DB_NAME" > "$BACKUP_SQL"; then
+if ! dc exec -T postgres pg_dump --lock-wait-timeout=60s --clean --if-exists -U "$DB_USER" "$DB_NAME" > "$BACKUP_SQL"; then
   errln "pg_dump failed — aborting before any change"
   rm -f "$BACKUP_SQL"
   phase failed
@@ -156,8 +157,10 @@ fi
 # ---------------- pull ----------------
 phase pull
 # The new versions in the environment (compose prefers it over .env), as for the check above: .env is not touched yet.
-if ! SERVER_VERSION="$SERVER_PIN" WEB_VERSION="$WEB_PIN" dc pull --quiet server caddy; then   # --quiet: no per-layer progress; errors still print
-  errln "image pull failed"
+if ! SERVER_VERSION="$SERVER_PIN" WEB_VERSION="$WEB_PIN" dc_within "$UPD_PULL_LIMIT" pull --quiet server caddy; then   # --quiet: no per-layer progress; errors still print
+  if [ -n "$DC_LATE" ]; then
+    errln "the new images did not finish downloading within ${DC_LATE}s. Nothing was changed. On a slow link, pull them by hand in the install directory (docker pull ${SERVER_REF}; docker pull ${WEB_REF}), then Update again."
+  else errln "image pull failed (above); nothing was changed"; fi
   phase rolled_back
   exit 1
 fi
@@ -182,8 +185,8 @@ if ! echo "$STAMP" > "$BACKUP_DIR/latest" ||
   phase failed
   exit 1
 fi
-if ! dc up -d --no-deps server caddy; then
-  errln "recreate failed"
+if ! dc_within "$UPD_UP_LIMIT" up -d --no-deps server caddy; then
+  if [ -n "$DC_LATE" ]; then errln "recreate did not finish within ${DC_LATE}s"; else errln "recreate failed"; fi
   rollback
   exit 1
 fi

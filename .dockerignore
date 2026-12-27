@@ -13,6 +13,8 @@ agent-android/.kotlin
 agent-android/**/build
 agent-android/local.properties
 server/build.properties
+# CI's Maven repository for the server build (.github/actions/server-m2): passed as its own build context.
+.server-m2
 # Legacy AngularJS console output (grunt/bower): webapp/lib would otherwise be packaged into ROOT.war.
 server/src/main/webapp/lib
 server/webtarget

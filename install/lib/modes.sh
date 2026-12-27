@@ -80,11 +80,13 @@ mdm_mode_from_flag() {
   MDMESH_MODE=$1
 }
 
-# mdm_mode_check_answers: once the answers are loaded, the rules that span them: an answer given for another mode's
+# mdm_mode_check_answers: once the answers are loaded, for a new install only: its hostname gets the full rule
+# (_mdm_answer_check couldn't tell it is new); then the rules that span the answers: an answer given for another mode's
 # question is ignored, saying so (MDMESH_ORIGIN_TLS too); behind your own proxy, `host` is refused with an address other
 # machines reach (mdm_proxy_trust_problem).
 mdm_mode_check_answers() {
   local m id why
+  ! mdm_given host || mdm_check_host HOST || _mdm_answer_fail "MDMESH_HOST is invalid (why above)."
   mdm_given mode || return 0
   while IFS='|' read -r m id _; do
     [ "$m" = "$MODE" ] || mdm_unused "$id" "in $(mdm_mode_name "$MODE") mode"

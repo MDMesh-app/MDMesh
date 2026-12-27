@@ -118,6 +118,7 @@ public class AgentCheckInAppReconcileTest {
                 c.setDeliveredAt(at);
                 return c;
             }
+            @Override public AgentCommand findByDeviceAndId(String n, Integer id) { return commands.get(id - 1); }
             @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) {
                 AgentCommand c = commands.get(id - 1);
                 c.setStatus(status);

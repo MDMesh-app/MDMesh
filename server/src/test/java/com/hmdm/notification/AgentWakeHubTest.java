@@ -1,5 +1,7 @@
 package com.hmdm.notification;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.testsupport.LogCapture;
@@ -9,6 +11,8 @@ import org.junit.Test;
 
 import javax.websocket.RemoteEndpoint;
 import javax.websocket.Session;
+import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -23,7 +27,8 @@ import static org.junit.Assert.assertTrue;
  * {@code {"wake":"commands"}} at once (a wake sent while the device was offline was dropped), one with nothing pending
  * gets nothing, and a failing pending-commands read never escapes. If it escaped {@code AgentWakeEndpoint.onOpen},
  * Tomcat would close the socket that had just authenticated. The DAO and the session are hand-made fakes (the
- * {@link Proxy} pattern PluginDiscoveryTest uses), so no database or container is needed.
+ * {@link Proxy} pattern PluginDiscoveryTest uses), so no database or container is needed. The frames are the shared
+ * {@code proto/vectors/wake-signal.json}, which the agent's WakeSignalTest reads too.
  */
 public class AgentWakeHubTest {
 
@@ -91,13 +96,48 @@ public class AgentWakeHubTest {
         };
     }
 
+    private static JsonNode vector() throws IOException {
+        String path = "proto/vectors/wake-signal.json";
+        for (File dir = new File(System.getProperty("basedir", ".")).getAbsoluteFile(); dir != null;
+             dir = dir.getParentFile()) {
+            if (new File(dir, path).isFile()) {
+                return new ObjectMapper().readTree(new File(dir, path));
+            }
+        }
+        throw new AssertionError(path + " not found above " + System.getProperty("basedir", "."));
+    }
+
+    /** The vector's frame for a wake kind. */
+    private static String frame(String kind) throws IOException {
+        for (JsonNode m : vector().get("messages")) {
+            if (kind.equals(m.get("kind").asText())) {
+                return m.get("text").asText();
+            }
+        }
+        throw new AssertionError("no " + kind + " message in the vector");
+    }
+
     @Test
-    public void registerWithPendingCommandsSendsOneCommandsWake() {
+    public void wakeSendsEachVectorFrameByteForByte() throws IOException {
+        AgentWakeHub hub = new AgentWakeHub(dao(false));
+        hub.register(DEVICE, session());
+        JsonNode messages = vector().get("messages");
+        assertTrue("the vector has messages", messages.size() > 0);
+
+        for (JsonNode m : messages) {
+            sent.clear();
+            hub.wake(DEVICE, m.get("kind").asText());
+            assertEquals(Collections.singletonList(m.get("text").asText()), sent);
+        }
+    }
+
+    @Test
+    public void registerWithPendingCommandsSendsOneCommandsWake() throws IOException {
         AgentWakeHub hub = new AgentWakeHub(dao(true));
 
         hub.register(DEVICE, session());
 
-        assertEquals(Collections.singletonList("{\"wake\":\"commands\"}"), sent);
+        assertEquals(Collections.singletonList(frame("commands")), sent);
         assertTrue(hub.isOnline(DEVICE));
     }
 

@@ -6,7 +6,7 @@ import { useLocation, useNavigate, type NavigateFunction } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../App';
 import { LOCATION_HISTORY_LIMIT } from '../../api/deviceLocations';
-import { ROLES, registryOf, renderInConsole, settled, stubApi } from '../../test/console';
+import { ROLES, registryOf, renderInConsole, settled, stubApi, usable } from '../../test/console';
 import demo from '../__fixtures__/demo';
 import { CORE_EXTENSION } from '../core';
 import { ORDER } from '../core/order';
@@ -153,7 +153,9 @@ describe('the device page without extensions', () => {
     expect(Array.from(rail().querySelectorAll('.v2-kvgroup.is-last')).map((g) => g.textContent)).toEqual([
       expect.stringContaining('Management'),
     ]);
-    expect(await within(panel()).findByRole('button', { name: 'View all activity' })).toBeTruthy();
+    await within(panel()).findAllByRole('heading', { level: 2 });
+    // The Activity tab is the way to the full history: Control has no link of its own to it.
+    expect(within(panel()).queryByRole('button', { name: 'View all activity' })).toBeNull();
     expect(here).toBe('/devices/WH-1');
     await settled();
   });
@@ -192,7 +194,7 @@ describe('the device page without extensions', () => {
     expect(nudges).toHaveLength(1);
     await act(async () => nudges[0]());
 
-    await waitFor(() => expect(within(panel()).getByRole('button', { name: /Reboot/ }).hasAttribute('disabled')).toBe(false));
+    await waitFor(() => expect(usable(within(panel()).getByRole('button', { name: /Reboot/ }))).toBe(true));
     fireEvent.click(within(panel()).getByRole('button', { name: /Reboot/ }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Reboot' }));
     expect(await screen.findByText('Reboot queued')).toBeTruthy();
@@ -448,16 +450,6 @@ describe('the open tab lives in the URL', () => {
     await settled();
   });
 
-  it('opens Activity from the Control tab’s "View all activity" link, as a history entry', async () => {
-    openDevice();
-    // "View all activity" shows before the events answer; the Activity tab's count comes with them.
-    await waitFor(() => expect(tabNames()).toContain('Activity1'));
-    fireEvent.click(screen.getByRole('button', { name: 'View all activity' }));
-    expect(here).toBe('/devices/WH-1?tab=activity');
-    expect(selectedTab()).toBe('Activity1');
-    await settled();
-  });
-
   it('keeps the rest of the query and the hash when the tab changes', async () => {
     openDevice({ path: ['/devices', '/devices/WH-1?tab=nope&from=list#x'] });
     await waitFor(() => expect(here).toBe('/devices/WH-1?from=list#x'));
@@ -519,7 +511,7 @@ describe('the open tab lives in the URL', () => {
     renderInConsole(<AppRoutes />, { registry: registryOf(plugExtension(ORDER.deviceTab.control - 50)), path: '/devices/WH-1' });
     await screen.findByRole('tab', { name: 'Control' });
     await answer([]);
-    expect(await within(await screen.findByRole('tabpanel')).findByRole('button', { name: 'View all activity' })).toBeTruthy();
+    await within(await screen.findByRole('tabpanel')).findAllByRole('heading', { level: 2 });
     expect(selectedTab()).toBe('Control');
   });
 });
@@ -622,7 +614,7 @@ describe('useDevice()', () => {
     fireEvent.click(await within(await screen.findByRole('tabpanel')).findByRole('button', { name: 'Send' }));
     expect(await screen.findByText('Sent 2')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Control' }));
-    await within(panel()).findByRole('button', { name: 'View all activity' });
+    await within(panel()).findByRole('region', { name: 'Remote actions' });
     expect(within(panel()).queryByText('Waiting for the device')).toBeNull();
     expect(within(panel()).queryByText('Sent')).toBeNull();
     // The page's own location command does mark it, on the same configuration.
@@ -661,8 +653,8 @@ describe('useDevice()', () => {
     renderInConsole(<AppRoutes />, { registry: registryOf(commandsExtension([ring])), path: '/devices/WH-1?tab=commands' });
     fireEvent.click(await within(await screen.findByRole('tabpanel')).findByRole('button', { name: 'Send' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Control' }));
-    expect((await within(panel()).findByRole('button', { name: 'Reboot' })).hasAttribute('disabled')).toBe(false);
-    expect(screen.getByRole('button', { name: 'Sync now' }).hasAttribute('disabled')).toBe(false);
+    expect(usable(await within(panel()).findByRole('button', { name: 'Reboot' }))).toBe(true);
+    expect(usable(screen.getByRole('button', { name: 'Sync now' }))).toBe(true);
     await act(async () => queue());
     expect(await screen.findByText('Ring queued')).toBeTruthy();
   });

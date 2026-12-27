@@ -1,7 +1,7 @@
 // axe-core over every console route, rendered through the real routes against a small stubbed API: structure, names,
 // roles, states, landmarks and ARIA (WCAG 2.0-2.2 A/AA rules). jsdom has no layout, so contrast, target size and
 // reflow are left to the token test (tokenContrast.test.ts) and the browser sweep (scripts/shots/a11y.mjs).
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { describe, expect, it } from 'vitest';
 import { AppRoutes } from '../App';
@@ -38,6 +38,7 @@ function api(path: string, init?: RequestInit): unknown {
   if (/^\/private\/configurations\/applications\/\d+$/.test(p)) return [];
   if (p.startsWith('/private/applications/search')) return APPS;
   if (/^\/private\/applications\/\d+\/versions$/.test(p)) return [];
+  if (/^\/private\/applications\/configurations\/\d+$/.test(p)) return [];
   if (p.startsWith('/private/fdroid/search')) return [];
   if (p.endsWith('/syncSummary')) return [{ configurationId: 3, total: 2, inSync: 2, outOfSync: 0, unsupported: 0, neverSeen: 0, deferred: 0 }];
   if (p.endsWith('/configStatus')) return { configurationId: 3, currentRevision: 'a', appliedRevision: 'a', inSync: true, supported: true };
@@ -93,15 +94,12 @@ describe('axe: every signed-in route', () => {
     expect(await violations()).toEqual([]);
   });
 
-  it('the device Location tab with its list open has no violations', async () => {
+  it('the device Location tab with its map and list has no violations', async () => {
     stubApi(api);
     renderInConsole(<AppRoutes />, { user: ROLES.superAdmin, path: '/devices/WH-1?tab=location' });
-    const summary = await screen.findByText(/Locations as a list/);
-    const details = summary.closest('details') as HTMLDetailsElement;
-    details.open = true;
-    fireEvent(details, new Event('toggle'));
-    expect(await screen.findByRole('table', { name: 'Reported locations' })).toBeTruthy();
-    expect(screen.getAllByRole('row')).toHaveLength(LOCATIONS.length + 1);
+    const list = await screen.findByRole('list', { name: `Locations (${LOCATIONS.length})` });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(LOCATIONS.length);
+    expect(screen.getByRole('radiogroup', { name: 'Map tiles' })).toBeTruthy();
     await settled();
     noLoadError();
     expect(await violations()).toEqual([]);
@@ -124,6 +122,23 @@ describe('axe: signed-out pages', () => {
     await screen.findByRole('heading', { level: 1, name: 'Device NOPE' });
     await waitFor(() => expect(document.title).toBe('Device NOPE · MDMesh'));
     expect(await violations()).toEqual([]);
+  });
+
+  it('a device still loading has its heading and title', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const fetch = stubApi(api);
+    const answer = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) => {
+      await held;
+      return answer(input, init);
+    });
+    renderInConsole(<AppRoutes />, { user: ROLES.superAdmin, path: '/devices/WH-1' });
+    await screen.findByRole('heading', { level: 1, name: 'Device WH-1' });
+    await waitFor(() => expect(document.title).toBe('Device WH-1 · MDMesh'));
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+    release();
+    await settled();
   });
 
   it('/login with both fields missing names the errors on the fields', async () => {

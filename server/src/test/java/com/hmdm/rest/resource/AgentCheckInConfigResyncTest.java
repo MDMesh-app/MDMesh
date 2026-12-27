@@ -272,6 +272,9 @@ public class AgentCheckInConfigResyncTest {
             c.setDeliveredAt(at);
             return copy(c);
         }
+        @Override public AgentCommand findByDeviceAndId(String n, Integer id) {
+            return id < 1 || id > commands.size() ? null : copy(commands.get(id - 1));
+        }
         @Override public void markResultWithTime(String n, Integer id, String status, String detail, Long at) {
             AgentCommand c = commands.get(id - 1);
             // status NOT IN ('done','failed','unsupported'): a device result overwrites only an open or expired row
@@ -696,6 +699,19 @@ public class AgentCheckInConfigResyncTest {
                 commandDAO.getState(NUMBER).getAppliedConfigRevision());
         assertEquals(0, checkIn("0.3.5", newer).size());
         assertEquals(2, configApplies());
+    }
+
+    @Test
+    public void a_result_from_before_a_database_restore_leaves_the_new_command_alone() throws Exception {
+        checkIn("0.3.5", null);
+        AgentCommand current = commandDAO.commands.get(0);
+        // The device ran another command that had this row id before the restore, and reports it only now.
+        outbox.get(0).setCommandId(current.getId() + "-" + (current.getCreatedAt() - 1));
+        commandDAO.getState(NUMBER).setConfigAgentVersion("0.3.4");
+        checkIn("0.3.5", null);
+        assertNotEquals("done", current.getStatus());
+        assertEquals("no configuration counted as applied", "0.3.4",
+                commandDAO.getState(NUMBER).getConfigAgentVersion());
     }
 
     @Test

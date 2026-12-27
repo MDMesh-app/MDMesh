@@ -1,0 +1,13 @@
+{
+ "$comment": "Wake channel vectors, version 1: the text frames the server sends on /agent/ws/{deviceNumber} (AgentWakeHub.wake, server) and what the agent reads from them (WakeSignal.parse, agent-android core). messages: for each kind the server is asked to send, the exact frame, byte for byte, and what the agent reads (ttlSec null when absent). agentReads: other frames the agent must read or drop (reads null = dropped), such as an unknown kind with an extra key from a newer server.",
+ "version": 1,
+ "messages": [
+  { "kind": "commands", "text": "{\"wake\":\"commands\"}", "reads": { "kind": "commands", "ttlSec": null } },
+  { "kind": "interactive", "text": "{\"wake\":\"interactive\",\"ttlSec\":120}", "reads": { "kind": "interactive", "ttlSec": 120 } }
+ ],
+ "agentReads": [
+  { "text": "{\"wake\":\"later\",\"extra\":1}", "reads": { "kind": "later", "ttlSec": null } },
+  { "text": "not json", "reads": null },
+  { "text": "{\"nope\":1}", "reads": null }
+ ]
+}

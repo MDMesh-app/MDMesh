@@ -65,7 +65,7 @@ const deleteRefusals = defineMessages({
 
 /** The rule a save, rename or copy broke when the server says another configuration has the name; null otherwise. */
 export const duplicateName = (intl: IntlShape, e: unknown) =>
-  errMessage(e) === 'error.duplicate.configuration' ? intl.formatMessage(messages.duplicate) : null;
+  e instanceof Error && e.message === 'error.duplicate.configuration' ? intl.formatMessage(messages.duplicate) : null;
 
 /**
  * A name as the server keeps it: spaces at either end removed, and only spaces, as the names' unique index trims. A scan
@@ -212,7 +212,7 @@ function CopyForm({
           disabled={!trimName(name)}
           disabledReason={<FormattedMessage id="configs.duplicate.blocked.name" defaultMessage="Enter a name." />}
           pending={busy}
-          pendingLabel="Duplicating…"
+          pendingLabel="Duplicating"
         >
           Duplicate
         </Button>
@@ -242,7 +242,7 @@ const deleteText = defineMessages({
     defaultMessage: 'Someone who can enroll devices can stop them on Enroll.',
   },
   devicesLink: { id: 'configurations.delete.devices.link', defaultMessage: 'Show them on Devices' },
-  deleting: { id: 'configurations.delete.deleting', defaultMessage: 'Deleting…' },
+  deleting: { id: 'configurations.delete.deleting', defaultMessage: 'Deleting' },
 });
 
 const codesText = defineMessages<{ codes: { codes: number; until: string } }>({
@@ -342,12 +342,13 @@ export function DeleteConfigModal({
       toast.push('ok', 'Configuration deleted', target.name);
       onDeleted(target);
     } catch (e) {
-      // Something started using it meanwhile: the dialog stays open and says what.
-      const msg = errMessage(e);
-      const refusal = Object.prototype.hasOwnProperty.call(deleteRefusals, msg)
-        ? deleteRefusals[msg as keyof typeof deleteRefusals]
+      // Something started using it meanwhile: the dialog stays open and says what. The server's key is looked up
+      // before apiErrorText puts it in words.
+      const key = e instanceof Error ? e.message : '';
+      const refusal = Object.prototype.hasOwnProperty.call(deleteRefusals, key)
+        ? deleteRefusals[key as keyof typeof deleteRefusals]
         : null;
-      setError(refusal ? intl.formatMessage(refusal) : msg);
+      setError(refusal ? intl.formatMessage(refusal) : errMessage(e));
       if (refusal) load();
     } finally {
       setBusy(false);

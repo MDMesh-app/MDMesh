@@ -80,7 +80,8 @@ MARK=.mdmesh-moved-from-pg14
 # docker, with one fault at a time (PGU_FAULT): the script's look at pgdata18 fails as a daemon error would (state),
 # Docker can't say whether pgdata18 exists (volume), pg_restore fails (restore), compose can't print the configuration
 # (config), the volume's disk has 1 KB free (disk), the row counts in the old database fail (counts), or setup.sh's
-# build is logged and stopped (build). Everything else is the real docker. Each call's arguments go to $PGU_ARGS_LOG.
+# build is logged and skipped, and its `up` logged and stopped (build). Everything else is the real docker. Each call's
+# arguments go to $PGU_ARGS_LOG.
 REAL_DOCKER=$(command -v docker)
 mkdir "$WORK/stub"
 cat > "$WORK/stub/docker" <<'EOF'
@@ -94,7 +95,8 @@ case "${PGU_FAULT:-}:$*" in
   volume:volume\ inspect*_pgdata18*|volume:volume\ ls*_pgdata18*)
     echo "Cannot connect to the Docker daemon (a fault tests/pg-upgrade injects)" >&2; exit 1 ;;
   restore:exec*pg_restore*) cat > /dev/null; echo "pg_restore: error: a fault tests/pg-upgrade injects" >&2; exit 1 ;;
-  build:*" up -d --build"*) echo up >> "$PGU_STUB_LOG"; exit 99 ;;
+  build:compose*" build") echo build >> "$PGU_STUB_LOG"; exit 0 ;;
+  build:compose*" up -d") echo up >> "$PGU_STUB_LOG"; exit 99 ;;
 esac
 exec "$PGU_REAL_DOCKER" "$@"
 EOF
@@ -302,7 +304,8 @@ phase_quick() {
     same_service docker-compose.yml "$ROOT/docker-compose.release.yml"
 }
 
-# setup: ./setup.sh in this directory, its build logged and stopped by the stub. Sets RC; output in $OUT.
+# setup: ./setup.sh in this directory, its build logged and skipped, and its `up` logged and stopped, by the stub.
+# Sets RC; output in $OUT.
 setup() {
   RC=0; : > "$PGU_STUB_LOG"
   env PATH="$WORK/stub:$PATH" PGU_FAULT=build bash ./setup.sh < /dev/null > "$OUT" 2>&1 || RC=$?
@@ -355,8 +358,8 @@ phase_source() {
   check "the stopped PostgreSQL 14 container is still there" eval '[ "$(docker compose ps -aq postgres)" = "$ctr" ]'
 
   setup
-  grep -qx up "$PGU_STUB_LOG" || show
-  check "./setup.sh now goes on to the build" grep -qx up "$PGU_STUB_LOG"
+  [ "$(tr '\n' ' ' < "$PGU_STUB_LOG")" = "build up " ] || show
+  check "./setup.sh now goes on to the build, then up" eval '[ "$(tr "\n" " " < "$PGU_STUB_LOG")" = "build up " ]'
   for f in backups/pre-update-*-from-9.8.0.dump; do [ ! -s "$f" ] || bk=$f; done
   toc=''; [ -z "$bk" ] || toc=$(docker compose exec -T postgres pg_restore -l < "$bk" 2>>"$LOG")
   check "after a backup taken from PostgreSQL 18" eval 'case "$toc" in *"Dumped from database version: 18"*) true ;; *) false ;; esac'

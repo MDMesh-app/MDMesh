@@ -1,6 +1,6 @@
-/* Unsaved-changes bar: a floating bar (--elev-2) stuck to the bottom of the content column. Sticky, so it keeps its
-   own place at the end of the flow and never covers the last content; scroll-padding (StickySaveBar.tsx) keeps a
-   focused field clear of it while it floats. */
+/* Unsaved-changes bar: a floating raised bar (the ring and shadow of --elev-float, never an outlined box) stuck to
+   the bottom of the content column. Sticky, so it keeps its own place at the end of the flow and never covers the
+   last content; scroll-padding (StickySaveBar.tsx) keeps a focused field clear of it while it floats. */
 .v2 .v2-savebar {
   --pop-from: var(--lift); /* rises in from below */
   position: sticky;
@@ -11,11 +11,21 @@
   align-items: center;
   gap: var(--space-3) var(--space-4);
   padding: var(--space-3) var(--space-4);
-  background: var(--surface);
-  border: var(--hairline) solid var(--border-strong);
-  border-radius: var(--radius-control);
-  box-shadow: var(--elev-2);
+  background: var(--surface-raised);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-card);
+  box-shadow: var(--elev-float);
   animation: v2-pop-in var(--dur-enter) var(--ease) both;
+  container: v2-savebar / inline-size;
+}
+/* The bar's place while it isn't there, so the page keeps its height when it goes (a one-row bar until one was drawn). */
+.v2 .v2-savebar-space {
+  height: calc(var(--control-lg) + 2 * var(--space-3) + 2 * var(--hairline));
+}
+/* Saved or discarded: it drops back the way it came (useExit unmounts it after). */
+.v2 .v2-savebar--leaving {
+  pointer-events: none;
+  animation: v2-pop-out var(--dur-exit) var(--ease) both;
 }
 .v2 .v2-savebar__count {
   display: inline-flex;
@@ -30,8 +40,10 @@
   border-radius: var(--radius-full);
   background: var(--ink);
 }
+/* Beside the count and buttons, the sentence takes the space between them. */
 .v2 .v2-savebar__msg {
-  flex: 1 1 280px;
+  flex: 1 1 0;
+  min-width: 0;
   color: var(--text-2);
   font-size: var(--text-ui);
   line-height: var(--lh-ui);
@@ -39,6 +51,23 @@
 .v2 .v2-savebar__actions {
   display: flex;
   gap: var(--space-2);
+  margin-left: auto; /* right-aligned with or without a sentence */
+}
+/* Too narrow for that, the sentence gets its own full-width row on top, with the count and buttons on one line
+   below. The count and buttons take about 23rem. A short sentence (StickySaveBar.tsx) stays beside them down to
+   43.5rem, about 40ch for it, two lines at most; a long one (up to about 150 characters) moves below 55rem, about
+   63ch beside, where it still fits on two lines (at 40ch it wrapped to three). */
+@container v2-savebar (width < 43.5rem) {
+  .v2 .v2-savebar__msg {
+    order: -1;
+    flex-basis: 100%;
+  }
+}
+@container v2-savebar (width < 55rem) {
+  .v2 .v2-savebar--long .v2-savebar__msg {
+    order: -1;
+    flex-basis: 100%;
+  }
 }
 
 /* Phones: full-width bar on the bottom edge, sentence hidden, buttons stretch. */
@@ -49,6 +78,9 @@
     padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
     border-radius: 0;
     border-width: var(--hairline) 0 0;
+    /* Pinned to the bottom, its shadow falls off-screen, so the top edge carries the separation. */
+    border-top-color: var(--border-strong);
+    box-shadow: none;
   }
   .v2 .v2-savebar__msg {
     display: none;

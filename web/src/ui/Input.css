@@ -1,13 +1,14 @@
-/* Text inputs, selects, textareas, search, checkboxes. One height scale (28 / 32 / 36), r6, 14px text, a 3:1
-   resting edge (--input-border, as a control's edge must be) and one focus treatment: the ring replaces nothing,
-   the border stays, so the field never looks doubled. */
+/* Text inputs, selects, textareas, search, checkboxes. One height scale (32 / 36 / 40), 14px text, recessed: the
+   field colour with a soft inner shadow and a 3:1 resting edge (--input-border, as a control's edge must be). One
+   focus treatment: the ring replaces nothing, the border stays, so the field never looks doubled. */
 .v2 .v2-input {
   min-width: 0;
   height: var(--control-md);
   padding: 0 var(--space-3);
   border: var(--hairline) solid var(--input-border);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--field);
+  box-shadow: var(--elev-field);
   color: var(--text);
   font-size: var(--text-input);
   line-height: var(--lh-input);
@@ -29,8 +30,8 @@
   font-size: var(--text-ui);
 }
 @media (hover: hover) {
-  .v2 .v2-input:hover:not(:disabled, [readonly]) {
-    border-color: var(--secondary);
+  .v2 .v2-input:hover:not(:disabled, [readonly], [data-disabled]) {
+    border-color: var(--input-border-hover);
   }
 }
 .v2 .v2-input:focus-visible,
@@ -39,14 +40,17 @@
   outline-offset: calc(var(--hairline) * -1);
   border-color: var(--focus);
 }
+/* Read-only is not recessed: nothing to type into. Disabled stays a recessed field, dimmed: the sunken ground, the
+   quieter --border-strong edge (not 3:1: nothing to operate) and dimmed text, so it never reads as a tonal button. */
 .v2 .v2-input[readonly] {
   background: var(--app);
   border-color: var(--border);
+  box-shadow: none;
 }
 .v2 .v2-input:disabled,
 .v2 .v2-input[data-disabled] {
-  background: var(--disabled-bg);
-  border-color: var(--border);
+  background: var(--surface-sunken);
+  border-color: var(--border-strong);
   color: var(--disabled-ink);
   cursor: default;
 }
@@ -123,14 +127,17 @@
 
 /* ---- Listbox popover (Select's list) ---- */
 .v2 .v2-listbox {
+  --surface: var(--surface-raised);
+
   z-index: var(--z-overlay);
   min-width: var(--radix-select-trigger-width);
+  max-width: calc(100vw - 16px);
   max-height: min(360px, var(--radix-select-content-available-height));
   overflow: hidden;
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   background: var(--surface);
-  box-shadow: var(--elev-2);
+  box-shadow: var(--elev-float);
   transform-origin: var(--radix-select-content-transform-origin);
 }
 .v2 .v2-listbox[data-state='open'] {
@@ -160,7 +167,8 @@
   align-items: center;
   gap: var(--space-2);
   min-height: var(--control-md);
-  padding: 0 var(--space-8) 0 var(--space-2);
+  padding: var(--space-1) var(--space-8) var(--space-1) var(--space-2);
+  overflow-wrap: anywhere;
   border-radius: var(--radius-chip);
   color: var(--text);
   font-size: var(--text-ui);
@@ -201,13 +209,14 @@
   padding: 0 var(--space-3);
   border: var(--hairline) solid var(--input-border);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--field);
+  box-shadow: var(--elev-field);
   color: var(--secondary);
   transition: border-color var(--dur-micro) var(--ease);
 }
 @media (hover: hover) {
   .v2 .v2-search:hover {
-    border-color: var(--secondary);
+    border-color: var(--input-border-hover);
   }
 }
 .v2 .v2-search > svg {
@@ -231,7 +240,8 @@
   cursor: pointer;
 }
 
-/* ---- Checkbox: native input, drawn (16px, r4; ink when checked, a dash when mixed) ---- */
+/* ---- Checkbox: native input, drawn (16px, r4; ink when checked, a dash when mixed). Disabled fades rather than
+   taking the quiet fill, so a disabled box still shows whether it is ticked. ---- */
 .v2 .v2-check {
   position: relative;
   flex: 0 0 auto;
@@ -240,7 +250,7 @@
   margin: 0;
   border: var(--hairline) solid var(--input-border);
   border-radius: var(--radius-check);
-  background: var(--surface);
+  background: var(--field);
   appearance: none;
   vertical-align: middle;
   cursor: pointer;
@@ -250,7 +260,7 @@
 }
 @media (hover: hover) {
   .v2 .v2-check:hover:not(:disabled) {
-    border-color: var(--secondary);
+    border-color: var(--input-border-hover);
   }
 }
 .v2 .v2-check:checked,
@@ -258,7 +268,7 @@
   border-color: var(--ink);
   background: var(--ink);
 }
-.v2 .v2-check::after {
+.v2 .v2-check::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -268,11 +278,11 @@
     center / contain no-repeat;
   transition: opacity var(--dur-micro) var(--ease);
 }
-.v2 .v2-check:indeterminate::after {
+.v2 .v2-check:indeterminate::before {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8h7' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
 }
-.v2 .v2-check:checked::after,
-.v2 .v2-check:indeterminate::after {
+.v2 .v2-check:checked::before,
+.v2 .v2-check:indeterminate::before {
   opacity: 1;
 }
 .v2 .v2-check:disabled {
@@ -293,37 +303,11 @@
   opacity: 1;
 }
 
+/* Phones: a text field grows to the 44px target, since it can't hold the hit area other controls get (tokens.css). A
+   select is a button, so it keeps its size and gets the hit area. */
 @media (max-width: 860px) {
-  .v2 .v2-input:not(.v2-textarea),
+  .v2 .v2-input:not(.v2-textarea, .v2-select),
   .v2 .v2-search {
-    min-height: var(--touch);
-  }
-  /* Phones: a 44px target around a 24px box (the box drawn in ::before, the mark in ::after). */
-  .v2 .v2-check,
-  .v2 .v2-check:checked,
-  .v2 .v2-check:indeterminate {
-    width: var(--touch);
-    height: var(--touch);
-    border: 0;
-    background: transparent;
-  }
-  .v2 .v2-check::before,
-  .v2 .v2-check::after {
-    inset: calc((var(--touch) - var(--control-xs)) / 2);
-  }
-  .v2 .v2-check::before {
-    content: '';
-    position: absolute;
-    border: var(--hairline) solid var(--input-border);
-    border-radius: var(--radius-check);
-    background: var(--surface);
-  }
-  .v2 .v2-check:checked::before,
-  .v2 .v2-check:indeterminate::before {
-    border-color: var(--ink);
-    background: var(--ink);
-  }
-  .v2 .v2-checklabel {
     min-height: var(--touch);
   }
 }
@@ -337,7 +321,7 @@
   .v2 .v2-check {
     appearance: auto;
   }
-  .v2 .v2-check::after {
+  .v2 .v2-check::before {
     display: none;
   }
 }

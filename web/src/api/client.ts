@@ -7,8 +7,27 @@
 // token to attach, so every request must be sent with credentials so the
 // cookie rides along.
 
+import { reportAnswer, reportNetworkFailure, requestMark, setConnectionProbe } from './connection';
+
 export const API_BASE: string =
   (import.meta.env.VITE_API_BASE ?? '/rest').replace(/\/$/, '');
+
+// Keys for a failure the server didn't explain, like the server's own (`error.permission.denied`); apiErrorText
+// (api/errorText.ts) says them in words. No raw HTTP code or browser error reaches the screen: ApiError.httpStatus
+// keeps the code for the code that needs it.
+export const UNREACHABLE = 'error.network.unreachable';
+export const SERVER_FAILED = 'error.internal.server';
+export const REFUSED = 'error.request.refused';
+export const UNREADABLE = 'error.response.unreadable';
+
+/** The request got no answer from the server (none at all, or a proxy's while the server is down). */
+export const isUnreachable = (e: unknown): boolean => e instanceof ApiError && e.message === UNREACHABLE;
+
+/**
+ * A proxy's answer while the server behind it is down or restarting: unreachable, not a server error. 520 to 530 are
+ * Cloudflare's, when the tunnel or the host behind it is down. The server itself sends none of these.
+ */
+const PROXY_DOWN = new Set([502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530]);
 
 export type ResponseStatus = 'OK' | 'ERROR' | string;
 
@@ -44,11 +63,23 @@ function notifySessionExpired(): void {
   for (const listener of sessionExpiredListeners) listener();
 }
 
+/**
+ * How long a request waits for the server's answer before it fails as a network error, so a server that takes the
+ * connection and never answers shows "can't reach the server" and Retry instead of loading forever.
+ */
+export const REQUEST_TIMEOUT_MS = 30_000;
+/** For a request the server answers only after fetching from elsewhere (the F-Droid index, GitHub's releases). */
+export const SLOW_REQUEST_TIMEOUT_MS = 3 * 60_000;
+/** For an upload, which takes as long as the file takes to send. */
+export const UPLOAD_TIMEOUT_MS = 30 * 60_000;
+
 interface RequestOptions {
   method?: string;
   body?: unknown;
-  /** Optional cancellation, forwarded to fetch — lets callers abort long polls. */
+  /** Optional cancellation, forwarded to fetch. A cancelled request rejects with the signal's reason, not an ApiError. */
   signal?: AbortSignal;
+  /** Overrides REQUEST_TIMEOUT_MS. */
+  timeoutMs?: number;
   // Some endpoints (e.g. /devices/search) consume a raw JSON string rather than
   // an object. We always JSON.stringify, which is correct for both.
   /** Send `body` verbatim as text/plain instead of JSON — for endpoints that read
@@ -66,8 +97,10 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     headers: {
       Accept: 'application/json',
     },
-    signal: opts.signal,
   };
+  const timeout = AbortSignal.timeout(opts.timeoutMs ?? REQUEST_TIMEOUT_MS);
+  const joined = opts.signal ? either(opts.signal, timeout) : { signal: timeout, release: () => undefined };
+  init.signal = joined.signal;
 
   if (opts.body !== undefined) {
     if (opts.body instanceof FormData) {
@@ -87,32 +120,51 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     }
   }
 
+  // The body is read here too, so a server that sends its headers and then stalls times out the same way.
   let res: globalThis.Response;
+  let text: string;
+  const mark = requestMark();
   try {
     res = await fetch(url, init);
+    text = await res.text();
   } catch (e) {
-    throw new ApiError(
-      `Network error contacting the server: ${(e as Error).message}`,
-      'ERROR',
-      0,
-    );
+    // The caller's own cancel (unmount, a newer request) is not a failure to reach the server. No answer in time (a
+    // TimeoutError) is.
+    if (opts.signal?.aborted) throw opts.signal.reason;
+    if ((e as Error).name !== 'AbortError') reportNetworkFailure(mark);
+    throw new ApiError(UNREACHABLE, 'ERROR', 0);
+  } finally {
+    joined.release();
   }
+  return answer<T>(res.status, res.headers.get('content-type'), text, mark);
+}
 
-  if (res.status === 401 || res.status === 403) {
+/** The data of an answer with this HTTP status, content type and body, or the ApiError it stands for. */
+function answer<T>(status: number, contentType: string | null, text: string, mark: number): T {
+  const ok = status >= 200 && status <= 299;
+  // While the server is down, the Docker edge hands every path to the supervisor, which answers with its recovery
+  // page (supervisor/server.js): a 200 HTML page where the REST API answers JSON is the server being away.
+  const recoveryPage = ok && /^text\/html/i.test(contentType ?? '');
+  if (PROXY_DOWN.has(status) || recoveryPage) {
+    reportNetworkFailure(mark);
+    throw new ApiError(UNREACHABLE, 'ERROR', status);
+  }
+  reportAnswer();
+
+  if (status === 401 || status === 403) {
     notifySessionExpired();
-    throw new ApiError('Not authenticated', 'ERROR', res.status);
+    throw new ApiError('Not authenticated', 'ERROR', status);
   }
 
-  if (!res.ok) {
+  if (!ok) {
     throw new ApiError(
-      (res.status === 400 && (await badRequestMessage(res))) || `Request failed with HTTP ${res.status}`,
+      (status === 400 && badRequestMessage(text)) || (status >= 500 ? SERVER_FAILED : REFUSED),
       'ERROR',
-      res.status,
+      status,
     );
   }
 
   // Most endpoints return the JSON envelope. Some (logout) return no body.
-  const text = await res.text();
   if (!text) {
     return undefined as unknown as T;
   }
@@ -122,27 +174,89 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     envelope = JSON.parse(text) as ApiEnvelope<T>;
   } catch {
     // e.g. an HTML error page from a proxy — surface it as an API error, not a crash.
-    throw new ApiError('Unexpected non-JSON response from server', 'ERROR', res.status);
+    throw new ApiError(UNREADABLE, 'ERROR', status);
   }
   if (envelope.status && envelope.status !== 'OK') {
     throw new ApiError(
-      envelope.message ?? 'The server returned an error',
+      envelope.message ?? SERVER_FAILED,
       envelope.status,
-      res.status,
+      status,
       envelope.data ?? undefined,
     );
   }
   return envelope.data;
 }
 
+/**
+ * A signal that aborts when either does, and `release` to call once the request has settled. AbortSignal.any where
+ * the browser has it; the build targets Safari 16.4, and AbortSignal.any is Safari 17.4+. Without it, listeners on
+ * both signals do the work, and `release` (or the first abort) removes them, so a long-lived caller signal doesn't
+ * keep one for every request made with it.
+ */
+function either(a: AbortSignal, b: AbortSignal): { signal: AbortSignal; release: () => void } {
+  if (typeof AbortSignal.any === 'function') return { signal: AbortSignal.any([a, b]), release: () => undefined };
+  const both = new AbortController();
+  const signals = [a, b];
+  const release = () => signals.forEach((s) => s.removeEventListener('abort', onAbort));
+  function onAbort(e: Event) {
+    release();
+    both.abort((e.target as AbortSignal).reason);
+  }
+  const done = signals.find((s) => s.aborted);
+  if (done) both.abort(done.reason);
+  else signals.forEach((s) => s.addEventListener('abort', onAbort));
+  return { signal: both.signal, release };
+}
+
 /** The message of a 400 that carries the usual envelope (a refused configuration save says why), or null. */
-async function badRequestMessage(res: globalThis.Response): Promise<string | null> {
+function badRequestMessage(text: string): string | null {
   try {
-    const body = JSON.parse(await res.text()) as Partial<ApiEnvelope<unknown>>;
+    const body = JSON.parse(text) as Partial<ApiEnvelope<unknown>>;
     return typeof body.message === 'string' && body.message.trim() ? body.message : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * POST a form with XMLHttpRequest, which reports how much of the body has been sent (fetch can't). `onProgress`
+ * gets the fraction sent, 0 to 1. The answer is read as `request`'s is, with UPLOAD_TIMEOUT_MS; a cancel rejects with
+ * the signal's reason, as `request` does.
+ */
+export function postFormWithProgress<T>(
+  path: string,
+  form: FormData,
+  onProgress?: (sent: number) => void,
+  signal?: AbortSignal,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const xhr = new XMLHttpRequest();
+    const mark = requestMark();
+    const unreachable = () => {
+      reportNetworkFailure(mark);
+      reject(new ApiError(UNREACHABLE, 'ERROR', 0));
+    };
+    xhr.open('POST', `${API_BASE}${path}`);
+    xhr.withCredentials = true;
+    xhr.timeout = UPLOAD_TIMEOUT_MS;
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      try {
+        resolve(answer<T>(xhr.status, xhr.getResponseHeader('content-type'), xhr.responseText, mark));
+      } catch (e) {
+        reject(e);
+      }
+    };
+    xhr.onerror = unreachable;
+    xhr.ontimeout = unreachable;
+    xhr.onabort = () => reject(signal?.reason);
+    signal?.addEventListener('abort', () => xhr.abort(), { once: true });
+    xhr.send(form);
+  });
 }
 
 export const apiClient = {
@@ -156,9 +270,18 @@ export const apiClient = {
   del: <T>(path: string, signal?: AbortSignal) =>
     request<T>(path, { method: 'DELETE', signal }),
   postForm: <T>(path: string, form: FormData, signal?: AbortSignal) =>
-    request<T>(path, { method: 'POST', body: form, signal }),
+    request<T>(path, { method: 'POST', body: form, signal, timeoutMs: UPLOAD_TIMEOUT_MS }),
 };
 
 /** A DELETE with a JSON body (deleting an account sends the caller's current password). Not part of the SDK. */
 export const deleteWithBody = <T>(path: string, body: unknown, signal?: AbortSignal) =>
   request<T>(path, { method: 'DELETE', body, signal });
+
+/** A GET the server answers only after fetching from elsewhere, so it gets SLOW_REQUEST_TIMEOUT_MS. Not part of the SDK. */
+export const getSlow = <T>(path: string, signal?: AbortSignal) =>
+  request<T>(path, { signal, timeoutMs: SLOW_REQUEST_TIMEOUT_MS });
+
+// While the server is unreachable, this checks again: public, cheap and needs no session. A check that hangs (packets
+// dropped on the way) gives up after 10 seconds, which counts as a failure, so the next one runs. A timeout, not a
+// signal: a request whose own signal aborts is a cancel, which counts as nothing.
+setConnectionProbe(() => request('/public/auth/options', { timeoutMs: 10_000 }));

@@ -1,8 +1,19 @@
 /* Devices list (table, cards). Shared parts (table, status, identity, bulk bar, pager) come from ui/. */
 
-/* ---- attention strip ---- */
+/* ---- attention strip ----
+   In the table's card it is a band across the top, ruled off from the rows; over the cards it keeps its own frame. */
+.v2 .v2-card > .v2-devices-attn {
+  border-width: 0 0 var(--hairline);
+  border-radius: 0;
+}
 .v2 .v2-devices-attn__title {
   font-weight: var(--weight-medium);
+}
+/* Phone layout: the strip's button is a 44px target, so the line is that tall before the button is there. */
+@media (max-width: 860px) {
+  .v2 .v2-devices-attn .v2-notice__row {
+    min-height: var(--touch);
+  }
 }
 .v2 .v2-devices-attn__chips {
   flex: 0 1 auto;
@@ -96,22 +107,23 @@
   display: flex;
   flex-direction: column;
   background: var(--surface);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
+  box-shadow: var(--elev-card);
   border-radius: var(--radius-card);
   overflow: hidden;
   cursor: pointer;
-  transition-property: background-color, border-color;
+  transition-property: background-color, box-shadow;
   transition-duration: var(--dur-micro);
   transition-timing-function: var(--ease);
 }
 @media (hover: hover) {
   .v2 .v2-devices-card:not(.is-selected):hover {
-    background: var(--hover);
+    background: linear-gradient(var(--hover), var(--hover)), var(--surface);
   }
 }
 .v2 .v2-devices-card.is-selected {
-  border-color: var(--border-strong);
-  background: var(--row-selected);
+  box-shadow: 0 0 0 var(--hairline) var(--border-strong); /* in place of the ring, so the edge is never doubled */
+  background: linear-gradient(var(--row-selected), var(--row-selected)), var(--surface);
 }
 .v2 .v2-devices-card__top {
   display: grid;

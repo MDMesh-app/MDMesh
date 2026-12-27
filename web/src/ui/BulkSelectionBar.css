@@ -1,5 +1,7 @@
-/* Selection bar: a floating --elev-2 strip at the bottom of the page column; slides up and fades in and out. */
+/* Selection bar: a floating --elev-float strip at the bottom of the page column; slides up and fades in and out. */
 .v2 .v2-bulkbar {
+  --surface: var(--surface-raised);
+
   position: fixed;
   bottom: var(--space-6);
   left: calc(var(--sidebar-w) + (100vw - var(--sidebar-w)) / 2);
@@ -12,10 +14,10 @@
   max-width: calc(100vw - var(--sidebar-w) - var(--space-8));
   min-height: var(--row);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   background: var(--surface);
-  box-shadow: var(--elev-2);
+  box-shadow: var(--elev-float);
   transform: translateX(-50%);
   transition:
     transform var(--dur-enter) var(--ease),

@@ -3,6 +3,8 @@
  */
 package com.hmdm.notification;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.util.CryptoUtil;
 import org.slf4j.Logger;
@@ -18,7 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * Registry of live agent WebSocket sessions (one per device number) plus the wake fan-out.
  *
  * <p>The wake payload is signal-only ({@code {"wake":"commands"}}) — never a command — so a leaked
- * connection reveals nothing; the device still authenticates its actual sync with its bearer secret.
+ * connection reveals nothing; the device still authenticates its actual sync with its bearer secret. The frames are
+ * pinned by {@code proto/vectors/wake-signal.json}, which the agent's tests read too.
  * Sessions are authenticated at connect via that same per-device secret (see {@link #validate}).</p>
  *
  * <p>A wake sent while the device has no socket is dropped, so {@link #register} replays it: a socket that registers
@@ -33,6 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class AgentWakeHub {
 
     private static final Logger log = LoggerFactory.getLogger(AgentWakeHub.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     /** Static bridge for the container-created WebSocket endpoint. Set in the constructor. */
     public static volatile AgentWakeHub INSTANCE;
@@ -98,11 +102,14 @@ public class AgentWakeHub {
         if (s == null || !s.isOpen()) {
             return;
         }
-        String payload = "interactive".equals(wakeKind)
-                ? "{\"wake\":\"interactive\",\"ttlSec\":120}"
-                : "{\"wake\":\"commands\"}";
+        ObjectNode message = JSON.createObjectNode();
+        if ("interactive".equals(wakeKind)) {
+            message.put("wake", "interactive").put("ttlSec", 120);
+        } else {
+            message.put("wake", "commands");
+        }
         try {
-            s.getAsyncRemote().sendText(payload);
+            s.getAsyncRemote().sendText(JSON.writeValueAsString(message));
         } catch (Exception e) {
             log.warn("Agent wake send failed for {}: {}", deviceNumber, e.getMessage());
         }

@@ -8,7 +8,7 @@ import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import { listApplications, type Application } from '../api/applications';
 import {
   ACTION_TEMPLATES,
-  buildInstallCommand,
+  bulkInstall,
   bulkQueueCommand,
   bulkToast,
   commandErrorText,
@@ -263,10 +263,7 @@ export function RunActionModal({
     }
     setBusy(true);
     try {
-      const res = await bulkQueueCommand(deviceIds, buildInstallCommand(spec));
-      const skipped = res.skipped?.length ?? 0;
-      const text = `${app.name} → ${plural(res.queued)}` + (skipped ? ` (${skipped} skipped)` : '') + '.';
-      toast.push(...bulkToast(intl, 'Install', res.queued, skipped, text, res.withoutCapability?.length));
+      toast.push(...(await bulkInstall(intl, deviceIds, spec, app.name)));
       finish();
     } catch (e) {
       toast.push('err', 'Install failed', commandErrorText(e));
@@ -483,7 +480,7 @@ export function RunActionModal({
             ) : undefined
           }
           pending={busy}
-          pendingLabel="Queueing…"
+          pendingLabel="Queueing"
           onClick={() => {
             void run(t, values);
           }}
@@ -503,6 +500,7 @@ export function RunActionModal({
             {filteredApps.map((a) => (
               <Tooltip key={a.id ?? a.pkg} content={a.pkg}>
                 <Button
+                  className="v2-btn--wrap"
                   disabled={busy}
                   onClick={() => {
                     void runInstall(a);
@@ -578,7 +576,7 @@ export function RunActionModal({
             )
           }
           pending={busy}
-          pendingLabel="Queueing…"
+          pendingLabel="Queueing"
           onClick={() => {
             void returnToConfiguredKiosk();
           }}
@@ -663,7 +661,7 @@ export function RunActionModal({
           disabled={!!blocker}
           disabledReason={blocker}
           pending={busy}
-          pendingLabel="Queueing…"
+          pendingLabel="Queueing"
           onClick={() => {
             void enterKiosk();
           }}
@@ -776,7 +774,7 @@ export function ChangeConfigurationModal({
               <FormattedMessage id="devices.bulk.blocked.configuration" defaultMessage="Pick a configuration." />
             }
             pending={busy}
-            pendingLabel="Moving…"
+            pendingLabel="Moving"
             onClick={() => {
               void apply();
             }}
@@ -877,8 +875,9 @@ export function DeleteDevicesModal({
           <Button
             size="lg"
             variant="danger-primary"
+            className="v2-btn--wrap"
             pending={busy}
-            pendingLabel="Deleting…"
+            pendingLabel="Deleting"
             onClick={() => {
               void apply();
             }}

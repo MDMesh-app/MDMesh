@@ -16,9 +16,9 @@
 .v2 .v2-kbp__row--top {
   align-items: flex-start;
 }
-
+/* Fit and the focal point picker go under their labels, as the editor's wide controls do. */
 .v2 .v2-kbp__label {
-  min-width: 96px;
+  flex-basis: 100%;
   font-size: var(--text-ui);
   font-weight: var(--weight-medium);
   color: var(--text);

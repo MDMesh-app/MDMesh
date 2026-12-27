@@ -22,6 +22,7 @@ import {
 } from '../ui';
 import { ChangePasswordModal } from './settings/ChangePasswordModal';
 import { UsersSection } from './settings/UsersSection';
+import { rolloutStalledOn } from '../data/rollout';
 import { NewDevicesPref } from './settings/NewDevicesPref';
 import { useSupervisor } from '../data/useSupervisor';
 import { updatesNavMeta } from '../data/updateStatus';
@@ -91,7 +92,7 @@ function ConnectionValue({ conn, onRetry }: { conn: Connection; onRetry: () => v
     return (
       <span className="v2-settings-conn">
         <span className="v2-settings-conn__dot is-idle" aria-hidden="true" />
-        Checking…
+        Checking
       </span>
     );
   }
@@ -154,7 +155,12 @@ export function SettingsPage() {
   const { nav, sections } = useSettingsSections(
     {
       [S.updates]: updMeta,
-      [S.agentRollout]: rolloutActive(ro.rollout) ? { meta: 'Running', metaTone: 'warn' } : {},
+      // Stalled in the alert tone, as the card says (RolloutSection).
+      [S.agentRollout]: rolloutStalledOn(ro.rollout, s)
+        ? { meta: 'Stalled', metaTone: 'alert' }
+        : rolloutActive(ro.rollout)
+          ? { meta: 'Running', metaTone: 'warn' }
+          : {},
     },
     showUsers ? [] : [S.users],
   );
@@ -250,7 +256,7 @@ export function SettingsPage() {
       </Card>
     ),
     updates: (
-      <UpdatesSection id={S.updates} sup={sup} rolloutHref={`#${S.agentRollout}`} />
+      <UpdatesSection id={S.updates} sup={sup} rolloutHref={`#${S.agentRollout}`} rollout={ro.rollout} />
     ),
     agentRollout: (
       <RolloutSection id={S.agentRollout} ro={ro} status={s} statusLoaded={sup.loaded} />
@@ -295,7 +301,7 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" subtitle="Your account, the server, updates and console preferences." />
       <CoreSettingsProvider parts={core}>
-        <SectionLayout contentBasis={560} nav={sideNav} className="v2-settings-layout">
+        <SectionLayout nav={sideNav} className="v2-settings-layout">
           {sections}
         </SectionLayout>
       </CoreSettingsProvider>

@@ -144,10 +144,15 @@ export const EVENT_VERBS: Record<string, string> = {
   launchersUnhidden: 'showed launchers its enrollment QR hid again, as no other was left',
 };
 
-/** A commandResult event's detail is "<commandId>:<status>" (agent CheckInCoordinator); null for anything else. */
-export function parseCommandResult(detail: string | null | undefined): { id: string; status: string } | null {
-  const m = detail?.match(/^(\d+):([\w.-]+)$/);
-  return m ? { id: m[1], status: m[2] } : null;
+/**
+ * A commandResult event's detail is "<commandId>:<status>" (agent CheckInCoordinator); null for anything else. The
+ * commandId is "<id>-<createdAt>", or the bare id from a server before 0.7.0.
+ */
+export function parseCommandResult(
+  detail: string | null | undefined,
+): { id: string; createdAt?: string; status: string } | null {
+  const m = detail?.match(/^(\d+)(?:-(\d+))?:([\w.-]+)$/);
+  return m ? { id: m[1], createdAt: m[2], status: m[3] } : null;
 }
 
 /** A command's reported step, as words after its name ("Lock: done"). */
@@ -184,7 +189,8 @@ export function eventDetail(
       if (!r) return raw;
       const status = r.status.toLowerCase();
       const step = STEP_WORDS[status] ?? status;
-      const c = commands?.find((x) => String(x.id) === r.id);
+      // After a database restore a new command can have an earlier one's id: the creation time tells them apart.
+      const c = commands?.find((x) => String(x.id) === r.id && (!r.createdAt || String(x.createdAt) === r.createdAt));
       if (!c) return `Command #${r.id}: ${step}`;
       // The history holds the command's last result: its detail belongs to this event only when this is that step.
       const more = c.status === status ? commandDetail(c) : c.subject || undefined;

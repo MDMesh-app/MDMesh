@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { cx } from './cx';
+import { revealAndFocus } from './scrollToProblem';
 import { useKeepCurrentInView, useOverflowFade } from './useOverflowFade';
 import './SectionNav.css';
 
@@ -99,8 +100,9 @@ function usePinnedSection(ids: ReadonlyArray<string>): [string | null, (id: stri
 }
 
 /**
- * Section side-nav (configuration editor, Settings): nav-item-height rows; the current one a fill with the 500 ink
- * label and `aria-current="location"`. Real `href="#id"` anchors. Narrow screens: a scrollable row.
+ * Section side-nav (configuration editor, Settings): a quiet rail, the current item marked by an ink bar on its left
+ * edge, ink text at 500 and `aria-current="location"`. Real `href="#id"` anchors. Narrow screens: a scrollable line
+ * menu, the current item underlined.
  * The current item follows the scroll position, except that a section jumped to stays current until the user
  * scrolls by hand.
  */
@@ -115,12 +117,10 @@ export function SectionNav({ items, activeId, spyOffset, className, ...aria }: S
     if (!el) return;
     e.preventDefault();
     setPinned(id);
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
     history.replaceState(history.state, '', `#${id}`);
     // Move focus to the section so keyboard users continue from there.
     if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
-    el.focus({ preventScroll: true });
+    revealAndFocus(el, 'start');
   };
 
   // Phones (a row that scrolls sideways): keep the current section's item in view as the page scrolls.
@@ -154,23 +154,25 @@ export function SectionNav({ items, activeId, spyOffset, className, ...aria }: S
 }
 
 /**
- * Two-column layout for SectionNav pages: nav (180-240px) beside the content; stacks under 900px.
+ * Two-column layout for SectionNav pages: a 160px rail on the side nav's edge beside the content; under 900px, a line
+ * menu over it.
  * `contentMax` caps the content column (px); a page may instead cap it from its CSS (Settings: --prose-max).
+ * Above 900px the columns never wrap: the content takes what the rail leaves.
  */
 export function SectionLayout({
   nav,
   children,
   contentMax,
-  contentBasis = 600,
   className,
 }: {
   nav: ReactNode;
   children: ReactNode;
   contentMax?: number;
+  /** @deprecated Has no effect: the columns no longer wrap on a wide screen. Kept so callers that pass it compile. */
   contentBasis?: number;
   className?: string;
 }) {
-  const style = { '--v2-sec-max': contentMax ? `${contentMax}px` : 'none', '--v2-sec-basis': `${contentBasis}px` } as CSSProperties;
+  const style = { '--v2-sec-max': contentMax ? `${contentMax}px` : 'none' } as CSSProperties;
   return (
     <div className={cx('v2-seclayout', className)} style={style}>
       <div className="v2-seclayout__nav">{nav}</div>

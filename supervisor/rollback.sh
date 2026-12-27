@@ -85,8 +85,9 @@ fi
 # UPDATED_TO, so the check above refuses it all the same.
 rm -f "$BACKUP_DIR/latest"
 
-if ! dc up -d --no-deps server caddy; then
-  errln "could not start the old server (see the log above); .env names the old versions and the database is restored: run 'docker compose up -d server caddy' in the install directory."
+# The pull's limit: the old images may have been pruned since, and `up` then pulls them.
+if ! dc_within "$UPD_PULL_LIMIT" up -d --no-deps server caddy; then
+  errln "could not start the old server (${DC_LATE:+it did not start within ${DC_LATE}s; }see the log above); .env names the old versions and the database is restored: run 'docker compose up -d server caddy' in the install directory."
   phase failed
   exit 1
 fi

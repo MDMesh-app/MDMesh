@@ -28,6 +28,11 @@ describe('loneButtonItem', () => {
     expect(loneButtonItem([edit, 'separator', del] satisfies MenuEntry[])).toBeNull();
     expect(loneButtonItem([])).toBeNull();
   });
+
+  it('keeps a lone entry that can’t run now in the menu, where its reason shows', () => {
+    const edit = { key: 'edit', label: 'Edit', reason: 'Only its owner edits it', onSelect: noop };
+    expect(loneButtonItem([edit])).toBeNull();
+  });
 });
 
 /** A list whose rows' Delete is confirmed (or cancelled) later, like a dialog's. */
@@ -209,6 +214,14 @@ describe('focusPlace', () => {
     $('a-more').remove();
     focusPlace(place);
     expect(document.activeElement).toBe($('a-link'));
+  });
+
+  it('passes over an opener its dialog’s action switched off (Return to kiosk while the device enters it), to the page', () => {
+    const $ = dom('<main id="v2-main" tabindex="-1"><button id="return">Return to kiosk</button></main>');
+    const place = placeOf($('return'));
+    $('return').setAttribute('disabled', '');
+    focusPlace(place);
+    expect(document.activeElement).toBe($('v2-main'));
   });
 
   it('skips hidden inputs', () => {

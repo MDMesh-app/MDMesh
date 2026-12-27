@@ -66,6 +66,59 @@ class CommandDispatcherTest {
         assertEquals(CommandStatus.EXPIRED, result.status)
     }
 
+    @Test
+    fun `non-expired ISO-8601 issuedAt dispatches normally`() = runTest {
+        val dispatcher = CommandDispatcher(
+            handlers = listOf(EchoHandler("device.lock")),
+            nowEpochSeconds = { 1_704_067_230L }, // 30s after 2024-01-01T00:00:00Z
+        )
+
+        val result = dispatcher.dispatch(
+            envelope("device.lock", ttlSeconds = 60, issuedAt = "2024-01-01T00:00:00Z"),
+        )
+
+        assertEquals(CommandStatus.DONE, result.status)
+    }
+
+    @Test
+    fun `legacy numeric epoch-millis issuedAt is honored for expiry`() = runTest {
+        val issuedMs = "1704067200000" // 2024-01-01T00:00:00Z
+        val fresh = CommandDispatcher(
+            handlers = listOf(EchoHandler("device.lock")),
+            nowEpochSeconds = { 1_704_067_260L }, // exactly ttl (60s) -> not expired
+        )
+        val stale = CommandDispatcher(
+            handlers = listOf(EchoHandler("device.lock")),
+            nowEpochSeconds = { 1_704_067_261L }, // 61s > 60s -> expired
+        )
+
+        assertEquals(
+            CommandStatus.DONE,
+            fresh.dispatch(envelope("device.lock", ttlSeconds = 60, issuedAt = issuedMs)).status,
+        )
+        assertEquals(
+            CommandStatus.EXPIRED,
+            stale.dispatch(envelope("device.lock", ttlSeconds = 60, issuedAt = issuedMs)).status,
+        )
+    }
+
+    @Test
+    fun `malformed issuedAt fails open without throwing`() = runTest {
+        val dispatcher = CommandDispatcher(
+            handlers = listOf(EchoHandler("device.lock")),
+            nowEpochSeconds = { 10_000_000_000L },
+        )
+
+        assertEquals(
+            CommandStatus.DONE,
+            dispatcher.dispatch(envelope("device.lock", ttlSeconds = 60, issuedAt = "not-a-date").copy(commandId = "m1")).status,
+        )
+        assertEquals(
+            CommandStatus.DONE,
+            dispatcher.dispatch(envelope("device.lock", ttlSeconds = 60, issuedAt = "   ").copy(commandId = "m2")).status,
+        )
+    }
+
     /** #222: only the configuration and another wipe run after an accepted wipe; the rest is reported not run. */
     @Test
     fun `runs no other command after a wipe is accepted and reports it not run, not failed`() = runTest {

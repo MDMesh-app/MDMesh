@@ -865,20 +865,98 @@ function CommandDetail({ text }: { text: string }) {
   );
 }
 
+/**
+ * Safe zero-secret command types that can be re-sent from command history without needing the original payload.
+ * Never include secret- or input-bearing types (passcodeReset, kiosk.enter, alert, lockscreenMessage, app.install).
+ */
+export const RESENDABLE_TYPES: ReadonlySet<string> = new Set([
+  'device.lock',
+  'device.ring',
+  'device.ringStop',
+  'device.reboot',
+  'apps.scan',
+]);
+
+/** Maps each template-backed resendable command type to its ACTION_TEMPLATES key so confirmations stay intact. */
+export const RESEND_TEMPLATE_KEY: Readonly<Record<string, string>> = {
+  'device.lock': 'lock',
+  'device.ring': 'ring',
+  'device.ringStop': 'ring-stop',
+  'device.reboot': 'reboot',
+};
+
+const commandActionMessages = defineMessages<{
+  cancel: NoMessageValues;
+  resend: NoMessageValues;
+  retryApply: NoMessageValues;
+  actions: NoMessageValues;
+  expiresIn: { remaining: string };
+  expiresUnderMinute: NoMessageValues;
+  expiringSoon: NoMessageValues;
+}>({
+  cancel: { id: 'device.commands.cancel', defaultMessage: 'Cancel' },
+  resend: { id: 'device.commands.resend', defaultMessage: 'Re-send' },
+  retryApply: { id: 'device.commands.retryApply', defaultMessage: 'Retry apply' },
+  actions: { id: 'device.commands.actions', defaultMessage: 'Actions' },
+  expiresIn: { id: 'device.commands.expiresIn', defaultMessage: 'Expires in {remaining}' },
+  expiresUnderMinute: { id: 'device.commands.expiresUnderMinute', defaultMessage: 'Expires in <1m' },
+  expiringSoon: { id: 'device.commands.expiringSoon', defaultMessage: 'Expiring soon' },
+});
+
+function formatExpiresIn(intl: IntlShape, expiresAt: number, now: number): string {
+  const diff = expiresAt - now;
+  if (diff <= 0) return intl.formatMessage(commandActionMessages.expiringSoon);
+  if (diff < 60_000) return intl.formatMessage(commandActionMessages.expiresUnderMinute);
+  const totalMin = Math.ceil(diff / 60_000);
+  const days = Math.floor(totalMin / 1440);
+  const hours = Math.floor((totalMin % 1440) / 60);
+  const mins = totalMin % 60;
+  let remaining: string;
+  if (days > 0) remaining = hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+  else if (hours > 0) remaining = mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  else remaining = `${mins}m`;
+  return intl.formatMessage(commandActionMessages.expiresIn, { remaining });
+}
+
 export function CommandsCard({
   title,
   items,
   now,
   loaded,
+  onCancel,
+  onResend,
+  onRetry,
 }: {
   title: string;
   items: CommandHistoryItem[];
   now: number;
   loaded: boolean;
+  onCancel?: (cmd: CommandHistoryItem) => Promise<void>;
+  onResend?: (cmd: CommandHistoryItem) => void;
+  onRetry?: () => void;
 }) {
   const titleId = useId();
   const intl = useIntl();
-    const columns: Column<CommandHistoryItem>[] = [
+  const [cancelling, setCancelling] = useState<ReadonlySet<string>>(() => new Set());
+
+  async function handleCancel(cmd: CommandHistoryItem) {
+    if (!onCancel) return;
+    const key = String(cmd.id);
+    if (cancelling.has(key)) return;
+    setCancelling((prev) => new Set(prev).add(key));
+    try {
+      await onCancel(cmd);
+    } finally {
+      setCancelling((prev) => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
+    }
+  }
+
+  const hasActions = Boolean(onCancel || onResend || onRetry);
+  const columns: Column<CommandHistoryItem>[] = [
     {
       key: 'command',
       header: 'Command',
@@ -907,7 +985,20 @@ export function CommandsCard({
       shrink: true,
       cell: (c) => {
         const st = commandStatus(c.status);
-        return <StatusPill status={st.kind} label={st.label} dot={false} />;
+        const expiry =
+          c.status === 'pending' && typeof c.expiresAt === 'number' && Number.isFinite(c.expiresAt)
+            ? formatExpiresIn(intl, c.expiresAt, now)
+            : null;
+        return (
+          <span className="v2-device-cmds__status">
+            <StatusPill status={st.kind} label={st.label} dot={false} />
+            {expiry && c.expiresAt != null ? (
+              <span className="v2-device-cmds__expiry" title={fmtDateTime(c.expiresAt)}>
+                {expiry}
+              </span>
+            ) : null}
+          </span>
+        );
       },
     },
     {
@@ -927,6 +1018,45 @@ export function CommandsCard({
         );
       },
     },
+    ...(hasActions
+      ? [
+          {
+            key: 'actions',
+            header: intl.formatMessage(commandActionMessages.actions),
+            headerHidden: true,
+            shrink: true,
+            align: 'right' as const,
+            className: 'v2-device-cmds__actions',
+            cell: (c: CommandHistoryItem) => {
+              if (c.status === 'pending' && onCancel) {
+                const pendingCancel = cancelling.has(String(c.id));
+                return (
+                  <LinkButton disabled={pendingCancel} onClick={() => void handleCancel(c)}>
+                    {intl.formatMessage(commandActionMessages.cancel)}
+                  </LinkButton>
+                );
+              }
+              if (c.status === 'failed' || c.status === 'expired') {
+                if (RESENDABLE_TYPES.has(c.type) && onResend) {
+                  return (
+                    <LinkButton onClick={() => onResend(c)}>
+                      {intl.formatMessage(commandActionMessages.resend)}
+                    </LinkButton>
+                  );
+                }
+                if (c.type === 'config.apply' && onRetry) {
+                  return (
+                    <LinkButton onClick={onRetry}>
+                      {intl.formatMessage(commandActionMessages.retryApply)}
+                    </LinkButton>
+                  );
+                }
+              }
+              return null;
+            },
+          },
+        ]
+      : []),
   ];
   return (
     <Card padding="list" clip aria-labelledby={titleId} className="v2-device-cmds">

@@ -173,6 +173,21 @@ public class AgentDeviceAccessTest {
             @Override public List listEvents(String n, long s, int l) { return new ArrayList<>(); }
             @Override public List<AgentCommand> listHistory(String n, long s, int l) { return history; }
             @Override public List listLocations(String n, long s, int l) { return new ArrayList<>(); }
+            @Override public AgentCommand findByDeviceAndId(String n, Integer id) {
+                for (AgentCommand c : history) {
+                    if (n.equals(c.getDeviceNumber()) && id != null && id.equals(c.getId())) return c;
+                }
+                return null;
+            }
+            @Override public boolean failPending(String n, Integer id, String reason, Long completedAt) {
+                AgentCommand c = findByDeviceAndId(n, id);
+                if (c == null || !"pending".equals(c.getStatus())) return false;
+                c.setStatus("failed");
+                c.setDetail(reason);
+                c.setCompletedAt(completedAt);
+                sideEffects.add("cancel " + n + " " + id);
+                return true;
+            }
             @Override public String getDeviceCapabilities(String n) { return deviceCapabilities; }
             @Override public AgentCommand findLatestOfType(String n, String t) { return latestConfigCommand; }
             @Override public List<Device> listEnrolledSince(int customerId, int userId, boolean superAdmin, long since,
@@ -1341,5 +1356,96 @@ public class AgentDeviceAccessTest {
         Response r = resource.getConfigStatus(VISIBLE);
         assertEquals(Response.ResponseStatus.OK, r.getStatus());
         return (com.hmdm.rest.json.agent.ConfigStatusView) r.getData();
+    }
+
+    private AgentCommand storedCommand(String deviceNumber, int id, String type, String status) {
+        AgentCommand c = new AgentCommand();
+        c.setId(id);
+        c.setDeviceNumber(deviceNumber);
+        c.setType(type);
+        c.setStatus(status);
+        c.setCreatedAt(1_700_000_000_000L);
+        return c;
+    }
+
+    @Test
+    public void cancelCommandCancelsPendingWithoutEmbeddingActorLoginInDetail() {
+        User u = Fakes.user(9, CUSTOMER, "edit_devices", "devices");
+        u.setLogin("ops-alice");
+        login(u);
+        AgentCommand cmd = storedCommand(VISIBLE, 101, "device.reboot", "pending");
+        history.add(cmd);
+
+        Response r = resource.cancelCommand(VISIBLE, 101);
+        assertEquals(Response.ResponseStatus.OK, r.getStatus());
+        com.hmdm.rest.json.agent.CommandHistoryView view =
+                (com.hmdm.rest.json.agent.CommandHistoryView) r.getData();
+        assertEquals(Integer.valueOf(101), view.getId());
+        assertEquals("failed", view.getStatus());
+        assertEquals(AgentAdminResource.CANCELLED_BY_OPERATOR, view.getDetail());
+        assertFalse(view.getDetail(), view.getDetail().contains("ops-alice"));
+        assertNull(view.getExpiresAt());
+        assertEquals(Collections.singletonList("cancel " + VISIBLE + " 101"), sideEffects);
+    }
+
+    @Test
+    public void cancelCommandReturnsNotFoundForMissingOrInvalidCommand() {
+        Response missing = resource.cancelCommand(VISIBLE, 999);
+        assertEquals(Response.ResponseStatus.ERROR, missing.getStatus());
+        assertEquals("error.agent.command.notFound", missing.getMessage());
+
+        Response nonPositive = resource.cancelCommand(VISIBLE, 0);
+        assertEquals(Response.ResponseStatus.ERROR, nonPositive.getStatus());
+        assertEquals("error.agent.command.notFound", nonPositive.getMessage());
+
+        Response nullId = resource.cancelCommand(VISIBLE, null);
+        assertEquals(Response.ResponseStatus.ERROR, nullId.getStatus());
+        assertEquals("error.agent.command.notFound", nullId.getMessage());
+        assertTrue(sideEffects.isEmpty());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void cancelCommandReturnsNotPendingWithCurrentStatus() {
+        for (String status : Arrays.asList("delivered", "accepted", "done", "failed", "expired")) {
+            history.clear();
+            history.add(storedCommand(VISIBLE, 202, "device.lock", status));
+            Response r = resource.cancelCommand(VISIBLE, 202);
+            assertEquals("status " + status, Response.ResponseStatus.ERROR, r.getStatus());
+            assertEquals("status " + status, "error.agent.command.notPending", r.getMessage());
+            Map<String, Object> data = (Map<String, Object>) r.getData();
+            assertEquals(status, data.get("status"));
+        }
+        assertTrue(sideEffects.isEmpty());
+    }
+
+    @Test
+    public void cancelCommandEnforcesEditPermissionDeviceAccessAndExistence() {
+        history.add(storedCommand(VISIBLE, 301, "device.lock", "pending"));
+        history.add(storedCommand(HIDDEN, 302, "device.lock", "pending"));
+
+        // Missing edit_devices permission.
+        login(Fakes.user(9, CUSTOMER, "devices"));
+        Response deniedPerm = resource.cancelCommand(VISIBLE, 301);
+        assertEquals(Response.ResponseStatus.ERROR, deniedPerm.getStatus());
+        assertEquals("error.permission.denied", deniedPerm.getMessage());
+
+        // User with edit_devices but device is outside their group.
+        login(false);
+        Response deniedGroup = resource.cancelCommand(HIDDEN, 302);
+        assertEquals(Response.ResponseStatus.ERROR, deniedGroup.getStatus());
+        assertEquals("error.permission.denied", deniedGroup.getMessage());
+
+        // Unknown device.
+        Response unknown = resource.cancelCommand("NO-SUCH-DEVICE", 301);
+        assertEquals(Response.ResponseStatus.ERROR, unknown.getStatus());
+        assertEquals("error.agent.device.unknown", unknown.getMessage());
+        assertTrue(sideEffects.isEmpty());
+
+        // Accessible wiped device still allows cancelling a leftover pending command.
+        devices.get(VISIBLE).setWipedAt(1_700_000_000_000L);
+        Response wipedCancel = resource.cancelCommand(VISIBLE, 301);
+        assertEquals(Response.ResponseStatus.OK, wipedCancel.getStatus());
+        assertEquals("failed", ((com.hmdm.rest.json.agent.CommandHistoryView) wipedCancel.getData()).getStatus());
     }
 }

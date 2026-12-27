@@ -390,12 +390,18 @@ export function ActivityTab({
   commands,
   commandsLoaded,
   now,
+  onCancel,
+  onResend,
+  onRetry,
 }: {
   events: DeviceEvent[];
   eventsLoaded: boolean;
   commands: CommandHistoryItem[];
   commandsLoaded: boolean;
   now: number;
+  onCancel?: (cmd: CommandHistoryItem) => Promise<void>;
+  onResend?: (cmd: CommandHistoryItem) => void;
+  onRetry?: () => void;
 }) {
   const intl = useIntl();
   const titleId = useId();
@@ -434,7 +440,15 @@ export function ActivityTab({
           </div>
         )}
       </Card>
-      <CommandsCard title="Commands" items={commands} now={now} loaded={commandsLoaded} />
+      <CommandsCard
+        title="Commands"
+        items={commands}
+        now={now}
+        loaded={commandsLoaded}
+        onCancel={onCancel}
+        onResend={onResend}
+        onRetry={onRetry}
+      />
     </>
   );
 }

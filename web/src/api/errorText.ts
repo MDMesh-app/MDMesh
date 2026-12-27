@@ -41,6 +41,14 @@ const common = defineMessages({
     id: 'api.error.commandInvalid',
     defaultMessage: 'The command was incomplete, so it wasn’t queued. Reload the page and try again.',
   },
+  'error.agent.command.notFound': {
+    id: 'api.error.commandNotFound',
+    defaultMessage: 'The server no longer has this command.',
+  },
+  'error.agent.command.notPending': {
+    id: 'api.error.commandNotPending',
+    defaultMessage: 'This command is no longer pending — it was already delivered or finished.',
+  },
   'error.agent.sync.invalidMode': {
     id: 'api.error.syncInvalidMode',
     defaultMessage: 'The sync mode isn’t recognized. Reload the page and try again.',

@@ -352,6 +352,8 @@ export interface DeviceState {
 export interface CommandHistoryItem {
   id: number | string; type: string; status: string;
   detail?: string | null; createdAt?: number; deliveredAt?: number; completedAt?: number;
+  /** When a pending command expires (epoch ms); absent once delivered or ended, and on older servers. */
+  expiresAt?: number;
   /** Server-derived package name for app.install / app.uninstall; absent otherwise. Payloads are never returned. */
   subject?: string | null;
   /** A `kiosk.enter` sent as Return to configured kiosk (the server builds it from the configuration). */
@@ -370,6 +372,19 @@ export async function listCommandHistory(
 ): Promise<CommandHistoryItem[]> {
   return apiClient.get<CommandHistoryItem[]>(
     `/private/agent/v1/devices/${deviceId}/commands?since=${since}`,
+    signal,
+  );
+}
+
+/** Cancel a pending command before the device claims it. */
+export async function cancelCommand(
+  deviceId: number | string,
+  commandId: number | string,
+  signal?: AbortSignal,
+): Promise<CommandHistoryItem> {
+  return apiClient.post<CommandHistoryItem>(
+    `/private/agent/v1/devices/${deviceId}/commands/${commandId}/cancel`,
+    {},
     signal,
   );
 }

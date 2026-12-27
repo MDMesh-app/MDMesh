@@ -545,7 +545,8 @@ public class AgentResource {
         // expires held back by the gate says which capability it waited for.
         Set<String> deviceTokens = AgentCapabilityTokens.flatten(
                 capsJson != null ? capsJson : commandDAO.getDeviceCapabilities(deviceNumber));
-        commandDAO.expireStale(deviceNumber, 60L * 60L * 1000L, 6L * 60L * 60L * 1000L, deviceTokens);
+        commandDAO.expireStale(deviceNumber, AgentCommandDAO.DEFAULT_PENDING_TTL_MS,
+                AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS, deviceTokens);
         long now = System.currentTimeMillis();
 
         String configAgentVersion = null;
@@ -905,7 +906,7 @@ public class AgentResource {
         wire.setType(stored.getType());
         wire.setRequiresCapability(stored.getRequiresCapability());
         if (stored.getCreatedAt() != null) {
-            wire.setIssuedAt(String.valueOf(stored.getCreatedAt()));
+            wire.setIssuedAt(java.time.Instant.ofEpochMilli(stored.getCreatedAt()).toString());
         }
         wire.setPayload(parsePayload(stored.getPayload()));
         return wire;

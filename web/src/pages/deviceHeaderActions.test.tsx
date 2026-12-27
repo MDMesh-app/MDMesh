@@ -1,6 +1,5 @@
-// The device header is a shortcut to the Control tab, not a copy of it: Sync now and Lock as buttons, a "…" menu of
-// Ring and Reboot that ends with "All actions", which opens the Control tab at Remote actions. Rendered through the
-// real routes, against a stubbed API.
+// The device header keeps the two primary quick actions (Sync now and Lock); the Control tab owns the full set of
+// Remote actions (Ring, Reboot, Kiosk, etc.). Rendered through the real routes, against a stubbed API.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
@@ -24,64 +23,15 @@ function api(path: string, init?: RequestInit): unknown {
 afterEach(() => vi.restoreAllMocks());
 
 describe('device header actions', () => {
-  it('keeps Sync now and Lock as buttons; its menu is Ring, Reboot, then All actions', async () => {
+  it('keeps Sync now and Lock as buttons without a redundant More actions menu', async () => {
     stubApi(api);
-    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1' });
     const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
-    // By name: Sync now's text holds its hidden progress labels too.
-    expect(bar.getAllByRole('button')).toEqual(['Sync now', 'Lock', 'More actions'].map((name) => bar.getByRole('button', { name })));
-    fireEvent.click(bar.getByRole('button', { name: 'More actions' }));
-    const menu = within(await screen.findByRole('menu'));
-    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Ring', 'Reboot', 'All actions →']);
-
-    fireEvent.click(menu.getByRole('menuitem', { name: /All actions/ }));
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Control/ }).getAttribute('aria-selected')).toBe('true'), LOAD);
+    expect(bar.getAllByRole('button')).toEqual(['Sync now', 'Lock'].map((name) => bar.getByRole('button', { name })));
     const card = await screen.findByRole('region', { name: 'Remote actions' }, LOAD);
-    await waitFor(() => expect(document.activeElement).toBe(card), LOAD);
     // Lock is the header's: Remote actions doesn't offer it a second time.
     expect(within(card).getByRole('button', { name: 'Reboot' })).toBeTruthy();
     expect(within(card).queryByRole('button', { name: 'Lock' })).toBeNull();
-    await settled();
-  });
-
-  it('without the Remote actions card, All actions leaves focus on the Control tab, not on the page', async () => {
-    stubApi(api);
-    const byId = document.getElementById.bind(document);
-    vi.spyOn(document, 'getElementById').mockImplementation((id) => (id === 'v2-device-remote-actions' ? null : byId(id)));
-    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
-    const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
-    fireEvent.click(bar.getByRole('button', { name: 'More actions' }));
-    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /All actions/ }));
-    const tab = screen.getByRole('tab', { name: /Control/ });
-    await waitFor(() => expect(document.activeElement).toBe(tab), LOAD);
-    await settled();
-  });
-
-  it('while a command is sending, keeps All actions (navigation) and waits only the commands', async () => {
-    const fetch = stubApi(api);
-    const base = fetch.getMockImplementation()!;
-    let answer = () => {};
-    const held = new Promise<void>((r) => (answer = r));
-    fetch.mockImplementation(async (input, init) => {
-      if (String(input).endsWith('/sync') && init?.method === 'POST') await held;
-      return base(input, init);
-    });
-    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
-    const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
-    fireEvent.click(bar.getByRole('button', { name: 'Sync now' }));
-    // Sync now shows its request in flight and keeps focus (pending, not disabled).
-    await waitFor(() => expect(bar.getByRole('button', { name: 'Sending' }).getAttribute('aria-disabled')).toBe('true'), LOAD);
-    fireEvent.click(bar.getByRole('button', { name: 'More actions' }));
-    const menu = within(await screen.findByRole('menu'));
-    const disabled = Object.fromEntries(
-      menu.getAllByRole('menuitem').map((m) => [m.textContent, m.getAttribute('aria-disabled') === 'true']),
-    );
-    expect(disabled).toEqual({ Ring: true, Reboot: true, 'All actions →': false });
-    fireEvent.click(menu.getByRole('menuitem', { name: /All actions/ }));
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Control/ }).getAttribute('aria-selected')).toBe('true'), LOAD);
-    // The sync answers: Sync now is back, and nothing is left loading.
-    answer();
-    await waitFor(() => expect(usable(screen.getByRole('button', { name: 'Sync now' }))).toBe(true), LOAD);
     await settled();
   });
 
@@ -94,11 +44,11 @@ describe('device header actions', () => {
       if (String(input).endsWith('/commands') && init?.method === 'POST') await held;
       return base(input, init);
     });
-    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1' });
     const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
-    await waitFor(() => expect(usable(bar.getByRole('button', { name: 'More actions' }))).toBe(true), LOAD);
-    fireEvent.click(bar.getByRole('button', { name: 'More actions' }));
-    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Ring' }));
+    const card = await screen.findByRole('region', { name: 'Remote actions' }, LOAD);
+    await waitFor(() => expect(usable(within(card).getByRole('button', { name: 'Ring' }))).toBe(true), LOAD);
+    fireEvent.click(within(card).getByRole('button', { name: 'Ring' }));
     await waitFor(() => expect(bar.getByRole('button', { name: 'Sync now' }).getAttribute('aria-disabled')).toBe('true'), LOAD);
     answer();
     await waitFor(() => expect(usable(bar.getByRole('button', { name: 'Sync now' }))).toBe(true), LOAD);

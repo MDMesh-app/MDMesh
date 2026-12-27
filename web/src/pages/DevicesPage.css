@@ -145,18 +145,6 @@
   flex: 1 1 auto;
 }
 
-/* ---- Stage wrapper: anchors the Device Inspector drawer cleanly to the table or card grid bounds ---- */
-.v2 .v2-devices-stage {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--grid-gap);
-  min-width: 0;
-}
-.v2 .v2-devices-stage.is-inspecting {
-  min-height: var(--inspector-min-h);
-}
-
 /* ---- toolbar: search (≤ 320), status, Filter, spacer, view switch. One row from 1024px up. ---- */
 .v2 .v2-devices-toolbar {
   display: flex;
@@ -219,6 +207,9 @@
 /* Status takes a fixed share of the table and its reason wraps inside it, instead of the reason sizing the column. */
 .v2 .v2-devices-status {
   width: 30%;
+}
+.v2 .v2-inspect-stage.is-open .v2-devices-status {
+  width: 22%;
 }
 .v2 .v2-devices-seen {
   color: var(--text-2);

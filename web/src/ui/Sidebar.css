@@ -92,7 +92,7 @@
   background: transparent;
   color: var(--text-2);
   font-weight: var(--weight-regular);
-  transition-property: background-color, color, box-shadow, transform;
+  transition-property: background-color, color, box-shadow;
   transition-duration: var(--dur-micro);
   transition-timing-function: var(--ease);
 }
@@ -243,9 +243,7 @@
   background: var(--fill);
   color: var(--ink);
   font-weight: var(--weight-medium);
-  transition:
-    background-color var(--dur-micro) var(--ease),
-    transform var(--dur-press) var(--ease);
+  transition: background-color var(--dur-micro) var(--ease);
 }
 @media (hover: hover) {
   .v2 .v2-updcard:hover .v2-updcard__action {

@@ -30,6 +30,7 @@ import {
   EmptyState,
   ErrorState,
   FleetSummary,
+  InspectorStage,
   NumberedSteps,
   Grid,
   GridCell,
@@ -44,6 +45,7 @@ import {
   Skeleton,
   SkeletonRows,
   deriveDeviceKind,
+  useStickyValue,
   type AttentionItem,
   type BarSegment,
   type StatNote,
@@ -121,6 +123,7 @@ export function OverviewPage() {
     () => (inspectedId == null ? null : devices.find((d) => d.id === inspectedId) ?? null),
     [inspectedId, devices],
   );
+  const shownInspected = useStickyValue(inspectedDevice);
   const configList = useMemo(
     () =>
       Object.values(data.configurations).sort((a, b) =>
@@ -153,6 +156,11 @@ export function OverviewPage() {
         })
         .sort((a, b) => Number(!!issues[b.id]) - Number(!!issues[a.id]) || (a.lastUpdate ?? 0) - (b.lastUpdate ?? 0)),
     [devices, issues, now],
+  );
+
+  const inspectedIndex = useMemo(
+    () => (inspectedId == null ? -1 : needsAttention.findIndex((d) => d.id === inspectedId)),
+    [inspectedId, needsAttention],
   );
 
   // The first load failed: nothing is known, so the cards say so instead of showing an empty fleet.
@@ -197,6 +205,7 @@ export function OverviewPage() {
         onShow={release}
         hasDevices={devices.length > 0}
         allWiped={devices.length > 0 && counts.wiped === devices.length}
+        activeId={inspectedId}
         onInspect={(d) => setInspectedId(d.id)}
       />
     ),
@@ -282,77 +291,100 @@ export function OverviewPage() {
         </Card>
       ) : null}
 
-      {/* The 12-column page grid: the fleet and its stats as one even row, then the cards in two columns (8 and 4,
-          ext/hosts/OverviewCards), so card edges line up down the page. */}
-      {firstRun ? null : (
-        <Grid stretch>
-          <GridCell span={8}>
-            <FleetSummary
-              headingId="v2-ov-fleet"
-              loading={firstLoad}
-              total={unknown ? null : data.total}
-              caption={
-                <>
-                  {plural(data.total, 'device enrolled', 'devices enrolled')}
-                  {data.total > devices.length && devices.length > 0 ? (
-                    <>
-                      {' '}
-                      · status of the first <Num>{devices.length}</Num>
-                    </>
-                  ) : null}
-                  {/* Beside the total, not in the bar and legend: a wiped device is enrolled but no longer reports. */}
-                  {counts.wiped > 0 ? (
-                    <>
-                      {' · '}
-                      <Link to={`${paths.devices}?status=wiped`}>
-                        <Num>{counts.wiped}</Num> wiped
-                      </Link>
-                    </>
-                  ) : null}
-                </>
-              }
-              legend={[
-                { key: 'online', label: 'Online', count: claimed(counts.online), atLeast, tone: 'ok', to: `${paths.devices}?status=online` },
-                {
-                  key: 'attention',
-                  label: 'Needs attention',
-                  count: claimed(counts.attention),
-                  atLeast,
-                  tone: 'warn',
-                  to: `${paths.devices}?status=attention`,
-                },
-                { key: 'offline', label: 'Offline', count: counts.offline, tone: 'idle', to: `${paths.devices}?status=offline` },
-              ]}
-            />
-          </GridCell>
-          <GridCell span={4}>
-            <Card aria-label="Fleet status" className="v2-ov-stats">
-              <StatGrid>
-                <OverviewStats />
-              </StatGrid>
-            </Card>
-          </GridCell>
-        </Grid>
-      )}
-      <OverviewRows />
-      <DeviceInspectorDrawer
-        device={inspectedDevice}
-        configurations={configList}
-        configName={
-          inspectedDevice?.configurationId != null
-            ? data.configurations[String(inspectedDevice.configurationId)]?.name
-            : undefined
+      {/* The 12-column page grid + docked push-in inspector aligned with the top Fleet / Configuration-in-sync row. */}
+      <InspectorStage
+        open={inspectedDevice !== null}
+        inspector={
+          <DeviceInspectorDrawer
+            placement="docked"
+            open={inspectedDevice !== null}
+            device={shownInspected}
+            configurations={configList}
+            configName={
+              shownInspected?.configurationId != null
+                ? data.configurations[String(shownInspected.configurationId)]?.name
+                : undefined
+            }
+            presence={shownInspected ? bucketOf(shownInspected, issues, now) : undefined}
+            syncReason={
+              shownInspected && isOnline(shownInspected.lastUpdate, now) && issues[shownInspected.id]
+                ? reasonFor(issues[shownInspected.id]).text
+                : undefined
+            }
+            canEdit={canEnroll}
+            position={
+              inspectedIndex >= 0
+                ? {
+                    index: inspectedIndex,
+                    total: needsAttention.length,
+                    onPrev: () => {
+                      const prev = needsAttention[Math.max(0, inspectedIndex - 1)];
+                      if (prev) setInspectedId(prev.id);
+                    },
+                    onNext: () => {
+                      const next = needsAttention[Math.min(needsAttention.length - 1, inspectedIndex + 1)];
+                      if (next) setInspectedId(next.id);
+                    },
+                  }
+                : undefined
+            }
+            onClose={() => setInspectedId(null)}
+            onMutated={data.refresh}
+          />
         }
-        presence={inspectedDevice ? bucketOf(inspectedDevice, issues, now) : undefined}
-        syncReason={
-          inspectedDevice && isOnline(inspectedDevice.lastUpdate, now) && issues[inspectedDevice.id]
-            ? reasonFor(issues[inspectedDevice.id]).text
-            : undefined
-        }
-        canEdit={canEnroll}
-        onClose={() => setInspectedId(null)}
-        onMutated={data.refresh}
-      />
+      >
+        {firstRun ? null : (
+          <Grid stretch>
+            <GridCell span={8}>
+              <FleetSummary
+                headingId="v2-ov-fleet"
+                loading={firstLoad}
+                total={unknown ? null : data.total}
+                caption={
+                  <>
+                    {plural(data.total, 'device enrolled', 'devices enrolled')}
+                    {data.total > devices.length && devices.length > 0 ? (
+                      <>
+                        {' '}
+                        · status of the first <Num>{devices.length}</Num>
+                      </>
+                    ) : null}
+                    {/* Beside the total, not in the bar and legend: a wiped device is enrolled but no longer reports. */}
+                    {counts.wiped > 0 ? (
+                      <>
+                        {' · '}
+                        <Link to={`${paths.devices}?status=wiped`}>
+                          <Num>{counts.wiped}</Num> wiped
+                        </Link>
+                      </>
+                    ) : null}
+                  </>
+                }
+                legend={[
+                  { key: 'online', label: 'Online', count: claimed(counts.online), atLeast, tone: 'ok', to: `${paths.devices}?status=online` },
+                  {
+                    key: 'attention',
+                    label: 'Needs attention',
+                    count: claimed(counts.attention),
+                    atLeast,
+                    tone: 'warn',
+                    to: `${paths.devices}?status=attention`,
+                  },
+                  { key: 'offline', label: 'Offline', count: counts.offline, tone: 'idle', to: `${paths.devices}?status=offline` },
+                ]}
+              />
+            </GridCell>
+            <GridCell span={4}>
+              <Card aria-label="Fleet status" className="v2-ov-stats">
+                <StatGrid>
+                  <OverviewStats />
+                </StatGrid>
+              </Card>
+            </GridCell>
+          </Grid>
+        )}
+        <OverviewRows />
+      </InspectorStage>
     </CoreOverviewProvider>
   );
 }
@@ -496,6 +528,7 @@ function NeedsAttention({
   onShow,
   hasDevices,
   allWiped,
+  activeId,
   onInspect,
 }: {
   loading: boolean;
@@ -514,6 +547,7 @@ function NeedsAttention({
   hasDevices: boolean;
   /** Every enrolled device was wiped: none is online, so "All clear" would say the opposite. */
   allWiped: boolean;
+  activeId: number | null;
   onInspect: (d: DeviceView) => void;
 }) {
   const intl = useIntl();
@@ -523,6 +557,7 @@ function NeedsAttention({
 
   const listed = late ? rows.filter((d) => !isOnline(d.lastUpdate, now)) : rows;
   const shown = listed.slice(0, ATTENTION_ROWS);
+  const byId = new Map(shown.map((d) => [d.id, d]));
   const items: AttentionItem[] = shown.map((d) => {
     const issue = isOnline(d.lastUpdate, now) ? issues[d.id] : undefined;
     const r = reasonFor(issue);
@@ -546,12 +581,6 @@ function NeedsAttention({
         <ButtonLink size="sm" to={SETTINGS_ROLLOUT} aria-label={`Update agent: ${name}`}>
           Update agent
         </ButtonLink>
-      );
-    } else {
-      action = (
-        <Button size="sm" variant="ghost" aria-label={`Inspect ${name}`} onClick={() => onInspect(d)}>
-          Inspect
-        </Button>
       );
     }
     return {
@@ -612,7 +641,18 @@ function NeedsAttention({
               : 'Every device is online. Configuration sync was only partly checked.'}
       </EmptyState>
     );
-  else body = <AttentionList aria-label="Devices that need attention" items={items} />;
+  else
+    body = (
+      <AttentionList
+        aria-label="Devices that need attention"
+        items={items}
+        activeKey={activeId}
+        onRowClick={(it) => {
+          const d = byId.get(Number(it.key));
+          if (d) onInspect(d);
+        }}
+      />
+    );
 
   // What the list leaves out, on a line of its own: where the check's answer is offered when it comes late.
   let more: ReactNode = null;

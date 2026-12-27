@@ -159,6 +159,7 @@
   --text-input: 14px; /* text in a field: the UI size */
   --text-lead: 15px; /* emphasised values, empty-state titles */
   --text-title: 16px; /* card titles */
+  --text-device-name: 20px; /* device detail rail title: fits beside inline edit control */
   --text-page: 24px; /* page titles, stat values */
   --text-display: 32px; /* display numerals (fleet total) */
 
@@ -168,6 +169,7 @@
   --lh-input: 20px;
   --lh-lead: 22px;
   --lh-title: 24px;
+  --lh-device-name: 26px;
   --lh-page: 30px;
   --lh-display: 36px;
 
@@ -221,6 +223,8 @@
   /* ---- layout ---- */
   --sidebar-w: 240px;
   --drawer-w: 440px;
+  --drawer-dock-w: 400px;
+  --device-rail-w: 344px;
   --inspector-min-h: 480px;
   --palette-w: 580px;
   --palette-top: 13vh;
@@ -432,6 +436,9 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+html {
+  scrollbar-gutter: stable;
 }
 html,
 body,

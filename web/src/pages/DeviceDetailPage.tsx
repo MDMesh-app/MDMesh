@@ -32,7 +32,6 @@ import { listApplications, type Application } from '../api/applications';
 import { isUnreachable } from '../api/client';
 import { fmtCoords, fmtDateTime } from '../ui/format';
 import { cx } from '../ui/cx';
-import { revealAndFocus } from '../ui/scrollToProblem';
 import { paths } from '../routes';
 import {
   Breadcrumb,
@@ -44,12 +43,9 @@ import {
   Skeleton,
   SkeletonFacts,
   Tooltip,
-  IconControl,
   IconLock,
   IconPencil,
   IconCheck,
-  IconPower,
-  IconRing,
   IconSync,
   ButtonLink,
   EmptyState,
@@ -57,7 +53,6 @@ import {
   IconButton,
   Input,
   LinkButton,
-  Menu,
   StatusText,
   deriveDeviceKind,
   kindInputFromTelemetry,
@@ -68,7 +63,6 @@ import {
 import {
   ActionDialog,
   ConfigPanel,
-  REMOTE_ACTIONS_ID,
   RemoteActions,
   TEMPLATE,
   type KioskReturnOffer,
@@ -219,13 +213,13 @@ function DeviceName({
       {canRename ? (
         <IconButton
           ref={pencilRef}
-          size="md"
+          size="xs"
           className="v2-device-name__edit"
           label={named ? 'Rename device' : 'Add a name'}
           title={named ? 'Rename this device' : 'Add a name'}
           onClick={() => setEditing(true)}
         >
-          <IconPencil size={15} />
+          <IconPencil size={14} />
         </IconButton>
       ) : null}
     </div>
@@ -310,33 +304,6 @@ export function DeviceDetailPage() {
   const [library, setLibrary] = useState<Application[] | null>(null);
 
   const deviceTabs = useDeviceTabs();
-  // "All actions" in the header menu: the Control tab, scrolled to Remote actions, which takes focus. Once the tab is
-  // open (now, or after the tab change lands), and only for that request. Focus never drops to the page: without the
-  // card it goes to the Control tab, and without the tab (a role that can't see it) back to the menu's trigger.
-  const quickActionsRef = useRef<HTMLDivElement>(null);
-  const allActionsAsked = useRef(false);
-  const [allActionsAsk, setAllActionsAsk] = useState(0);
-  const menuTrigger = () => quickActionsRef.current?.querySelector<HTMLElement>('[aria-haspopup="menu"]');
-  const showAllActions = () => {
-    if (!deviceTabs.tabs.some((e) => e.contribution.id === 'control')) {
-      menuTrigger()?.focus();
-      return;
-    }
-    allActionsAsked.current = true;
-    deviceTabs.select('control');
-    setAllActionsAsk((n) => n + 1);
-  };
-  useEffect(() => {
-    if (!allActionsAsked.current || deviceTabs.active !== 'control') return;
-    allActionsAsked.current = false;
-    const card = document.getElementById(REMOTE_ACTIONS_ID);
-    if (card) {
-      revealAndFocus(card, 'start');
-      return;
-    }
-    const tab = document.querySelector<HTMLElement>('.v2-device-main [role="tab"][aria-selected="true"]');
-    (tab ?? menuTrigger())?.focus();
-  }, [allActionsAsk, deviceTabs.active]);
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<CommandTemplateExt | null>(null);
   const [kioskOpen, setKioskOpen] = useState(false);
@@ -1238,7 +1205,7 @@ export function DeviceDetailPage() {
             </span>
           </div>
           {canEdit ? (
-            <div ref={quickActionsRef} role="toolbar" aria-label="Quick actions" className="v2-device-id__actions">
+            <div role="toolbar" aria-label="Quick actions" className="v2-device-id__actions">
               <Button
                 variant="primary"
                 icon={sync.stage === 'checkedIn' ? <IconCheck /> : <IconSync />}
@@ -1270,43 +1237,6 @@ export function DeviceDetailPage() {
                     Lock
                   </Button>
                 </Tooltip>
-                {/* A shortcut to the Control tab, not a copy of it: the most used actions, then the way to the rest. */}
-                <Menu
-                  label="More actions"
-                  iconSize="md"
-                  iconFilled
-                  disabled={wiped}
-                  items={[
-                    // While a command is sending, only the commands wait: All actions is navigation.
-                    {
-                      key: 'ring',
-                      label: 'Ring',
-                      icon: <IconRing />,
-                      disabled: busy,
-                      onSelect: () => runAction(TEMPLATE.ring),
-                    },
-                    {
-                      key: 'reboot',
-                      label: 'Reboot',
-                      icon: <IconPower />,
-                      disabled: busy,
-                      onSelect: () => runAction(TEMPLATE.reboot),
-                    },
-                    'separator',
-                    {
-                      key: 'all',
-                      label: (
-                        <>
-                          All actions <span aria-hidden="true">→</span>
-                        </>
-                      ),
-                      textValue: 'All actions',
-                      icon: <IconControl />,
-                      movesFocus: true,
-                      onSelect: showAllActions,
-                    },
-                  ]}
-                />
               </div>
             </div>
           ) : null}

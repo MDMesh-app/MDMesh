@@ -1,21 +1,27 @@
 /* Device detail: a page header (identity, status, quick actions), then the tabs beside a facts rail. Page-local:
    every selector is .v2 .v2-device-… */
 
-/* ---- identity card: status line and glyph, name, number and model, quick actions ---- */
+/* ---- identity card: sleek horizontal rectangle (single-line status, inline rename, primary actions) ---- */
 .v2 .v2-device-id {
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 .v2 .v2-device-id__top {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-2);
+}
+.v2 .v2-device-id__tile {
+  width: var(--control-sm);
+  height: var(--control-sm);
 }
 .v2 .v2-device-presence {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 var(--space-2);
+  gap: 0 var(--space-1);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
   color: var(--secondary);
 }
 .v2 .v2-device-id__name {
@@ -24,7 +30,12 @@
   gap: var(--space-1);
 }
 .v2 .v2-device-id__sub {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
   color: var(--secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .v2 .v2-device-id__num {
   font-family: var(--font-mono);
@@ -65,18 +76,22 @@
 }
 .v2 .v2-device-name {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 .v2 .v2-device-name__h {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
-  font-size: var(--text-page);
-  line-height: var(--lh-page);
+  font-size: var(--text-device-name);
+  line-height: var(--lh-device-name);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--track-tight);
   overflow-wrap: anywhere;
+}
+.v2 .v2-device-name__edit {
+  flex: 0 0 auto;
 }
 .v2 .v2-device-rename {
   display: flex;
@@ -97,7 +112,7 @@
    facts: the document's order) below 960px. ---- */
 .v2 .v2-device-cols {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: var(--device-rail-w) minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   grid-template-areas:
     'id main'
@@ -797,13 +812,4 @@
   color: var(--secondary);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
-}
-
-/* The identity card's status: the presence over "checked in …" (no separator in a narrow column). */
-.v2 .v2-device-id .v2-device-presence {
-  flex-direction: column;
-  align-items: flex-start;
-}
-.v2 .v2-device-id .v2-device-presence > [aria-hidden='true'] {
-  display: none;
 }

@@ -43,21 +43,20 @@
 .v2 .v2-secnav::before {
   content: '';
   position: absolute;
-  top: 0;
+  top: var(--sec-y, 0);
   left: calc(var(--hairline) * -1);
   width: var(--indicator);
   height: var(--sec-h, 0);
   border-radius: var(--radius-full);
   background: var(--ink);
   opacity: 0;
-  transform: translate3d(0, var(--sec-y, 0), 0);
   pointer-events: none;
 }
 .v2 .v2-secnav[data-indicator]::before {
   opacity: 1;
 }
 .v2 .v2-secnav[data-indicator='ready']::before {
-  transition-property: transform, height, width, opacity;
+  transition-property: top, left, height, width, opacity;
   transition-duration: var(--dur-glide);
   transition-timing-function: var(--ease);
 }
@@ -148,11 +147,10 @@
   .v2 .v2-secnav::before {
     top: auto;
     bottom: 0;
-    left: 0;
+    left: var(--sec-x, 0);
     width: var(--sec-w, 0);
     height: var(--indicator);
     border-radius: 0;
-    transform: translate3d(var(--sec-x, 0), 0, 0);
   }
   .v2 .v2-secnav[data-indicator] .v2-secnav__item.is-current::after {
     display: none;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import {
@@ -46,8 +46,10 @@ export interface DeviceInspectorDrawerProps {
   presence?: Presence;
   syncReason?: string;
   canEdit: boolean;
-  /** 'container' aligns to the surrounding content surface (table/card grid); 'viewport' pins to the window edge. */
-  placement?: 'viewport' | 'container';
+  /** 'docked' pushes page content left from the right edge; 'container' overlays its parent; 'viewport' pins to window. */
+  placement?: 'viewport' | 'container' | 'docked';
+  /** For docked placement, keeps the closing device visible while the grid column glides shut. */
+  open?: boolean;
   /** Optional list position for stepping through devices without closing the drawer. */
   position?: { index: number; total: number; onPrev: () => void; onNext: () => void };
   onClose: () => void;
@@ -72,6 +74,8 @@ const COMMAND_LABELS: Record<string, string> = {
   'device.reboot': 'Reboot device',
   'device.ring': 'Ring device',
   'device.ringStop': 'Stop ringing',
+  'device.powerMode': 'Connection mode',
+  'device.locationMode': 'Location mode',
   'config.apply': 'Apply configuration',
   'app.install': 'Install app',
   'app.uninstall': 'Uninstall app',
@@ -127,7 +131,32 @@ function readBattery(state: DeviceState | null, telemetry: TelemetrySnapshot | n
 }
 
 /**
- * Slide-Over Device Inspector Drawer (#2) with Smart Calm Live Command Stream (#4) and Optimistic Undo (#7)
+ * Docked split layout for page-edge push-in inspection: aligns the inspector top with its content surface
+ * (table, cards, or Overview cards), emerges from the right edge of the page, and pushes content smoothly inward.
+ */
+export function InspectorStage({
+  open,
+  inspector,
+  className,
+  children,
+}: {
+  open: boolean;
+  inspector: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cx('v2-inspect-stage', open && 'is-open', className)}>
+      <div className="v2-inspect-stage__main">{children}</div>
+      <div className="v2-inspect-stage__slot" aria-hidden={!open || undefined}>
+        {inspector}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Slide-Over / Docked Device Inspector Drawer (#2) with Smart Calm Live Command Stream (#4) and Optimistic Undo (#7)
  * for configuration switches. Keeps list scroll, filters, and triage rhythm completely intact.
  */
 export function DeviceInspectorDrawer({
@@ -138,10 +167,12 @@ export function DeviceInspectorDrawer({
   syncReason,
   canEdit,
   placement = 'viewport',
+  open,
   position,
   onClose,
   onMutated,
 }: DeviceInspectorDrawerProps) {
+  const isOpen = open ?? device !== null;
   const toast = useToast();
   const undo = useUndo();
 
@@ -189,7 +220,7 @@ export function DeviceInspectorDrawer({
   );
 
   useEffect(() => {
-    if (!device) return;
+    if (!device || !isOpen) return;
     const ctl = new AbortController();
     setLoadingDetail(true);
     setState(null);
@@ -206,12 +237,12 @@ export function DeviceInspectorDrawer({
       setLoadingDetail(false);
     });
     return () => ctl.abort();
-  }, [device, loadHistory]);
+  }, [device, isOpen, loadHistory]);
 
   // Smart calm polling (#4): only polls gently while commands are in flight (every 3.5s).
   const hasInFlight = useMemo(() => commands.some((c) => isInFlight(c.status)), [commands]);
   useEffect(() => {
-    if (!device || !hasInFlight) return;
+    if (!device || !isOpen || !hasInFlight) return;
     const ctl = new AbortController();
     const id = window.setInterval(() => {
       void loadHistory(device.number, ctl.signal);
@@ -220,11 +251,11 @@ export function DeviceInspectorDrawer({
       ctl.abort();
       window.clearInterval(id);
     };
-  }, [device, hasInFlight, loadHistory]);
+  }, [device, isOpen, hasInFlight, loadHistory]);
 
   // Escape closes the drawer.
   useEffect(() => {
-    if (!device) return;
+    if (!device || !isOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
         if (confirmAction) {
@@ -238,7 +269,7 @@ export function DeviceInspectorDrawer({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [device, confirmAction, onClose]);
+  }, [device, isOpen, confirmAction, onClose]);
 
   if (!device) return null;
 
@@ -337,21 +368,18 @@ export function DeviceInspectorDrawer({
     }
   };
 
-  const drawer = (
-    <div
-      className={cx('v2-inspector-layer', placement === 'container' && 'v2-inspector-layer--container')}
-      role="presentation"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+  const panel = (
+    <aside
+      ref={panelRef}
+      className={cx(
+        'v2-inspector',
+        placement === 'container' && 'v2-inspector--container',
+        placement === 'docked' && 'v2-inspector--docked',
+      )}
+      role="dialog"
+      aria-modal="false"
+      aria-label={`Inspect ${title}`}
     >
-      <aside
-        ref={panelRef}
-        className={cx('v2-inspector', placement === 'container' && 'v2-inspector--container')}
-        role="dialog"
-        aria-modal="false"
-        aria-label={`Inspect ${title}`}
-      >
         <header className="v2-inspector__head">
           <div className="v2-inspector__identity">
             <DeviceTile kind={kind} />
@@ -583,6 +611,19 @@ export function DeviceInspectorDrawer({
           </Link>
         </footer>
       </aside>
+  );
+
+  if (placement === 'docked') return panel;
+
+  const drawer = (
+    <div
+      className={cx('v2-inspector-layer', placement === 'container' && 'v2-inspector-layer--container')}
+      role="presentation"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      {panel}
     </div>
   );
 

@@ -14,8 +14,8 @@
 }
 .v2 .v2-seg__thumb {
   position: absolute;
-  top: 0;
-  left: 0;
+  top: var(--seg-y, 0);
+  left: var(--seg-x, 0);
   z-index: var(--z-below);
   width: var(--seg-w, 0);
   height: var(--seg-h, 0);
@@ -23,14 +23,13 @@
   background: var(--seg-selected);
   box-shadow: var(--elev-1);
   opacity: 0;
-  transform: translate3d(var(--seg-x, 0), var(--seg-y, 0), 0);
   pointer-events: none;
 }
 .v2 .v2-seg[data-indicator] > .v2-seg__thumb {
   opacity: 1;
 }
 .v2 .v2-seg[data-indicator='ready'] > .v2-seg__thumb {
-  transition-property: transform, width, height, opacity;
+  transition-property: left, top, width, height, opacity;
   transition-duration: var(--dur-glide);
   transition-timing-function: var(--ease);
 }

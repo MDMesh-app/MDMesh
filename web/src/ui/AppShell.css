@@ -46,13 +46,13 @@
   padding-bottom: calc(var(--row) + var(--space-12));
 }
 
-/* One page: its sections stacked with the grid gutter; subtle opacity settle with zero vertical bounce. */
+/* One page: its sections stacked with the grid gutter; fills shell height so docked stages reach the page bottom. */
 .v2 .v2-route {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: var(--grid-gap);
   min-width: 0;
-  animation: v2-fade-in var(--dur-micro) var(--ease);
 }
 .v2 .v2-pageskel {
   display: flex;

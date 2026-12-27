@@ -1,4 +1,39 @@
-/* Slide-Over Device Inspector Drawer (#2) + Smart Calm Live Command Stream (#4). */
+/* Docked right-edge push-in stage: aligns top with table/cards/Overview, pushes content left smoothly. */
+.v2 .v2-inspect-stage {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0px;
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+  margin-right: calc(var(--page-gutter) * -1);
+  transition-property: grid-template-columns, gap;
+  transition-duration: var(--dur-drawer);
+  transition-timing-function: var(--ease-spring);
+}
+.v2 .v2-inspect-stage.is-open {
+  grid-template-columns: minmax(0, 1fr) var(--drawer-dock-w);
+  gap: var(--grid-gap);
+}
+.v2 .v2-inspect-stage__main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--grid-gap);
+  padding-right: var(--page-gutter);
+  transition: padding-right var(--dur-drawer) var(--ease-spring);
+}
+.v2 .v2-inspect-stage.is-open .v2-inspect-stage__main {
+  padding-right: 0;
+}
+.v2 .v2-inspect-stage__slot {
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Slide-Over / Docked Device Inspector Drawer (#2) + Smart Calm Live Command Stream (#4). */
 .v2 .v2-inspector-layer {
   position: fixed;
   inset: 0;
@@ -31,6 +66,66 @@
   width: min(var(--drawer-w), 100%);
   border: var(--hairline) solid var(--border-float);
   border-radius: var(--radius-card);
+}
+.v2 .v2-inspector--docked {
+  width: var(--drawer-dock-w);
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 100%;
+  border: var(--hairline) solid var(--border-float);
+  border-right: 0;
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
+  box-shadow: var(--elev-card);
+  overflow: hidden;
+  animation: none;
+}
+/* Ultrawide viewports where .v2-shell__main stops before the window wall: round all four corners cleanly. */
+@media (min-width: 1729px) {
+  .v2 .v2-inspect-stage {
+    margin-right: 0;
+  }
+  .v2 .v2-inspect-stage__main {
+    padding-right: 0;
+  }
+  .v2 .v2-inspector--docked {
+    border-right: var(--hairline) solid var(--border-float);
+    border-radius: var(--radius-card);
+  }
+}
+@media (max-width: 1080px) {
+  .v2 .v2-inspect-stage,
+  .v2 .v2-inspect-stage.is-open {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin-right: 0;
+  }
+  .v2 .v2-inspect-stage__main {
+    padding-right: 0;
+  }
+  .v2 .v2-inspect-stage__slot {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-drawer);
+    width: min(var(--drawer-dock-w), 100vw);
+    pointer-events: none;
+    transform: translateX(100%);
+    transition: transform var(--dur-drawer) var(--ease-spring);
+  }
+  .v2 .v2-inspect-stage.is-open .v2-inspect-stage__slot {
+    pointer-events: auto;
+    transform: translateX(0);
+  }
+  .v2 .v2-inspector--docked {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    border-top: 0;
+    border-bottom: 0;
+    border-right: 0;
+    box-shadow: var(--elev-3);
+  }
 }
 @media (max-width: 860px) {
   .v2 .v2-inspector-layer--container {

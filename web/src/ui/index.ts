@@ -32,7 +32,7 @@ export { EmptyState } from './EmptyState';
 export { Modal } from './Modal';
 export { useAttempt, useToast } from './toast';
 export { useUndo } from './UndoBar';
-export { DeviceInspectorDrawer } from './DeviceInspectorDrawer';
+export { DeviceInspectorDrawer, InspectorStage } from './DeviceInspectorDrawer';
 export { isEditableTarget } from './CommandPalette';
 export {
   DeviceGlyph,

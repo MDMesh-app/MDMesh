@@ -64,7 +64,7 @@ function useIndicator(list: RefObject<HTMLElement | null>) {
       const left = parseFloat(style.paddingLeft) || 0;
       const right = parseFloat(style.paddingRight) || 0;
       el.style.setProperty('--tab-x', `${on.offsetLeft + left}px`);
-      el.style.setProperty('--tab-w', `${on.offsetWidth - left - right}`);
+      el.style.setProperty('--tab-w', `${on.offsetWidth - left - right}px`);
       // The first placement doesn't animate; later ones slide.
       if (!el.hasAttribute('data-indicator')) {
         el.setAttribute('data-indicator', 'placed');

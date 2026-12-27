@@ -37,6 +37,7 @@ import {
   IconFilter,
   IconLibrary,
   Input,
+  InspectorStage,
   Popover,
   Select,
   SkeletonRows,
@@ -612,6 +613,7 @@ export function DevicesPage() {
     () => (inspectedId == null ? null : devices.find((d) => d.id === inspectedId) ?? null),
     [inspectedId, devices],
   );
+  const shownInspected = useStickyValue(inspectedDevice);
 
   // The latest search asked for (its answer may still be on the way), so a refresh never brings back an older one.
   const refreshList = useCallback(() => reload(requested.current), [reload]);
@@ -728,7 +730,9 @@ export function DevicesPage() {
       cell: (d) => <PresenceStatus {...statusOf(d)} />,
     },
     { key: 'config', order: C.configuration, header: 'Configuration', sortable: true, cell: (d) => configCell(d, 'stack') },
-    { key: 'android', order: C.android, header: 'Android', sortable: true, mono: true, cell: (d) => orDash(d.androidVersion) },
+    ...(inspectedDevice
+      ? []
+      : [{ key: 'android', order: C.android, header: 'Android', sortable: true, mono: true, cell: (d: DeviceView) => orDash(d.androidVersion) }]),
     {
       key: 'lastSeen',
       order: C.lastSeen,
@@ -1054,7 +1058,7 @@ export function DevicesPage() {
             columns={columns}
             rows={pageRows}
             rowKey={(d) => d.id}
-            minWidth={860}
+            minWidth={inspectedDevice ? 660 : 860}
             selection={selection}
             sort={{ key: sort.key, dir: sort.dir, onSort }}
             activeRowKey={inspectedId}
@@ -1376,43 +1380,48 @@ export function DevicesPage() {
         ) : null}
       </div>
 
-      <div className={cx('v2-devices-stage', inspectedDevice && 'is-inspecting')}>
+      <InspectorStage
+        open={inspectedDevice !== null}
+        inspector={
+          <DeviceInspectorDrawer
+            placement="docked"
+            open={inspectedDevice !== null}
+            device={shownInspected}
+            configurations={allConfigs ?? []}
+            configName={shownInspected ? configName(shownInspected) : undefined}
+            presence={shownInspected ? presence(shownInspected) : undefined}
+            syncReason={
+              shownInspected
+                ? (() => {
+                    const k = issueKind(syncOf(shownInspected));
+                    return presence(shownInspected) === 'attention' && k ? ISSUE_REASON[k] : undefined;
+                  })()
+                : undefined
+            }
+            canEdit={canEdit}
+            position={
+              inspectedIndex >= 0
+                ? {
+                    index: inspectedIndex,
+                    total: pageRows.length,
+                    onPrev: () => {
+                      const prev = pageRows[Math.max(0, inspectedIndex - 1)];
+                      if (prev) setInspectedId(prev.id);
+                    },
+                    onNext: () => {
+                      const next = pageRows[Math.min(pageRows.length - 1, inspectedIndex + 1)];
+                      if (next) setInspectedId(next.id);
+                    },
+                  }
+                : undefined
+            }
+            onClose={() => setInspectedId(null)}
+            onMutated={refreshList}
+          />
+        }
+      >
         {body}
-        <DeviceInspectorDrawer
-          placement="container"
-          device={inspectedDevice}
-          configurations={allConfigs ?? []}
-          configName={inspectedDevice ? configName(inspectedDevice) : undefined}
-          presence={inspectedDevice ? presence(inspectedDevice) : undefined}
-          syncReason={
-            inspectedDevice
-              ? (() => {
-                  const k = issueKind(syncOf(inspectedDevice));
-                  return presence(inspectedDevice) === 'attention' && k ? ISSUE_REASON[k] : undefined;
-                })()
-              : undefined
-          }
-          canEdit={canEdit}
-          position={
-            inspectedIndex >= 0
-              ? {
-                  index: inspectedIndex,
-                  total: pageRows.length,
-                  onPrev: () => {
-                    const prev = pageRows[Math.max(0, inspectedIndex - 1)];
-                    if (prev) setInspectedId(prev.id);
-                  },
-                  onNext: () => {
-                    const next = pageRows[Math.min(pageRows.length - 1, inspectedIndex + 1)];
-                    if (next) setInspectedId(next.id);
-                  },
-                }
-              : undefined
-          }
-          onClose={() => setInspectedId(null)}
-          onMutated={refreshList}
-        />
-      </div>
+      </InspectorStage>
 
       {/* The dialogs stay mounted while they close (their exit motion), showing the last subject; a new opening is a
           fresh dialog (its key), so nothing typed in an earlier one carries over. */}

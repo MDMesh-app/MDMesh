@@ -17,6 +17,16 @@
 .v2 .v2-ov-stats {
   justify-content: center;
 }
+/* While the docked inspector pushes the Overview grid inward, keep the 8+4 rows side-by-side down to 680px so
+   opening the drawer compresses horizontally instead of doubling the page height. */
+@container v2-grid (min-width: 680px) {
+  .v2 .v2-inspect-stage.is-open .v2-grid__cell[data-span='8'] {
+    grid-column: span 8;
+  }
+  .v2 .v2-inspect-stage.is-open .v2-grid__cell[data-span='4'] {
+    grid-column: span 4;
+  }
+}
 
 /* On a phone the subtitle is mostly two lines: both are kept, so what the sync check adds doesn't move the page. */
 @media (max-width: 600px) {

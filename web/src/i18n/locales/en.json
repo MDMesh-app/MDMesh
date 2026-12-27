@@ -721,6 +721,9 @@
   "device.sync.stage.waiting": {
     "defaultMessage": "Waiting"
   },
+  "devices.agent.outdated": {
+    "defaultMessage": "Outdated (latest {latest})"
+  },
   "devices.bulk.blocked.configuration": {
     "defaultMessage": "Pick a configuration."
   },
@@ -768,11 +771,23 @@
   "devices.check.show": {
     "defaultMessage": "Show"
   },
+  "devices.col.agent": {
+    "defaultMessage": "Agent"
+  },
   "devices.event.appsNotHidden": {
     "defaultMessage": "Apps not hidden at enrollment"
   },
   "devices.event.launchersUnhidden": {
     "defaultMessage": "Hidden launchers shown again"
+  },
+  "devices.filter.agent": {
+    "defaultMessage": "Agent version"
+  },
+  "devices.filter.agentAll": {
+    "defaultMessage": "All versions"
+  },
+  "devices.filter.agentNone": {
+    "defaultMessage": "Not reported"
   },
   "devices.filter.atLeast": {
     "defaultMessage": "{name}, at least {count}"
@@ -785,6 +800,9 @@
   },
   "devices.filter.sortedBy": {
     "defaultMessage": "sorted by {sort}"
+  },
+  "devices.sort.agent": {
+    "defaultMessage": "Agent version"
   },
   "devices.sort.otherColumn": {
     "defaultMessage": "Another column"

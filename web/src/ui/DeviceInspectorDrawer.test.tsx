@@ -278,6 +278,31 @@ describe('DeviceInspectorDrawer & InspectorStage', () => {
     expect(screen.queryByText(/Restart WH-1/)).toBeNull();
   });
 
+  it('falls back to device.agentVersion when live state reports an empty string', async () => {
+    stubApi((path) => {
+      if (path.endsWith('/state')) return { battery: 70, agentVersion: '' };
+      if (path.endsWith('/telemetry')) return {};
+      if (path.endsWith('/commands')) return [];
+      return null;
+    });
+
+    renderInConsole(
+      <UndoProvider>
+        <DeviceInspectorDrawer
+          device={{ ...DEV_A, agentVersion: '0.7.0', publicIp: '10.0.0.5' }}
+          configurations={CONFIGS}
+          canEdit
+          placement="docked"
+          onClose={() => {}}
+        />
+      </UndoProvider>,
+      { user: ROLES.admin },
+    );
+
+    await screen.findByText('v0.7.0');
+    await settled();
+  });
+
   it('renders LiveChannelBadge for live/offline states, hides it when wsConnected is absent or device is wiped, and sends ?mode=interactive on Sync now', async () => {
     let syncUrl = '';
     const fetch = stubApi((path, init) => {

@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -34,6 +35,9 @@ import java.util.Date;
 public class DeviceSearchRequest implements Serializable {
 
     private static final long serialVersionUID = -8435796711101758494L;
+
+    /** Sentinel for {@link #agentVersion}: match devices that have not reported an agent version. */
+    public static final String AGENT_VERSION_NONE = "__none__";
     @ApiModelProperty("A filter to search devices")
     private String value;
 
@@ -124,6 +128,12 @@ public class DeviceSearchRequest implements Serializable {
      */
     @ApiModelProperty("A filter for Android version")
     private String androidVersion;
+
+    /**
+     * <p>A filter for MDMesh agent version (exact match, or {@link #AGENT_VERSION_NONE} for unreported).</p>
+     */
+    @ApiModelProperty("A filter for MDMesh agent version (exact match, or __none__ for unreported)")
+    private String agentVersion;
 
     /**
      * <p>A filter for launcher version.</p>
@@ -301,6 +311,14 @@ public class DeviceSearchRequest implements Serializable {
         this.androidVersion = androidVersion;
     }
 
+    public String getAgentVersion() {
+        return agentVersion;
+    }
+
+    public void setAgentVersion(String agentVersion) {
+        this.agentVersion = agentVersion;
+    }
+
     public String getLauncherVersion() {
         return launcherVersion;
     }
@@ -387,6 +405,7 @@ public class DeviceSearchRequest implements Serializable {
                 ", mdmMode=" + mdmMode +
                 ", kioskMode=" + kioskMode +
                 ", androidVersion=" + androidVersion +
+                ", agentVersion=" + agentVersion +
                 ", installationStatus=" + installationStatus +
                 '}';
     }

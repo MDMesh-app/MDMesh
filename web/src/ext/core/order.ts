@@ -65,6 +65,7 @@ export const ORDER = Object.freeze({
     status: 200,
     configuration: 300,
     android: 400,
+    agent: 450,
     lastSeen: 500,
   }),
   /** Core's Apps library columns are the page's own (pages/AppsLibrary.tsx); these are their places. Actions stays last. */

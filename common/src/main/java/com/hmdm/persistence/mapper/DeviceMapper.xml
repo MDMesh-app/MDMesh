@@ -65,6 +65,7 @@
         <result property="fastSearch" column="fastSearch"/>
         <result property="hardwareId" column="hardwareid"/>
         <result property="reportedImeis" column="reportedImeis" typeHandler="org.apache.ibatis.type.ArrayTypeHandler"/>
+        <result property="agentVersion" column="agentVersion"/>
 
         <collection property="groups" ofType="com.hmdm.rest.json.LookupItem">
             <result property="id" column="groupId"/>
@@ -106,6 +107,54 @@
          last legacy report. Needs device_state joined as deviceState. -->
     <sql id="kioskModeReported">
         COALESCE(deviceState.kioskActive, (devices.infojson -&gt;&gt; 'kioskMode')::BOOLEAN)
+    </sql>
+
+    <!-- Exact match on device_state.agentVersion, or '__none__' for devices with no reported agent version.
+         Needs device_state joined as deviceState. -->
+    <sql id="agentVersionFilter">
+        <if test="agentVersion != null and agentVersion != ''">
+            <choose>
+                <when test="'__none__'.equals(agentVersion)">
+                    AND (deviceState.agentVersion IS NULL OR BTRIM(deviceState.agentVersion) = '')
+                </when>
+                <otherwise>
+                    AND deviceState.agentVersion = #{agentVersion}
+                </otherwise>
+            </choose>
+        </if>
+    </sql>
+
+    <!-- Sortable semver key for device_state.agentVersion (NULL when missing/blank so NULLS LAST puts
+         unreported devices last in both ASC and DESC). Valid semver sorts as '1.<major>.<minor>.<patch>.<rel>',
+         with '0.<pre>' &lt; '1' so pre-releases sort below their final release; non-semver falls back to '0.<lower>'. -->
+    <sql id="agentVersionSortKey">
+        (CASE
+            WHEN NULLIF(BTRIM(deviceState.agentVersion), '') IS NULL THEN NULL
+            WHEN BTRIM(deviceState.agentVersion) ~ '^[vV]?[0-9]{1,9}(\.[0-9]{1,9}){0,2}(-[^+.\s]+(\.[^+.\s]+)*)?(\+[^\s]+)?$' THEN LEFT(
+                '1.'
+                || LPAD(split_part(split_part(split_part(regexp_replace(BTRIM(deviceState.agentVersion), '^[vV]', ''), '+', 1), '-', 1), '.', 1), 10, '0')
+                || '.' || LPAD(COALESCE(NULLIF(split_part(split_part(split_part(regexp_replace(BTRIM(deviceState.agentVersion), '^[vV]', ''), '+', 1), '-', 1), '.', 2), ''), '0'), 10, '0')
+                || '.' || LPAD(COALESCE(NULLIF(split_part(split_part(split_part(regexp_replace(BTRIM(deviceState.agentVersion), '^[vV]', ''), '+', 1), '-', 1), '.', 3), ''), '0'), 10, '0')
+                || '.' || CASE
+                    WHEN strpos(split_part(regexp_replace(BTRIM(deviceState.agentVersion), '^[vV]', ''), '+', 1), '-') = 0 THEN '1'
+                    ELSE '0.' || COALESCE((
+                        SELECT string_agg(
+                            CASE WHEN part ~ '^[0-9]{1,10}$' THEN '0' || LPAD(part, 10, '0') ELSE '1' || part END,
+                            '.' ORDER BY ord
+                        )
+                        FROM unnest(string_to_array(
+                            substr(
+                                split_part(regexp_replace(BTRIM(deviceState.agentVersion), '^[vV]', ''), '+', 1),
+                                strpos(split_part(regexp_replace(BTRIM(deviceState.agentVersion), '^[vV]', ''), '+', 1), '-') + 1
+                            ),
+                            '.'
+                        )) WITH ORDINALITY AS p(part, ord)
+                    ), '')
+                END,
+                100
+            )
+            ELSE LEFT('0.' || LOWER(BTRIM(deviceState.agentVersion)), 100)
+        END)::VARCHAR(100)
     </sql>
 
     <sql id="allowedDevicesSelect">
@@ -150,6 +199,7 @@
                 WHEN 'MDM_MODE' = #{sortBy} THEN COALESCE(devices.infojson -&gt;&gt; 'mdmMode', '')::VARCHAR(100)
                 WHEN 'KIOSK_MODE' = #{sortBy} THEN COALESCE((<include refid="kioskModeReported"/>)::VARCHAR, '')::VARCHAR(100)
                 WHEN 'ANDROID_VERSION' = #{sortBy} THEN COALESCE(devices.infojson -&gt;&gt; 'androidVersion', '')::VARCHAR(100)
+                WHEN 'AGENT_VERSION' = #{sortBy} THEN <include refid="agentVersionSortKey"/>
                 WHEN 'ENROLLMENT_DATE' = #{sortBy} THEN COALESCE(devices.enrollTime, 0)::VARCHAR(100)
                 WHEN 'SERIAL' = #{sortBy} THEN COALESCE(devices.infojson -&gt;&gt; 'serial', '')::VARCHAR(100)
                 WHEN 'PUBLICIP' = #{sortBy} THEN COALESCE(devices.publicIp, '')::VARCHAR(100)
@@ -255,6 +305,7 @@
             devices.infojson -&gt;&gt; 'androidVersion' = #{androidVersion}
             )
         </if>
+        <include refid="agentVersionFilter"/>
         <if test="launcherVersion != null">
             AND (
             mdm_device_launcher_version(applications.pkg, devices.info) = #{launcherVersion}
@@ -266,7 +317,7 @@
             )
         </if>
         ) allowedDevicesInner
-        ORDER BY sortingValue <if test="sortDir.equalsIgnoreCase(&quot;desc&quot;)">DESC</if>,
+        ORDER BY sortingValue <if test="sortDir != null and sortDir.equalsIgnoreCase(&quot;desc&quot;)">DESC</if><if test="sortBy != null and sortBy.name() == 'AGENT_VERSION'"> NULLS LAST</if>,
                  searchPriority DESC, LOWER(deviceNumber)
         OFFSET (#{pageNum} - 1) * #{pageSize}
         LIMIT #{pageSize}
@@ -282,6 +333,7 @@
                devices.infojson ->> 'serial' AS serial,
                devices.custom1, devices.custom2, devices.custom3, devices.oldNumber, devices.fastSearch,
                devices.hardwareid, deviceState.reportedImeis,
+               NULLIF(BTRIM(deviceState.agentVersion), '') AS agentVersion,
                groups.id AS groupId, groups.name AS groupName,
                configurations.name as configName,
                applications.pkg AS launcherPkg,
@@ -299,7 +351,7 @@
         LEFT JOIN groups ON deviceGroups.groupId = groups.id
         LEFT JOIN applicationVersions ON configurations.mainAppId = applicationVersions.id
         LEFT JOIN applications ON applications.id = applicationVersions.applicationid
-        ORDER BY allowedDevices.sortingValue <if test="sortDir.equalsIgnoreCase(&quot;desc&quot;)">DESC</if>,
+        ORDER BY allowedDevices.sortingValue <if test="sortDir != null and sortDir.equalsIgnoreCase(&quot;desc&quot;)">DESC</if><if test="sortBy != null and sortBy.name() == 'AGENT_VERSION'"> NULLS LAST</if>,
                  allowedDevices.searchPriority DESC, LOWER(devices.number), LOWER(groups.name);
     </select>
 
@@ -401,6 +453,7 @@
             devices.infojson -&gt;&gt; 'androidVersion' = #{androidVersion}
             )
         </if>
+        <include refid="agentVersionFilter"/>
         <if test="launcherVersion != null">
             AND (
             mdm_device_launcher_version(applications.pkg, devices.info) = #{launcherVersion}

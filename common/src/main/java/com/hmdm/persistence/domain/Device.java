@@ -112,8 +112,18 @@ public class Device implements CustomerData, Serializable {
     /** device_state.reportedImeis, read by the device list only; the check-in owns it. */
     @JsonIgnore
     private String[] reportedImeis;
+    @ApiModelProperty(hidden = true)
+    private String agentVersion;
 
     public Device() {
+    }
+
+    public String getAgentVersion() {
+        return this.agentVersion;
+    }
+
+    public void setAgentVersion(String agentVersion) {
+        this.agentVersion = agentVersion;
     }
 
     public String[] getReportedImeis() {
@@ -436,6 +446,7 @@ public class Device implements CustomerData, Serializable {
                 ", mdmMode='" + mdmMode + '\'' +
                 ", kioskMode='" + kioskMode + '\'' +
                 ", androidVersion='" + androidVersion + '\'' +
+                ", agentVersion='" + agentVersion + '\'' +
                 ", enrollTime='" + enrollTime + '\'' +
                 ", wipedAt=" + wipedAt +
                 ", serial='" + serial + '\'' +

@@ -29,6 +29,12 @@ function Probe() {
       <button type="button" onClick={() => void reload('gamma')}>
         Load gamma
       </button>
+      <button type="button" onClick={() => void reload('foo:av=0.6.5')}>
+        Load literal-av
+      </button>
+      <button type="button" onClick={() => void reload('foo', '0.6.5')}>
+        Load filtered-av
+      </button>
     </div>
   );
 }
@@ -73,6 +79,41 @@ describe('useDevices SWR cache & error path', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Load gamma' }));
     });
     await waitFor(() => expect(screen.getByTestId('query').textContent).toBe('gamma'));
+    expect(screen.getByTestId('list').textContent).toBe('');
+    expect(screen.getByTestId('known').textContent).toBe('false');
+  });
+
+  it('keeps SWR keys unambiguous when search value contains :av=', async () => {
+    let failNext = false;
+    const fetch = stubApi((_path, init) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      if (body.value === 'foo:av=0.6.5' && !body.agentVersion) {
+        return { devices: { items: [ALPHA], totalItemsCount: 1 }, configurations: {} };
+      }
+      if (body.value === 'foo' && body.agentVersion === '0.6.5') {
+        return { devices: { items: [BETA], totalItemsCount: 1 }, configurations: {} };
+      }
+      return { devices: { items: [], totalItemsCount: 0 }, configurations: {} };
+    });
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation((input, init) => {
+      if (failNext) return Promise.resolve(new Response('', { status: 500 }));
+      return base(input, init);
+    });
+
+    render(<Probe />);
+    await settled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load literal-av' }));
+    await waitFor(() => expect(screen.getByTestId('list').textContent).toBe('ALPHA-1'));
+    await settled();
+
+    // Failing on { value: 'foo', agentVersion: '0.6.5' } must NOT hydrate ALPHA-1 from 'foo:av=0.6.5'.
+    failNext = true;
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Load filtered-av' }));
+    });
+    await waitFor(() => expect(screen.getByTestId('query').textContent).toBe('foo'));
     expect(screen.getByTestId('list').textContent).toBe('');
     expect(screen.getByTestId('known').textContent).toBe('false');
   });

@@ -721,9 +721,12 @@ export function DeviceInspectorDrawer({
               <div className="v2-inspector__vital">
                 <span className="v2-inspector__vlabel">{intl.formatMessage(inspectorMessages.agentIp)}</span>
                 <span className="v2-inspector__vval v2-mono">
-                  {state?.agentVersion
-                    ? intl.formatMessage(inspectorMessages.agentVersion, { version: state.agentVersion })
-                    : orDash(device.publicIp)}
+                  {(() => {
+                    const ver = state?.agentVersion || device.agentVersion;
+                    return ver
+                      ? intl.formatMessage(inspectorMessages.agentVersion, { version: ver })
+                      : orDash(device.publicIp);
+                  })()}
                 </span>
               </div>
             </div>

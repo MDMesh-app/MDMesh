@@ -119,6 +119,12 @@ class KioskApplier(
     /** See [lastGuardResult]. */
     @Volatile
     private var guardResult: KioskResult = KioskResult.Ok
+    /** True once this process has asserted statusBarDisabled without failure (reset on fresh process / failure). */
+    @Volatile
+    private var statusBarAsserted: Boolean = false
+    /** True when restoring statusBarDisabled = false failed; retried on the next outside-kiosk reconcile. */
+    @Volatile
+    private var statusBarRestorePending: Boolean = false
     /** Sets Safe Mode per [safeModeBlocked] from [safeMode]; see [KioskSafeMode]. */
     private val safeModeSetter = KioskSafeMode(kiosk, safeMode)
 
@@ -417,15 +423,26 @@ class KioskApplier(
 
     /**
      * Best-effort status-bar write: logs any failure or exception without failing kiosk entry or bricking an exit,
-     * setup-wizard hold, or boot recovery.
+     * setup-wizard hold, or boot recovery. Tracks failure in memory so resume/reconcile paths can retry.
      */
     private fun setStatusBarBestEffort(disabled: Boolean, context: String) {
         val result = runCatching { kiosk.setStatusBarDisabled(disabled) }.getOrElse {
             warn("kiosk status bar ($context, disabled=$disabled) threw: ${it.message ?: it.javaClass.simpleName}")
+            statusBarAsserted = false
+            statusBarRestorePending = !disabled
             null
         }
-        if (result is KioskResult.Failed) {
-            warn("kiosk status bar ($context, disabled=$disabled) failed: ${result.reason}")
+        when (result) {
+            null -> Unit
+            is KioskResult.Failed -> {
+                warn("kiosk status bar ($context, disabled=$disabled) failed: ${result.reason}")
+                statusBarAsserted = false
+                statusBarRestorePending = !disabled
+            }
+            else -> {
+                statusBarAsserted = true
+                statusBarRestorePending = false
+            }
         }
     }
 
@@ -536,7 +553,10 @@ class KioskApplier(
         // An allowlist that can't be read (null) is no evidence either way: the guard stays as it is.
         val wanted = !held && (saved != null || isLockTaskActive() || allowlist.orEmpty().isNotEmpty() ||
             (allowlist == null && guard.armed()))
-        if (!wanted) return firstFailure(guarded { settleOutsideKiosk() }, baseline(held))
+        if (!wanted) {
+            if (statusBarRestorePending) setStatusBarBestEffort(false, "retry restore")
+            return firstFailure(guarded { settleOutsideKiosk() }, baseline(held))
+        }
         // With no kiosk saved either, which apps are the kiosk's is unknown: none is let go.
         val known = saved != null || allowlist != null
         return guardFor(saved?.let(::targetOf).orEmpty() + allowlist.orEmpty(), saved?.pinPackage, known)
@@ -558,14 +578,15 @@ class KioskApplier(
      */
     suspend fun returnToKiosk(): Boolean = withContext(io) {
         mutex.withLock {
-            val saved = store.load() != null && !isLockTaskActive()
-            val away = saved && !waitsForSetup()
-            if (saved && !away) holdForSetupLocked()
+            val saved = store.load()
+            val away = saved != null && !isLockTaskActive() && !waitsForSetup()
+            if (saved != null && !isLockTaskActive() && !away) holdForSetupLocked()
             if (away) {
                 warn("kiosk saved but lock task is off: showing the kiosk again")
+                setStatusBarBestEffort(shouldDisableStatusBar(saved), "return to kiosk")
                 // The pinned app's task from before may hold a screen that isn't the kiosk's: started afresh, then
                 // HOME (which locks and brings it forward). The claim stays from the entry; the lock's run checks it.
-                store.load()?.pinPackage?.let(home::relaunchCleared)
+                saved.pinPackage?.let(home::relaunchCleared)
                 // Shown even without its net: showing it is what locks.
                 (netQueued() as? KioskResult.Failed)?.let { warn(it.reason) }
                 home.showLauncher()
@@ -584,20 +605,42 @@ class KioskApplier(
      */
     suspend fun armSetupWait(unlock: suspend () -> Unit = {}): Boolean = withContext(io) {
         // An entry under way locks on purpose, and holds the lock until it is saved.
-        if (enteredThisRun() || written.value?.saved == false) return@withContext false
-        mutex.withLock {
-            waitsForSetup().also { waits ->
-                if (waits) {
-                    withContext(NonCancellable) {
-                        unlock()
-                        if (!unlockSeen()) {
-                            warn("lock task still on after the launcher's stop: its exit settles the guard")
+        when {
+            written.value?.saved == false -> false
+            enteredThisRun() -> false.also { reassertStatusBarOnResume() }
+            else -> mutex.withLock {
+                waitsForSetup().also { waits ->
+                    if (waits) {
+                        withContext(NonCancellable) {
+                            unlock()
+                            if (!unlockSeen()) {
+                                warn("lock task still on after the launcher's stop: its exit settles the guard")
+                            }
+                            holdForSetupLocked()
                         }
-                        holdForSetupLocked()
+                    } else {
+                        store.load()?.let { saved ->
+                            if (!enteredThisRun()) {
+                                relockLocked(saved)
+                            } else if (!statusBarAsserted) {
+                                setStatusBarBestEffort(shouldDisableStatusBar(saved), "resume kiosk")
+                            }
+                        }
                     }
-                } else {
-                    store.load()?.takeUnless { enteredThisRun() }?.let { relockLocked(it) }
                 }
+            }
+        }
+    }
+
+    /**
+     * On a same-boot restart (or after a failed status-bar write during entry), reassert the saved kiosk's
+     * status-bar policy before the launcher enters lock task.
+     */
+    private suspend fun reassertStatusBarOnResume() {
+        if (statusBarAsserted) return
+        mutex.withLock {
+            if (!statusBarAsserted) {
+                store.load()?.let { setStatusBarBestEffort(shouldDisableStatusBar(it), "resume kiosk") }
             }
         }
     }
@@ -786,15 +829,15 @@ class KioskApplier(
     }
 
     /**
-     * At agent start (boot / self-update): restore the status bar unless a persisted kiosk wants it disabled and is
-     * not held for the setup wizard. Prevents AOSP DevicePolicyManagerService from leaving the notification shade
-     * locked after a crash or reboot without kiosk.
+     * At agent start (boot / self-update) and on kiosk-off `config.apply`: restore the status bar unless a persisted
+     * kiosk wants it disabled and is not held for the setup wizard. Prevents AOSP DevicePolicyManagerService from
+     * leaving the notification shade locked after a crash, failed exit write, or reboot without kiosk.
      */
     suspend fun releaseStaleStatusBar(): Unit = withContext(io) {
         mutex.withLock {
             val saved = store.load()
             if (saved == null || !shouldDisableStatusBar(saved) || setupHolds()) {
-                setStatusBarBestEffort(false, "boot recovery")
+                setStatusBarBestEffort(false, "stale status bar")
             }
         }
     }

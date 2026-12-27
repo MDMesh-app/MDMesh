@@ -15,6 +15,8 @@ import android.os.UserManager
  * setters wrote. Everywhere else, and whenever a read throws, it writes. A setter throws what the framework throws:
  * callers keep their own error handling.
  */
+// One function per gated DevicePolicyManager setter, enforced as the sole caller by config/detekt/dpm-writes.yml.
+@Suppress("TooManyFunctions")
 class DpmWrites(
     val dpm: DevicePolicyManager,
     val admin: ComponentName,
@@ -90,6 +92,12 @@ class DpmWrites(
             dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
         }
     }
+
+    /**
+     * Hide ([disabled] = true) or restore the status bar. Android exposes no getter for this flag, so every call
+     * writes directly and returns whether Android accepted it.
+     */
+    fun statusBarDisabled(disabled: Boolean): Boolean = dpm.setStatusBarDisabled(admin, disabled)
 
     private inline fun write(isSet: () -> Boolean, set: () -> Unit) {
         if (Build.VERSION.SDK_INT in verifiedLevels && runCatching(isSet).getOrDefault(false)) return

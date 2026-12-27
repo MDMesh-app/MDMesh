@@ -57,9 +57,11 @@ describe('device header actions', () => {
 
   it('walks Sync now through the device’s check-in, then rests', async () => {
     let synced = false;
+    let syncPath = '';
     stubApi((path, init) => {
-      if (String(path).endsWith('/sync') && init?.method === 'POST') {
+      if (String(path).includes('/sync') && init?.method === 'POST') {
         synced = true;
+        syncPath = String(path);
         return { connected: true };
       }
       // The woken device checks in: its state's updatedAt moves on.
@@ -71,6 +73,7 @@ describe('device header actions', () => {
     await settled();
     fireEvent.click(bar.getByRole('button', { name: 'Sync now' }));
     const checked = await bar.findByRole('button', { name: 'Checked in' }, LOAD);
+    expect(syncPath).toMatch(/\/devices\/WH-1\/sync\?mode=interactive$/);
     expect(checked.getAttribute('aria-disabled')).toBe('true');
     expect(bar.getByText('Checked in', { selector: '[aria-live=polite]' })).toBeTruthy();
     // Nothing to apply: it rests, with no toast (the button said it all).
@@ -98,7 +101,7 @@ describe('device header actions', () => {
 
   it('says why Sync now can’t reach a device in Battery-saver (#373)', async () => {
     const battery = { connected: false, powerMode: 'adaptive' };
-    stubApi((path, init) => (String(path).endsWith('/sync') && init?.method === 'POST' ? battery : api(path, init)));
+    stubApi((path, init) => (String(path).includes('/sync') && init?.method === 'POST' ? battery : api(path, init)));
     renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
     const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
     fireEvent.click(bar.getByRole('button', { name: 'Sync now' }));
@@ -109,6 +112,46 @@ describe('device header actions', () => {
         'It syncs at its next check-in, usually within 10 minutes. Always-on keeps it reachable.',
     );
     await settled();
+  });
+
+  it('shows LiveChannelBadge in the Connection row and omits it when wsConnected is absent or device is wiped', async () => {
+    stubApi((path, init) =>
+      String(path).endsWith('/state') ? { ...(api(path, init) as object), wsConnected: true, powerMode: 'alwaysOn' } : api(path, init),
+    );
+    const live = renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    expect(await screen.findByRole('button', { name: 'Live' }, LOAD)).toBeTruthy();
+    await settled();
+    live.unmount();
+
+    stubApi((path, init) =>
+      String(path).endsWith('/state') ? { ...(api(path, init) as object), wsConnected: false, powerMode: 'adaptive' } : api(path, init),
+    );
+    const adaptive = renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    expect(await screen.findByRole('button', { name: 'Checks in ~10m' }, LOAD)).toBeTruthy();
+    await settled();
+    adaptive.unmount();
+
+    // Absent wsConnected (older server): badge omitted.
+    stubApi(api);
+    const legacy = renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD);
+    await settled();
+    expect(screen.queryByRole('button', { name: /Live|Checks in|No live channel|Polling/ })).toBeNull();
+    legacy.unmount();
+
+    // Wiped device: badge omitted even if state has wsConnected.
+    const wipedDevice = { ...DEVICE, wipedAt: Date.now() };
+    stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/devices/search') return { devices: { items: [wipedDevice], totalItemsCount: 1 }, configurations: { 3: { id: 3, name: 'Warehouse' } } };
+      if (p === '/devices/number/WH-1') return wipedDevice;
+      if (p.endsWith('/state')) return { ...(api(path, init) as object), wsConnected: false, powerMode: 'alwaysOn' };
+      return api(path, init);
+    });
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    await screen.findByText('Front desk', undefined, LOAD);
+    await settled();
+    expect(screen.queryByRole('button', { name: /Live|Checks in|No live channel|Polling/ })).toBeNull();
   });
 
   it('shows the screen as the device last reported it, not the compact state’s locked (#373)', async () => {

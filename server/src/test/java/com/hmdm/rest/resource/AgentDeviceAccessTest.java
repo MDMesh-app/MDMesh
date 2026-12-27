@@ -26,6 +26,7 @@ import com.hmdm.persistence.mapper.DeviceMapper;
 import com.hmdm.rest.json.AgentBulkCommandRequest;
 import com.hmdm.rest.json.Response;
 import com.hmdm.rest.json.agent.ConfigSyncSummary;
+import com.hmdm.rest.json.agent.DeviceStateView;
 import com.hmdm.rest.resource.support.ConfigAppInstaller;
 import com.hmdm.rest.resource.support.ConfigReconciler;
 import com.hmdm.rest.resource.support.InstallHashes;
@@ -67,6 +68,7 @@ public class AgentDeviceAccessTest {
 
     private final Map<String, Device> devices = new HashMap<>();
     private final List<String> sideEffects = new ArrayList<>();
+    private final List<String> wakeKinds = new ArrayList<>();
     private boolean allDevices;
     private boolean active;
     private boolean activeCanary;
@@ -204,7 +206,10 @@ public class AgentDeviceAccessTest {
             }
         };
         AgentWakeHub wakeHub = new AgentWakeHub(commandDAO) {
-            @Override public void wake(String n, String kind) { sideEffects.add("wake " + n); }
+            @Override public void wake(String n, String kind) {
+                sideEffects.add("wake " + n);
+                wakeKinds.add(n + ":" + kind);
+            }
             @Override public boolean isOnline(String n) { return socketOpen; }
         };
         ConfigAppInstaller installer = new ConfigAppInstaller(unsecureDAO, commandDAO, wakeHub, null) {
@@ -420,20 +425,80 @@ public class AgentDeviceAccessTest {
         routes.put("events", () -> resource.listEvents(number, null, null));
         routes.put("commands", () -> resource.listCommands(number, null));
         routes.put("locations", () -> resource.listLocations(number, null));
-        routes.put("forceSync", () -> resource.forceSync(number));
+        routes.put("forceSync", () -> resource.forceSync(number, null));
         routes.put("retryConfig", () -> resource.retryConfig(number));
         return routes;
+    }
+
+    @Test
+    public void getStateExposesFlatWsConnectedAndPreservesNullWhenNeverCheckedIn() {
+        statePowerMode = "alwaysOn";
+        stateApplied = "rev-1";
+        socketOpen = true;
+        Response online = resource.getState(VISIBLE);
+        assertEquals(Response.ResponseStatus.OK, online.getStatus());
+        assertTrue(online.getData() instanceof DeviceStateView);
+        DeviceStateView onlineView = (DeviceStateView) online.getData();
+        assertTrue(onlineView.isWsConnected());
+        assertEquals("alwaysOn", onlineView.getPowerMode());
+        assertEquals("rev-1", onlineView.getAppliedConfigRevision());
+
+        JsonNode json = new ObjectMapper().valueToTree(onlineView);
+        assertTrue(json.get("wsConnected").asBoolean());
+        assertEquals("alwaysOn", json.get("powerMode").asText());
+
+        socketOpen = false;
+        DeviceStateView offlineView = (DeviceStateView) resource.getState(VISIBLE).getData();
+        assertFalse(offlineView.isWsConnected());
+
+        // Never-checked-in device still returns null even if a wake socket is open.
+        noState = true;
+        socketOpen = true;
+        Response empty = resource.getState(VISIBLE);
+        assertEquals(Response.ResponseStatus.OK, empty.getStatus());
+        assertNull(empty.getData());
     }
 
     @Test
     public void forceSyncSaysWhetherTheWakeCanReachTheDevice() {
         for (boolean open : new boolean[]{true, false}) {
             socketOpen = open;
-            Response r = resource.forceSync(VISIBLE);
+            Response r = resource.forceSync(VISIBLE, null);
             assertEquals(Response.ResponseStatus.OK, r.getStatus());
             assertEquals(Collections.singletonMap("connected", open), r.getData());
         }
         assertEquals("the wake goes out either way", Arrays.asList("wake " + VISIBLE, "wake " + VISIBLE), sideEffects);
+        assertEquals(Arrays.asList(VISIBLE + ":commands", VISIBLE + ":commands"), wakeKinds);
+    }
+
+    @Test
+    public void forceSyncSupportsInteractiveModeAndRejectsInvalidModes() {
+        socketOpen = true;
+        statePowerMode = "alwaysOn";
+        Response interactive = resource.forceSync(VISIBLE, "interactive");
+        assertEquals(Response.ResponseStatus.OK, interactive.getStatus());
+        Map<String, Object> expected = new java.util.LinkedHashMap<>();
+        expected.put("connected", true);
+        expected.put("powerMode", "alwaysOn");
+        assertEquals(expected, interactive.getData());
+
+        Response commands = resource.forceSync(VISIBLE, "commands");
+        assertEquals(Response.ResponseStatus.OK, commands.getStatus());
+        assertEquals(Arrays.asList(VISIBLE + ":interactive", VISIBLE + ":commands"), wakeKinds);
+
+        for (String bad : new String[]{"", "bogus", "INTERACTIVE", "fast"}) {
+            try {
+                resource.forceSync(VISIBLE, bad);
+                org.junit.Assert.fail("Expected BadRequestException for mode=" + bad);
+            } catch (javax.ws.rs.BadRequestException ex) {
+                assertEquals(400, ex.getResponse().getStatus());
+                Response body = (Response) ex.getResponse().getEntity();
+                assertEquals(Response.ResponseStatus.ERROR, body.getStatus());
+                assertEquals("error.agent.sync.invalidMode", body.getMessage());
+            }
+        }
+        assertEquals("invalid mode never wakes the device",
+                Arrays.asList(VISIBLE + ":interactive", VISIBLE + ":commands"), wakeKinds);
     }
 
     @Test
@@ -444,7 +509,7 @@ public class AgentDeviceAccessTest {
         Map<String, Object> expected = new java.util.LinkedHashMap<>();
         expected.put("connected", false);
         expected.put("powerMode", "adaptive");
-        assertEquals(expected, resource.forceSync(VISIBLE).getData());
+        assertEquals(expected, resource.forceSync(VISIBLE, null).getData());
 
         Map<String, Object> retried = new java.util.LinkedHashMap<>();
         retried.put("result", "unsupported");
@@ -453,7 +518,7 @@ public class AgentDeviceAccessTest {
 
         // No state row yet (a device that never reported): no mode, as before.
         noState = true;
-        assertEquals(Collections.singletonMap("connected", false), resource.forceSync(VISIBLE).getData());
+        assertEquals(Collections.singletonMap("connected", false), resource.forceSync(VISIBLE, null).getData());
     }
 
     private final List<AgentCommand> inserted = new ArrayList<>();

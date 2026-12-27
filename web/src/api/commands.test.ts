@@ -1,13 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, UNREACHABLE } from './client';
 import {
   ACTION_TEMPLATES,
   commandErrorText,
+  forceSync,
   isBulkForbidden,
   mayHaveBeenQueued,
   requiresActionDialog,
   type CommandTemplateExt,
 } from './commands';
+import { apiErrorText } from './errorText';
 
 describe('isBulkForbidden', () => {
   it('refuses what the server refuses in bulk, in any case', () => {
@@ -114,5 +116,35 @@ describe('ACTION_TEMPLATES confirmation invariants', () => {
       request: { type: 'device.lock' },
     } as unknown as CommandTemplateExt;
     expect(requiresActionDialog(forged)).toBe(true);
+  });
+});
+
+describe('forceSync', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('omits query param by default and sends ?mode=interactive when requested', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      new Response(JSON.stringify({ status: 'OK', message: null, data: { connected: true } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await forceSync('WH-1');
+    await forceSync('WH-1', 'commands');
+    await forceSync('WH-1', 'interactive');
+
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      '/rest/private/agent/v1/devices/WH-1/sync',
+      '/rest/private/agent/v1/devices/WH-1/sync',
+      '/rest/private/agent/v1/devices/WH-1/sync?mode=interactive',
+    ]);
+  });
+
+  it('translates error.agent.sync.invalidMode through apiErrorText', () => {
+    expect(apiErrorText(new ApiError('error.agent.sync.invalidMode', 'ERROR', 400))).toBe(
+      'The sync mode isn’t recognized. Reload the page and try again.',
+    );
   });
 });

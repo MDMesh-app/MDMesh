@@ -65,6 +65,7 @@ describe('useSyncProgress', () => {
       answer({ connected: true });
       await started;
     });
+    expect(sync).toHaveBeenCalledWith('WH-1', 'interactive');
     expect(stage()).toBe('waiting');
     expect(kick).toHaveBeenCalledTimes(1);
     // A poll that brings no newer check-in keeps it waiting.
@@ -306,7 +307,17 @@ describe('useSyncNow', () => {
       await done;
     });
     expect(result.current.sending('WH-1')).toBe(false);
+    expect(sync).toHaveBeenCalledWith('WH-1', undefined);
     expect(toasts()).toEqual(['Sync requestedWH-1 checks in now.']);
+  });
+
+  it('forwards mode: interactive when passed in sync options', async () => {
+    sync.mockResolvedValue({ connected: true });
+    const { result } = renderHook(() => useSyncNow(), { wrapper });
+    await act(async () => {
+      await result.current.sync('WH-1', { mode: 'interactive' });
+    });
+    expect(sync).toHaveBeenCalledWith('WH-1', 'interactive');
   });
 
   it('absorbs spam clicks while spinning and completes a full turn before allowing another sync', async () => {

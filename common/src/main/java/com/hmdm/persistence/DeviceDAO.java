@@ -568,6 +568,17 @@ public class DeviceDAO extends AbstractDAO<Device> {
                 .orElse(Collections.emptySet());
     }
 
+    /** Distinct non-empty agent versions reported by the devices accessible to the current user. */
+    public List<String> getDistinctAgentVersions() {
+        SecurityContext ctx = SecurityContext.get();
+        if (ctx == null) {
+            return Collections.emptyList();
+        }
+        return ctx.getCurrentUser()
+                .map(u -> this.mapper.getDistinctAgentVersions(u.getId(), u.getCustomerId()))
+                .orElse(Collections.emptyList());
+    }
+
     /**
      * <p>Gets the applications installed on specified device.</p>
      *

@@ -26,3 +26,5 @@ style:
         reason: 'use DpmWrites.grantState'
       - value: 'android.app.admin.DevicePolicyManager.setConfiguredNetworksLockdownState'
         reason: 'use DpmWrites.networksLockdown'
+      - value: 'android.app.admin.DevicePolicyManager.setStatusBarDisabled'
+        reason: 'use DpmWrites.statusBarDisabled'

@@ -25,6 +25,15 @@ internal class FakeController(
     val safeMode = mutableListOf<Boolean>()
     var safeModeResult: KioskResult = KioskResult.Ok
     override fun setSafeModeBlocked(blocked: Boolean): KioskResult { safeMode += blocked; return safeModeResult }
+    /** Every setStatusBarDisabled call, in order. */
+    val statusBar = mutableListOf<Boolean>()
+    var statusBarResult: KioskResult = KioskResult.Ok
+    var onStatusBar: (Boolean) -> Unit = {}
+    override fun setStatusBarDisabled(disabled: Boolean): KioskResult {
+        onStatusBar(disabled)
+        statusBar += disabled
+        return statusBarResult
+    }
     /** Every enter call's lock-task feature flags, in order. */
     val featureFlags = mutableListOf<Int>()
     /** Runs before an enter takes effect: a test throws [ProcessDeath] from it to cut the process off there. */

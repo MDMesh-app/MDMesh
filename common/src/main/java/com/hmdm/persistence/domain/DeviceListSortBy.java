@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -43,6 +44,7 @@ public enum DeviceListSortBy {
     MDM_MODE,
     KIOSK_MODE,
     ANDROID_VERSION,
+    AGENT_VERSION,
     ENROLLMENT_DATE,
     SERIAL,
     PUBLICIP,

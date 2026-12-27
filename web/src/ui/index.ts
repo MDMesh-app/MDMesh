@@ -15,6 +15,8 @@ export { Badge } from './Badge';
 export type { BadgeTone, BadgeSize } from './Badge';
 export { StatusPill, StatusText, StatusDot, STATUS_META, TONE_SHAPE } from './Status';
 export type { StatusKind, StatusTone, StatusShape } from './Status';
+export { LiveChannelBadge } from './LiveChannelBadge';
+export type { LiveChannelBadgeProps } from './LiveChannelBadge';
 export { Card, CardHeader, Notice, Callout } from './Card';
 export type { CardPadding, CardTone } from './Card';
 export { Table, isRowClick, noShiftSelect, shiftOf, shiftSpace, useTableFits } from './Table';

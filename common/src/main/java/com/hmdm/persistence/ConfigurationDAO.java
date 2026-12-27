@@ -29,6 +29,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.NoSuchAlgorithmException;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -160,11 +161,21 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                 configuration.getAppUpdateTo(), "error.configuration.updateTime.invalid"));
     }
 
+    @Transactional
     public void insertConfiguration(Configuration config) {
         insertRecord(config, configuration -> {
             validateConfiguration(configuration, null);
+            // Lock order: applications (ORDER BY id, FOR SHARE) -> configurations (FOR UPDATE), matching ApplicationDAO.
+            if (configuration.isAutoUpdate()) {
+                lockApplications(configuration.getApplications());
+            }
             this.mapper.insertConfiguration(configuration);
             insertApplications(configuration);
+            if (configuration.isAutoUpdate()) {
+                // Its apps went in on the latest version: the main and content app follow them, as on update.
+                this.applicationMapper.recheckConfigurationMainApplication(configuration.getId());
+                this.applicationMapper.recheckConfigurationContentApplication(configuration.getId());
+            }
             if (configuration.getApplicationSettings() != null && !configuration.getApplicationSettings().isEmpty()) {
                 this.mapper.insertConfigurationApplicationSettings(configuration.getId(), configuration.getApplicationSettings());
             }
@@ -178,6 +189,26 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                 this.mapper.insertConfigurationFiles(configuration.getId(), files);
             }
         });
+    }
+
+    private static List<Integer> extractSortedAppIds(List<Application> applications) {
+        if (applications == null || applications.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return applications.stream()
+                .filter(Objects::nonNull)
+                .map(Application::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .collect(Collectors.toList());
+    }
+
+    private void lockApplications(List<Application> applications) {
+        List<Integer> appIds = extractSortedAppIds(applications);
+        if (!appIds.isEmpty()) {
+            this.applicationMapper.lockApplicationsByIds(appIds);
+        }
     }
 
     private void insertApplications(Configuration configuration) {
@@ -212,7 +243,15 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                 config,
                 this.mapper::getConfigurationById,
                 configuration -> {
+                    // Lock order: applications (union of currently linked + incoming, ORDER BY id, FOR SHARE)
+                    // -> configurations (FOR UPDATE), matching ApplicationDAO version publication.
+                    this.applicationMapper.lockConfigurationAndIncomingApplications(
+                            configuration.getId(), extractSortedAppIds(configuration.getApplications()));
+                    this.mapper.lockConfiguration(configuration.getId());
                     Configuration stored = this.mapper.getConfigurationById(configuration.getId());
+                    if (!configuration.isAutoUpdateSpecified() && stored != null) {
+                        configuration.setAutoUpdate(stored.isAutoUpdate());
+                    }
                     validateConfiguration(configuration, stored);
                     this.mapper.updateConfiguration(configuration);
                     // A list the request leaves out (null) keeps what is stored; an empty list clears it. A client that
@@ -220,6 +259,8 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                     if (configuration.getApplications() != null) {
                         this.mapper.removeConfigurationApplicationsById(configuration.getId());
                         insertApplications(configuration);
+                    } else if (configuration.isAutoUpdate()) {
+                        this.applicationMapper.autoUpdateConfigurationApplicationsToLatest(configuration.getId());
                     }
 
                     this.applicationMapper.recheckConfigurationMainApplication(configuration.getId());

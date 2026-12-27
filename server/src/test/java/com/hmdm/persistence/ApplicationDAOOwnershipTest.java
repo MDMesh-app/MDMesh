@@ -425,8 +425,9 @@ public class ApplicationDAOOwnershipTest {
 
         ApplicationDAO throwingDao = new ApplicationDAO(fake.mapper, null, "files", "https://mdm.example.com", "", null) {
             @Override
-            public void removeApplicationVersionByIdWithAPKFile(Integer id) {
+            public java.util.Set<Integer> removeApplicationVersionByIdWithAPKFile(Integer id) {
                 removeApplicationVersionById(id);
+                return java.util.Collections.emptySet();
             }
         };
         com.hmdm.rest.resource.ApplicationResource versionResource =

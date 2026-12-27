@@ -138,6 +138,42 @@ public class InputValidationTest {
     }
 
     @Test
+    public void optionalPartsValidatesSplitBundleArray() {
+        assertNull(InputValidation.optionalParts(null, "k.parts", "k.url", "k.sha"));
+        assertNull(InputValidation.optionalParts("   ", "k.parts", "k.url", "k.sha"));
+
+        String valid = "[{\"url\":\"https://mdm.example.com/files/base.apk\",\"sha256\":\"" + HEX_64 + "\",\"name\":\"base.apk\"},"
+                + "{\"url\":\"https://mdm.example.com/files/split.apk\"}]";
+        assertEquals(valid, InputValidation.optionalParts(" " + valid + " ", "k.parts", "k.url", "k.sha"));
+
+        for (String badStructure : new String[]{
+                "not json",
+                "{}",
+                "[]",
+                "[123]",
+                "[{\"url\":\"https://mdm.example.com/base.apk\",\"name\":42}]",
+                "[{\"url\":\"https://mdm.example.com/base.apk\",\"name\":\"bad\\nname\"}]"
+        }) {
+            expectKey("k.parts", () -> InputValidation.optionalParts(badStructure, "k.parts", "k.url", "k.sha"));
+        }
+
+        for (String badUrl : new String[]{
+                "[{\"sha256\":\"" + HEX_64 + "\"}]",
+                "[{\"url\":\"javascript:alert(1)\",\"sha256\":\"" + HEX_64 + "\"}]",
+                "[{\"url\":123}]"
+        }) {
+            expectKey("k.url", () -> InputValidation.optionalParts(badUrl, "k.parts", "k.url", "k.sha"));
+        }
+
+        for (String badSha : new String[]{
+                "[{\"url\":\"https://mdm.example.com/base.apk\",\"sha256\":\"" + HEX_64.substring(0, 43) + "\"}]",
+                "[{\"url\":\"https://mdm.example.com/base.apk\",\"sha256\":12345}]"
+        }) {
+            expectKey("k.sha", () -> InputValidation.optionalParts(badSha, "k.parts", "k.url", "k.sha"));
+        }
+    }
+
+    @Test
     public void requirePositiveIntAcceptsStrictlyPositiveOnly() {
         assertEquals(1, InputValidation.requirePositiveInt(1, "k.pos"));
         assertEquals(42, InputValidation.requirePositiveInt(42, "k.pos"));

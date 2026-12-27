@@ -30,8 +30,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.swagger.annotations.ApiModel;
 import io.swagger.annotations.ApiModelProperty;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 
 import static com.hmdm.persistence.domain.DesktopHeader.NO_HEADER;
 import static com.hmdm.persistence.domain.IconSize.SMALL;
@@ -58,8 +61,13 @@ public class Configuration implements CustomerData, Serializable {
     private List<Application> applications;
     @ApiModelProperty(hidden = true)
     private int customerId;
-    @ApiModelProperty(value = "A flag indicating if application versions update is enabled", hidden = true)
-    private final boolean autoUpdate = false;
+    @ApiModelProperty("When on, a new latest version of an app in this configuration replaces the version it uses, "
+            + "and a save keeps its apps (other than Remove) on the latest version, whatever usedVersionId it sends. "
+            + "Leaving the field out (or null) on an update keeps the stored value; a new configuration starts with it off")
+    @JsonSetter(nulls = Nulls.SKIP)
+    private boolean autoUpdate;
+    @JsonIgnore
+    private boolean autoUpdateSpecified;
     @ApiModelProperty("A flag indicating if status bar is locked")
     private boolean blockStatusBar;
     @ApiModelProperty(value = "A system update type. 0-Default, 1-Immediately, 2-Scheduled, 3-Postponed", allowableValues = "0,1,2,3")
@@ -701,9 +709,15 @@ public class Configuration implements CustomerData, Serializable {
         return autoUpdate;
     }
 
-//    public void setAutoUpdate(boolean autoUpdate) {
-//        this.autoUpdate = autoUpdate;
-//    }
+    public void setAutoUpdate(boolean autoUpdate) {
+        this.autoUpdate = autoUpdate;
+        this.autoUpdateSpecified = true;
+    }
+
+    @JsonIgnore
+    public boolean isAutoUpdateSpecified() {
+        return autoUpdateSpecified;
+    }
 
     public boolean isBlockStatusBar() {
         return blockStatusBar;
@@ -1090,7 +1104,7 @@ public class Configuration implements CustomerData, Serializable {
         copy.setPassword(getPassword());
         copy.setType(getType());
         copy.setCustomerId(getCustomerId());
-//        copy.setAutoUpdate(isAutoUpdate());
+        copy.setAutoUpdate(isAutoUpdate());
         copy.setBlockStatusBar(isBlockStatusBar());
         copy.setSystemUpdateType(getSystemUpdateType());
         copy.setSystemUpdateFrom(getSystemUpdateFrom());

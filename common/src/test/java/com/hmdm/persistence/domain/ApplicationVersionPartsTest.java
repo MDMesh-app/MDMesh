@@ -1,10 +1,15 @@
 package com.hmdm.persistence.domain;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 public class ApplicationVersionPartsTest {
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     @Test
     public void copiesPartsFromApplication() {
         Application a = new Application();
@@ -24,5 +29,28 @@ public class ApplicationVersionPartsTest {
         a.setSha256("not-a-hash");
         assertNull(new ApplicationVersion(a).getApkHash());
         assertNull(new ApplicationVersion(new Application()).getApkHash());
+    }
+
+    @Test
+    public void tracksWhetherPartsWasExplicitlyProvidedInJson() throws Exception {
+        ApplicationVersion omitted = JSON.readValue("{\"id\":1,\"version\":\"1.0\"}", ApplicationVersion.class);
+        assertFalse(omitted.isPartsSet());
+        assertNull(omitted.getParts());
+
+        ApplicationVersion explicitNull = JSON.readValue(
+                "{\"id\":1,\"version\":\"1.0\",\"parts\":null}", ApplicationVersion.class);
+        assertTrue(explicitNull.isPartsSet());
+        assertNull(explicitNull.getParts());
+
+        ApplicationVersion explicitEmpty = JSON.readValue(
+                "{\"id\":1,\"version\":\"1.0\",\"parts\":\"\"}", ApplicationVersion.class);
+        assertTrue(explicitEmpty.isPartsSet());
+        assertEquals("", explicitEmpty.getParts());
+
+        ApplicationVersion explicitArray = JSON.readValue(
+                "{\"id\":1,\"version\":\"1.0\",\"parts\":\"[{\\\"url\\\":\\\"https://x/a.apk\\\"}]\"}",
+                ApplicationVersion.class);
+        assertTrue(explicitArray.isPartsSet());
+        assertFalse(JSON.writeValueAsString(explicitArray).contains("partsSet"));
     }
 }

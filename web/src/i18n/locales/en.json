@@ -178,6 +178,30 @@
   "app.notFound.title": {
     "defaultMessage": "Page not found"
   },
+  "apps.custom.apk.ready": {
+    "defaultMessage": "APK ready"
+  },
+  "apps.custom.apk.readyAdded": {
+    "defaultMessage": "Hosted, added to your Library — review and deploy."
+  },
+  "apps.custom.apk.readyHosted": {
+    "defaultMessage": "Details filled in — review and deploy."
+  },
+  "apps.custom.apk.readyNotAdded": {
+    "defaultMessage": "Hosted — review and deploy. Could not add to Library: {reason}"
+  },
+  "apps.custom.bundle.ready": {
+    "defaultMessage": "Bundle ready"
+  },
+  "apps.custom.bundle.readyAdded": {
+    "defaultMessage": "{count, plural, one {# split hosted — added to your Library.} other {# splits hosted — added to your Library.}}"
+  },
+  "apps.custom.bundle.readyHosted": {
+    "defaultMessage": "{count, plural, one {# split hosted.} other {# splits hosted.}}"
+  },
+  "apps.custom.bundle.readyNotAdded": {
+    "defaultMessage": "{count, plural, one {# split hosted. Could not add to Library: {reason}} other {# splits hosted. Could not add to Library: {reason}}}"
+  },
   "apps.custom.error.file": {
     "defaultMessage": "Choose an APK or a split bundle first."
   },
@@ -187,11 +211,65 @@
   "apps.custom.error.package": {
     "defaultMessage": "Enter the package name."
   },
+  "apps.custom.hint.saved": {
+    "defaultMessage": "In your Library. New apps reach devices only when deployed or added to a configuration; configurations set to follow latest versions update automatically when a new version is registered."
+  },
+  "apps.custom.hint.unsaved": {
+    "defaultMessage": "New apps reach devices only when deployed or added to a configuration. Registering a new version of an existing app automatically updates configurations set to follow latest versions."
+  },
+  "apps.custom.library.addFailed": {
+    "defaultMessage": "Could not add to Library"
+  },
+  "apps.custom.library.added": {
+    "defaultMessage": "Added to Library"
+  },
+  "apps.custom.library.addedBody": {
+    "defaultMessage": "{name} is in your Library — now assignable to a configuration."
+  },
+  "apps.custom.library.noPermission": {
+    "defaultMessage": "Cannot add to Library"
+  },
+  "apps.custom.library.noPermissionBody": {
+    "defaultMessage": "Your role cannot add new apps to the Library."
+  },
+  "apps.custom.library.saveRejected": {
+    "defaultMessage": "The server rejected the save."
+  },
   "apps.custom.upload.reading": {
     "defaultMessage": "Reading {name}"
   },
   "apps.custom.upload.sending": {
     "defaultMessage": "Uploading {name}"
+  },
+  "apps.custom.version.added": {
+    "defaultMessage": "New version added"
+  },
+  "apps.custom.version.addedBody": {
+    "defaultMessage": "Added v{version} to {name}. Configurations following latest versions will update."
+  },
+  "apps.custom.version.noPermissionBody": {
+    "defaultMessage": "Your role cannot add versions to existing Library apps."
+  },
+  "apps.custom.version.noPermissionHosted": {
+    "defaultMessage": "Hosted for one-off deploy"
+  },
+  "apps.custom.version.noPermissionLink": {
+    "defaultMessage": "One-off deploy only"
+  },
+  "apps.custom.version.saveFailed": {
+    "defaultMessage": "Could not save version"
+  },
+  "apps.custom.version.saved": {
+    "defaultMessage": "Version saved"
+  },
+  "apps.custom.version.savedBody": {
+    "defaultMessage": "Saved v{version} for {name}."
+  },
+  "apps.custom.version.updated": {
+    "defaultMessage": "Version updated"
+  },
+  "apps.custom.version.updatedBody": {
+    "defaultMessage": "Updated v{version} of {name}."
   },
   "apps.deploy.added": {
     "defaultMessage": "{name}: devices with a live connection get it within seconds, the others at their next check-in, usually within 10 minutes."

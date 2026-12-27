@@ -94,6 +94,11 @@ export const CORE_ACTION_ACCESS = {
    */
   setAppChecksum: { permission: 'edit_application_versions' },
   /**
+   * Adding or updating a version of an existing Library app from Custom APK: ApplicationResource
+   * PUT /versions checks edit_application_versions.
+   */
+  editAppVersions: { permission: 'edit_application_versions' },
+  /**
    * "Add to library" on F-Droid and Custom APK (and the library entry Custom APK makes after an upload):
    * ApplicationResource PUT /android checks edit_applications. Apps shows those two tabs to a role that passes this
    * or Deploy: without, the tab leads to neither the library nor a device.

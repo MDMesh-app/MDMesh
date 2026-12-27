@@ -37,10 +37,11 @@ export function AppsPage() {
     configuration: usePermission(CORE_ACTION_ACCESS.addToConfiguration),
   };
   const mayDeploy = deployModes.devices || deployModes.configuration;
-  // Custom APK and F-Droid add to the library or deploy. A role that may do neither doesn't get the tabs: an upload
-  // alone is hosted, but reaches neither the library nor a device.
+  // Custom APK adds apps or versions to the library, or deploys; F-Droid adds apps or deploys. A role that may do
+  // neither doesn't get the tab: an upload alone is hosted, but reaches neither the library nor a device.
   const canAdd = usePermission(CORE_ACTION_ACCESS.addApp);
-  const sources: Sources = { custom: canAdd || mayDeploy, fdroid: canAdd || mayDeploy };
+  const canEditVersions = usePermission(CORE_ACTION_ACCESS.editAppVersions);
+  const sources: Sources = { custom: canAdd || canEditVersions || mayDeploy, fdroid: canAdd || mayDeploy };
   const source = sourceFrom(params.get('source'), sources);
   // The open Deploy dialog's subject, numbered per opening: a new opening mounts a fresh dialog (its own picks), while a
   // closing one stays mounted with its last subject to play its exit.

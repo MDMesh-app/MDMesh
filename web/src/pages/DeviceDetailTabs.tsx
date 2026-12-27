@@ -1,5 +1,5 @@
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl, type IntlShape, type MessageDescriptor } from 'react-intl';
 import type { CommandHistoryItem } from '../api/commands';
 import type { DeviceEvent } from '../api/events';
 import type { LocationFix } from '../api/deviceLocations';
@@ -47,6 +47,16 @@ import { field, useSavedView } from '../data/useSavedView';
 import { eventDetail, eventLabel } from '../data/deviceActivity';
 import { setupWaitMessages } from '../data/kiosk';
 import {
+  formatDnsServers,
+  macRandomizationLabel,
+  NETWORK_TELEMETRY_LABELS,
+  nonBlankString,
+  normalizeMac,
+  wifiBandFrequency,
+  wifiSecurityLabel,
+  wifiStandardLabel,
+} from '../data/networkTelemetry';
+import {
   DASH,
   capitalise,
   eventTone,
@@ -71,10 +81,11 @@ type Section = 'hardware' | 'dynamic' | 'security' | 'identity' | 'top';
 type Snap = Record<Section, Record<string, unknown>> & { waitsForSetup?: boolean }; // the page's, as for its rail
 
 interface RowSpec {
-  label: string;
+  key?: string;
+  label: string | MessageDescriptor;
   /** Keys this row reads (consumed, so they don't reappear under Other). */
   keys: Array<[Section, string]>;
-  render: (s: Snap) => ReactNode | undefined;
+  render: (s: Snap, intl: IntlShape) => ReactNode | undefined;
   mono?: boolean;
 }
 
@@ -155,13 +166,89 @@ const GROUPS: Array<{ title: string; rows: RowSpec[] }> = [
     title: 'Network',
     rows: [
       { label: 'Connection', keys: [['dynamic', 'networkType']], render: (s) => networkLabel(str(s.dynamic.networkType)) },
+      {
+        key: 'vpnActive',
+        label: NETWORK_TELEMETRY_LABELS.vpn,
+        keys: [['dynamic', 'vpnActive']],
+        render: (s, intl) =>
+          s.dynamic.vpnActive === true
+            ? intl.formatMessage(NETWORK_TELEMETRY_LABELS.vpnActive)
+            : s.dynamic.vpnActive === false
+              ? intl.formatMessage(NETWORK_TELEMETRY_LABELS.vpnOff)
+              : undefined,
+      },
       { label: 'Wi-Fi network', keys: [['dynamic', 'wifiSsid']], render: (s) => str(s.dynamic.wifiSsid) },
-      { label: 'Access point', keys: [['dynamic', 'wifiBssid']], render: (s) => str(s.dynamic.wifiBssid), mono: true },
+      { label: 'Access point', keys: [['dynamic', 'wifiBssid']], render: (s) => normalizeMac(s.dynamic.wifiBssid), mono: true },
+      {
+        key: 'wifiMac',
+        label: NETWORK_TELEMETRY_LABELS.wifiMac,
+        keys: [['identity', 'wifiMac']],
+        render: (s) => normalizeMac(s.identity.wifiMac),
+        mono: true,
+      },
+      {
+        key: 'wifiRandomizedMac',
+        label: NETWORK_TELEMETRY_LABELS.wifiRandomizedMac,
+        keys: [['dynamic', 'wifiRandomizedMac']],
+        render: (s) => normalizeMac(s.dynamic.wifiRandomizedMac),
+        mono: true,
+      },
+      {
+        key: 'wifiMacRandomization',
+        label: NETWORK_TELEMETRY_LABELS.wifiMacRandomization,
+        keys: [['dynamic', 'wifiMacRandomization']],
+        render: (s, intl) => macRandomizationLabel(nonBlankString(s.dynamic.wifiMacRandomization), intl),
+      },
+      {
+        key: 'wifiBand',
+        label: NETWORK_TELEMETRY_LABELS.wifiBand,
+        keys: [['dynamic', 'wifiFrequencyMhz']],
+        render: (s) => wifiBandFrequency(teleNum(s.dynamic.wifiFrequencyMhz)),
+      },
+      {
+        key: 'wifiStandard',
+        label: NETWORK_TELEMETRY_LABELS.wifiStandard,
+        keys: [['dynamic', 'wifiStandard']],
+        render: (s, intl) => wifiStandardLabel(nonBlankString(s.dynamic.wifiStandard), intl),
+      },
+      {
+        key: 'wifiSecurity',
+        label: NETWORK_TELEMETRY_LABELS.wifiSecurity,
+        keys: [['dynamic', 'wifiSecurityType']],
+        render: (s, intl) => wifiSecurityLabel(nonBlankString(s.dynamic.wifiSecurityType), intl),
+      },
       { label: 'Wi-Fi signal', keys: [['dynamic', 'wifiRssi']], render: (s) => (teleNum(s.dynamic.wifiRssi) != null ? `${s.dynamic.wifiRssi} dBm` : undefined) },
       { label: 'Link speed', keys: [['dynamic', 'wifiLinkSpeedMbps']], render: (s) => (teleNum(s.dynamic.wifiLinkSpeedMbps) != null ? `${s.dynamic.wifiLinkSpeedMbps} Mbps` : undefined) },
       { label: 'Local IP', keys: [['dynamic', 'ipAddress']], render: (s) => str(s.dynamic.ipAddress), mono: true },
+      {
+        key: 'ipv6Address',
+        label: NETWORK_TELEMETRY_LABELS.ipv6,
+        keys: [['dynamic', 'ipv6Address']],
+        render: (s) => nonBlankString(s.dynamic.ipv6Address),
+        mono: true,
+      },
+      {
+        key: 'gateway',
+        label: NETWORK_TELEMETRY_LABELS.gateway,
+        keys: [['dynamic', 'gateway']],
+        render: (s) => nonBlankString(s.dynamic.gateway),
+        mono: true,
+      },
+      {
+        key: 'dnsServers',
+        label: NETWORK_TELEMETRY_LABELS.dns,
+        keys: [['dynamic', 'dnsServers']],
+        render: (s) => formatDnsServers(s.dynamic.dnsServers),
+        mono: true,
+      },
       { label: 'Public IP', keys: [['top', 'publicIp']], render: (s) => str(s.top.publicIp), mono: true },
       { label: 'Mobile operator', keys: [['dynamic', 'cellularOperator']], render: (s) => str(s.dynamic.cellularOperator) },
+      {
+        key: 'cellularNetworkType',
+        label: NETWORK_TELEMETRY_LABELS.cellularNetwork,
+        keys: [['dynamic', 'cellularNetworkType']],
+        render: (s) => nonBlankString(s.dynamic.cellularNetworkType),
+      },
       { label: 'Mobile signal', keys: [['dynamic', 'cellularSignalLevel']], render: (s) => (teleNum(s.dynamic.cellularSignalLevel) != null ? `${s.dynamic.cellularSignalLevel} of 4` : undefined) },
       { label: 'Roaming', keys: [['dynamic', 'roaming']], render: (s) => yesNo(s.dynamic.roaming) },
     ],
@@ -232,6 +319,7 @@ function raw(v: unknown): string {
 
 function telemetryGroups(
   t: TelemetrySnapshot,
+  intl: IntlShape,
   waitsForSetup: boolean | undefined,
   simTitle: string,
 ): Array<{ title: string; items: KeyValueItem[] }> {
@@ -252,8 +340,9 @@ function telemetryGroups(
       const present = r.keys.some(([sec, k]) => k in s[sec]);
       r.keys.forEach(([sec, k]) => used.add(`${sec}.${k}`));
       if (!present) continue;
-      const v = r.render(s);
-      items.push({ key: r.label, label: r.label, value: v ?? DASH, mono: r.mono && v != null });
+      const v = r.render(s, intl);
+      const label = typeof r.label === 'string' ? r.label : intl.formatMessage(r.label);
+      items.push({ key: r.key ?? label, label, value: v ?? DASH, mono: r.mono && v != null });
     }
     if (items.length) out.push({ title: g.title, items });
   }
@@ -323,7 +412,7 @@ export function TelemetryTab({ telemetry, loaded, reportedAt, waitsForSetup }: {
       </Card>
     );
   }
-  const layout = telemetryLayout(telemetryGroups(telemetry, waitsForSetup, intl.formatMessage(SIM_MESSAGES.title)));
+  const layout = telemetryLayout(telemetryGroups(telemetry, intl, waitsForSetup, intl.formatMessage(SIM_MESSAGES.title)));
   return (
     <div className="v2-device-tele">
       {reportedAt ? (

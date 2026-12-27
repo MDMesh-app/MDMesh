@@ -199,6 +199,28 @@ describe('the device page without extensions', () => {
     await settled();
   });
 
+  it('orders the core Network rail group ahead of SIM inventory when Wi-Fi MAC and SIM telemetry are present', async () => {
+    stubApi((path, init) =>
+      path.endsWith('/telemetry')
+        ? {
+            hardware: { model: 'TC52' },
+            identity: {
+              wifiMac: 'A4:5E:60:C1:22:33',
+              simSubscriptions: [
+                { slotIndex: 0, carrierName: 'Test Operator', embedded: false, iccid: '8939012345678901234' },
+              ],
+            },
+            dynamic: { networkType: 'wifi', gateway: '10.20.4.1' },
+          }
+        : deviceApi(path, init),
+    );
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1' });
+    await screen.findByText('a4:5e:60:c1:22:33');
+    expect(railTitles()).toEqual(['Status', 'Location', 'Hardware', 'Network', 'SIM inventory', 'Management']);
+    expect(within(rail()).getByText('10.20.4.1')).toBeTruthy();
+    await settled();
+  });
+
   it('closes its own dialog and shows a requested mode as pending once queued, before the sync nudge answers', async () => {
     // A slow nudge (POST /sync) must not hold the confirm dialog open or hide "Waiting for the device". Each nudge
     // waits until the test answers it.

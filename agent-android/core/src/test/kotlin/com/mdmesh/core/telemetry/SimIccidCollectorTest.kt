@@ -2,12 +2,16 @@ package com.mdmesh.core.telemetry
 
 import android.Manifest
 import android.app.Application
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.UserManager
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
 import androidx.test.core.app.ApplicationProvider
+import com.mdmesh.policy.wifi.DpmHandle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -191,7 +195,10 @@ class SimIccidCollectorTest {
             ),
         )
 
-        val identity = IdentityCollector(context, SimIccidCollector(context)).collect()
+        val dpm = context.getSystemService(DevicePolicyManager::class.java)
+        val users = context.getSystemService(UserManager::class.java)
+        val handle = DpmHandle(dpm, ComponentName(context, "com.mdmesh.agent.admin.AdminReceiver"), users)
+        val identity = IdentityCollector(context, SimIccidCollector(context), handle).collect()
 
         assertEquals(listOf(ICCID_A), identity.iccid)
         assertEquals(2, identity.simSubscriptions.size)

@@ -15,8 +15,8 @@ update.
 
 ## The device page
 
-Select a device to open its page. It has tabs for remote actions, telemetry (hardware, battery, storage, network),
-apps, activity and location.
+Select a device to open its page. It has tabs for remote actions, telemetry (hardware, battery, storage, and network
+details including Wi-Fi MAC, randomized MAC, IP, gateway, DNS and signal diagnostics), apps, activity and location.
 
 The **Apps** tab lists the device's apps that have a launcher icon, from its latest scan. It has a search and a CSV
 export.

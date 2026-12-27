@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { defineMessages, useIntl, type IntlShape, type MessageTag, type NoMessageValues } from 'react-intl';
 import {
@@ -923,6 +923,8 @@ export function CommandsCard({
   items,
   now,
   loaded,
+  busy = false,
+  scanning = false,
   onCancel,
   onResend,
   onRetry,
@@ -931,6 +933,8 @@ export function CommandsCard({
   items: CommandHistoryItem[];
   now: number;
   loaded: boolean;
+  busy?: boolean;
+  scanning?: boolean;
   onCancel?: (cmd: CommandHistoryItem) => Promise<void>;
   onResend?: (cmd: CommandHistoryItem) => void;
   onRetry?: () => void;
@@ -938,20 +942,33 @@ export function CommandsCard({
   const titleId = useId();
   const intl = useIntl();
   const [cancelling, setCancelling] = useState<ReadonlySet<string>>(() => new Set());
+  const cancellingRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   async function handleCancel(cmd: CommandHistoryItem) {
     if (!onCancel) return;
     const key = String(cmd.id);
-    if (cancelling.has(key)) return;
+    if (cancellingRef.current.has(key)) return;
+    cancellingRef.current.add(key);
     setCancelling((prev) => new Set(prev).add(key));
     try {
       await onCancel(cmd);
     } finally {
-      setCancelling((prev) => {
-        const next = new Set(prev);
-        next.delete(key);
-        return next;
-      });
+      cancellingRef.current.delete(key);
+      if (mountedRef.current) {
+        setCancelling((prev) => {
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
+        });
+      }
     }
   }
 
@@ -1028,26 +1045,31 @@ export function CommandsCard({
             align: 'right' as const,
             className: 'v2-device-cmds__actions',
             cell: (c: CommandHistoryItem) => {
+              const name = commandName(c.type);
               if (c.status === 'pending' && onCancel) {
                 const pendingCancel = cancelling.has(String(c.id));
                 return (
                   <LinkButton disabled={pendingCancel} onClick={() => void handleCancel(c)}>
-                    {intl.formatMessage(commandActionMessages.cancel)}
+                    {intl.formatMessage(commandActionMessages.cancel)}{' '}
+                    <span className="v2-visually-hidden">{name}</span>
                   </LinkButton>
                 );
               }
               if (c.status === 'failed' || c.status === 'expired') {
                 if (RESENDABLE_TYPES.has(c.type) && onResend) {
+                  const resendBusy = busy || (c.type === 'apps.scan' && scanning);
                   return (
-                    <LinkButton onClick={() => onResend(c)}>
-                      {intl.formatMessage(commandActionMessages.resend)}
+                    <LinkButton disabled={resendBusy} onClick={() => onResend(c)}>
+                      {intl.formatMessage(commandActionMessages.resend)}{' '}
+                      <span className="v2-visually-hidden">{name}</span>
                     </LinkButton>
                   );
                 }
                 if (c.type === 'config.apply' && onRetry) {
                   return (
-                    <LinkButton onClick={onRetry}>
-                      {intl.formatMessage(commandActionMessages.retryApply)}
+                    <LinkButton disabled={busy} onClick={onRetry}>
+                      {intl.formatMessage(commandActionMessages.retryApply)}{' '}
+                      <span className="v2-visually-hidden">{name}</span>
                     </LinkButton>
                   );
                 }

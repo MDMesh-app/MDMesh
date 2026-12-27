@@ -109,14 +109,10 @@ class CommandDispatcherTest {
             nowEpochSeconds = { 10_000_000_000L },
         )
 
-        assertEquals(
-            CommandStatus.DONE,
-            dispatcher.dispatch(envelope("device.lock", ttlSeconds = 60, issuedAt = "not-a-date").copy(commandId = "m1")).status,
-        )
-        assertEquals(
-            CommandStatus.DONE,
-            dispatcher.dispatch(envelope("device.lock", ttlSeconds = 60, issuedAt = "   ").copy(commandId = "m2")).status,
-        )
+        val invalid = envelope("device.lock", ttlSeconds = 60, issuedAt = "not-a-date").copy(commandId = "m1")
+        val blank = envelope("device.lock", ttlSeconds = 60, issuedAt = "   ").copy(commandId = "m2")
+        assertEquals(CommandStatus.DONE, dispatcher.dispatch(invalid).status)
+        assertEquals(CommandStatus.DONE, dispatcher.dispatch(blank).status)
     }
 
     /** #222: only the configuration and another wipe run after an accepted wipe; the rest is reported not run. */

@@ -1174,6 +1174,8 @@ export function DeviceDetailPage() {
             commands={history}
             commandsLoaded={historyLoaded}
             now={now}
+            busy={busy}
+            scanning={appScan.scanning}
             onCancel={canEdit && !wiped ? cancelPending : undefined}
             onResend={canEdit && !wiped ? resendCommand : undefined}
             onRetry={canEdit && !wiped ? () => void retryApply() : undefined}

@@ -390,6 +390,8 @@ export function ActivityTab({
   commands,
   commandsLoaded,
   now,
+  busy,
+  scanning,
   onCancel,
   onResend,
   onRetry,
@@ -399,6 +401,8 @@ export function ActivityTab({
   commands: CommandHistoryItem[];
   commandsLoaded: boolean;
   now: number;
+  busy?: boolean;
+  scanning?: boolean;
   onCancel?: (cmd: CommandHistoryItem) => Promise<void>;
   onResend?: (cmd: CommandHistoryItem) => void;
   onRetry?: () => void;
@@ -445,6 +449,8 @@ export function ActivityTab({
         items={commands}
         now={now}
         loaded={commandsLoaded}
+        busy={busy}
+        scanning={scanning}
         onCancel={onCancel}
         onResend={onResend}
         onRetry={onRetry}

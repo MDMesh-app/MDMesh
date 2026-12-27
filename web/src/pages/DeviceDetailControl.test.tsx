@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -166,10 +166,12 @@ describe('CommandsCard', () => {
     expect(screen.queryByText('Expires in 30m')).toBeNull();
 
     const rows = screen.getAllByRole('row');
-    // Header + 5 data rows; only the 4 pending rows have Cancel, not the delivered row.
-    const cancelButtons = screen.getAllByRole('button', { name: 'Cancel' });
+    // Header + 5 data rows; only the 4 pending rows have Cancel with contextual command names.
+    const cancelButtons = screen.getAllByRole('button', { name: /^Cancel / });
     expect(cancelButtons).toHaveLength(4);
-    expect(within(rows[5]).queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cancel Reboot' })).toBe(cancelButtons[0]);
+    expect(screen.getByRole('button', { name: 'Cancel Ring' })).toBe(cancelButtons[1]);
+    expect(within(rows[5]).queryByRole('button', { name: /^Cancel/ })).toBeNull();
 
     fireEvent.click(cancelButtons[0]);
     expect(onCancel).toHaveBeenCalledTimes(1);
@@ -180,6 +182,68 @@ describe('CommandsCard', () => {
 
     finishCancel();
     await waitFor(() => expect(cancelButtons[0].hasAttribute('disabled')).toBe(false));
+  });
+
+  it('guards rapid double-click cancel synchronously and disables Re-send/Retry apply while busy or scanning', async () => {
+    let finishCancel!: () => void;
+    const onCancel = vi.fn<(cmd: CommandHistoryItem) => Promise<void>>(
+      () => new Promise<void>((resolve) => { finishCancel = resolve; }),
+    );
+    const onResend = vi.fn();
+    const onRetry = vi.fn();
+    const items: CommandHistoryItem[] = [
+      cmd({ id: 1, type: 'device.reboot', status: 'pending', expiresAt: NOW + 10 * 60_000 }),
+      cmd({ id: 2, type: 'device.lock', status: 'expired' }),
+      cmd({ id: 3, type: 'apps.scan', status: 'expired' }),
+      cmd({ id: 4, type: 'config.apply', status: 'failed' }),
+    ];
+
+    const { rerender, unmount } = render(
+      <CommandsCard
+        title="Commands"
+        loaded
+        now={NOW}
+        items={items}
+        scanning
+        onCancel={onCancel}
+        onResend={onResend}
+        onRetry={onRetry}
+      />,
+    );
+
+    // scanning disables only apps.scan Re-send; other rows remain enabled.
+    expect(screen.getByRole('button', { name: 'Re-send Scan apps' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Re-send Lock' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Retry apply Apply configuration' }).hasAttribute('disabled')).toBe(false);
+
+    // busy disables all Re-send and Retry apply buttons.
+    rerender(
+      <CommandsCard
+        title="Commands"
+        loaded
+        now={NOW}
+        items={items}
+        busy
+        onCancel={onCancel}
+        onResend={onResend}
+        onRetry={onRetry}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Re-send Lock' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Re-send Scan apps' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Retry apply Apply configuration' }).hasAttribute('disabled')).toBe(true);
+
+    // Two synchronous clicks before re-render fire onCancel only once, and unmounting in flight settles cleanly.
+    const cancelBtn = screen.getByRole('button', { name: 'Cancel Reboot' });
+    act(() => {
+      cancelBtn.click();
+      cancelBtn.click();
+    });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    unmount();
+    finishCancel();
+    await Promise.resolve();
   });
 
   it('offers Re-send only for safe zero-secret types and Retry apply for failed/expired config.apply', () => {
@@ -214,12 +278,12 @@ describe('CommandsCard', () => {
       />,
     );
 
-    const resendButtons = screen.getAllByRole('button', { name: 'Re-send' });
+    const resendButtons = screen.getAllByRole('button', { name: /^Re-send / });
     expect(resendButtons).toHaveLength(5);
-    fireEvent.click(resendButtons[3]);
+    fireEvent.click(screen.getByRole('button', { name: 'Re-send Reboot' }));
     expect(onResend).toHaveBeenCalledWith(expect.objectContaining({ id: 4, type: 'device.reboot' }));
 
-    const retryButton = screen.getByRole('button', { name: 'Retry apply' });
+    const retryButton = screen.getByRole('button', { name: 'Retry apply Apply configuration' });
     fireEvent.click(retryButton);
     expect(onRetry).toHaveBeenCalledTimes(1);
 
@@ -245,9 +309,9 @@ describe('CommandsCard', () => {
     );
 
     expect(screen.getByText('Expires in 10m')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Re-send' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Retry apply' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Cancel/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Re-send/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Retry apply/ })).toBeNull();
   });
 
   it('routes disruptive resendable commands through confirmed ACTION_TEMPLATES', () => {

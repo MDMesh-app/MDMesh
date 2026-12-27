@@ -51,7 +51,8 @@ export interface SaveApplicationVersionRequest {
   version: string;
   versionCode?: number;
   url?: string;
-  parts?: string;
+  /** Split-bundle parts JSON string, or explicit `null` to clear prior split parts when replacing with a single APK. */
+  parts?: string | null;
   sha256?: string;
 }
 

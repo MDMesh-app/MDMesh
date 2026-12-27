@@ -366,7 +366,6 @@ export function AppsCustom({
   ): Promise<number | undefined> {
     const addVersionToExisting = async (existing: Application): Promise<number | undefined> => {
       if (!canEditVersions) {
-        setSavedAppId(existing.id);
         toast.push(
           'warn',
           intl.formatMessage(
@@ -376,7 +375,7 @@ export function AppsCustom({
           ),
           intl.formatMessage(messages.versionNoPermissionBody),
         );
-        return existing.id;
+        return undefined;
       }
 
       const resolvedVersion =
@@ -393,7 +392,7 @@ export function AppsCustom({
           version: resolvedVersion,
           versionCode: entry.versionCode,
           url: entry.url,
-          parts: entry.parts,
+          parts: entry.parts ?? null,
           sha256: entry.sha256,
         });
         if (signal?.aborted) return undefined;
@@ -648,10 +647,11 @@ export function AppsCustom({
   }
 
   // The manual path for links, and the retry for a failed automatic registration. Never creates a second Library
-  // row after the upload has already supplied an id. Returns the library id, or undefined.
-  async function saveToLibrary(): Promise<number | undefined> {
-    if (savedAppId) return savedAppId;
-    if (!check()) return undefined;
+  // row after the upload has already supplied an id. Distinguishes an aborted save from a completed one so callers
+  // (like addAndDeploy) never proceed after navigation or a mode/file switch.
+  async function saveToLibrary(): Promise<{ status: 'aborted' } | { status: 'done'; id?: number }> {
+    if (savedAppId) return { status: 'done', id: savedAppId };
+    if (!check()) return { status: 'done', id: undefined };
     manualSave.current?.abort();
     const controller = new AbortController();
     manualSave.current = controller;
@@ -663,7 +663,7 @@ export function AppsCustom({
         mode === 'upload' && bundle && bundle.parts.length === 1 && bundle.parts[0].sha256
           ? bundle.parts[0].sha256
           : undefined;
-      return await registerInLibrary(
+      const id = await registerInLibrary(
         {
           name: name.trim() || pkg.trim(),
           pkg: pkg.trim(),
@@ -678,6 +678,8 @@ export function AppsCustom({
         },
         { source: 'manual', signal: controller.signal },
       );
+      if (controller.signal.aborted) return { status: 'aborted' };
+      return { status: 'done', id };
     } finally {
       if (manualSave.current === controller) {
         manualSave.current = null;
@@ -688,9 +690,18 @@ export function AppsCustom({
 
   async function addAndDeploy() {
     if (!check()) return;
+    if (savedAppId) {
+      onDeploy?.(subjectFor(savedAppId));
+      return;
+    }
     // Not in the library yet: add it first, if the role may. Without it, the dialog still opens for pushing to devices.
-    const id = savedAppId ?? (canRegister ? await saveToLibrary() : undefined);
-    onDeploy?.(subjectFor(id));
+    if (!canRegister) {
+      onDeploy?.(subjectFor(undefined));
+      return;
+    }
+    const result = await saveToLibrary();
+    if (result.status === 'aborted') return;
+    onDeploy?.(subjectFor(result.id));
   }
 
   // Also where a click on Add or Deploy with a file it couldn't read moves focus (`fileButton`), pointing at the reason.

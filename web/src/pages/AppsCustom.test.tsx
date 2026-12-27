@@ -3,10 +3,11 @@
 // click on Add or Deploy with something missing says so under the field and moves focus there, with no toast.
 // Rendered through the real routes against a stubbed API.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from '../api/auth';
 import type { stubApi as StubApi } from '../test/console';
 import { AppRoutes } from '../App';
+import { AppsCustom } from './AppsCustom';
 import { ROLES, renderInConsole, role, settled, stubApi } from '../test/console';
 
 function open(commit: () => unknown, user: AuthUser = ROLES.superAdmin): ReturnType<typeof StubApi> {
@@ -260,6 +261,7 @@ describe('version uploads for existing and new Library apps', () => {
       version: '2.0',
       versionCode: 2,
       url: 'https://mdm.example/files/scanner-2.0.apk',
+      parts: null,
     });
     expect(main().getByRole('button', { name: 'In library' })).toBeTruthy();
   });
@@ -358,6 +360,7 @@ describe('version uploads for existing and new Library apps', () => {
       version: '3',
       versionCode: 3,
       url: 'https://downloads.example/scanner-3.apk',
+      parts: null,
       sha256: sha.toLowerCase(),
     });
   });
@@ -394,12 +397,14 @@ describe('version uploads for existing and new Library apps', () => {
       applicationId: 42,
       version: '1',
       url: 'https://downloads.example/scanner.apk',
+      parts: null,
       sha256: sha,
     });
   });
 
-  it('warns and does not call PUT /private/applications/versions when role lacks edit_application_versions', async () => {
+  it('warns, does not mark In library, and deploys with applicationId: undefined when role lacks edit_application_versions', async () => {
     const noVersionEdit = role(55, ['applications', 'edit_applications', 'edit_files', 'edit_devices']);
+    const onDeploy = vi.fn();
     const api = stubApi((path, init) => {
       const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
       if (p === '/web-ui-files' && init?.method === 'POST') {
@@ -412,7 +417,12 @@ describe('version uploads for existing and new Library apps', () => {
       if (p === '/applications/search/com.acme.scanner') return [EXISTING_TENANT_APP];
       return null;
     });
-    renderInConsole(<AppRoutes />, { path: '/apps?source=custom', user: noVersionEdit });
+    renderInConsole(
+      <main>
+        <AppsCustom tabs={null} baseUrl="https://mdm.example" onDeploy={onDeploy} onLibraryChanged={vi.fn()} />
+      </main>,
+      { path: '/apps?source=custom', user: noVersionEdit },
+    );
 
     await drop('scanner-2.0.apk');
     const title = await screen.findByText('Hosted for one-off deploy', undefined, { timeout: 10_000 });
@@ -422,6 +432,82 @@ describe('version uploads for existing and new Library apps', () => {
     expect(title.closest('.toast')?.textContent).toContain('Your role cannot add versions to existing Library apps.');
     expect(posted(api, '/applications/versions')).toHaveLength(0);
     expect(posted(api, '/applications/android')).toHaveLength(0);
+    expect(main().queryByRole('button', { name: 'In library' })).toBeNull();
+    expect(main().getByRole('button', { name: 'Add to library' })).toBeTruthy();
+
+    fireEvent.click(main().getByRole('button', { name: 'Add and deploy' }));
+    await waitFor(() => expect(onDeploy).toHaveBeenCalledTimes(1));
+    await settled();
+    expect(onDeploy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        applicationId: undefined,
+        packageName: 'com.acme.scanner',
+        url: 'https://mdm.example/files/scanner-2.0.apk',
+      }),
+    );
+    expect(posted(api, '/applications/versions')).toHaveLength(0);
+  });
+
+  it('exposes the Custom APK tab to an edit_application_versions-only role without F-Droid', async () => {
+    const versionsOnly = role(56, ['applications', 'edit_application_versions']);
+    stubApi(() => []);
+    renderInConsole(<AppRoutes />, { path: '/apps?source=custom', user: versionsOnly });
+
+    await main().findByRole('heading', { name: 'Add your own app' });
+    await settled();
+    const tabBar = within(main().getByRole('navigation', { name: 'App source' }));
+    expect(tabBar.getAllByRole('link').map((t) => t.textContent?.replace(/\d+$/, ''))).toEqual([
+      'Library',
+      'Custom APK',
+    ]);
+    expect(tabBar.getByRole('link', { current: 'page' }).textContent).toBe('Custom APK');
+  });
+
+  it('does not invoke onDeploy when addAndDeploy is aborted mid-save', async () => {
+    const sha = 'd'.repeat(64);
+    const onDeploy = vi.fn();
+    let release = () => {};
+    const api = stubApi((path) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/applications/search/com.acme.scanner') return [EXISTING_TENANT_APP];
+      if (p === '/applications/42/versions') return [];
+      return null;
+    });
+    const answer = api.getMockImplementation()!;
+    api.mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.endsWith('/applications/versions') && init?.method === 'PUT') {
+        const res = Response.json({ status: 'OK', message: null, data: { id: 107, applicationId: 42, version: '4' } });
+        return new Promise<Response>((done) => (release = () => done(res)));
+      }
+      return answer(input, init);
+    });
+
+    const { unmount } = renderInConsole(
+      <main>
+        <AppsCustom tabs={null} baseUrl="https://mdm.example" onDeploy={onDeploy} onLibraryChanged={vi.fn()} />
+      </main>,
+      { path: '/apps?source=custom', user: ROLES.admin },
+    );
+
+    await main().findByRole('heading', { name: 'Add your own app' });
+    await settled();
+    fireEvent.click(main().getByRole('radio', { name: 'Use a link' }));
+    fireEvent.change(main().getByRole('textbox', { name: 'Link to the APK' }), {
+      target: { value: 'https://downloads.example/scanner-4.apk' },
+    });
+    fireEvent.change(main().getByRole('textbox', { name: 'Package name' }), {
+      target: { value: 'com.acme.scanner' },
+    });
+    fireEvent.change(main().getByRole('spinbutton', { name: 'Version code' }), { target: { value: '4' } });
+    fireEvent.change(main().getByRole('textbox', { name: 'SHA-256 checksum' }), { target: { value: sha } });
+    fireEvent.click(main().getByRole('button', { name: 'Add and deploy' }));
+
+    await waitFor(() => expect(posted(api, '/applications/versions')).toHaveLength(1));
+    unmount();
+    release();
+    await settled();
+    expect(onDeploy).not.toHaveBeenCalled();
   });
 
   it.each([

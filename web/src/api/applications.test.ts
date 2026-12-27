@@ -45,6 +45,26 @@ describe('saveApplicationVersion', () => {
     expect(init?.method).toBe('PUT');
     expect(JSON.parse(String(init?.body))).toEqual(req);
   });
+
+  it('serializes explicit parts: null so single APK updates clear prior split parts', async () => {
+    const req: SaveApplicationVersionRequest = {
+      applicationId: 42,
+      version: '2.2.0',
+      versionCode: 22,
+      url: 'https://cdn.example/app-2.2.0.apk',
+      parts: null,
+    };
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json({ status: 'OK', message: null, data: { id: 100, ...req } }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await saveApplicationVersion(req);
+    const [, init] = fetchMock.mock.calls[0];
+    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    expect(Object.prototype.hasOwnProperty.call(body, 'parts')).toBe(true);
+    expect(body.parts).toBeNull();
+  });
 });
 
 describe('findCustomerAppByPkg', () => {

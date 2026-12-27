@@ -2,6 +2,7 @@ package com.hmdm.rest.json.agent;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.security.Actor;
 import org.junit.Test;
@@ -132,5 +133,34 @@ public class CommandHistoryViewTest {
 
     @Test public void a_row_from_before_says_nothing_of_who() {
         assertEquals(who(), whoKeys(cmd("device.lock", "{}"), true));
+    }
+
+    @Test public void pending_row_computes_expiresAt_from_default_pending_ttl() throws Exception {
+        AgentCommand c = cmd("device.lock", "{}");
+        c.setStatus("pending");
+        c.setCreatedAt(1_700_000_000_000L);
+        c.setDeliveredAt(null);
+        c.setCompletedAt(null);
+        c.setDetail(null);
+
+        CommandHistoryView v = CommandHistoryView.from(c, false);
+        long expected = 1_700_000_000_000L + AgentCommandDAO.DEFAULT_PENDING_TTL_MS;
+        assertEquals(Long.valueOf(expected), v.getExpiresAt());
+        String json = new ObjectMapper().writeValueAsString(v);
+        assertTrue(json, json.contains("\"expiresAt\":" + expected));
+
+        c.setCreatedAt(null);
+        assertNull(CommandHistoryView.from(c, false).getExpiresAt());
+    }
+
+    @Test public void non_pending_rows_omit_expiresAt() throws Exception {
+        for (String status : Arrays.asList("delivered", "accepted", "done", "failed", "expired", "unsupported")) {
+            AgentCommand c = cmd("device.lock", "{}");
+            c.setStatus(status);
+            CommandHistoryView v = CommandHistoryView.from(c, false);
+            assertNull("status " + status, v.getExpiresAt());
+            String json = new ObjectMapper().writeValueAsString(v);
+            assertFalse("status " + status + ": " + json, json.contains("expiresAt"));
+        }
     }
 }

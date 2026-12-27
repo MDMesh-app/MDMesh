@@ -163,6 +163,12 @@ public class AgentCommandDAO {
                 deviceTokens.toArray(new String[0]), MISSING_CAPABILITY_DETAIL);
     }
 
+    /** Default lazy expiry for undelivered pending commands (60 min). */
+    public static final long DEFAULT_PENDING_TTL_MS = 60L * 60L * 1000L;
+
+    /** Default lazy expiry for delivered commands still awaiting a device result (6 h). */
+    public static final long DEFAULT_DELIVERED_TTL_MS = 6L * 60L * 60L * 1000L;
+
     /** The detail of a command that expired because the device's agent doesn't report what it requires. */
     public static final String MISSING_CAPABILITY_DETAIL = "not delivered: the device's agent doesn't report ";
 

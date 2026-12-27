@@ -95,6 +95,7 @@ public class AuditRuleSpellingTest {
         sample(ResourceAuditInfo.IMPERSONATE_CUSTOMER, "POST", "/rest/private/customers/impersonate/2");
         sample(ResourceAuditInfo.PASSWORD_RESET_BY_LINK, "POST", "/rest/public/passwordReset/reset");
         sample(ResourceAuditInfo.DEVICE_COMMAND, "POST", "/rest/private/agent/v1/devices/h0001/commands");
+        sample(ResourceAuditInfo.CANCEL_DEVICE_COMMAND, "POST", "/rest/private/agent/v1/devices/h0001/commands/42/cancel");
         sample(ResourceAuditInfo.BULK_DEVICE_COMMAND, "POST", "/rest/private/agent/v1/bulk/commands");
         sample(ResourceAuditInfo.SYNC_DEVICE_APPS, "POST", "/rest/private/agent/v1/devices/h0001/syncApps");
         sample(ResourceAuditInfo.RETRY_DEVICE_CONFIG, "POST", "/rest/private/agent/v1/devices/h0001/retryConfig");

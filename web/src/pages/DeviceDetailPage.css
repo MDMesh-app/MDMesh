@@ -464,6 +464,21 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.v2 .v2-device-cmds__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+.v2 .v2-device-cmds__expiry {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.v2 .v2-device-cmds__actions {
+  white-space: nowrap;
+}
 .v2 .v2-device-evdetail {
   color: var(--secondary);
   overflow-wrap: anywhere;

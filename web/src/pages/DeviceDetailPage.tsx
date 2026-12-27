@@ -11,6 +11,7 @@ import {
 import { getTelemetry, type TelemetrySnapshot } from '../api/telemetry';
 import { getConfigStatus, summarizeStatus, type ConfigStatus } from '../api/configSync';
 import {
+  cancelCommand,
   commandErrorText,
   forceSync,
   retryConfigApply,
@@ -29,7 +30,7 @@ import { getEvents, type DeviceEvent } from '../api/events';
 import { listLocations, type LocationFix } from '../api/deviceLocations';
 import { getConfiguration, getConfigurationApps, type ConfigApp, type Configuration } from '../api/configurations';
 import { listApplications, type Application } from '../api/applications';
-import { isUnreachable } from '../api/client';
+import { ApiError, isUnreachable } from '../api/client';
 import { fmtCoords, fmtDateTime } from '../ui/format';
 import { cx } from '../ui/cx';
 import { paths } from '../routes';
@@ -65,6 +66,8 @@ import {
   ActionDialog,
   ConfigPanel,
   RemoteActions,
+  RESEND_TEMPLATE_KEY,
+  RESENDABLE_TYPES,
   TEMPLATE,
   type KioskReturnOffer,
 } from './DeviceDetailControl';
@@ -85,6 +88,7 @@ import {
   kioskWaitsForSetup,
   setupWaitMessages,
 } from '../data/kiosk';
+import { commandName } from '../data/deviceActivity';
 import { ISSUE_REASON, issueKind, presenceOf } from '../data/fleetHealth';
 import { notConnected } from '../data/presence';
 import { useNow } from '../data/useNow';
@@ -252,6 +256,11 @@ const configAppsMessages = defineMessages<{ someNotQueued: NoMessageValues; notQ
       '{failed, plural, one {# app wasn’t queued} other {# apps weren’t queued}}: the device’s Activity tab or the server log says why.',
     description: 'Install configuration apps: apps that got no install command (no SHA-256, or a server error)',
   },
+});
+
+const commandCancelMessages = defineMessages<{ cancelled: { name: string }; cancelFailed: NoMessageValues }>({
+  cancelled: { id: 'device.commands.cancelled', defaultMessage: '{name} cancelled' },
+  cancelFailed: { id: 'device.commands.cancelFailed', defaultMessage: 'Couldn’t cancel command' },
 });
 
 /**
@@ -778,6 +787,30 @@ export function DeviceDetailPage() {
     void send(t, {});
   }
 
+  async function cancelPending(cmd: CommandHistoryItem) {
+    if (!number) return;
+    try {
+      await cancelCommand(number, cmd.id);
+      toast.push('ok', intl.formatMessage(commandCancelMessages.cancelled, { name: commandName(cmd.type) }), '');
+      refresh();
+    } catch (e) {
+      const tone = e instanceof ApiError && e.message === 'error.agent.command.notPending' ? 'warn' : 'err';
+      toast.push(tone, intl.formatMessage(commandCancelMessages.cancelFailed), commandErrorText(e));
+      refresh();
+    }
+  }
+
+  function resendCommand(cmd: CommandHistoryItem) {
+    if (!RESENDABLE_TYPES.has(cmd.type)) return;
+    if (cmd.type === 'apps.scan') {
+      appScan.start();
+      return;
+    }
+    const key = RESEND_TEMPLATE_KEY[cmd.type];
+    const template = key ? TEMPLATE[key] : undefined;
+    if (template) runAction(template);
+  }
+
   /* ---- derived ---- */
   const hw = teleObj(tele?.hardware);
   const idn = teleObj(tele?.identity);
@@ -1135,7 +1168,18 @@ export function DeviceDetailPage() {
           />
         ),
         activity: (
-          <ActivityTab events={events} eventsLoaded={eventsLoaded} commands={history} commandsLoaded={historyLoaded} now={now} />
+          <ActivityTab
+            events={events}
+            eventsLoaded={eventsLoaded}
+            commands={history}
+            commandsLoaded={historyLoaded}
+            now={now}
+            busy={busy}
+            scanning={appScan.scanning}
+            onCancel={canEdit && !wiped ? cancelPending : undefined}
+            onResend={canEdit && !wiped ? resendCommand : undefined}
+            onRetry={canEdit && !wiped ? () => void retryApply() : undefined}
+          />
         ),
         location: (
           <LocationTab

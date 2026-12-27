@@ -83,6 +83,8 @@ public class AgentAdminResource {
     static final String INSTALL_QUEUED_MEANWHILE =
             "Cannot install: another install of this app was queued for the device at the same moment. Try again.";
 
+    static final String CANCELLED_BY_OPERATOR = "Cancelled by operator";
+
     private AgentEnrollmentTokenDAO tokenDAO;
     private AgentCommandDAO commandDAO;
     private UnsecureDAO unsecureDAO;
@@ -357,6 +359,54 @@ public class AgentAdminResource {
             view.setMissingCapability(body.getRequiresCapability());
         }
         return Response.OK(view);
+    }
+
+    // =================================================================================================================
+    @ApiOperation(value = "Cancel pending command", notes = "Cancels a pending command before the device claims it. "
+            + "Returns the updated command history view on success, error.agent.command.notFound when no such command "
+            + "exists on the device, or error.agent.command.notPending (with {status}) when the command was already "
+            + "delivered or finished.")
+    @POST
+    @Path("/devices/{deviceId}/commands/{commandId}/cancel")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response cancelCommand(@PathParam("deviceId") String deviceId,
+                                  @PathParam("commandId") Integer commandId) {
+        if (!canEditDevices("cancel agent command")) {
+            return Response.PERMISSION_DENIED();
+        }
+        Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
+        if (!customerId.isPresent()) {
+            return Response.PERMISSION_DENIED();
+        }
+        Device device = unsecureDAO.getDeviceByNumber(deviceId);
+        if (device == null) {
+            return Response.ERROR("error.agent.device.unknown");
+        }
+        if (!deviceDAO.isAccessibleToUser(device)) {
+            return Response.PERMISSION_DENIED();
+        }
+        if (commandId == null || commandId <= 0) {
+            return Response.ERROR("error.agent.command.notFound");
+        }
+        String number = device.getNumber();
+        // Never embed actor login in detail: CommandHistoryView.detail is visible to users without settings access;
+        // the actor is recorded in the Audit log instead.
+        boolean cancelled = commandDAO.failPending(number, commandId, CANCELLED_BY_OPERATOR, System.currentTimeMillis());
+        if (cancelled) {
+            AgentCommand updated = commandDAO.findByDeviceAndId(number, commandId);
+            if (updated == null) {
+                return deviceGone(deviceId, "cancel agent command");
+            }
+            logger.info("Agent command {} for device {} cancelled by user {}", commandId, number,
+                    SecurityContext.get().getCurrentUser().map(u -> u.getLogin()).orElse("?"));
+            return Response.OK(CommandHistoryView.from(updated, Actor.loginsVisible()));
+        }
+        AgentCommand existing = commandDAO.findByDeviceAndId(number, commandId);
+        if (existing == null) {
+            return Response.ERROR("error.agent.command.notFound");
+        }
+        return Response.ERROR("error.agent.command.notPending",
+                Collections.singletonMap("status", existing.getStatus()));
     }
 
     /** Whether the device's agent last reported {@code requiresCapability}: the check-in delivers only then. */

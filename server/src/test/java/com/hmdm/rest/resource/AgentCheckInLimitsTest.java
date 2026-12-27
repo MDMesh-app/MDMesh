@@ -119,7 +119,9 @@ public class AgentCheckInLimitsTest {
             capabilityReads++;
             return "{\"device\":[\"lock\"]}";
         }
-        @Override public List<AgentCommand> listPending(String n) { return Collections.emptyList(); }
+        List<AgentCommand> pending = Collections.emptyList();
+        @Override public List<AgentCommand> listPending(String n) { return pending; }
+        @Override public AgentCommand claimForDelivery(AgentCommand command, Long deliveredAt) { return command; }
         DeviceState state;
         final List<String> androidVersions = new ArrayList<>();
         /** Set: the database fails the state's write with this SQL state. */
@@ -882,5 +884,26 @@ public class AgentCheckInLimitsTest {
         noHttp.setTelemetry(mapper.readTree("{\"publicIp\":\"198.51.100.1\",\"publicIp\\u0000\":\"203.0.113.7\"}"));
         assertEquals(Response.ResponseStatus.OK, checkin(noHttp).getStatus());
         assertFalse(mapper.readTree(commands.telemetry).has("publicIp"));
+    }
+
+    @Test
+    public void deliveredCommandEmitsIso8601IssuedAt() {
+        AgentCommand stored = new AgentCommand();
+        stored.setId(42);
+        stored.setDeviceNumber(DEVICE);
+        stored.setType("device.lock");
+        stored.setRequiresCapability("device.lock");
+        stored.setStatus("pending");
+        stored.setCreatedAt(1_704_067_200_000L);
+        commands.pending = Collections.singletonList(stored);
+
+        Response r = checkin(new AgentCheckInRequest());
+        assertEquals(Response.ResponseStatus.OK, r.getStatus());
+        com.hmdm.rest.json.agent.AgentCheckInResponse body =
+                (com.hmdm.rest.json.agent.AgentCheckInResponse) r.getData();
+        assertEquals(1, body.getCommands().size());
+        String issuedAt = body.getCommands().get(0).getIssuedAt();
+        assertEquals("2024-01-01T00:00:00Z", issuedAt);
+        assertEquals(1_704_067_200_000L, java.time.Instant.parse(issuedAt).toEpochMilli());
     }
 }

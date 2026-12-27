@@ -41,6 +41,7 @@ import {
   type KeyValueItem,
 } from '../ui';
 import { CommandsCard } from './DeviceDetailControl';
+import { SIM_MESSAGES, simInventoryItems } from '../ext/core/simInventory';
 import { LocationMap } from '../ui/LocationMap';
 import { field, useSavedView } from '../data/useSavedView';
 import { eventDetail, eventLabel } from '../data/deviceActivity';
@@ -229,7 +230,11 @@ function raw(v: unknown): string {
   return String(v);
 }
 
-function telemetryGroups(t: TelemetrySnapshot, waitsForSetup?: boolean): Array<{ title: string; items: KeyValueItem[] }> {
+function telemetryGroups(
+  t: TelemetrySnapshot,
+  waitsForSetup: boolean | undefined,
+  simTitle: string,
+): Array<{ title: string; items: KeyValueItem[] }> {
   const top = teleObj(t);
   const s: Snap = {
     hardware: teleObj(top.hardware),
@@ -239,7 +244,7 @@ function telemetryGroups(t: TelemetrySnapshot, waitsForSetup?: boolean): Array<{
     top,
     waitsForSetup,
   };
-  const used = new Set<string>();
+  const used = new Set<string>(['identity.simSubscriptions']);
   const out: Array<{ title: string; items: KeyValueItem[] }> = [];
   for (const g of GROUPS) {
     const items: KeyValueItem[] = [];
@@ -252,6 +257,8 @@ function telemetryGroups(t: TelemetrySnapshot, waitsForSetup?: boolean): Array<{
     }
     if (items.length) out.push({ title: g.title, items });
   }
+  const simItems = simInventoryItems(s.identity.simSubscriptions);
+  if (simItems.length) out.push({ title: simTitle, items: simItems });
   // Anything else the agent sent (older or newer agents): listed raw, like the classic dump.
   const other: KeyValueItem[] = [];
   for (const sec of ['hardware', 'dynamic', 'security', 'identity'] as const) {
@@ -293,6 +300,7 @@ function telemetryLayout(groups: TeleGroup[]): Array<{ group: TeleGroup; span: 6
 }
 
 export function TelemetryTab({ telemetry, loaded, reportedAt, waitsForSetup }: { telemetry: TelemetrySnapshot | null; loaded: boolean; reportedAt?: number; waitsForSetup?: boolean }) {
+  const intl = useIntl();
   if (!telemetry) {
     if (!loaded) {
       return (
@@ -315,7 +323,7 @@ export function TelemetryTab({ telemetry, loaded, reportedAt, waitsForSetup }: {
       </Card>
     );
   }
-  const layout = telemetryLayout(telemetryGroups(telemetry, waitsForSetup));
+  const layout = telemetryLayout(telemetryGroups(telemetry, waitsForSetup, intl.formatMessage(SIM_MESSAGES.title)));
   return (
     <div className="v2-device-tele">
       {reportedAt ? (

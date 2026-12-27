@@ -51,6 +51,7 @@ class ConfigReapplyWorker @AssistedInject constructor(
             // A kiosk the device was taken out of without an exit (an agent update ends lock task) comes back.
             "kiosk return" to suspend { kiosk.returnToKiosk(); null },
             "stale volume lock" to suspend { kiosk.releaseStaleVolumeLock(); null },
+            "stale status bar" to suspend { kiosk.releaseStaleStatusBar(); null },
             "config re-apply" to suspend { applier.reapplyPersisted()?.let(ReapplySteps::failedOutcomes) },
         )
         if (failures.isNotEmpty()) Log.w(TAG, "re-apply failed in part: $failures")

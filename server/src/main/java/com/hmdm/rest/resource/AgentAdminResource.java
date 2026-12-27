@@ -10,9 +10,11 @@ import com.hmdm.persistence.AgentEnrollmentTokenDAO;
 import com.hmdm.persistence.DeviceDAO;
 import com.hmdm.persistence.SqlErrors;
 import com.hmdm.persistence.UnsecureDAO;
+import com.hmdm.persistence.ValidationException;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.AgentEnrollmentToken;
 import com.hmdm.persistence.domain.Device;
+import com.hmdm.rest.json.agent.DeviceStateView;
 import com.hmdm.rest.json.agent.EnrolledDeviceView;
 import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.persistence.domain.DeviceSyncRow;
@@ -42,6 +44,7 @@ import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
+import javax.ws.rs.BadRequestException;
 import javax.ws.rs.Consumes;
 import javax.ws.rs.GET;
 import javax.ws.rs.POST;
@@ -540,7 +543,8 @@ public class AgentAdminResource {
     }
 
     // =================================================================================================================
-    @ApiOperation(value = "Device state", notes = "Latest agent-reported device-state snapshot.")
+    @ApiOperation(value = "Device state", notes = "Latest agent-reported device-state snapshot, with live wake "
+            + "WebSocket reachability (wsConnected, computed per request and never persisted).")
     @GET
     @Path("/devices/{deviceId}/state")
     @Produces(MediaType.APPLICATION_JSON)
@@ -556,7 +560,8 @@ public class AgentAdminResource {
         if (!deviceDAO.isAccessibleToUser(device)) {
             return Response.PERMISSION_DENIED();
         }
-        return Response.OK(commandDAO.getState(deviceId));
+        DeviceState state = commandDAO.getState(deviceId);
+        return Response.OK(DeviceStateView.from(state, wakeHub.isOnline(device.getNumber())));
     }
 
     /** The most devices one "enrolled since" answer lists (the Enroll page shows the newest). */
@@ -874,19 +879,28 @@ public class AgentAdminResource {
 
     // =================================================================================================================
     @ApiOperation(value = "Force sync", notes = "Wake the device now so it pulls pending commands + reports state. " +
-            "Answers {connected, powerMode}: connected is false when the device has no live connection, so the wake " +
-            "can't reach it and it syncs at its next check-in; powerMode is the connection mode it last reported " +
-            "(adaptive holds the connection only while the screen is on or it charges), left out when unknown.")
+            "An optional mode query parameter accepts commands (default) or interactive (triggers the agent's 2.5s " +
+            "fast-sync loop for 120s while an operator watches); any other value is refused with HTTP 400 " +
+            "(error.agent.sync.invalidMode). Answers {connected, powerMode}: connected is false when the device has " +
+            "no live connection, so the wake can't reach it and it syncs at its next check-in; powerMode is the " +
+            "connection mode it last reported (adaptive holds the connection only while the screen is on or it " +
+            "charges), left out when unknown.")
     @POST
     @Path("/devices/{deviceId}/sync")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response forceSync(@PathParam("deviceId") String deviceId) {
+    public Response forceSync(@PathParam("deviceId") String deviceId, @QueryParam("mode") String mode) {
         if (!canEditDevices("force sync")) {
             return Response.PERMISSION_DENIED();
         }
         Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
         if (!customerId.isPresent()) {
             return Response.PERMISSION_DENIED();
+        }
+        final String resolvedMode;
+        try {
+            resolvedMode = resolveSyncMode(mode);
+        } catch (ValidationException e) {
+            throw badRequest(e.getErrorKey());
         }
         Device device = unsecureDAO.getDeviceByNumber(deviceId);
         if (device == null) {
@@ -896,9 +910,32 @@ public class AgentAdminResource {
             return Response.PERMISSION_DENIED();
         }
         // The wake is dropped without a live socket: say so, so the console doesn't report a sync that can't happen.
-        Map<String, Object> reach = reach(deviceId);
-        wakeHub.wake(deviceId, "commands");
+        Map<String, Object> reach = reach(device.getNumber());
+        wakeHub.wake(device.getNumber(), resolvedMode);
         return Response.OK(reach);
+    }
+
+    /**
+     * Resolves the optional {@code mode} query parameter on force sync: omitted ({@code null}) or {@code "commands"}
+     * sends the standard {@code commands} wake; {@code "interactive"} triggers the agent's fast-sync loop; anything
+     * else is refused with {@code error.agent.sync.invalidMode}.
+     */
+    static String resolveSyncMode(String mode) {
+        if (mode == null || "commands".equals(mode)) {
+            return "commands";
+        }
+        if ("interactive".equals(mode)) {
+            return "interactive";
+        }
+        throw new ValidationException("error.agent.sync.invalidMode");
+    }
+
+    /** A 400 with the usual ERROR envelope, so the console maps {@code errorKey} to words. */
+    private static BadRequestException badRequest(String errorKey) {
+        return new BadRequestException(javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.BAD_REQUEST)
+                .type(MediaType.APPLICATION_JSON)
+                .entity(Response.ERROR(errorKey))
+                .build());
     }
 
     /**

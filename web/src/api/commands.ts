@@ -345,6 +345,8 @@ export interface DeviceState {
   /** Server-owned kiosk-command sequence and the generation of the latest on-device kiosk return. */
   kioskGeneration?: number | null;
   kioskReturnGeneration?: number | null;
+  /** Whether the device holds an open wake WebSocket right now (computed per request; absent on older servers). */
+  wsConnected?: boolean;
 }
 
 export interface CommandHistoryItem {
@@ -389,10 +391,17 @@ function reachOf(res: { connected?: unknown; powerMode?: unknown } | null): Reac
   };
 }
 
+/** Wake kind requested on forceSync: `'interactive'` triggers the agent's 2.5s fast-sync loop for 120s. */
+export type SyncMode = 'commands' | 'interactive';
+
 /** Wake the device to check in now, and say whether the wake reaches it ([Reach]). */
-export async function forceSync(deviceId: number | string): Promise<Reach> {
+export async function forceSync(
+  deviceId: number | string,
+  mode: SyncMode = 'commands',
+): Promise<Reach> {
+  const query = mode === 'interactive' ? '?mode=interactive' : '';
   return reachOf(await apiClient.post<{ connected?: unknown; powerMode?: unknown } | null>(
-    `/private/agent/v1/devices/${deviceId}/sync`,
+    `/private/agent/v1/devices/${deviceId}/sync${query}`,
     {},
   ));
 }

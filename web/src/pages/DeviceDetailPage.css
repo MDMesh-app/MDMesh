@@ -143,6 +143,18 @@
   margin-top: var(--space-3);
   font-weight: var(--weight-medium);
 }
+.v2 .v2-device-conn {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-2);
+}
+.v2 .v2-device-conn__meta {
+  color: var(--secondary);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+}
 @media (max-width: 960px) {
   .v2 .v2-device-cols {
     grid-template-columns: minmax(0, 1fr);

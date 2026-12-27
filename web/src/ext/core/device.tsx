@@ -3,11 +3,13 @@
 // hands them over with the device value (withCoreParts), and the contributions here only pick theirs out. So core
 // and extension tabs share one host: ordering, `requires`, the error boundary and the `?tab=` URL.
 import type { ReactNode } from 'react';
+import { FormattedMessage } from 'react-intl';
 import { IconApps, IconControl, IconHistory, IconPin, IconPulse } from '../../ui/icons';
 import type { KeyValueItem } from '../../ui/KeyValueList';
 import { coreComponent, type DeviceContextValue, type DeviceRailGroupContribution, type DeviceTabContribution } from '../types';
 import { useDevice } from '../useDevice';
 import { ORDER } from './order';
+import { SIM_MESSAGES, simInventoryItems } from './simInventory';
 
 type CoreTab = keyof typeof ORDER.deviceTab;
 type CoreRailGroup = keyof typeof ORDER.deviceRailGroup;
@@ -47,6 +49,15 @@ function coreRailGroup(id: CoreRailGroup, title: string): DeviceRailGroupContrib
   return { slot: 'device.railGroup', id, order: ORDER.deviceRailGroup[id], title, items: (d) => partsOf(d)?.rail[id] ?? [] };
 }
 
+/** Core titles can be messages; the public extension rail-group contract still takes a string. */
+export function coreDeviceRailTitle(group: DeviceRailGroupContribution): ReactNode {
+  return group.id === 'sim-inventory' ? <FormattedMessage {...SIM_MESSAGES.title} /> : group.title;
+}
+
+function simInventoryRows({ telemetry }: DeviceContextValue): KeyValueItem[] {
+  return simInventoryItems(telemetry?.identity?.simSubscriptions);
+}
+
 /** Every role sees them: the reads they show need no permission (the server checks edit_devices on each action). */
 export const CORE_DEVICE_TABS: readonly DeviceTabContribution[] = [
   coreTab('control', 'Control', IconControl),
@@ -61,5 +72,12 @@ export const CORE_DEVICE_RAIL: readonly DeviceRailGroupContribution[] = [
   coreRailGroup('location', 'Location'),
   coreRailGroup('hardware', 'Hardware'),
   coreRailGroup('network', 'Network'),
+  {
+    slot: 'device.railGroup',
+    id: 'sim-inventory',
+    order: ORDER.deviceRailGroup.network + 50,
+    title: SIM_MESSAGES.title.defaultMessage,
+    items: simInventoryRows,
+  },
   coreRailGroup('management', 'Management'),
 ];

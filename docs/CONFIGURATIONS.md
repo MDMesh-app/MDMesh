@@ -35,6 +35,20 @@ The library takes your own APK uploads, apps from the F-Droid catalog, and links
 against the app's SHA-256: uploads and F-Droid apps have one already, and for a link you add it. The agent installs
 apps without asking the device's user.
 
+**Follow latest versions** (`autoUpdate`, off by default) moves the apps in a configuration to a version the moment it
+becomes the app's latest in the library — for example when a new version is added or updated through
+`PUT /private/applications/versions` (which also accepts `sha256` and split-bundle `parts`). Apps set to Remove stay
+as they are. Turning `autoUpdate` on moves existing non-Remove apps to their latest version, and while it is on, any
+configuration save keeps them on the latest version. Leaving `autoUpdate` out (or `null`) on an API configuration
+update keeps the stored setting.
+
+When a configuration moves to a new version, its devices are woken as after a configuration save and install each app
+set to Install (within seconds with a live connection, otherwise at their next check-in). A device whose agent can't
+install silently is skipped. An APK without a SHA-256, or a version with no APK for the device's CPU, is recorded as a
+failed install and not tried again: once that is fixed, use **Install configuration apps** on the device page. A new
+version of a shared app from your provider moves every configuration that follows. Deleting a version is refused while
+a configuration uses it: remove it from every configuration first.
+
 The **Main app** and the **Show in kiosk** column (shown once Kiosk mode is on) are kiosk settings: see
 [Kiosk mode](KIOSK.md).
 

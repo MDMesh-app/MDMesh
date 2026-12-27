@@ -302,4 +302,77 @@ describe('DeviceInspectorDrawer & InspectorStage', () => {
     await screen.findByText('v0.7.0');
     await settled();
   });
+
+  it('renders LiveChannelBadge for live/offline states, hides it when wsConnected is absent or device is wiped, and sends ?mode=interactive on Sync now', async () => {
+    let syncUrl = '';
+    const fetch = stubApi((path, init) => {
+      if (init?.method === 'POST' && path.includes('/sync')) {
+        syncUrl = path;
+        return { connected: true, powerMode: 'alwaysOn' };
+      }
+      if (path.endsWith('/state')) return { battery: 72, wsConnected: false, powerMode: 'alwaysOn' };
+      if (path.endsWith('/telemetry')) return {};
+      if (path.endsWith('/commands')) return [];
+      return null;
+    });
+
+    const first = renderInConsole(
+      <UndoProvider>
+        <DeviceInspectorDrawer device={DEV_A} configurations={CONFIGS} canEdit placement="docked" onClose={() => {}} />
+      </UndoProvider>,
+      { user: ROLES.admin },
+    );
+
+    expect(await screen.findByRole('button', { name: 'No live channel' })).toBeTruthy();
+    await settled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
+    await waitFor(() => expect(syncUrl).toContain('/devices/WH-1/sync?mode=interactive'));
+    // Optimistically updates live channel status from the sync response.
+    expect(await screen.findByRole('button', { name: 'Live' })).toBeTruthy();
+    await settled();
+    first.unmount();
+
+    // Older server (wsConnected omitted) renders no live channel badge.
+    fetch.mockReset();
+    stubApi((path) => {
+      if (path.endsWith('/state')) return { battery: 72, powerMode: 'adaptive' };
+      if (path.endsWith('/telemetry')) return {};
+      if (path.endsWith('/commands')) return [];
+      return null;
+    });
+    const legacy = renderInConsole(
+      <UndoProvider>
+        <DeviceInspectorDrawer device={DEV_A} configurations={CONFIGS} canEdit placement="docked" onClose={() => {}} />
+      </UndoProvider>,
+      { user: ROLES.admin },
+    );
+    await screen.findByText('72%');
+    expect(screen.queryByRole('button', { name: /Live|Checks in|No live channel|Polling/ })).toBeNull();
+    await settled();
+    legacy.unmount();
+
+    // Wiped device suppresses the live channel badge even if state still has wsConnected.
+    stubApi((path) => {
+      if (path.endsWith('/state')) return { battery: 72, wsConnected: false, powerMode: 'adaptive' };
+      if (path.endsWith('/telemetry')) return {};
+      if (path.endsWith('/commands')) return [];
+      return null;
+    });
+    renderInConsole(
+      <UndoProvider>
+        <DeviceInspectorDrawer
+          device={{ ...DEV_A, wipedAt: Date.now() }}
+          configurations={CONFIGS}
+          canEdit
+          placement="docked"
+          onClose={() => {}}
+        />
+      </UndoProvider>,
+      { user: ROLES.admin },
+    );
+    await screen.findByText('72%');
+    expect(screen.queryByRole('button', { name: /Live|Checks in|No live channel|Polling/ })).toBeNull();
+    await settled();
+  });
 });

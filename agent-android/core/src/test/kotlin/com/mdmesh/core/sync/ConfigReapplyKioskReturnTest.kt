@@ -70,4 +70,22 @@ class ConfigReapplyKioskReturnTest {
         assertTrue("armed", kiosk.protectsApp("com.a"))
         assertEquals("HOME waits for the lock", listOf("cleared:com.a", "launcher"), home.log)
     }
+
+    @Test fun `boot without a kiosk restores statusBarDisabled to false`() {
+        val controller = FakeController(KioskResult.Ok)
+        val kiosk = KioskApplier(
+            controller, InMemoryKioskStateStore(), FakeHome(), ComponentName("com.mdmesh.agent", "b"),
+        ) { false }
+        val config = InMemoryConfigStateStore()
+        val applier = ConfigApplier(fixedToggles(), kiosk, {}, config, setPowerMode = {})
+        val stores = AgentDataStores({ File(tmp.root, "$it.preferences_pb") }, config, events)
+        val worker = TestListenableWorkerBuilder<ConfigReapplyWorker>(context)
+            .setWorkerFactory(object : WorkerFactory() {
+                override fun createWorker(appContext: Context, workerClassName: String, params: WorkerParameters) =
+                    ConfigReapplyWorker(appContext, params, applier, kiosk, stores, events)
+            })
+            .build()
+        assertEquals(ListenableWorker.Result.success(), runBlocking { worker.doWork() })
+        assertEquals(listOf(false), controller.statusBar)
+    }
 }

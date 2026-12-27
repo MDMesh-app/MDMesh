@@ -132,6 +132,9 @@
   "api.error.rolloutVersionTooLong": {
     "defaultMessage": "Target version must be 64 characters or fewer."
   },
+  "api.error.syncInvalidMode": {
+    "defaultMessage": "The sync mode isn’t recognized. Reload the page and try again."
+  },
   "api.error.unknownKey": {
     "defaultMessage": "The server couldn’t do this."
   },
@@ -657,6 +660,36 @@
   },
   "device.retryApply.notSent": {
     "defaultMessage": "Not sent"
+  },
+  "device.simInventory.esim": {
+    "defaultMessage": "eSIM"
+  },
+  "device.simInventory.iccid": {
+    "defaultMessage": "ICCID: {iccid}"
+  },
+  "device.simInventory.label": {
+    "defaultMessage": "{slot} · {carrier} · {kind}"
+  },
+  "device.simInventory.physical": {
+    "defaultMessage": "Physical SIM"
+  },
+  "device.simInventory.sim": {
+    "defaultMessage": "SIM {number}"
+  },
+  "device.simInventory.slot": {
+    "defaultMessage": "Slot {number}"
+  },
+  "device.simInventory.title": {
+    "defaultMessage": "SIM inventory"
+  },
+  "device.simInventory.unavailable": {
+    "defaultMessage": "Unavailable"
+  },
+  "device.simInventory.unknownCarrier": {
+    "defaultMessage": "Unknown carrier"
+  },
+  "device.simInventory.unknownType": {
+    "defaultMessage": "Unknown type"
   },
   "device.sync.failed": {
     "defaultMessage": "Sync failed"
@@ -1554,6 +1587,36 @@
   },
   "ui.listView.table": {
     "defaultMessage": "Table"
+  },
+  "ui.liveChannel.adaptive": {
+    "defaultMessage": "Checks in ~10m"
+  },
+  "ui.liveChannel.adaptiveTip": {
+    "defaultMessage": "Battery-saver holds the live channel only while screen is on or charging."
+  },
+  "ui.liveChannel.live": {
+    "defaultMessage": "Live"
+  },
+  "ui.liveChannel.liveTip": {
+    "defaultMessage": "Wake channel connected — commands arrive immediately."
+  },
+  "ui.liveChannel.noLiveChannel": {
+    "defaultMessage": "No live channel"
+  },
+  "ui.liveChannel.noLiveChannelTip": {
+    "defaultMessage": "Always-on is set, but no WebSocket is open. If persistent, verify proxy WebSocket forwarding for /agent/ws/."
+  },
+  "ui.liveChannel.polling": {
+    "defaultMessage": "Polling"
+  },
+  "ui.liveChannel.pollingTip": {
+    "defaultMessage": "No live wake channel open — commands arrive at the next check-in."
+  },
+  "ui.liveChannel.scheduledQuiet": {
+    "defaultMessage": "Scheduled quiet"
+  },
+  "ui.liveChannel.scheduledQuietTip": {
+    "defaultMessage": "Outside check-in window — wakes at next scheduled opening."
   },
   "ui.steps.done": {
     "defaultMessage": "Done"

@@ -36,6 +36,7 @@ import {
   IconSync,
 } from './icons';
 import { Select } from './Input';
+import { LiveChannelBadge } from './LiveChannelBadge';
 import { Reveal } from './Reveal';
 import { StatusPill, type StatusKind } from './Status';
 import { useToast } from './toast';
@@ -515,8 +516,11 @@ export function DeviceInspectorDrawer({
     if (busyActionRef.current !== null || isSyncing) return;
     const targetId = device.id;
     const targetNumber = device.number;
-    const reach = await triggerSync(targetNumber);
+    const reach = await triggerSync(targetNumber, { mode: 'interactive' });
     if (!reach || activeDeviceIdRef.current !== targetId) return;
+    if (typeof reach.connected === 'boolean') {
+      setState((prev) => (prev ? { ...prev, wsConnected: reach.connected } : prev));
+    }
     pushLocalCommand(
       targetId,
       'device.sync',
@@ -675,7 +679,12 @@ export function DeviceInspectorDrawer({
         <div className="v2-inspector__body">
           {/* Status + presence banner */}
           <div className="v2-inspector__statusband">
-            <PresenceStatus status={resolvedPresence} reason={syncReason} layout="inline" />
+            <div className="v2-inspector__statusmain">
+              <PresenceStatus status={resolvedPresence} reason={syncReason} layout="inline" />
+              {!wiped && typeof state?.wsConnected === 'boolean' ? (
+                <LiveChannelBadge wsConnected={state.wsConnected} powerMode={state.powerMode} variant="pill" />
+              ) : null}
+            </div>
             <span className="v2-inspector__seen">
               <RelativeTime value={device.lastUpdate} prefix={intl.formatMessage(inspectorMessages.seenPrefix)} />
             </span>

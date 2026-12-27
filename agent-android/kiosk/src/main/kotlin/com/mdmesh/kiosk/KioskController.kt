@@ -83,6 +83,14 @@ interface KioskController {
      */
     fun setSafeModeBlocked(blocked: Boolean): KioskResult = KioskResult.Unsupported
 
+    /**
+     * Hide ([disabled] = true) or restore the status bar, via `DevicePolicyManager.setStatusBarDisabled` (Device
+     * Owner, API 23+). Android's DevicePolicyManagerService cancels this while lock task is active and re-applies a
+     * stored `true` flag when lock task ends, so callers must unconditionally pass `false` on exit, setup-wizard
+     * hold, and boot-without-kiosk recovery.
+     */
+    fun setStatusBarDisabled(disabled: Boolean): KioskResult = KioskResult.Unsupported
+
     /** True if the device is currently pinned in lock-task mode. */
     fun isLocked(context: Context): Boolean
 

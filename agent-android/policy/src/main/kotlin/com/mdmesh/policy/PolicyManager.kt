@@ -78,8 +78,11 @@ class PolicyManager(
         if (!isDeviceOwner()) return PolicyOutcome.Unsupported
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return PolicyOutcome.Unsupported
         return runCatching {
-            dpm.setStatusBarDisabled(handle.admin, disabled)
-            PolicyOutcome.Applied
+            if (handle.writes.statusBarDisabled(disabled)) {
+                PolicyOutcome.Applied
+            } else {
+                PolicyOutcome.Failed("setStatusBarDisabled refused")
+            }
         }.getOrElse { PolicyOutcome.Failed(it.message ?: "setStatusBarDisabled failed") }
     }
 

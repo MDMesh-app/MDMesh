@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit review configuration for MDMesh.
+# Keeps automated reviews focused on MDMesh's real invariants and suppresses noise on generated assets.
+language: en-US
+early_access: false
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!docs/readme/**"
+    - "!docs/screenshots/**"
+    - "!.github/actions/ci-kit/**"
+    - "!web/package-lock.json"
+    - "!uv.lock"
+  path_instructions:
+    - path: "proto/**"
+      instructions: >-
+        The /agent/v1 wire contract is strictly additive-only (docs/adr/0009-agent-v1-contract-stability.md).
+        Flag any removed, renamed, or newly required request field, and verify wire changes are recorded in proto/VERSIONING.md.
+    - path: "common/src/main/java/com/hmdm/rest/json/agent/**"
+      instructions: >-
+        Agent v1 DTOs must remain additive-only and tolerate missing or unknown fields from older and newer agents (ADR-0009).
+    - path: "server/src/main/resources/liquibase/**"
+      instructions: >-
+        Never modify an existing Liquibase changeSet that shipped in a prior release (enforced by release/liquibase-unchanged.py).
+        New migrations must be appended as a brand-new changeSet.
+    - path: "{common,server,plugins/**}/src/main/java/**"
+      instructions: >-
+        Checks must live where every caller passes (servlet filter, DAO write method, or database constraint), never only in one route or UI.
+        Multi-row writes belong in one transaction. Refusals must return a named error key (never bare null messages or raw exception text).
+        Do not flag upstream Headwind MDM Apache-2.0 file headers or MDMesh change notices; they are required by docs/licenses/policy.md.
+    - path: "web/src/**"
+      instructions: >-
+        User-facing console copy goes through react-intl, styles use design tokens, and changes to @mdmesh/console extension
+        types (web/src/sdk/surface.d.ts.txt) must remain backwards-compatible unless intentionally versioned.
+    - path: "agent-android/**"
+      instructions: >-
+        DevicePolicyManager setters listed in agent-android/config/detekt/dpm-writes.yml must go through DpmWrites outside tests.
+        Verify SDK_INT version guards and fail-safe handling for Device Owner calls across Android 7.0+.
+    - path: "changes/**"
+      instructions: >-
+        Changelog fragments live in changes/<slug>.<type>.md (never suggest editing CHANGELOG.md directly).
+        Check that each fragment is plain, operator-facing, wrapped cleanly, and has no leading "- ".

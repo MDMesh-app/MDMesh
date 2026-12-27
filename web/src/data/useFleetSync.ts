@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { getConfigStatus, getSyncSummary, summarizeStatus, type ConfigStatus } from '../api/configSync';
 import type { DeviceView } from '../api/devices';
 import { isOnline } from './presence';
+import { getSwr, setSwr } from './swrCache';
 import {
   ATTENTION_PROBE_CAP,
   isCleanSummary,
@@ -57,10 +58,13 @@ function summarize(d: DeviceView, s: ConfigStatus | null): SyncVerdict {
 /** Whether a device has answered (or failed) a question asked after this one. */
 const heardSince = (heard: ReadonlyMap<number, number>, id: number, question: number) => (heard.get(id) ?? 0) > question;
 
+const FLEET_SYNC_CACHE_KEY = 'fleetSync:results';
+
 export function useFleetSync(devices: DeviceView[], loading: boolean, visible: DeviceView[]): FleetSync {
-  const [summary, setSummary] = useState<'pending' | 'failed' | 'answered'>('pending');
+  const warmResults = getSwr<Record<number, Answer>>(FLEET_SYNC_CACHE_KEY);
+  const [summary, setSummary] = useState<'pending' | 'failed' | 'answered'>(() => (warmResults ? 'answered' : 'pending'));
   /** The last answer about each device, its own or its clean configuration's. */
-  const [results, setResults] = useState<Record<number, Answer>>({});
+  const [results, setResults] = useState<Record<number, Answer>>(() => warmResults ?? {});
   const [failed, setFailed] = useState<Record<number, true>>({});
   /**
    * The list whose answers are all in (the summary's, then those of the suspects and the rows on screen): any other is
@@ -208,6 +212,13 @@ export function useFleetSync(devices: DeviceView[], loading: boolean, visible: D
     },
     [ask],
   );
+
+  // Persist settled sync answers in SWR memory cache so returning to Devices renders immediately.
+  useEffect(() => {
+    if (Object.keys(results).length > 0) {
+      setSwr(FLEET_SYNC_CACHE_KEY, results);
+    }
+  }, [results]);
 
   return { syncOf, askFailed, presenceOf, check, asking, refresh };
 }

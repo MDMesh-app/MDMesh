@@ -4,6 +4,7 @@ import { getConfigurations, getNewDevicesSetting, type Configuration, type NewDe
 import { mintEnrollToken, revokeAllEnrollTokens } from '../api/enroll';
 import { getUpdateStatus, isPublic, type UpdateStatus } from '../api/updates';
 import { agentUnavailable } from '../data/updateStatus';
+import { getSwr, setSwr } from '../data/swrCache';
 import { useNow } from '../data/useNow';
 import { Link } from 'react-router';
 import { defineMessage, defineMessages, useIntl, type IntlShape } from 'react-intl';
@@ -322,11 +323,13 @@ export function EnrollPage() {
   const [method, setMethod] = useState<Method>('qr');
   const [cfgId, setCfgId] = useState('');
   /** The configuration for new devices; undefined while loading, null when unknown (an older server, a failure). */
-  const [serverDefault, setServerDefault] = useState<NewDevicesSetting | null | undefined>(undefined);
+  const [serverDefault, setServerDefault] = useState<NewDevicesSetting | null | undefined>(() =>
+    getSwr<NewDevicesSetting | null>('enroll:serverDefault'),
+  );
   const [uses, setUses] = useState(1);
   const [validHours, setValidHours] = useState(24);
   /** null while loading. */
-  const [configs, setConfigs] = useState<Configuration[] | null>(null);
+  const [configs, setConfigs] = useState<Configuration[] | null>(() => getSwr<Configuration[]>('enroll:configs') ?? null);
   const [configsFailed, setConfigsFailed] = useState(false);
 
   const [wifiOn, setWifiOn] = useState(false);
@@ -367,11 +370,15 @@ export function EnrollPage() {
 
   const loadConfigs = useCallback(() => {
     setConfigsFailed(false);
-    setConfigs(null);
+    if (!getSwr<Configuration[]>('enroll:configs')) setConfigs(null);
     getConfigurations()
-      .then((list) => setConfigs([...list].sort((a, b) => a.name.localeCompare(b.name))))
+      .then((list) => {
+        const sorted = [...list].sort((a, b) => a.name.localeCompare(b.name));
+        setSwr('enroll:configs', sorted);
+        setConfigs(sorted);
+      })
       .catch(() => {
-        setConfigs([]);
+        setConfigs((prev) => prev ?? []);
         setConfigsFailed(true);
       });
   }, []);
@@ -397,8 +404,12 @@ export function EnrollPage() {
   useEffect(() => {
     const ctl = new AbortController();
     getNewDevicesSetting(ctl.signal).then(
-      (d) => setServerDefault(d ?? null),
-      () => !ctl.signal.aborted && setServerDefault(null),
+      (d) => {
+        const val = d ?? null;
+        setSwr('enroll:serverDefault', val);
+        setServerDefault(val);
+      },
+      () => !ctl.signal.aborted && setServerDefault((prev) => (prev === undefined ? null : prev)),
     );
     return () => ctl.abort();
   }, []);
@@ -645,13 +656,6 @@ export function EnrollPage() {
         of={2}
         title="Choose what the device gets"
         titleId="v2-enroll-choose"
-        subtitle={
-          !wifiOn
-            ? undefined
-            : wifiFrom
-              ? intl.formatMessage(wifiFilledFrom, { from: wifiFrom })
-              : intl.formatMessage(wifiMessages.thisCodeOnly)
-        }
       />
       <Field label="Configuration" help={configHelp}>
         <Select value={cfgId} onChange={(e) => setCfgId(e.target.value)} disabled={configs === null}>
@@ -758,8 +762,7 @@ export function EnrollPage() {
                 </Field>
               ) : null}
             </div>
-            {/* One quiet line, a live region there while Wi-Fi is on: a note that appears or changes as the admin
-                types is read out, which a region created with its text often is not. */}
+            {/* One quiet line inside the Wi-Fi reveal (never shifts fields above the toggle). */}
             <p
               role="status"
               id={wifiIssue ? 'v2-enroll-wifi-issue' : undefined}
@@ -773,9 +776,15 @@ export function EnrollPage() {
               ) : wifiSec !== 'NONE' ? (
                 <>
                   <IconLock size={14} />
-                  {intl.formatMessage(wifiMessages.inCode)}
+                  {wifiFrom
+                    ? `${intl.formatMessage(wifiFilledFrom, { from: wifiFrom })} ${intl.formatMessage(wifiMessages.inCode)}`
+                    : `${intl.formatMessage(wifiMessages.inCode)} ${intl.formatMessage(wifiMessages.thisCodeOnly)}`}
                 </>
-              ) : null}
+              ) : (
+                wifiFrom
+                  ? intl.formatMessage(wifiFilledFrom, { from: wifiFrom })
+                  : intl.formatMessage(wifiMessages.thisCodeOnly)
+              )}
             </p>
           </div>
         </Reveal>

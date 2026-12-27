@@ -21,14 +21,14 @@
   --ease-spring: cubic-bezier(0.16, 1, 0.3, 1); /* crisp spring-out settle for menus, toggles, drawers, reveals */
   --ease-clock: linear; /* a change that keeps time with a clock: the Overview's dot dimming as its data ages */
   --dur-press: 100ms; /* a button's press */
-  --dur-micro: 140ms; /* hover fills, switch */
-  --dur-dropdown: 150ms; /* dropdowns & selects opening */
-  --dur-dropdown-out: 110ms; /* dropdowns & selects closing */
-  --dur-glide: 180ms; /* gliding active indicators: segmented pill, tabs, section rail */
-  --dur-enter: 200ms; /* dialogs, popovers, toasts opening; route and tab content */
-  --dur-exit: 140ms; /* the same closing */
-  --dur-drawer: 240ms; /* slide-over drawers entering */
-  --dur-expand: 280ms; /* a section opening in place, so what is below glides; it folds in --dur-enter */
+  --dur-micro: 130ms; /* hover fills, switch */
+  --dur-dropdown: 130ms; /* dropdowns & selects opening */
+  --dur-dropdown-out: 100ms; /* dropdowns & selects closing */
+  --dur-glide: 160ms; /* gliding active indicators: segmented pill, tabs, section rail */
+  --dur-enter: 160ms; /* dialogs, popovers, toasts opening; route and tab content */
+  --dur-exit: 120ms; /* the same closing */
+  --dur-drawer: 200ms; /* slide-over drawers entering */
+  --dur-expand: 240ms; /* a section opening in place, so what is below glides; it folds in --dur-enter */
 }
 
 .v2 {
@@ -221,6 +221,7 @@
   /* ---- layout ---- */
   --sidebar-w: 240px;
   --drawer-w: 440px;
+  --inspector-min-h: 480px;
   --palette-w: 580px;
   --palette-top: 13vh;
   --palette-list-max: 380px;
@@ -243,13 +244,13 @@
   --z-skip: 80; /* the skip link, over everything */
 
   /* ---- motion: transform and opacity only (the easing and durations are on :root, above) ---- */
-  --lift: 4px; /* how far a popover travels in */
-  --dropdown-lift: 3px; /* crisp short travel for dropdown menus & selects */
-  --dropdown-scale: 0.96; /* spring-out starting scale for dropdowns */
-  --route-lift: 4px; /* subtle vertical settle for route and tab content arrivals */
-  --scale-in: 0.97; /* a dialog's starting scale */
-  --press-scale: 0.97; /* a pressed button sinks (transform only) */
-  --nav-press-scale: 0.985; /* subtle tactile press on sidebar rows */
+  --lift: 3px; /* how far a popover travels in */
+  --dropdown-lift: 2px; /* subtle short glide for dropdown menus & selects */
+  --dropdown-scale: 0.985; /* crisp starting scale for dropdowns (no bounce) */
+  --route-lift: 0px; /* grounded route transitions without vertical bounce */
+  --scale-in: 0.985; /* a dialog's starting scale */
+  --press-scale: 1; /* calm pressed state without bounce */
+  --nav-press-scale: 1; /* grounded sidebar rows without bounce */
   --check-scale-off: 0.55; /* checkmark springs in from 0.55 to 1 */
   --toggle-knob-press: 0.92; /* tactile squeeze on switch press */
   --skeleton-delay: 150ms; /* most loads finish sooner: no flash of placeholders */
@@ -438,10 +439,12 @@ body,
   height: 100%;
   margin: 0;
 }
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: var(--dur-enter);
-  animation-timing-function: var(--ease);
+/* Smooth colour-only theme crossfade (added briefly by ui/theme.tsx); zero layout shift or snapshot jump. */
+.v2-theme-switching .v2,
+.v2-theme-switching .v2 * {
+  transition-property: background-color, color, border-color, box-shadow !important;
+  transition-duration: var(--dur-enter) !important;
+  transition-timing-function: var(--ease) !important;
 }
 .v2 ::-webkit-scrollbar {
   width: 10px;

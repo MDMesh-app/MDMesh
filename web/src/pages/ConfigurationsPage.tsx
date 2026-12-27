@@ -41,6 +41,7 @@ import {
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
+import { getSwr, setSwr } from '../data/swrCache';
 import { cx } from '../ui/cx';
 import { DASH } from '../ui/format';
 import { useRefocusAfterRemove } from '../ui/useRefocusAfterRemove';
@@ -57,20 +58,30 @@ const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base'
 /** Concurrent /configurations/applications/{id} requests: each answer carries the whole app library. */
 const APPS_IN_FLIGHT = 4;
 
+interface ConfigsCache {
+  configs: Configuration[];
+  apps: Application[];
+  sync: Record<number, ConfigSyncSummary>;
+  assigned: Record<number, ConfigApp[] | null>;
+}
+
+const CONFIGS_CACHE_KEY = 'configs:page';
+
 /** Configurations list. Classic: pages/ConfigurationsPage.tsx. */
 export function ConfigurationsPage() {
   const intl = useIntl();
   const navigate = useNavigate();
   const location = useLocation();
-  const [configs, setConfigs] = useState<Configuration[] | null>(null);
+  const warm = getSwr<ConfigsCache>(CONFIGS_CACHE_KEY);
+  const [configs, setConfigs] = useState<Configuration[] | null>(() => warm?.configs ?? null);
   /** Why the list didn't load ('' without a reason); null when it did. */
   const [error, setError] = useState<string | null>(null);
-  const [apps, setApps] = useState<Application[]>([]);
+  const [apps, setApps] = useState<Application[]>(() => warm?.apps ?? []);
   const [libraryFailed, setLibraryFailed] = useState(false);
-  const [sync, setSync] = useState<Record<number, ConfigSyncSummary>>({});
+  const [sync, setSync] = useState<Record<number, ConfigSyncSummary>>(() => warm?.sync ?? {});
   const [syncFailed, setSyncFailed] = useState(false);
-  const [syncLoaded, setSyncLoaded] = useState(false);
-  const [assigned, setAssigned] = useState<Record<number, ConfigApp[] | null>>({});
+  const [syncLoaded, setSyncLoaded] = useState(() => !!warm);
+  const [assigned, setAssigned] = useState<Record<number, ConfigApp[] | null>>(() => warm?.assigned ?? {});
   const [unassigned, setUnassigned] = useState<number | null>(null);
   const [q, setQ] = useState('');
   const [show, setShow] = useState<Show>('all');
@@ -95,8 +106,13 @@ export function ConfigurationsPage() {
   const applySync = (rows: ConfigSyncSummary[]) => setSync(Object.fromEntries(rows.map((r) => [r.configurationId, r])));
 
   // The assigned apps already fetched, by configuration id (kept across a reload after a delete).
-  const assignedRef = useRef<Record<number, ConfigApp[] | null>>({});
+  const assignedRef = useRef<Record<number, ConfigApp[] | null>>(warm?.assigned ?? {});
   const loadGen = useRef(0);
+
+  useEffect(() => {
+    if (!configs) return;
+    setSwr<ConfigsCache>(CONFIGS_CACHE_KEY, { configs, apps, sync, assigned });
+  }, [configs, apps, sync, assigned]);
 
   /** Loads the list. `refetchApps` false keeps the assigned apps already fetched (after a delete nothing changed). */
   const load = useCallback(async (refetchApps = true) => {

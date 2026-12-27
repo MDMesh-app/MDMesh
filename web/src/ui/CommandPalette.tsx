@@ -14,6 +14,7 @@ import {
   IconEnroll,
   IconMoon,
   IconOverview,
+  IconSearch,
   IconSettings,
   IconSun,
   IconUsers,
@@ -111,8 +112,8 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * Unique MDMesh Command Deck bar in the sidebar: matte hardware-console trigger with the brand's square rail,
- * crisp mono shortcut keycaps, and focus-green edge illumination on hover.
+ * Quiet sidebar command shortcut fixture: matches the sidebar's rhythm and invites ⌘K / Ctrl+K search
+ * without pretending to be a separate inline input.
  */
 export function CommandDeckTrigger({ onOpen, compact = false }: { onOpen?: () => void; compact?: boolean }) {
   const { openPalette } = useCommandPalette();
@@ -126,18 +127,15 @@ export function CommandDeckTrigger({ onOpen, compact = false }: { onOpen?: () =>
       type="button"
       className={cx('v2-decktrigger', compact && 'v2-decktrigger--compact')}
       onClick={activate}
-      aria-label="Open MDMesh command palette"
+      aria-label="Open command search"
       aria-keyshortcuts="Meta+K Control+K"
     >
-      <span className="v2-decktrigger__rail" aria-hidden="true" />
-      <span className="v2-decktrigger__prompt" aria-hidden="true">
-        <span className="v2-decktrigger__sq" />
-        <span className="v2-decktrigger__caret">&gt;</span>
+      <span className="v2-decktrigger__icon" aria-hidden="true">
+        <IconSearch size={15} />
       </span>
-      <span className="v2-decktrigger__label">{compact ? 'Jump…' : 'Jump fleet…'}</span>
+      <span className="v2-decktrigger__label">Search</span>
       <span className="v2-decktrigger__keys" aria-hidden="true">
-        <kbd className="v2-kbd">{isMac ? '⌘' : 'Ctrl'}</kbd>
-        <kbd className="v2-kbd">K</kbd>
+        <kbd className="v2-kbd">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
       </span>
     </button>
   );
@@ -434,8 +432,7 @@ function CommandPaletteDialog({ onClose }: { onClose: () => void }) {
       >
         <div className="v2-cmd__head">
           <span className="v2-cmd__prefix" aria-hidden="true">
-            <span className="v2-cmd__mark" />
-            <span className="v2-cmd__caret">&gt;</span>
+            <IconSearch size={16} />
           </span>
           <input
             ref={inputRef}
@@ -443,7 +440,7 @@ function CommandPaletteDialog({ onClose }: { onClose: () => void }) {
             className="v2-cmd__input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to device, configuration, app, or action…"
+            placeholder="Search devices, configurations, apps, or actions…"
             aria-label="Search fleet and commands"
             spellCheck={false}
             autoComplete="off"

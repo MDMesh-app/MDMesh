@@ -118,9 +118,6 @@
     color: var(--text-2);
   }
 }
-.v2 .v2-navitem:active {
-  transform: scale(var(--nav-press-scale));
-}
 .v2 .v2-navitem:not(.is-active):active {
   background: var(--pressed);
 }
@@ -257,7 +254,6 @@
 }
 .v2 .v2-updcard:active .v2-updcard__action {
   background: var(--fill-pressed);
-  transform: scale(var(--press-scale));
 }
 
 /* Security fixes: an amber card, with an ink button. */
@@ -303,9 +299,7 @@
   color: var(--text);
   text-align: left;
   cursor: pointer;
-  transition:
-    background-color var(--dur-micro) var(--ease),
-    transform var(--dur-press) var(--ease);
+  transition: background-color var(--dur-micro) var(--ease);
 }
 @media (hover: hover) {
   .v2 .v2-account:hover {
@@ -314,7 +308,6 @@
 }
 .v2 .v2-account:active {
   background: var(--fill-pressed);
-  transform: scale(var(--press-scale));
 }
 .v2 .v2-account[data-state='open'] {
   background: var(--fill-pressed);

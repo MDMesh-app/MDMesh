@@ -5,6 +5,7 @@ import { useIntl } from 'react-intl';
 import { useAuth } from '../auth/AuthContext';
 import type { AuthUser } from '../api/auth';
 import { getManagementCapabilities, managementError, type ManagementCapabilities } from '../api/users';
+import { getSwr, setSwr } from '../data/swrCache';
 import { Card } from '../ui/Card';
 import { EmptyState } from '../ui/EmptyState';
 import { ErrorState } from '../ui/ErrorState';
@@ -19,21 +20,29 @@ type Answer = { user: AuthUser; capabilities: ManagementCapabilities | null; err
 export function UsersPage() {
   const intl = useIntl();
   const { user } = useAuth();
-  const [answer, setAnswer] = useState<Answer | null>(null);
+  const capKey = user ? `users:caps:${user.id ?? user.login}` : '';
+  const [answer, setAnswer] = useState<Answer | null>(() => {
+    if (!user) return null;
+    const warm = getSwr<ManagementCapabilities>(capKey);
+    return warm ? { user, capabilities: warm, error: '' } : null;
+  });
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (!user) return;
     const controller = new AbortController();
     getManagementCapabilities(controller.signal).then(
       (capabilities) => {
-        if (!controller.signal.aborted) setAnswer({ user, capabilities, error: '' });
+        if (!controller.signal.aborted) {
+          setSwr(capKey, capabilities);
+          setAnswer({ user, capabilities, error: '' });
+        }
       },
       (error) => {
         if (!controller.signal.aborted) setAnswer({ user, capabilities: null, error: managementError(error) });
       },
     );
     return () => controller.abort();
-  }, [user, retry]);
+  }, [user, retry, capKey]);
   // An answer for an earlier sign-in is no answer.
   const current = answer?.user === user ? answer : null;
 

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import { useAuth } from '../../auth/AuthContext';
+import { getSwr, setSwr } from '../../data/swrCache';
 import {
   deleteRole,
   deleteUser,
@@ -119,10 +120,12 @@ export function UsersSection({
 }) {
   const { user } = useAuth();
   const toast = useToast();
-  const [data, setData] = useState<Snapshot | null>(null);
+  const usersCacheKey = `users:snapshot:${user?.id ?? user?.login ?? ''}`;
+  const warm = getSwr<Snapshot>(usersCacheKey);
+  const [data, setData] = useState<Snapshot | null>(() => warm ?? null);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !warm);
   const [tab, setTab] = useState<View>('users');
   const [q, setQ] = useState('');
   const [editingUser, setEditingUser] = useState<ManagedUser | 'new' | null>(null);
@@ -142,7 +145,7 @@ export function UsersSection({
   useEffect(() => {
     const controller = new AbortController();
     // A reload after a save or delete keeps the table up until the new one is in (rows keep their place and focus).
-    setLoading(true);
+    if (!warm) setLoading(true);
     setError('');
     (async () => {
       if (!capabilities.users) return { capabilities, users: [], assignable: [], roles: [], permissions: [] };
@@ -152,13 +155,15 @@ export function UsersSection({
         capabilities.roles ? listEditableRoles(controller.signal) : Promise.resolve([]),
         capabilities.roles ? listPermissions(controller.signal) : Promise.resolve([]),
       ]);
-      return {
+      const snap: Snapshot = {
         capabilities,
         users: users ?? [],
         assignable: assignable ?? [],
         roles: roles ?? [],
         permissions: permissions ?? [],
       };
+      setSwr(usersCacheKey, snap);
+      return snap;
     })()
       .then((snapshot) => {
         if (!controller.signal.aborted) setData(snapshot);

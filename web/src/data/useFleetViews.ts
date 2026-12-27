@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getDeviceState } from '../api/commands';
 import type { DeviceView } from '../api/devices';
 import type { Presence } from './fleetHealth';
+import { getSwr, setSwr } from './swrCache';
 import type { DeviceKind } from '../ui';
 
 export interface FleetViewFilter {
@@ -34,9 +35,9 @@ export const EMPTY_VIEW_FILTER: FleetViewFilter = {
 export const BUILTIN_FLEET_VIEWS: readonly SavedFleetView[] = [
   { id: 'builtin:all', name: 'All fleet', builtin: true, filter: { ...EMPTY_VIEW_FILTER } },
   { id: 'builtin:kiosks', name: 'Kiosks', builtin: true, filter: { ...EMPTY_VIEW_FILTER, type: 'kiosk' } },
-  { id: 'builtin:attention', name: 'Out of sync', builtin: true, filter: { ...EMPTY_VIEW_FILTER, status: 'attention' } },
-  { id: 'builtin:offline', name: 'Offline', builtin: true, filter: { ...EMPTY_VIEW_FILTER, status: 'offline' } },
   { id: 'builtin:lowBattery', name: 'Low battery', builtin: true, filter: { ...EMPTY_VIEW_FILTER, lowBatteryOnly: true } },
+  { id: 'builtin:attention', name: 'Needs attention', builtin: true, filter: { ...EMPTY_VIEW_FILTER, status: 'attention' } },
+  { id: 'builtin:offline', name: 'Offline', builtin: true, filter: { ...EMPTY_VIEW_FILTER, status: 'offline' } },
 ];
 
 export const LOW_BATTERY_THRESHOLD = 25;
@@ -117,8 +118,12 @@ export function useFleetViews() {
  * Quietly probes battery percentages for up to 24 active devices so the "Low battery" smart segment works honestly
  * against real `/state` data without hammering the server.
  */
+const BATTERY_CACHE_KEY = 'fleet:batteryLevels';
+
 export function useFleetBattery(devices: readonly DeviceView[]): ReadonlyMap<number, number> {
-  const [levels, setLevels] = useState<Map<number, number>>(() => new Map());
+  const [levels, setLevels] = useState<Map<number, number>>(
+    () => new Map(getSwr<Array<[number, number]>>(BATTERY_CACHE_KEY) ?? []),
+  );
   const key = devices
     .filter((d) => d.wipedAt == null)
     .slice(0, 24)
@@ -142,6 +147,7 @@ export function useFleetBattery(devices: readonly DeviceView[]): ReadonlyMap<num
           next.set(r.value.id, r.value.battery);
         }
       }
+      setSwr(BATTERY_CACHE_KEY, [...next.entries()]);
       setLevels(next);
     });
     return () => {

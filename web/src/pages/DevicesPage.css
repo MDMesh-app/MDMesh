@@ -22,85 +22,139 @@
   gap: var(--space-2);
 }
 
-/* ---- Saved Fleet Views / Smart Segments (#5) ---- */
-.v2 .v2-viewsbar {
+/* ---- Saved Fleet Views menu (inline next to Filter) ---- */
+.v2 .v2-viewsmenu {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 260px;
+}
+.v2 .v2-viewsmenu__head {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
 }
-.v2 .v2-viewsbar__list {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-}
-.v2 .v2-viewpill {
-  display: inline-flex;
-  align-items: center;
-  height: var(--control-sm);
-  border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--text-2);
-  transition-property: background-color, border-color, color, box-shadow;
-  transition-duration: var(--dur-micro);
-  transition-timing-function: var(--ease);
-}
-@media (hover: hover) {
-  .v2 .v2-viewpill:not(.is-active):hover {
-    border-color: var(--input-border-hover);
-    color: var(--ink);
-  }
-}
-.v2 .v2-viewpill.is-active {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--on-ink);
-  box-shadow: var(--elev-1);
-}
-.v2 .v2-viewpill__btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: 100%;
-  padding: 0 var(--space-3);
+.v2 .v2-viewsmenu__reset {
+  padding: 0;
   border: 0;
   background: transparent;
-  color: inherit;
+  color: var(--secondary);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   font-weight: var(--weight-medium);
   cursor: pointer;
 }
-.v2 .v2-viewpill__count {
-  font-size: var(--text-caps);
-  line-height: var(--lh-caps);
-  opacity: 0.78;
+.v2 .v2-viewsmenu__reset:hover {
+  color: var(--ink);
 }
-.v2 .v2-viewpill__del {
+.v2 .v2-viewsmenu__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.v2 .v2-viewsmenu__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.v2 .v2-viewsmenu__item {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-ui);
+  line-height: var(--lh-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease);
+}
+@media (hover: hover) {
+  .v2 .v2-viewsmenu__item:hover {
+    background: var(--hover);
+  }
+}
+.v2 .v2-viewsmenu__item.is-active {
+  background: var(--hover);
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+.v2 .v2-viewsmenu__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: 0 0 auto;
+  color: var(--ink);
+}
+.v2 .v2-viewsmenu__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.v2 .v2-viewsmenu__count {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+.v2 .v2-viewsmenu__del {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: var(--control-xs);
-  height: 100%;
+  height: var(--control-xs);
   padding: 0;
-  margin-left: calc(var(--space-2) * -1);
   border: 0;
+  border-radius: var(--radius-chip);
   background: transparent;
-  color: inherit;
-  opacity: 0.7;
+  color: var(--secondary);
   cursor: pointer;
 }
-.v2 .v2-viewpill__del:hover {
-  opacity: 1;
+@media (hover: hover) {
+  .v2 .v2-viewsmenu__del:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
 }
-.v2 .v2-saveview-form {
+.v2 .v2-viewsmenu__save {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  width: var(--sidebar-w);
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-viewsmenu__saveform {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.v2 .v2-viewsmenu__saveform > .v2-input {
+  flex: 1 1 auto;
+}
+
+/* ---- Stage wrapper: anchors the Device Inspector drawer cleanly to the table or card grid bounds ---- */
+.v2 .v2-devices-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--grid-gap);
+  min-width: 0;
+}
+.v2 .v2-devices-stage.is-inspecting {
+  min-height: var(--inspector-min-h);
 }
 
 /* ---- toolbar: search (≤ 320), status, Filter, spacer, view switch. One row from 1024px up. ---- */
@@ -173,28 +227,6 @@
 }
 .v2 .v2-devices-empty {
   padding: var(--space-2) var(--space-6) var(--space-6);
-}
-.v2 .v2-devices-kbdbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-2) var(--card-pad);
-  border-top: var(--hairline) solid var(--line-soft);
-  background: var(--surface-sunken);
-  color: var(--secondary);
-  font-size: var(--text-caps);
-  line-height: var(--lh-caps);
-}
-.v2 .v2-devices-kbdbar__item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-@media (max-width: 860px) {
-  .v2 .v2-devices-kbdbar {
-    display: none;
-  }
 }
 
 /* ---- cards: the page grid's gutter, 3 to 4 columns ---- */

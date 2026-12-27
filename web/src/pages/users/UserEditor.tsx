@@ -16,13 +16,14 @@ import {
   Callout,
   Checkbox,
   Field,
+  IconCheck,
   Input,
   Modal,
   PasswordInput,
   RuleList,
   useRuleMarks,
-  Select,
   Skeleton,
+  cx,
   type Rule,
 } from '../../ui';
 import { MIN_LENGTH } from '../settings/ChangePasswordModal';
@@ -244,13 +245,14 @@ export function UserEditor({
   return (
     <Modal
       open={open}
+      size="lg"
       title={target === 'new' ? 'New user' : `Edit ${target.login}`}
       onClose={() => {
         if (!busy) onClose();
       }}
       dismissOnBackdrop={false}
       dirty={!busy && (draft !== opened || !!(password || confirmation || currentPassword))}
-      description="Set the account’s role and the devices and configurations it can access."
+      description="Configure account details, console permissions, and fleet scope."
       footer={
         <>
           <Button size="lg" disabled={busy} onClick={onClose}>
@@ -289,108 +291,160 @@ export function UserEditor({
           }}
         >
           <fieldset disabled={busy} className="v2-users-fields">
-            <Field label="Login">
-              <Input
-                value={draft.login}
-                required
-                maxLength={30}
-                autoComplete="off"
-                onChange={(e) => update({ login: e.target.value })}
-              />
-            </Field>
-            <Field label="Name">
-              <Input value={draft.name ?? ''} maxLength={50} onChange={(e) => update({ name: e.target.value })} />
-            </Field>
-            <Field label="Email">
-              <Input
-                type="email"
-                maxLength={50}
-                value={draft.email ?? ''}
-                onChange={(e) => update({ email: e.target.value })}
-              />
-            </Field>
-            <Field label="Role">
-              <Select
-                value={draft.userRole?.id ?? ''}
-                required
-                onChange={(e) => update({ userRole: roles.find((r) => r.id === Number(e.target.value))! })}
-              >
-                <option value="" disabled>
-                  Select a role
-                </option>
-                {roles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field
-              label={target === 'new' ? 'Password' : 'New password'}
-              help={
-                target === 'new'
-                  ? 'The server’s password reset policy applies at first sign-in.'
-                  : 'Leave both password fields blank to keep the current password. Setting a password ends the account’s existing sessions.'
-              }
-            >
-              <PasswordInput
-                value={password}
-                required={target === 'new'}
-                autoComplete="new-password"
-                onChange={(e) => setPassword(e.target.value)}
-                onBlur={() => marks.leave('password')}
-              />
-            </Field>
-            <Field label="Confirm password">
-              <PasswordInput
-                value={confirmation}
-                required={!!password}
-                autoComplete="new-password"
-                toggleLabel="Show password confirmation"
-                aria-describedby={showRules ? rulesId : undefined}
-                onChange={(e) => setConfirmation(e.target.value)}
-                onBlur={() => marks.leave('confirmation')}
-              />
-            </Field>
-            {showRules && <RuleList id={rulesId} rules={rules} />}
-            {needsCurrentPassword && (
-              <Field
-                label="Your current password"
-                help={
-                  target === 'new'
-                    ? 'Needed to create an account.'
-                    : 'Needed to change another account’s email or password.'
-                }
-              >
-                <PasswordInput
-                  value={currentPassword}
-                  required
-                  autoComplete="current-password"
-                  toggleLabel="Show your current password"
-                  onChange={(e) => setCurrentPassword(e.target.value)}
+            <section className="v2-user-section" aria-label="Account details">
+              <div className="v2-user-section__head">
+                <span className="v2-eyebrow">Account</span>
+              </div>
+              <div className="v2-user-grid">
+                <Field label="Login">
+                  <Input
+                    value={draft.login}
+                    required
+                    maxLength={30}
+                    placeholder="j.smith"
+                    autoComplete="off"
+                    onChange={(e) => update({ login: e.target.value })}
+                  />
+                </Field>
+                <Field label="Display name">
+                  <Input
+                    value={draft.name ?? ''}
+                    maxLength={50}
+                    placeholder="Jordan Smith"
+                    onChange={(e) => update({ name: e.target.value })}
+                  />
+                </Field>
+                <Field label="Email" className="v2-user-grid__span">
+                  <Input
+                    type="email"
+                    maxLength={50}
+                    placeholder="jordan@company.com"
+                    value={draft.email ?? ''}
+                    onChange={(e) => update({ email: e.target.value })}
+                  />
+                </Field>
+              </div>
+            </section>
+
+            <section className="v2-user-section" aria-label="Role">
+              <div className="v2-user-section__head">
+                <span className="v2-eyebrow">Role</span>
+                <span className="v2-users-help">Determines which console actions this account can perform.</span>
+              </div>
+              <div className="v2-role-cards" role="radiogroup" aria-label="Role">
+                {roles.map((r) => {
+                  const active = draft.userRole?.id === r.id;
+                  const permCount = r.permissions?.length ?? 0;
+                  const summary = r.superAdmin
+                    ? 'Full administrative access'
+                    : permCount > 0
+                      ? `${permCount} ${permCount === 1 ? 'permission' : 'permissions'}`
+                      : 'Standard console role';
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={cx('v2-role-card', active && 'is-active')}
+                      onClick={() => update({ userRole: r })}
+                    >
+                      <span className="v2-role-card__top">
+                        <span className="v2-role-card__name">{r.name}</span>
+                        <span className="v2-role-card__mark" aria-hidden="true">
+                          {active ? <IconCheck size={13} /> : null}
+                        </span>
+                      </span>
+                      <span className="v2-role-card__meta">{summary}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="v2-user-section" aria-label="Fleet access">
+              <div className="v2-user-section__head">
+                <span className="v2-eyebrow">Fleet scope</span>
+                <span className="v2-users-help">Choose which device groups and configurations this account can see.</span>
+              </div>
+              <div className="v2-user-scopes">
+                <AccessPicker
+                  label="Device groups"
+                  all={draft.allDevicesAvailable}
+                  allLocked={callerLimited.devices}
+                  allStored={storedAll.devices}
+                  onAll={(allDevicesAvailable) => update({ allDevicesAvailable })}
+                  items={groups}
+                  selected={draft.groups}
+                  onSelect={(groups) => update({ groups })}
                 />
-              </Field>
+                <AccessPicker
+                  label="Configurations"
+                  all={draft.allConfigAvailable}
+                  allLocked={callerLimited.configs}
+                  allStored={storedAll.configs}
+                  onAll={(allConfigAvailable) => update({ allConfigAvailable })}
+                  items={configs}
+                  selected={draft.configurations}
+                  onSelect={(configurations) => update({ configurations })}
+                />
+              </div>
+            </section>
+
+            <section className="v2-user-section" aria-label="Credentials">
+              <div className="v2-user-section__head">
+                <span className="v2-eyebrow">Credentials</span>
+                <span className="v2-users-help">
+                  {target === 'new'
+                    ? 'The server’s password reset policy applies at first sign-in.'
+                    : 'Leave blank to keep the current password. Changing it ends active sessions.'}
+                </span>
+              </div>
+              <div className="v2-user-grid">
+                <Field label={target === 'new' ? 'Password' : 'New password'}>
+                  <PasswordInput
+                    value={password}
+                    required={target === 'new'}
+                    autoComplete="new-password"
+                    onChange={(e) => setPassword(e.target.value)}
+                    onBlur={() => marks.leave('password')}
+                  />
+                </Field>
+                <Field label="Confirm password">
+                  <PasswordInput
+                    value={confirmation}
+                    required={!!password}
+                    autoComplete="new-password"
+                    toggleLabel="Show password confirmation"
+                    aria-describedby={showRules ? rulesId : undefined}
+                    onChange={(e) => setConfirmation(e.target.value)}
+                    onBlur={() => marks.leave('confirmation')}
+                  />
+                </Field>
+              </div>
+              {showRules && <RuleList id={rulesId} rules={rules} />}
+            </section>
+
+            {needsCurrentPassword && (
+              <div className="v2-user-verify">
+                <Field
+                  label="Confirm with your password"
+                  help={
+                    target === 'new'
+                      ? 'Required to authorize creating a new account.'
+                      : 'Required to change another account’s email or password.'
+                  }
+                >
+                  <PasswordInput
+                    value={currentPassword}
+                    required
+                    autoComplete="current-password"
+                    toggleLabel="Show your current password"
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                  />
+                </Field>
+              </div>
             )}
-            <AccessPicker
-              label="Device groups"
-              all={draft.allDevicesAvailable}
-              allLocked={callerLimited.devices}
-              allStored={storedAll.devices}
-              onAll={(allDevicesAvailable) => update({ allDevicesAvailable })}
-              items={groups}
-              selected={draft.groups}
-              onSelect={(groups) => update({ groups })}
-            />
-            <AccessPicker
-              label="Configurations"
-              all={draft.allConfigAvailable}
-              allLocked={callerLimited.configs}
-              allStored={storedAll.configs}
-              onAll={(allConfigAvailable) => update({ allConfigAvailable })}
-              items={configs}
-              selected={draft.configurations}
-              onSelect={(configurations) => update({ configurations })}
-            />
           </fieldset>
         </form>
       )}

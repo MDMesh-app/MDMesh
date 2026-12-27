@@ -67,25 +67,21 @@ function applyTheme(t: Theme) {
   }
 }
 
-// Switch with a smooth crossfade via the View Transitions API where available,
-// switching at once otherwise. Reduced-motion skips it.
-function withTransition(run: () => void) {
+let themeFadeTimer: number | undefined;
+
+// Switch theme synchronously with a brief colour-only fade class on <html>.
+// Avoids View Transition viewport snapshots fighting open Radix popovers or causing layout jumps.
+function switchThemeSmoothly(nextTheme: Theme) {
+  const root = document.documentElement;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const doc = document as Document & {
-    startViewTransition?: (cb: () => void) => void;
-  };
-  if (!reduce && typeof doc.startViewTransition === 'function') {
-    const t = doc.startViewTransition(run) as unknown as
-      | { ready?: Promise<unknown>; finished?: Promise<unknown>; updateCallbackDone?: Promise<unknown> }
-      | undefined;
-    // A newer switch skips a running transition and its promises reject ("Transition was skipped"): expected.
-    const ignore = () => {};
-    t?.ready?.catch(ignore);
-    t?.finished?.catch(ignore);
-    t?.updateCallbackDone?.catch(ignore);
-  } else {
-    run();
+  if (!reduce) {
+    root.classList.add('v2-theme-switching');
+    window.clearTimeout(themeFadeTimer);
+    themeFadeTimer = window.setTimeout(() => {
+      root.classList.remove('v2-theme-switching');
+    }, 180);
   }
+  applyTheme(nextTheme);
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -118,9 +114,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [preference]);
 
-  const setPreference = useCallback((p: ThemePreference) => {
-    withTransition(() => setPreferenceState(p));
-  }, []);
+  const setPreference = useCallback(
+    (p: ThemePreference) => {
+      const nextTheme: Theme = p === 'system' ? system : p;
+      switchThemeSmoothly(nextTheme);
+      setPreferenceState(p);
+    },
+    [system],
+  );
 
   const setTheme = useCallback((t: Theme) => setPreference(t), [setPreference]);
 

@@ -46,6 +46,8 @@ export interface DeviceInspectorDrawerProps {
   presence?: Presence;
   syncReason?: string;
   canEdit: boolean;
+  /** 'container' aligns to the surrounding content surface (table/card grid); 'viewport' pins to the window edge. */
+  placement?: 'viewport' | 'container';
   /** Optional list position for stepping through devices without closing the drawer. */
   position?: { index: number; total: number; onPrev: () => void; onNext: () => void };
   onClose: () => void;
@@ -135,6 +137,7 @@ export function DeviceInspectorDrawer({
   presence,
   syncReason,
   canEdit,
+  placement = 'viewport',
   position,
   onClose,
   onMutated,
@@ -334,9 +337,9 @@ export function DeviceInspectorDrawer({
     }
   };
 
-  return createPortal(
+  const drawer = (
     <div
-      className="v2-inspector-layer"
+      className={cx('v2-inspector-layer', placement === 'container' && 'v2-inspector-layer--container')}
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -344,7 +347,7 @@ export function DeviceInspectorDrawer({
     >
       <aside
         ref={panelRef}
-        className="v2-inspector"
+        className={cx('v2-inspector', placement === 'container' && 'v2-inspector--container')}
         role="dialog"
         aria-modal="false"
         aria-label={`Inspect ${title}`}
@@ -362,7 +365,7 @@ export function DeviceInspectorDrawer({
               <span className="v2-inspector__stepper">
                 <IconButton
                   size="xs"
-                  label="Previous device (K)"
+                  label="Previous device"
                   disabled={position.index <= 0}
                   onClick={position.onPrev}
                 >
@@ -373,7 +376,7 @@ export function DeviceInspectorDrawer({
                 </span>
                 <IconButton
                   size="xs"
-                  label="Next device (J)"
+                  label="Next device"
                   disabled={position.index >= position.total - 1}
                   onClick={position.onNext}
                 >
@@ -575,23 +578,13 @@ export function DeviceInspectorDrawer({
         </div>
 
         <footer className="v2-inspector__foot">
-          {position && position.total > 1 ? (
-            <span className="v2-inspector__hint">
-              <kbd className="v2-kbd">J</kbd>
-              <kbd className="v2-kbd">K</kbd>
-              step · <kbd className="v2-kbd">Esc</kbd> close
-            </span>
-          ) : (
-            <span className="v2-inspector__hint">
-              <kbd className="v2-kbd">Esc</kbd> close
-            </span>
-          )}
           <Link to={paths.device(device.number)} className="v2-inspector__full" onClick={onClose}>
             Open full page ↗
           </Link>
         </footer>
       </aside>
-    </div>,
-    document.body,
+    </div>
   );
+
+  return placement === 'container' ? drawer : createPortal(drawer, document.body);
 }

@@ -165,6 +165,11 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
             validateConfiguration(configuration, null);
             this.mapper.insertConfiguration(configuration);
             insertApplications(configuration);
+            if (configuration.isAutoUpdate()) {
+                // Its apps went in on the latest version: the main and content app follow them, as on update.
+                this.applicationMapper.recheckConfigurationMainApplication(configuration.getId());
+                this.applicationMapper.recheckConfigurationContentApplication(configuration.getId());
+            }
             if (configuration.getApplicationSettings() != null && !configuration.getApplicationSettings().isEmpty()) {
                 this.mapper.insertConfigurationApplicationSettings(configuration.getId(), configuration.getApplicationSettings());
             }
@@ -213,6 +218,9 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                 this.mapper::getConfigurationById,
                 configuration -> {
                     Configuration stored = this.mapper.getConfigurationById(configuration.getId());
+                    if (!configuration.isAutoUpdateSpecified() && stored != null) {
+                        configuration.setAutoUpdate(stored.isAutoUpdate());
+                    }
                     validateConfiguration(configuration, stored);
                     this.mapper.updateConfiguration(configuration);
                     // A list the request leaves out (null) keeps what is stored; an empty list clears it. A client that
@@ -220,6 +228,8 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                     if (configuration.getApplications() != null) {
                         this.mapper.removeConfigurationApplicationsById(configuration.getId());
                         insertApplications(configuration);
+                    } else if (configuration.isAutoUpdate()) {
+                        this.applicationMapper.autoUpdateConfigurationApplicationsToLatest(configuration.getId());
                     }
 
                     this.applicationMapper.recheckConfigurationMainApplication(configuration.getId());

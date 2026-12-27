@@ -22,6 +22,7 @@
 
 package com.hmdm.persistence.domain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.annotations.ApiModel;
 import io.swagger.annotations.ApiModelProperty;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -51,6 +52,11 @@ public class ApplicationVersion implements Serializable {
 
     @ApiModelProperty("Split-bundle parts as JSON [{url,sha256,name}] — null for a normal single-APK version")
     private String parts;
+
+    @ApiModelProperty("Hex SHA-256 of the APK at url, given when it is not hosted by this server; stored as the "
+            + "version's apkHash. Input only")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String sha256;
 
     @ApiModelProperty("Has the APK native code, i.e. is split into two APKs")
     private boolean split;
@@ -154,6 +160,14 @@ public class ApplicationVersion implements Serializable {
 
     public void setParts(String parts) {
         this.parts = parts;
+    }
+
+    public String getSha256() {
+        return sha256;
+    }
+
+    public void setSha256(String sha256) {
+        this.sha256 = sha256;
     }
 
     public String getUrl() {

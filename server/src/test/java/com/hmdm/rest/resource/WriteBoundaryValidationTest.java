@@ -9,6 +9,7 @@ import com.hmdm.event.EventService;
 import com.hmdm.notification.PushService;
 import com.hmdm.persistence.ApplicationDAO;
 import com.hmdm.persistence.ApplicationSettingDAO;
+import com.hmdm.persistence.ApplicationVersionPackageMismatchException;
 import com.hmdm.persistence.CommonDAO;
 import com.hmdm.persistence.ConfigurationDAO;
 import com.hmdm.persistence.ConfigurationFileDAO;
@@ -47,6 +48,7 @@ import com.hmdm.testsupport.Fakes;
 import com.hmdm.testsupport.Fakes.FakeMapper;
 import com.hmdm.util.APKFileAnalyzer;
 import com.hmdm.util.FileUtil;
+import com.hmdm.util.InstallIntegrity;
 import com.hmdm.util.PasswordUtil;
 import org.junit.After;
 import org.junit.Rule;
@@ -355,6 +357,232 @@ public class WriteBoundaryValidationTest {
         badEditVer.setVersion(repeat('9', 51));
         assertEquals("error.application.version.tooLong", resource.updateApplicationVersion(badEditVer).getMessage());
         assertTrue(mapper.callsStartingWith("insert", "update").isEmpty());
+    }
+
+    @Test
+    public void applicationVersionPersistsSha256AndPartsAndRefusesInvalidAtDaoBoundary() {
+        SecurityContext.init(Fakes.user(5, 1, "edit_application_versions"));
+        Application storedApp = new Application();
+        storedApp.setId(10);
+        storedApp.setCustomerId(1);
+        storedApp.setPkg("com.example.app");
+        storedApp.setLatestVersion(100);
+
+        ApplicationVersion storedVer = new ApplicationVersion();
+        storedVer.setId(100);
+        storedVer.setApplicationId(10);
+        storedVer.setVersion("1.0");
+        storedVer.setUrl("https://cdn.example.com/v1.apk");
+        storedVer.setApkHash(InstallIntegrity.toApkHash(HEX_64));
+
+        List<ApplicationVersion> inserted = new ArrayList<>();
+        List<ApplicationVersion> updated = new ArrayList<>();
+        FakeMapper<ApplicationMapper> mapper = new FakeMapper<>(ApplicationMapper.class)
+                .answer("findById", a -> storedApp)
+                .answer("findVersionById", a -> Integer.valueOf(100).equals(a[0]) ? storedVer
+                        : (inserted.isEmpty() ? null : inserted.get(inserted.size() - 1)))
+                .answer("insertApplicationVersion", a -> {
+                    ApplicationVersion v = (ApplicationVersion) a[0];
+                    v.setId(101);
+                    inserted.add(v);
+                    return 101;
+                })
+                .answer("updateApplicationVersion", a -> {
+                    updated.add((ApplicationVersion) a[0]);
+                    return null;
+                });
+        ApplicationDAO dao = new ApplicationDAO(mapper.mapper, null, "files", "https://mdm.example.com", "", null);
+        ApplicationResource resource = new ApplicationResource(dao, null, null, null, tmp.getRoot().getAbsolutePath());
+
+        // Null body refused at both resource and DAO boundaries.
+        assertEquals("error.params.invalid", resource.updateApplicationVersion(null).getMessage());
+        try {
+            dao.insertApplicationVersion(null);
+            fail("expected ValidationException");
+        } catch (ValidationException e) {
+            assertEquals("error.params.invalid", e.getErrorKey());
+        }
+        try {
+            dao.updateApplicationVersion(null);
+            fail("expected ValidationException");
+        } catch (ValidationException e) {
+            assertEquals("error.params.invalid", e.getErrorKey());
+        }
+
+        // Invalid sha256 (43-char truncated hex) refused at DAO boundary on insert & update.
+        ApplicationVersion badShaCreate = new ApplicationVersion();
+        badShaCreate.setApplicationId(10);
+        badShaCreate.setVersion("2.0");
+        badShaCreate.setUrl("https://cdn.example.com/v2.apk");
+        badShaCreate.setSha256(HEX_64.substring(0, 43));
+        try {
+            dao.insertApplicationVersion(badShaCreate);
+            fail("expected ValidationException");
+        } catch (ValidationException e) {
+            assertEquals("error.application.sha256.invalid", e.getErrorKey());
+        }
+        assertEquals("error.application.sha256.invalid", resource.updateApplicationVersion(badShaCreate).getMessage());
+
+        ApplicationVersion badShaEdit = new ApplicationVersion();
+        badShaEdit.setId(100);
+        badShaEdit.setApplicationId(10);
+        badShaEdit.setVersion("1.0");
+        badShaEdit.setSha256("not-a-sha256");
+        try {
+            dao.updateApplicationVersion(badShaEdit);
+            fail("expected ValidationException");
+        } catch (ValidationException e) {
+            assertEquals("error.application.sha256.invalid", e.getErrorKey());
+        }
+
+        // Invalid parts JSON / URL / part sha256 refused at DAO boundary.
+        ApplicationVersion badPartsJson = new ApplicationVersion();
+        badPartsJson.setApplicationId(10);
+        badPartsJson.setVersion("2.0");
+        badPartsJson.setParts("not-json");
+        assertEquals("error.params.invalid", resource.updateApplicationVersion(badPartsJson).getMessage());
+
+        ApplicationVersion badPartsUrl = new ApplicationVersion();
+        badPartsUrl.setApplicationId(10);
+        badPartsUrl.setVersion("2.0");
+        badPartsUrl.setParts("[{\"url\":\"javascript:alert(1)\"}]");
+        assertEquals("error.application.url.invalid", resource.updateApplicationVersion(badPartsUrl).getMessage());
+
+        ApplicationVersion badPartsSha = new ApplicationVersion();
+        badPartsSha.setId(100);
+        badPartsSha.setApplicationId(10);
+        badPartsSha.setVersion("1.0");
+        badPartsSha.setParts("[{\"url\":\"https://cdn.example.com/base.apk\",\"sha256\":\"short\"}]");
+        assertEquals("error.application.sha256.invalid", resource.updateApplicationVersion(badPartsSha).getMessage());
+        assertTrue(inserted.isEmpty());
+        assertTrue(updated.isEmpty());
+
+        // Valid create with sha256 + parts persists converted apkHash and parts.
+        String validParts = "[{\"url\":\"https://cdn.example.com/base.apk\",\"sha256\":\"" + HEX_64 + "\",\"name\":\"base.apk\"}]";
+        ApplicationVersion create = new ApplicationVersion();
+        create.setApplicationId(10);
+        create.setVersion("2.0");
+        create.setUrl("https://cdn.example.com/v2.apk");
+        create.setSha256(HEX_64);
+        create.setParts(validParts);
+        assertEquals(Response.ResponseStatus.OK, resource.updateApplicationVersion(create).getStatus());
+        assertEquals(1, inserted.size());
+        assertEquals(InstallIntegrity.toApkHash(HEX_64), inserted.get(0).getApkHash());
+        assertEquals(validParts, inserted.get(0).getParts());
+
+        // Valid update changing URL + providing new sha256 + updated parts persists both.
+        String otherHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        String updatedParts = "[{\"url\":\"https://cdn.example.com/base-v2.apk\",\"sha256\":\"" + otherHex + "\"}]";
+        ApplicationVersion editWithSha = new ApplicationVersion();
+        editWithSha.setId(100);
+        editWithSha.setApplicationId(10);
+        editWithSha.setVersion("1.1");
+        editWithSha.setUrl("https://cdn.example.com/v1.1.apk");
+        editWithSha.setSha256(otherHex);
+        editWithSha.setParts(updatedParts);
+        assertEquals(Response.ResponseStatus.OK, resource.updateApplicationVersion(editWithSha).getStatus());
+        assertEquals(1, updated.size());
+        assertEquals(InstallIntegrity.toApkHash(otherHex), updated.get(0).getApkHash());
+        assertEquals(updatedParts, updated.get(0).getParts());
+
+        // Valid update changing URL without sha256 clears stale apkHash.
+        ApplicationVersion editUrlOnly = new ApplicationVersion();
+        editUrlOnly.setId(100);
+        editUrlOnly.setApplicationId(10);
+        editUrlOnly.setVersion("1.2");
+        editUrlOnly.setUrl("https://cdn.example.com/v1.2.apk");
+        assertEquals(Response.ResponseStatus.OK, resource.updateApplicationVersion(editUrlOnly).getStatus());
+        assertEquals(2, updated.size());
+        assertNull(updated.get(1).getApkHash());
+    }
+
+    @Test
+    public void insertApplicationVersionRefusesApkPackageMismatchAndPropagatesVersionCode() throws Exception {
+        SecurityContext.init(Fakes.user(5, 1, "edit_application_versions"));
+        File filesRoot = tmp.newFolder("ver-files");
+        Customer customer = new Customer();
+        customer.setId(1);
+        customer.setFilesDir("cust1");
+        CustomerDAO customerDAO = new CustomerDAO(null, null, null, null, null, null, null, "unused", 0, null) {
+            @Override public Customer findById(int id) {
+                return customer;
+            }
+        };
+
+        Application storedApp = new Application();
+        storedApp.setId(10);
+        storedApp.setCustomerId(1);
+        storedApp.setPkg("com.example.expected");
+        storedApp.setLatestVersion(100);
+
+        List<ApplicationVersion> inserted = new ArrayList<>();
+        FakeMapper<ApplicationMapper> mapper = new FakeMapper<>(ApplicationMapper.class)
+                .answer("findById", a -> storedApp)
+                .answer("findVersionById", a -> inserted.isEmpty() ? null : inserted.get(inserted.size() - 1))
+                .answer("insertApplicationVersion", a -> {
+                    ApplicationVersion v = (ApplicationVersion) a[0];
+                    v.setId(201);
+                    inserted.add(v);
+                    return 201;
+                });
+
+        File mismatchApk = FileUtil.createUploadFile(customer, "wrong.apk");
+        File matchingApk = FileUtil.createUploadFile(customer, "right.apk");
+        Files.write(mismatchApk.toPath(), new byte[]{1, 2, 3});
+        Files.write(matchingApk.toPath(), new byte[]{4, 5, 6});
+
+        APKFileAnalyzer analyzer = new APKFileAnalyzer("unused") {
+            @Override public APKFileDetails analyzeFile(String filePath) {
+                APKFileDetails d = new APKFileDetails();
+                if (filePath.equals(mismatchApk.getAbsolutePath())) {
+                    d.setPkg("com.example.other");
+                    d.setVersion("2.0");
+                    d.setVersionCode(20);
+                } else {
+                    d.setPkg("com.example.expected");
+                    d.setVersion("2.1");
+                    d.setVersionCode(21);
+                }
+                return d;
+            }
+        };
+        ApplicationDAO dao = new ApplicationDAO(
+                mapper.mapper, customerDAO, filesRoot.getAbsolutePath(), "https://mdm.example.com", "", analyzer);
+        ApplicationResource resource = new ApplicationResource(dao, null, null, null, tmp.getRoot().getAbsolutePath());
+
+        try {
+            // Mismatched APK is refused at DAO boundary AND mapped to error.application.version.pkg.mismatch;
+            // no file is moved into filesRoot.
+            ApplicationVersion wrong = new ApplicationVersion();
+            wrong.setApplicationId(10);
+            wrong.setFilePath(mismatchApk.getAbsolutePath());
+            try {
+                dao.insertApplicationVersion(wrong);
+                fail("expected ApplicationVersionPackageMismatchException");
+            } catch (ApplicationVersionPackageMismatchException e) {
+                assertEquals("com.example.other", e.getActualPackageName());
+                assertEquals("com.example.expected", e.getExpectedPackageName());
+            }
+            Response badRes = resource.updateApplicationVersion(wrong);
+            assertEquals(Response.ResponseStatus.ERROR, badRes.getStatus());
+            assertEquals("error.application.version.pkg.mismatch", badRes.getMessage());
+            assertTrue(inserted.isEmpty());
+            assertFalse("mismatched APK must not be moved into served files",
+                    new File(new File(filesRoot, "cust1"), "wrong.apk").exists());
+
+            // Matching APK succeeds and propagates versionCode when omitted (<= 0).
+            ApplicationVersion right = new ApplicationVersion();
+            right.setApplicationId(10);
+            right.setFilePath(matchingApk.getAbsolutePath());
+            Response okRes = resource.updateApplicationVersion(right);
+            assertEquals(Response.ResponseStatus.OK, okRes.getStatus());
+            assertEquals(1, inserted.size());
+            assertEquals("2.1", inserted.get(0).getVersion());
+            assertEquals(21, inserted.get(0).getVersionCode());
+        } finally {
+            mismatchApk.delete();
+            matchingApk.delete();
+        }
     }
 
     // ---- ConfigurationDAO & ConfigurationResource --------------------------------------------------------------

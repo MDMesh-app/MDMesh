@@ -31,6 +31,7 @@ import com.hmdm.rest.json.ApplicationVersionConfigurationLink;
 import com.hmdm.rest.json.LookupItem;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.SelectKey;
@@ -153,7 +154,8 @@ public interface ApplicationMapper {
     void updateApplication(Application application);
 
     @Update({"UPDATE applicationVersions SET version = #{version}, versionCode=#{versionCode}, url = #{url}, apkHash = #{apkHash}, " +
-            "split = #{split}, urlArmeabi = #{urlArmeabi}, urlArm64 = #{urlArm64}, requestedPermissions = COALESCE(#{requestedPermissions}, requestedPermissions) " +
+            "split = #{split}, urlArmeabi = #{urlArmeabi}, urlArm64 = #{urlArm64}, parts = #{parts}, " +
+            "requestedPermissions = COALESCE(#{requestedPermissions}, requestedPermissions) " +
             "WHERE id=#{id} AND applicationId=#{applicationId}"})
     void updateApplicationVersion(ApplicationVersion applicationVersion);
 
@@ -374,25 +376,50 @@ public interface ApplicationMapper {
             "WHERE id = #{id}")
     void recalculateLatestVersion(@Param("id") Integer applicationId);
 
-    @Update("UPDATE configurationApplications " +
+    @Select(affectData = true, value = {
+            "UPDATE configurationApplications " +
             "SET applicationVersionId = #{newId} " +
             "WHERE applicationId = #{appId} " +
             "AND action <> 2 " +
+            "AND applicationVersionId IS DISTINCT FROM #{newId} " +
             "AND EXISTS (SELECT 1 " +
             "            FROM configurations " +
             "            WHERE configurations.id = configurationApplications.configurationId " +
-            "            AND configurations.autoUpdate IS TRUE)")
-    int autoUpdateConfigurationsApplication(@Param("appId") Integer applicationId,
-                                            @Param("newId") Integer newAppVersionId);
+            "            AND configurations.autoUpdate IS TRUE) " +
+            "RETURNING configurationId"})
+    @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+    List<Integer> autoUpdateConfigurationsApplication(@Param("appId") Integer applicationId,
+                                                      @Param("newId") Integer newAppVersionId);
 
-    @Update("UPDATE configurations " +
+    @Select(affectData = true, value = {
+            "UPDATE configurations " +
             "SET mainAppId = #{newId} " +
             "WHERE configurations.autoUpdate IS TRUE " +
+            "AND configurations.mainAppId IS DISTINCT FROM #{newId} " +
             "AND EXISTS (SELECT 1 FROM applicationVersions " +
             "            WHERE applicationVersions.id = configurations.mainAppId" +
-            "            AND applicationVersions.applicationId = #{appId})")
-    int autoUpdateConfigurationsMainApplication(@Param("appId") Integer applicationId,
-                                                @Param("newId") Integer newAppVersionId);
+            "            AND applicationVersions.applicationId = #{appId}) " +
+            "AND NOT EXISTS (SELECT 1 FROM configurationApplications ca " +
+            "                WHERE ca.configurationId = configurations.id " +
+            "                AND ca.applicationVersionId = configurations.mainAppId AND ca.action = 2) " +
+            "RETURNING id"})
+    @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+    List<Integer> autoUpdateConfigurationsMainApplication(@Param("appId") Integer applicationId,
+                                                          @Param("newId") Integer newAppVersionId);
+
+    /**
+     * Moves a following configuration's non-Remove app links to each app's latest version (used when a save enables or
+     * keeps following without sending the applications list).
+     */
+    @Update("UPDATE configurationApplications " +
+            "SET applicationVersionId = applications.latestVersion " +
+            "FROM applications " +
+            "WHERE configurationApplications.configurationId = #{configurationId} " +
+            "AND configurationApplications.applicationId = applications.id " +
+            "AND configurationApplications.action <> 2 " +
+            "AND applications.latestVersion IS NOT NULL " +
+            "AND configurationApplications.applicationVersionId IS DISTINCT FROM applications.latestVersion")
+    int autoUpdateConfigurationApplicationsToLatest(@Param("configurationId") Integer configurationId);
 
     // TODO : ISV : Re-check methods must be updated to find the application by package ID but not applicationId
     @Update("UPDATE configurations " +
@@ -459,14 +486,21 @@ public interface ApplicationMapper {
             "AND NOT configurations.contentAppId IS NULL")
     int recheckConfigurationContentApplication(@Param("configurationId") Integer configurationId);
 
-    @Update("UPDATE configurations " +
+    @Select(affectData = true, value = {
+            "UPDATE configurations " +
             "SET contentAppId = #{newId} " +
             "WHERE configurations.autoUpdate IS TRUE " +
+            "AND configurations.contentAppId IS DISTINCT FROM #{newId} " +
             "AND EXISTS (SELECT 1 FROM applicationVersions " +
             "            WHERE applicationVersions.id = configurations.contentAppId" +
-            "            AND applicationVersions.applicationId = #{appId})")
-    int autoUpdateConfigurationsContentApplication(@Param("appId") Integer applicationId,
-                                                   @Param("newId") Integer newAppVersionId);
+            "            AND applicationVersions.applicationId = #{appId}) " +
+            "AND NOT EXISTS (SELECT 1 FROM configurationApplications ca " +
+            "                WHERE ca.configurationId = configurations.id " +
+            "                AND ca.applicationVersionId = configurations.contentAppId AND ca.action = 2) " +
+            "RETURNING id"})
+    @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+    List<Integer> autoUpdateConfigurationsContentApplication(@Param("appId") Integer applicationId,
+                                                             @Param("newId") Integer newAppVersionId);
 
     @Select("SELECT id " +
             "FROM applicationVersions apv1 " +

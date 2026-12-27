@@ -28,6 +28,8 @@ public final class InputValidation {
     public static final int MAX_APP_PKG = 100;
     public static final int MAX_APP_VERSION = 50;
     public static final int MAX_APP_URL = 500;
+    public static final int MAX_APP_PARTS_JSON = 65_536;
+    public static final int MAX_APP_PARTS_COUNT = 64;
 
     public static final int MAX_CONFIG_NAME = 100;
     public static final int MAX_QR_PARAMETERS = 16_384;
@@ -226,6 +228,61 @@ public final class InputValidation {
         }
         if (!HEX_64.matcher(trimmed).matches()) {
             throw new ValidationException(invalidKey);
+        }
+        return trimmed;
+    }
+
+    /**
+     * Allows null or blank (normalized to null); otherwise validates split-bundle {@code parts} JSON
+     * ({@code [{url, sha256?, name?}]}): a non-empty JSON array of at most {@value #MAX_APP_PARTS_COUNT} objects
+     * (at most {@value #MAX_APP_PARTS_JSON} chars total), each with a valid HTTP(S) {@code url}, optional 64-hex
+     * {@code sha256}, and optional control-char-free {@code name}.
+     */
+    public static String optionalParts(String value, String invalidKey, String invalidUrlKey, String invalidSha256Key) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() > MAX_APP_PARTS_JSON) {
+            throw new ValidationException(invalidKey);
+        }
+        final JsonNode node;
+        try {
+            node = STRICT_JSON.readTree(trimmed);
+        } catch (IOException e) {
+            throw new ValidationException(invalidKey);
+        }
+        if (node == null || !node.isArray() || node.size() == 0 || node.size() > MAX_APP_PARTS_COUNT) {
+            throw new ValidationException(invalidKey);
+        }
+        for (JsonNode part : node) {
+            if (part == null || !part.isObject()) {
+                throw new ValidationException(invalidKey);
+            }
+            JsonNode urlNode = part.get("url");
+            if (urlNode == null || !urlNode.isTextual()) {
+                throw new ValidationException(invalidUrlKey);
+            }
+            requireHttpUrl(urlNode.asText(), MAX_APP_URL, invalidUrlKey);
+
+            JsonNode shaNode = part.get("sha256");
+            if (shaNode != null && !shaNode.isNull()) {
+                if (!shaNode.isTextual()) {
+                    throw new ValidationException(invalidSha256Key);
+                }
+                optionalSha256(shaNode.asText(), invalidSha256Key);
+            }
+
+            JsonNode nameNode = part.get("name");
+            if (nameNode != null && !nameNode.isNull()) {
+                if (!nameNode.isTextual() || hasControlChars(nameNode.asText())
+                        || codePoints(nameNode.asText()) > MAX_APP_NAME) {
+                    throw new ValidationException(invalidKey);
+                }
+            }
         }
         return trimmed;
     }

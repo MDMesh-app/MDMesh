@@ -26,6 +26,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Change notices on the files kept from upstream
         run: scripts/licenses/headers.py check
+      - name: Docs links, anchors, checkboxes, and .coderabbit.yaml globs
+        run: python3 scripts/docs-check.py
+      - name: Config-knob propagation across compose, context.xml, and native installer
+        run: python3 scripts/config-knobs-check.py
+      - name: Tool guard unit tests
+        run: python3 -m unittest -v scripts/test_docs_check.py scripts/test_config_knobs_check.py
       - name: The licence scripts' own tests
         run: |
           tests/licenses/headers-test.sh

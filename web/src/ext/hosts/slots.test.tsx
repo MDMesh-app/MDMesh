@@ -374,7 +374,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock', 'Ring', 'Change configuration', 'Delete']);
   });
 
-  it('hands actions helpers they cannot change, so core’s Lock still sends its own command', async () => {
+  it('hands actions helpers they cannot change, so core’s Ring still sends its own command', async () => {
     quiet();
     const hijack = vi.fn(async () => true);
     const meddling = ext('meddling', [
@@ -391,10 +391,50 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     ]);
     const fetch = open('/devices', { registry: registryOf(meddling) });
     await main().findByRole('link', { name: /Front desk/ });
-    fireEvent.click((await openMenu('WH-1')).getByRole('menuitem', { name: 'Lock' }));
-    expect(await screen.findByText('Lock queued')).toBeTruthy();
+    fireEvent.click((await openMenu('WH-1')).getByRole('menuitem', { name: 'Ring' }));
+    expect(await screen.findByText('Ring queued')).toBeTruthy();
     expect(hijack).not.toHaveBeenCalled();
     expect(fetch.mock.calls.some(([url]) => String(url).includes('/devices/WH-1/commands'))).toBe(true);
+    await settled();
+  });
+
+  it('asks for confirmation before locking a device from the row menu, while Ring still sends at once', async () => {
+    const fetch = open('/devices');
+    await main().findByRole('link', { name: /Front desk/ });
+    await settled();
+
+    const commandPosts = () =>
+      fetch.mock.calls.filter(([url, init]) => init?.method === 'POST' && String(url).includes('/commands'));
+
+    fireEvent.click((await openMenu('WH-1')).getByRole('menuitem', { name: 'Lock' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Lock device?' });
+    expect(commandPosts()).toEqual([]);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Lock device?' })).toBeNull());
+    expect(commandPosts()).toEqual([]);
+
+    fireEvent.click((await openMenu('WH-1')).getByRole('menuitem', { name: 'Lock' }));
+    const confirmDialog = await screen.findByRole('alertdialog', { name: 'Lock device?' });
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Lock' }));
+    expect(await screen.findByText('Lock queued')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Lock device?' })).toBeNull());
+    expect(commandPosts()).toHaveLength(1);
+    expect(String(commandPosts()[0][0])).toContain('/devices/WH-1/commands');
+    expect(JSON.parse(String(commandPosts()[0][1]?.body))).toEqual({
+      type: 'device.lock',
+      requiresCapability: 'device.lock',
+    });
+
+    fireEvent.click((await openMenu('WH-1')).getByRole('menuitem', { name: 'Ring' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(await screen.findByText('Ring queued')).toBeTruthy();
+    expect(commandPosts()).toHaveLength(2);
+    expect(JSON.parse(String(commandPosts()[1][1]?.body))).toEqual({
+      type: 'device.ring',
+      requiresCapability: 'device.ring',
+      payload: JSON.stringify({ durationMs: 30000 }),
+    });
     await settled();
   });
 

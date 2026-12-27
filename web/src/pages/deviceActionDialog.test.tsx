@@ -1,10 +1,12 @@
 // A remote action's dialog (ActionDialog) and tiles on the real device page: Escape asks before typed input is lost, a
 // send that is running keeps the dialog open, and focus stays on what the user pressed while a command runs (busy
 // buttons are pending, aria-disabled, not disabled), so it goes back to the tile that opened the dialog.
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { IntlProvider } from 'react-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { renderInConsole, settled, stubApi, usable } from '../test/console';
+import { ActionDialog, TEMPLATE } from './DeviceDetailControl';
 
 const LOAD = { timeout: 10_000 };
 const DEVICE = { id: 1, number: 'WH-1', description: 'Front desk', configurationId: 3, lastUpdate: Date.now() };
@@ -182,5 +184,22 @@ describe('a remote action’s dialog', () => {
     await waitFor(() => expect(sent).toHaveLength(1), LOAD);
     expect(sent[0].type).toBe('kiosk.exit');
     await settled();
+  });
+
+  it('formats titleMessage when the active locale translates the dialog title', () => {
+    render(
+      <IntlProvider locale="en-XA" defaultLocale="en" messages={{ 'device.action.exitKiosk.title': '[Éxîţ kîöşk möđé?]' }}>
+        <ActionDialog
+          open
+          template={TEMPLATE['kiosk-exit']}
+          device={DEVICE}
+          busy={false}
+          onCancel={() => undefined}
+          onSend={() => undefined}
+        />
+      </IntlProvider>,
+    );
+    expect(screen.getByRole('alertdialog', { name: '[Éxîţ kîöşk möđé?]' })).toBeTruthy();
+    expect(screen.queryByRole('alertdialog', { name: 'Exit kiosk mode?' })).toBeNull();
   });
 });

@@ -87,6 +87,7 @@ import { paths } from '../routes';
 import { AssignedApps } from './configurations/AssignedApps';
 import { KioskBackgroundField, hostedPath, useKioskBackgroundInfo } from './configurations/KioskBackground';
 import { KioskBackgroundPreview } from './configurations/KioskPreview';
+import { LiveKioskPolicyPreview } from './configurations/LiveKioskPolicyPreview';
 import { kioskColours, type FitMode } from '../data/kioskScrim';
 import { KioskPlacement } from './configurations/KioskPlacement';
 import { KioskGallery } from './configurations/KioskGallery';
@@ -1005,6 +1006,25 @@ function Editor({
         inert={!kioskOpen}
       >
         <div className="v2-cfged-grow__in">
+          {kioskOn ? (
+            <LiveKioskPolicyPreview
+              draft={draft as Configuration}
+              colours={kioskColours(draft.backgroundColor as string | undefined, draft.textColor as string | undefined)}
+              appNames={kioskAppNames}
+              pinned={pinnedApp}
+              image={
+                backgroundInfo.info
+                  ? {
+                      src: hostedPath(backgroundInfo.info.url),
+                      width: backgroundInfo.info.width,
+                      height: backgroundInfo.info.height,
+                      fit: imageFitMode,
+                      focal: imageFocal,
+                    }
+                  : null
+              }
+            />
+          ) : null}
           {renderItems(kioskRows)}
           {backgroundImageRow}
           {gallery}

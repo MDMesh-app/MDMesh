@@ -12,9 +12,20 @@ Closes #
 
 ## Scope
 
-**Change type:** [ ] Bug fix · [ ] Feature · [ ] Docs · [ ] Refactor / chore
+**Change type**
 
-**Planes touched:** [ ] Server / API · [ ] Console (`web/`) · [ ] Android agent · [ ] Supervisor · [ ] Install / CI / docs
+- [ ] Bug fix
+- [ ] Feature
+- [ ] Docs
+- [ ] Refactor / chore
+
+**Planes touched**
+
+- [ ] Server / API
+- [ ] Console (`web/`)
+- [ ] Android agent
+- [ ] Supervisor
+- [ ] Install / CI / docs
 
 ## Testing
 

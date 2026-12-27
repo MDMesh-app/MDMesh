@@ -49,7 +49,7 @@ stack.
 | Plane | Run from | Test | Type-check / build |
 |-------|----------|------|--------------------|
 | Console | `web/` | `npm test` (vitest; also [the runtime check](#dependency-updates)) | `npx tsc -b --noEmit` · `npm run build` |
-| Server | repo root | `mvn -pl common test` · `mvn -pl server test` (fast, DB-free) | `mvn -pl server -am compile` · `mvn -pl server -am package -DskipTests` (the WAR) |
+| Server | repo root | `mvn -pl common test` · `mvn -pl server -am test` (fast, DB-free) | `mvn -pl server -am compile` · `mvn -pl server -am package -DskipTests` (the WAR) |
 | Agent | `agent-android/` | `./gradlew :proto:test :core:test` · `./gradlew detekt detektDebug` | `./gradlew :app:compileDebugKotlin` · `./gradlew :app:assembleDebug` (debug APK) |
 | Supervisor | `supervisor/` | `node --test` | the image + smoke test, below |
 | Whole stack | repo root | `docker compose --env-file docker/dev.env up -d --build` and `scripts/dev-seed.sh`, then `scripts/agent-v1-e2e.sh http://localhost:8080` | — (the bring-up builds the images) |

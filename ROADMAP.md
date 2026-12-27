@@ -26,8 +26,8 @@ Live in `v0.7.0-rc.1` and open for feedback in [the v0.7.0 testing thread](https
 
 - **Redesigned console:** live per-step configuration sync progress, fleet attention lists, location history ranges
   (`30m` through `3d`), and mobile-friendly layouts.
-- **App access and permissions:** required, hidden, and suspended apps, plus per-app `Ask`, `Grant`, or `Deny` runtime
-  permission policies.
+- **App access and permissions:** required apps, plus per-app `Default` (removes the override), `Grant`, and `Deny`
+  runtime permission policies.
 - **Enrollment and setup:** extra provisioning QR parameters, hidden setup apps, and setup-wizard-aware kiosk entry.
 - **Platform and recovery:** PostgreSQL 18 support, native database backup before every update with documented native
   rollback steps, and `react-intl` console translation groundwork ([how translations work](web/README.md#translatable-text)).
@@ -54,6 +54,7 @@ Longer-horizon architecture work:
 - **Remote screen control:** live device screen viewing and control over WebRTC using a self-hosted TURN server
   (`coturn`), with signaling over the existing agent WebSocket.
 - **OEM management APIs:** device-maker extensions (Samsung Knox, Zebra) wired through the agent's capability layer.
+- **Configuration-wide app hiding and suspension:** hide or suspend apps across a whole configuration.
 
 ---
 

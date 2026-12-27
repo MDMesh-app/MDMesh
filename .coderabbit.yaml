@@ -32,7 +32,7 @@ reviews:
       instructions: >-
         Never modify an existing Liquibase changeSet that shipped in a prior release (enforced by release/liquibase-unchanged.py).
         New migrations must be appended as a brand-new changeSet.
-    - path: "{common,server,plugins}/src/main/java/**"
+    - path: "{common,server,plugins/**}/src/main/java/**"
       instructions: >-
         Checks must live where every caller passes (servlet filter, DAO write method, or database constraint), never only in one route or UI.
         Multi-row writes belong in one transaction. Refusals must return a named error key (never bare null messages or raw exception text).

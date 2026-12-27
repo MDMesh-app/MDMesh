@@ -279,7 +279,7 @@ public class AuthResourceTest {
         for (int i = 0; i < 10; i++) {
             Response r = login(credentials("wrong"), request("203.0.113.7"));
             assertEquals(Response.ResponseStatus.ERROR, r.getStatus());
-            assertNull("a failure reads as a wrong password", r.getMessage());
+            assertEquals("a failure reads as a wrong password", AuthResource.INVALID_CREDENTIALS, r.getMessage());
         }
         assertTrue("no failed sign-in sleeps", System.nanoTime() - start < 2_000_000_000L);
 

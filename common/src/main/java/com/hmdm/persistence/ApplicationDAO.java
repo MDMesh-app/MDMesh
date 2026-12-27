@@ -931,6 +931,17 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
     }
 
     /**
+     * <p>Thrown when an attempt is made to delete the sole remaining version of an application.</p>
+     */
+    public static class LastApplicationVersionException extends IllegalArgumentException {
+        public static final String ERROR_KEY = "error.application.version.last";
+
+        public LastApplicationVersionException(Integer versionId) {
+            super(ERROR_KEY);
+        }
+    }
+
+    /**
      * <p>Removes the application version referenced by the specified ID.</p>
      *
      * @param id an ID of an application to delete.
@@ -941,10 +952,6 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
     public String removeApplicationVersionById(@NotNull Integer id) {
         ApplicationVersion dbApplicationVersion = this.mapper.findVersionById(id);
         if (dbApplicationVersion != null) {
-            if (dbApplicationVersion.isDeletionProhibited()) {
-                throw SecurityException.onApplicationVersionAccessViolation(id);
-            }
-
             if (dbApplicationVersion.isCommonApplication()) {
                 if (!SecurityContext.get().isSuperAdmin()) {
                     throw SecurityException.onAdminDataAccessViolation("delete common application version");
@@ -955,6 +962,11 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
             boolean used = this.mapper.isApplicationVersionUsedInConfigurations(id);
             if (used) {
                 throw new ApplicationReferenceExistsException(id, "configurations");
+            }
+
+            List<ApplicationVersion> versions = this.mapper.getApplicationVersions(dbApplication.getId());
+            if (versions == null || versions.size() <= 1) {
+                throw new LastApplicationVersionException(id);
             }
 
             this.mapper.removeApplicationVersionById(id, dbApplication.getId());

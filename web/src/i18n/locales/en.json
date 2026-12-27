@@ -1,4 +1,22 @@
 {
+  "api.error.applicationConfigReferenceExists": {
+    "defaultMessage": "This application version is still used by one or more configurations."
+  },
+  "api.error.applicationNotFound": {
+    "defaultMessage": "That application no longer exists."
+  },
+  "api.error.applicationSha256Invalid": {
+    "defaultMessage": "SHA-256 must be 64 hexadecimal characters."
+  },
+  "api.error.applicationVersionLast": {
+    "defaultMessage": "This is the only version of the application. Delete the application instead."
+  },
+  "api.error.applicationVersionNotFound": {
+    "defaultMessage": "That application version no longer exists."
+  },
+  "api.error.authInvalid": {
+    "defaultMessage": "Wrong username or password."
+  },
   "api.error.commandInvalid": {
     "defaultMessage": "The command was incomplete, so it wasn’t queued. Reload the page and try again."
   },
@@ -8,14 +26,29 @@
   "api.error.defaultCodes": {
     "defaultMessage": "Enrollment codes made with the server default still work. Clear it on Settings → Enrollment."
   },
+  "api.error.deviceLimitExceeded": {
+    "defaultMessage": "Device limit reached for this account."
+  },
   "api.error.deviceNotFound": {
     "defaultMessage": "The server has no such device. It may have been deleted. Reload the page."
+  },
+  "api.error.fileApkInvalid": {
+    "defaultMessage": "That file is not a valid Android APK."
+  },
+  "api.error.fileUrlEmpty": {
+    "defaultMessage": "Enter a valid file URL."
   },
   "api.error.internalServer": {
     "defaultMessage": "The server couldn’t do this. Try again. If it keeps failing, the server log has the cause."
   },
   "api.error.notFound": {
     "defaultMessage": "The server no longer has this. It may have been deleted. Reload the page."
+  },
+  "api.error.paramsInvalid": {
+    "defaultMessage": "The request parameters are not valid."
+  },
+  "api.error.passwordResetUnavailable": {
+    "defaultMessage": "Password recovery is not configured on this server."
   },
   "api.error.permissionDenied": {
     "defaultMessage": "You don’t have permission to do this."
@@ -31,6 +64,12 @@
   },
   "api.error.unreadable": {
     "defaultMessage": "The server’s answer couldn’t be read."
+  },
+  "api.error.userNotFound": {
+    "defaultMessage": "This account no longer exists. Reload the page."
+  },
+  "api.error.userRemoveSelf": {
+    "defaultMessage": "You can’t delete your own account."
   },
   "app.notFound.empty": {
     "defaultMessage": "No page here"

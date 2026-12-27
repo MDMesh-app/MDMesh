@@ -77,6 +77,8 @@ export const saveRole = (role: UserRole) =>
   });
 export const deleteRole = (id: number) => apiClient.del<void>(`/private/roles/${id}`);
 
+const REMOVE_SELF = 'You can’t delete your own account.';
+
 const messages: Record<string, string> = {
   'error.duplicate.login': 'That login is already in use.',
   'error.duplicate.email': 'That email address is already in use.',
@@ -94,7 +96,8 @@ const messages: Record<string, string> = {
     'Not allowed. You can give only the access you have, and change only accounts within your own access.',
   'error.user.login': 'Enter a login.',
   'error.user.not.found': 'This account no longer exists. Reload the page.',
-  "Can't remove self": 'You can’t delete your own account.',
+  'error.user.remove.self': REMOVE_SELF,
+  "Can't remove self": REMOVE_SELF,
 };
 export function managementError(error: unknown): string {
   if (isTooManyAttempts(error)) return TOO_MANY_MESSAGE;

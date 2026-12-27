@@ -1574,8 +1574,16 @@ public class UserResourceTest {
     public void deletingYourOwnAccountIsRefusedBeforeAnyPasswordCheck() {
         signIn(orgAdmin);
         Response response = resource.deleteUser(orgAdmin.getId(), null, null);
-        assertEquals("Can't remove self", response.getMessage());
+        assertEquals("error.user.remove.self", response.getMessage());
         assertTrue(writes.isEmpty());
+    }
+
+    @Test
+    public void impersonatingAnUnknownAccountReturnsNotFoundKey() throws Exception {
+        signIn(orgAdmin);
+        Response response = resource.login(999999, null, null);
+        assertEquals(Response.ResponseStatus.ERROR, response.getStatus());
+        assertEquals("error.user.not.found", response.getMessage());
     }
 
     @Test

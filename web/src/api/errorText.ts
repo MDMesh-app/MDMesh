@@ -41,6 +41,58 @@ const common = defineMessages({
     id: 'api.error.commandInvalid',
     defaultMessage: 'The command was incomplete, so it wasn’t queued. Reload the page and try again.',
   },
+  'error.application.not.found': {
+    id: 'api.error.applicationNotFound',
+    defaultMessage: 'That application no longer exists.',
+  },
+  'error.application.version.not.found': {
+    id: 'api.error.applicationVersionNotFound',
+    defaultMessage: 'That application version no longer exists.',
+  },
+  'error.application.version.last': {
+    id: 'api.error.applicationVersionLast',
+    defaultMessage: 'This is the only version of the application. Delete the application instead.',
+  },
+  'error.application.config.reference.exists': {
+    id: 'api.error.applicationConfigReferenceExists',
+    defaultMessage: 'This application version is still used by one or more configurations.',
+  },
+  'error.application.sha256.invalid': {
+    id: 'api.error.applicationSha256Invalid',
+    defaultMessage: 'SHA-256 must be 64 hexadecimal characters.',
+  },
+  'error.file.apk.invalid': {
+    id: 'api.error.fileApkInvalid',
+    defaultMessage: 'That file is not a valid Android APK.',
+  },
+  'error.file.url.empty': {
+    id: 'api.error.fileUrlEmpty',
+    defaultMessage: 'Enter a valid file URL.',
+  },
+  'error.device.limit.exceeded': {
+    id: 'api.error.deviceLimitExceeded',
+    defaultMessage: 'Device limit reached for this account.',
+  },
+  'error.auth.invalid': {
+    id: 'api.error.authInvalid',
+    defaultMessage: 'Wrong username or password.',
+  },
+  'error.password.reset.unavailable': {
+    id: 'api.error.passwordResetUnavailable',
+    defaultMessage: 'Password recovery is not configured on this server.',
+  },
+  'error.params.invalid': {
+    id: 'api.error.paramsInvalid',
+    defaultMessage: 'The request parameters are not valid.',
+  },
+  'error.user.remove.self': {
+    id: 'api.error.userRemoveSelf',
+    defaultMessage: 'You can’t delete your own account.',
+  },
+  'error.user.not.found': {
+    id: 'api.error.userNotFound',
+    defaultMessage: 'This account no longer exists. Reload the page.',
+  },
   // The client's own reasons (api/client.ts).
   [UNREACHABLE]: { id: 'api.error.unreachable', defaultMessage: 'The server can’t be reached.' },
   [REFUSED]: { id: 'api.error.refused', defaultMessage: 'The server turned the request down.' },

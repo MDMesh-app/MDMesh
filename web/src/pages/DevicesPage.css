@@ -22,6 +22,87 @@
   gap: var(--space-2);
 }
 
+/* ---- Saved Fleet Views / Smart Segments (#5) ---- */
+.v2 .v2-viewsbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.v2 .v2-viewsbar__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+.v2 .v2-viewpill {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-sm);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-2);
+  transition-property: background-color, border-color, color, box-shadow;
+  transition-duration: var(--dur-micro);
+  transition-timing-function: var(--ease);
+}
+@media (hover: hover) {
+  .v2 .v2-viewpill:not(.is-active):hover {
+    border-color: var(--input-border-hover);
+    color: var(--ink);
+  }
+}
+.v2 .v2-viewpill.is-active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: var(--elev-1);
+}
+.v2 .v2-viewpill__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 100%;
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+.v2 .v2-viewpill__count {
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  opacity: 0.78;
+}
+.v2 .v2-viewpill__del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-xs);
+  height: 100%;
+  padding: 0;
+  margin-left: calc(var(--space-2) * -1);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+}
+.v2 .v2-viewpill__del:hover {
+  opacity: 1;
+}
+.v2 .v2-saveview-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: var(--sidebar-w);
+}
+
 /* ---- toolbar: search (≤ 320), status, Filter, spacer, view switch. One row from 1024px up. ---- */
 .v2 .v2-devices-toolbar {
   display: flex;
@@ -93,6 +174,28 @@
 .v2 .v2-devices-empty {
   padding: var(--space-2) var(--space-6) var(--space-6);
 }
+.v2 .v2-devices-kbdbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--card-pad);
+  border-top: var(--hairline) solid var(--line-soft);
+  background: var(--surface-sunken);
+  color: var(--secondary);
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+}
+.v2 .v2-devices-kbdbar__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+@media (max-width: 860px) {
+  .v2 .v2-devices-kbdbar {
+    display: none;
+  }
+}
 
 /* ---- cards: the page grid's gutter, 3 to 4 columns ---- */
 .v2 .v2-devices-cards {
@@ -124,6 +227,9 @@
 .v2 .v2-devices-card.is-selected {
   box-shadow: 0 0 0 var(--hairline) var(--border-strong); /* in place of the ring, so the edge is never doubled */
   background: linear-gradient(var(--row-selected), var(--row-selected)), var(--surface);
+}
+.v2 .v2-devices-card.is-active {
+  box-shadow: 0 0 0 var(--indicator) var(--focus);
 }
 .v2 .v2-devices-card__top {
   display: grid;

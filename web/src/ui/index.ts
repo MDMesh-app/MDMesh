@@ -31,6 +31,9 @@ export type { BarSegment, BarTone } from './Bars';
 export { EmptyState } from './EmptyState';
 export { Modal } from './Modal';
 export { useAttempt, useToast } from './toast';
+export { useUndo } from './UndoBar';
+export { DeviceInspectorDrawer } from './DeviceInspectorDrawer';
+export { isEditableTarget } from './CommandPalette';
 export {
   DeviceGlyph,
   DeviceTile,

@@ -57,6 +57,7 @@
   --control-border: var(--input-border);
   --focus-halo: 0 0 0 3px rgba(19, 145, 90, 0.16);
   --focus-soft: rgba(19, 145, 90, 0.1);
+  --elev-row-active: inset var(--rail-w) 0 0 var(--focus);
   --kbd-bg: #f3f4f7;
   --kbd-border: rgba(15, 23, 42, 0.14);
   --elev-kbd: inset 0 -1px 0 rgba(15, 23, 42, 0.1), 0 1px 1px rgba(15, 23, 42, 0.04);

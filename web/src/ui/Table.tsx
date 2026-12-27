@@ -64,6 +64,8 @@ export interface TableProps<Row> {
    * row. Pointer convenience only, so keep a link or button in the row for keyboard users.
    */
   onRowClick?: (row: Row, event: MouseEvent<HTMLTableRowElement>) => void;
+  /** Row key currently highlighted (keyboard triage or open inspector drawer). */
+  activeRowKey?: Key | null;
   className?: string;
 }
 
@@ -190,6 +192,7 @@ export function Table<Row>({
   sort,
   empty,
   onRowClick,
+  activeRowKey,
   className,
   ...aria
 }: TableProps<Row>) {
@@ -262,10 +265,12 @@ export function Table<Row>({
           {rows.map((r, i) => {
             const k = keys[i];
             const on = selection?.selected.has(k);
+            const active = activeRowKey !== undefined && activeRowKey !== null && activeRowKey === k;
             return (
               <tr
                 key={k}
-                className={cx(on && 'is-selected')}
+                data-active-row={active ? 'true' : undefined}
+                className={cx(on && 'is-selected', active && 'is-active')}
                 // Shift+click selects a range: the browser's text selection it would also start is not wanted.
                 onMouseDown={selection || onRowClick ? noShiftSelect : undefined}
                 onClick={

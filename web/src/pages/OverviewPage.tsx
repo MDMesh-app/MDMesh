@@ -26,6 +26,7 @@ import {
   CardHeader,
   CountMeta,
   DeviceIdentity,
+  DeviceInspectorDrawer,
   EmptyState,
   ErrorState,
   FleetSummary,
@@ -115,6 +116,18 @@ export function OverviewPage() {
   // Enrolling writes to devices (ext/core/access.ts).
   const canEnroll = usePermission(CORE_ACTION_ACCESS.editDevices);
   const { devices, issues, isChecked } = data;
+  const [inspectedId, setInspectedId] = useState<number | null>(null);
+  const inspectedDevice = useMemo(
+    () => (inspectedId == null ? null : devices.find((d) => d.id === inspectedId) ?? null),
+    [inspectedId, devices],
+  );
+  const configList = useMemo(
+    () =>
+      Object.values(data.configurations).sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
+      ),
+    [data.configurations],
+  );
 
   const counts = useMemo(() => countFleet(devices, (d) => bucketOf(d, issues, now), isChecked), [devices, issues, isChecked, now]);
   // What the counts can claim: with no device online there is nothing to check, and one that has come online or moved
@@ -184,6 +197,7 @@ export function OverviewPage() {
         onShow={release}
         hasDevices={devices.length > 0}
         allWiped={devices.length > 0 && counts.wiped === devices.length}
+        onInspect={(d) => setInspectedId(d.id)}
       />
     ),
     byConfiguration: (
@@ -321,6 +335,24 @@ export function OverviewPage() {
         </Grid>
       )}
       <OverviewRows />
+      <DeviceInspectorDrawer
+        device={inspectedDevice}
+        configurations={configList}
+        configName={
+          inspectedDevice?.configurationId != null
+            ? data.configurations[String(inspectedDevice.configurationId)]?.name
+            : undefined
+        }
+        presence={inspectedDevice ? bucketOf(inspectedDevice, issues, now) : undefined}
+        syncReason={
+          inspectedDevice && isOnline(inspectedDevice.lastUpdate, now) && issues[inspectedDevice.id]
+            ? reasonFor(issues[inspectedDevice.id]).text
+            : undefined
+        }
+        canEdit={canEnroll}
+        onClose={() => setInspectedId(null)}
+        onMutated={data.refresh}
+      />
     </CoreOverviewProvider>
   );
 }
@@ -464,6 +496,7 @@ function NeedsAttention({
   onShow,
   hasDevices,
   allWiped,
+  onInspect,
 }: {
   loading: boolean;
   unknown?: boolean;
@@ -481,6 +514,7 @@ function NeedsAttention({
   hasDevices: boolean;
   /** Every enrolled device was wiped: none is online, so "All clear" would say the opposite. */
   allWiped: boolean;
+  onInspect: (d: DeviceView) => void;
 }) {
   const intl = useIntl();
   const { sending, sync } = useSyncNow();
@@ -512,6 +546,12 @@ function NeedsAttention({
         <ButtonLink size="sm" to={SETTINGS_ROLLOUT} aria-label={`Update agent: ${name}`}>
           Update agent
         </ButtonLink>
+      );
+    } else {
+      action = (
+        <Button size="sm" variant="ghost" aria-label={`Inspect ${name}`} onClick={() => onInspect(d)}>
+          Inspect
+        </Button>
       );
     }
     return {

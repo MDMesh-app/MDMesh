@@ -7,6 +7,7 @@ import { WhatsNewProvider } from '../whatsnew/WhatsNew';
 import { IconButton } from './Button';
 import { IconMenu } from './icons';
 import { CommandDeckTrigger, CommandPaletteProvider } from './CommandPalette';
+import { UndoProvider } from './UndoBar';
 import { PageErrorBoundary } from './PageErrorBoundary';
 import { Sidebar, Wordmark } from './Sidebar';
 import { Skeleton, SkeletonRows } from './Skeleton';
@@ -161,6 +162,7 @@ export function AppShell() {
   return (
     <SupervisorProvider>
       <WhatsNewProvider>
+        <UndoProvider>
         <CommandPaletteProvider>
         <div className="v2-shell">
           <a href="#v2-main" className="v2-skip" inert={(mobile && open) || undefined} onClick={skip}>
@@ -211,6 +213,7 @@ export function AppShell() {
           </div>
         </div>
         </CommandPaletteProvider>
+        </UndoProvider>
       </WhatsNewProvider>
     </SupervisorProvider>
   );

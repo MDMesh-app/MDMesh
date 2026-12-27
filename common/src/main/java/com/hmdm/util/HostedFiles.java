@@ -13,10 +13,10 @@ package com.hmdm.util;
 import java.io.File;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
 
 /**
  * The file a {@code <base.url>/files/...} URL names, read from the files directory, so the server can hash what it
@@ -45,13 +45,65 @@ public class HostedFiles {
         this.localPrefixes = new String[]{base + "/files/", origin + "/files/"};
     }
 
-    /** True for an {@code http://} or {@code https://} URL (any case); the only kind a new external file may have. */
+    /** True for a well-formed {@code http://} or {@code https://} URL (any case) with a non-empty host. */
     public static boolean isHttpUrl(String url) {
         if (url == null) {
             return false;
         }
-        String u = url.trim().toLowerCase(Locale.ROOT);
-        return (u.startsWith("http://") && u.length() > 7) || (u.startsWith("https://") && u.length() > 8);
+        for (int i = 0; i < url.length(); i++) {
+            char c = url.charAt(i);
+            if (c < 0x20 || c == 0x7F) {
+                return false;
+            }
+        }
+        String trimmed = url.trim();
+        if (trimmed.isEmpty()) {
+            return false;
+        }
+        int schemeEnd = trimmed.indexOf("://");
+        if (schemeEnd <= 0) {
+            return false;
+        }
+        String scheme = trimmed.substring(0, schemeEnd);
+        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+            return false;
+        }
+        int authStart = schemeEnd + 3;
+        int authEnd = indexOfAnyFrom(trimmed, authStart, '/', '?', '#');
+        String authority = authEnd < 0 ? trimmed.substring(authStart) : trimmed.substring(authStart, authEnd);
+        if (authority.isEmpty() || containsWhitespace(authority)) {
+            return false;
+        }
+        String encoded = authEnd < 0
+                ? trimmed
+                : trimmed.substring(0, authEnd) + trimmed.substring(authEnd).replace(" ", "%20");
+        try {
+            URI uri = new URI(encoded);
+            return uri.getHost() != null && !uri.getHost().isEmpty();
+        } catch (URISyntaxException e) {
+            return false;
+        }
+    }
+
+    private static boolean containsWhitespace(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            if (Character.isWhitespace(s.charAt(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int indexOfAnyFrom(String s, int from, char a, char b, char c) {
+        int best = -1;
+        for (int i = from; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == a || ch == b || ch == c) {
+                best = i;
+                break;
+            }
+        }
+        return best;
     }
 
     /** The hosted file a {@code <base.url>/files/...} URL names, or null (not ours, missing, or outside the dir). */

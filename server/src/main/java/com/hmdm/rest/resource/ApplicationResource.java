@@ -224,10 +224,6 @@ public class ApplicationResource {
                     SecurityContext.get().getCurrentUserName());
             return Response.PERMISSION_DENIED();
         }
-        if (application.getSha256() != null && !application.getSha256().trim().isEmpty()
-                && InstallIntegrity.hexOnly(application.getSha256()) == null) {
-            return Response.ERROR("error.application.sha256.invalid");
-        }
         try {
             if (application.getId() == null) {
                 final int appId = this.applicationDAO.insertApplication(application);
@@ -252,6 +248,8 @@ public class ApplicationResource {
                 }
                 return Response.OK();
             }
+        } catch (ValidationException e) {
+            return Response.ERROR(e.getErrorKey());
         } catch (DuplicateApplicationException e) {
             logger.error("Failed to create or update application", e);
             return Response.DUPLICATE_APPLICATION();
@@ -305,6 +303,8 @@ public class ApplicationResource {
 
                 return Response.OK();
             }
+        } catch (ValidationException e) {
+            return Response.ERROR(e.getErrorKey());
         } catch (DuplicateApplicationException e) {
             logger.error("Failed to create or update application", e);
             return Response.DUPLICATE_APPLICATION();
@@ -350,6 +350,8 @@ public class ApplicationResource {
                 this.applicationDAO.updateApplicationVersion(applicationVersion);
                 return Response.OK();
             }
+        } catch (ValidationException e) {
+            return Response.ERROR(e.getErrorKey());
         } catch (DuplicateApplicationException e) {
             logger.error("Failed to create or update application version", e);
             return Response.DUPLICATE_APPLICATION();

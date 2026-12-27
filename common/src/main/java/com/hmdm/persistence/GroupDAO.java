@@ -29,6 +29,7 @@ import com.hmdm.persistence.domain.User;
 import com.hmdm.persistence.mapper.DeviceMapper;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.security.SecurityException;
+import com.hmdm.util.InputValidation;
 
 import java.util.List;
 import java.util.Optional;
@@ -64,11 +65,19 @@ public class GroupDAO extends AbstractDAO<Group> {
     }
 
     public void insertGroup(Group group) {
+        group.setName(InputValidation.requireNonBlank(
+                group.getName(), InputValidation.MAX_GROUP_NAME,
+                "error.group.name.empty", "error.group.name.tooLong"));
         insertRecord(group, this.mapper::insertGroup);
     }
 
     public void updateGroup(Group group) {
-        updateRecord(group, this.mapper::getGroupById, this.mapper::updateGroup, SecurityException::onGroupAccessViolation);
+        updateRecord(group, this.mapper::getGroupById, record -> {
+            record.setName(InputValidation.requireNonBlank(
+                    record.getName(), InputValidation.MAX_GROUP_NAME,
+                    "error.group.name.empty", "error.group.name.tooLong"));
+            this.mapper.updateGroup(record);
+        }, SecurityException::onGroupAccessViolation);
     }
 
     public void removeGroupById(Integer id) {

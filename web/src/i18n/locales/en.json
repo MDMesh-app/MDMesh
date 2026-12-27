@@ -2,11 +2,29 @@
   "api.error.applicationConfigReferenceExists": {
     "defaultMessage": "This application version is still used by one or more configurations."
   },
+  "api.error.applicationNameEmpty": {
+    "defaultMessage": "Enter an application name."
+  },
+  "api.error.applicationNameTooLong": {
+    "defaultMessage": "Application name must be 500 characters or fewer."
+  },
   "api.error.applicationNotFound": {
     "defaultMessage": "That application no longer exists."
   },
+  "api.error.applicationPkgInvalid": {
+    "defaultMessage": "Enter a valid Android package name (for example, com.example.app)."
+  },
   "api.error.applicationSha256Invalid": {
     "defaultMessage": "SHA-256 must be 64 hexadecimal characters."
+  },
+  "api.error.applicationUrlInvalid": {
+    "defaultMessage": "Enter a valid http:// or https:// URL."
+  },
+  "api.error.applicationVersionEmpty": {
+    "defaultMessage": "Enter an application version."
+  },
+  "api.error.applicationVersionInvalid": {
+    "defaultMessage": "Application version contains invalid characters."
   },
   "api.error.applicationVersionLast": {
     "defaultMessage": "This is the only version of the application. Delete the application instead."
@@ -14,14 +32,32 @@
   "api.error.applicationVersionNotFound": {
     "defaultMessage": "That application version no longer exists."
   },
+  "api.error.applicationVersionTooLong": {
+    "defaultMessage": "Version name must be 50 characters or fewer."
+  },
   "api.error.authInvalid": {
     "defaultMessage": "Wrong username or password."
   },
   "api.error.commandInvalid": {
     "defaultMessage": "The command was incomplete, so it wasn’t queued. Reload the page and try again."
   },
+  "api.error.configurationNameEmpty": {
+    "defaultMessage": "Enter a configuration name."
+  },
+  "api.error.configurationNameTooLong": {
+    "defaultMessage": "Configuration name must be 100 characters or fewer."
+  },
   "api.error.configurationNotFound": {
     "defaultMessage": "The server has no such configuration, or your account can’t use it. It may have been deleted. Reload the page."
+  },
+  "api.error.configurationQrInvalid": {
+    "defaultMessage": "Extra QR parameters must be a valid JSON object."
+  },
+  "api.error.configurationUpdateTimeInvalid": {
+    "defaultMessage": "Enter a valid time in HH:MM format."
+  },
+  "api.error.configurationWifiSecurityInvalid": {
+    "defaultMessage": "Choose a supported Wi-Fi security type (NONE, WPA, WEP, or EAP)."
   },
   "api.error.defaultCodes": {
     "defaultMessage": "Enrollment codes made with the server default still work. Clear it on Settings → Enrollment."
@@ -32,11 +68,26 @@
   "api.error.deviceNotFound": {
     "defaultMessage": "The server has no such device. It may have been deleted. Reload the page."
   },
+  "api.error.duplicateApplication": {
+    "defaultMessage": "An application with this package name already exists."
+  },
   "api.error.fileApkInvalid": {
     "defaultMessage": "That file is not a valid Android APK."
   },
   "api.error.fileUrlEmpty": {
     "defaultMessage": "Enter a valid file URL."
+  },
+  "api.error.groupNameEmpty": {
+    "defaultMessage": "Enter a group name."
+  },
+  "api.error.groupNameTooLong": {
+    "defaultMessage": "Group name must be 100 characters or fewer."
+  },
+  "api.error.iconNameEmpty": {
+    "defaultMessage": "Enter an icon name."
+  },
+  "api.error.iconNameTooLong": {
+    "defaultMessage": "Icon name must be 64 characters or fewer."
   },
   "api.error.internalServer": {
     "defaultMessage": "The server couldn’t do this. Try again. If it keeps failing, the server log has the cause."
@@ -56,6 +107,18 @@
   "api.error.refused": {
     "defaultMessage": "The server turned the request down."
   },
+  "api.error.rolloutPackageInvalid": {
+    "defaultMessage": "Enter a valid Android package name."
+  },
+  "api.error.rolloutVersionCodeInvalid": {
+    "defaultMessage": "Version code must be a positive integer."
+  },
+  "api.error.rolloutVersionEmpty": {
+    "defaultMessage": "Enter a target version."
+  },
+  "api.error.rolloutVersionTooLong": {
+    "defaultMessage": "Target version must be 64 characters or fewer."
+  },
   "api.error.unknownKey": {
     "defaultMessage": "The server couldn’t do this."
   },
@@ -64,6 +127,15 @@
   },
   "api.error.unreadable": {
     "defaultMessage": "The server’s answer couldn’t be read."
+  },
+  "api.error.userEmailInvalid": {
+    "defaultMessage": "Enter a valid email address."
+  },
+  "api.error.userLoginTooLong": {
+    "defaultMessage": "Username must be 30 characters or fewer."
+  },
+  "api.error.userNameTooLong": {
+    "defaultMessage": "Name must be 50 characters or fewer."
   },
   "api.error.userNotFound": {
     "defaultMessage": "This account no longer exists. Reload the page."

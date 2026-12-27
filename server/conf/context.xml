@@ -27,6 +27,8 @@
     <Parameter name="secure.enrollment" value="${secure.enrollment}"/>
     <!-- Legacy launcher device routes (and the MQTT broker): off unless 1 -->
     <Parameter name="legacy.device.api" value="${legacy.device.api}"/>
+    <!-- Swagger (/rest/swagger.{json,yaml}): off unless 1; auth-filtered even when on -->
+    <Parameter name="swagger.enabled" value="${swagger.enabled}"/>
     <Parameter name="hash.secret" value="${hash.secret}"/>
 
     <Parameter name="role.orgadmin.id" value="${role.orgadmin.id}"/>

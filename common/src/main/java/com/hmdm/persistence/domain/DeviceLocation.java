@@ -1,5 +1,7 @@
 package com.hmdm.persistence.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import java.io.Serializable;
 
 /**
@@ -18,6 +20,8 @@ public class DeviceLocation implements Serializable {
     private String provider;
     private long capturedAt;
     private long recordedAt;
+    /** Transient write-time flag: true when {@code capturedAt} was clamped to server receive time. */
+    private transient boolean capturedAtClamped;
 
     public DeviceLocation() {
     }
@@ -84,5 +88,15 @@ public class DeviceLocation implements Serializable {
 
     public void setRecordedAt(long recordedAt) {
         this.recordedAt = recordedAt;
+    }
+
+    @JsonIgnore
+    public boolean isCapturedAtClamped() {
+        return capturedAtClamped;
+    }
+
+    @JsonIgnore
+    public void setCapturedAtClamped(boolean capturedAtClamped) {
+        this.capturedAtClamped = capturedAtClamped;
     }
 }

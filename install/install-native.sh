@@ -261,11 +261,12 @@ for _v in SMTP_SSL SMTP_STARTTLS; do
   case "${!_v,,}" in true|1) printf -v "$_v" true ;; false|0) printf -v "$_v" false ;;
     *) echo "  $_v must be true or false."; exit 1 ;; esac
 done
-# LEGACY_DEVICE_API: same values, written to ROOT.xml as 1/0.
-if [ -n "${LEGACY_DEVICE_API+x}" ]; then
-  case "${LEGACY_DEVICE_API,,}" in true|1) LEGACY_DEVICE_API=1 ;; false|0) LEGACY_DEVICE_API=0 ;;
-    *) echo "  LEGACY_DEVICE_API must be 1 or 0."; exit 1 ;; esac
-fi
+# LEGACY_DEVICE_API / SWAGGER_ENABLED: same values, written to ROOT.xml as 1/0.
+for _v in LEGACY_DEVICE_API SWAGGER_ENABLED; do
+  [ -n "${!_v+x}" ] || continue
+  case "${!_v,,}" in true|1) printf -v "$_v" 1 ;; false|0) printf -v "$_v" 0 ;;
+    *) echo "  $_v must be 1 or 0."; exit 1 ;; esac
+done
 # GITHUB_REPO / GITHUB_TOKEN: the updater's settings. They are written to /etc/mdmesh/supervisor.env, which systemd reads
 # (and a root shell might source), so they are allowlists: repo_ok is owner/name in GitHub's characters, with no "." or
 # ".." for either part; token_ok is letters, digits and "_" (ghp_…, github_pat_…, a 40-hex classic token), or empty (no
@@ -1256,6 +1257,8 @@ done < <(find "$REPO/install/emails" -type f -print0)
 agent_fetch_cleanup   # the fetched release files are no longer needed (the EXIT trap covers every other path)
 # Legacy launcher device routes: off unless 1, kept across re-runs like the settings below.
 X_LEGACY_DEVICE_API=$(root_param LEGACY_DEVICE_API legacy.device.api 0)
+# Swagger (/rest/swagger.{json,yaml}): off unless 1; auth-filtered even when on. Kept across re-runs.
+X_SWAGGER_ENABLED=$(root_param SWAGGER_ENABLED swagger.enabled 0)
 # SMTP (password-recovery email): the Docker .env's variables. Read here, after the deferred ROOT.xml read above.
 X_SMTP_HOST=$(root_param SMTP_HOST smtp.host "")
 X_SMTP_PORT=$(root_param SMTP_PORT smtp.port 25)
@@ -1295,7 +1298,8 @@ tc_write conf/Catalina/localhost/ROOT.xml cat <<XML
     <Parameter name="plugins.files.directory" value="${BASE_DIR}/plugins"/>
     <Parameter name="plugin.devicelog.persistence.config.class" value="com.hmdm.plugins.devicelog.persistence.postgres.DeviceLogPostgresPersistenceConfiguration"/>
     <Parameter name="role.orgadmin.id" value="2"/>
-    <Parameter name="swagger.base.path" value="/rest"/>
+    <!-- Swagger (/rest/swagger.{json,yaml}): off unless 1; auth-filtered even when on. -->
+    <Parameter name="swagger.enabled" value="${X_SWAGGER_ENABLED}"/>
     <Parameter name="initialization.completion.signal.file" value="${BASE_DIR}/initialized.txt"/>
     <Parameter name="aapt.command" value="aapt"/>
     <Parameter name="mqtt.server.uri" value=""/>

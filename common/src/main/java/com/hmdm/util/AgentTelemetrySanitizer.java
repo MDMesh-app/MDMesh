@@ -47,13 +47,20 @@ public final class AgentTelemetrySanitizer {
         private final Float accuracyM;
         private final String provider;
         private final long capturedAt;
+        private final boolean capturedAtClamped;
 
         public SanitizedLocation(double lat, double lon, Float accuracyM, String provider, long capturedAt) {
+            this(lat, lon, accuracyM, provider, capturedAt, false);
+        }
+
+        public SanitizedLocation(double lat, double lon, Float accuracyM, String provider,
+                                 long capturedAt, boolean capturedAtClamped) {
             this.lat = lat;
             this.lon = lon;
             this.accuracyM = accuracyM;
             this.provider = provider;
             this.capturedAt = capturedAt;
+            this.capturedAtClamped = capturedAtClamped;
         }
 
         public double getLat() {
@@ -74,6 +81,11 @@ public final class AgentTelemetrySanitizer {
 
         public long getCapturedAt() {
             return capturedAt;
+        }
+
+        /** True when {@code capturedAt} was missing, non-positive, or beyond {@link #MAX_FUTURE_SKEW_MS} and fell back to {@code now}. */
+        public boolean isCapturedAtClamped() {
+            return capturedAtClamped;
         }
     }
 
@@ -207,7 +219,9 @@ public final class AgentTelemetrySanitizer {
         if (capNode != null && capNode.isIntegralNumber() && capNode.canConvertToLong()) {
             rawCapturedAt = capNode.longValue();
         }
-        long capturedAt = sanitizeTimestamp(rawCapturedAt, now, true);
+        Long validCapturedAt = sanitizeTimestamp(rawCapturedAt, now, false);
+        boolean capturedAtClamped = validCapturedAt == null;
+        long capturedAt = capturedAtClamped ? now : validCapturedAt;
 
         String provider = null;
         JsonNode provNode = loc.get("provider");
@@ -218,7 +232,7 @@ public final class AgentTelemetrySanitizer {
             }
         }
 
-        return Optional.of(new SanitizedLocation(lat, lon, accuracyM, provider, capturedAt));
+        return Optional.of(new SanitizedLocation(lat, lon, accuracyM, provider, capturedAt, capturedAtClamped));
     }
 
     /**
@@ -231,8 +245,19 @@ public final class AgentTelemetrySanitizer {
         if (telemetry == null) {
             return new SanitizedTelemetry(null, false, 0, Optional.empty());
         }
+        return sanitizeNormalizedTelemetry(stripNul(telemetry), now);
+    }
 
-        JsonNode clean = stripNul(telemetry);
+    /**
+     * Sanitizes a telemetry tree whose keys and text values have already been passed through
+     * {@link #stripNul(JsonNode)} (for callers that must enforce policy or write server-owned
+     * fields on the normalized key set before final validation and serialization).
+     */
+    public static SanitizedTelemetry sanitizeNormalizedTelemetry(JsonNode clean, long now) {
+        if (clean == null) {
+            return new SanitizedTelemetry(null, false, 0, Optional.empty());
+        }
+
         Optional<SanitizedLocation> location = Optional.empty();
 
         if (clean.isObject()) {

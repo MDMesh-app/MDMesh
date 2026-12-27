@@ -105,6 +105,7 @@ public class AgentTelemetrySanitizerTest {
         assertEquals(12.5f, boundary.get().getAccuracyM(), 0.0f);
         assertEquals("fused", boundary.get().getProvider());
         assertEquals(123L, boundary.get().getCapturedAt());
+        assertFalse(boundary.get().isCapturedAtClamped());
 
         // Invalid accuracyM, invalid provider, and year-2100 capturedAt are sanitized while keeping the valid fix.
         Optional<SanitizedLocation> cleaned = AgentTelemetrySanitizer.sanitizeLocation(
@@ -116,6 +117,7 @@ public class AgentTelemetrySanitizerTest {
         assertNull(cleaned.get().getAccuracyM());
         assertNull(cleaned.get().getProvider());
         assertEquals(NOW, cleaned.get().getCapturedAt());
+        assertTrue(cleaned.get().isCapturedAtClamped());
 
         // Non-finite and > 1_000_000 accuracyM are dropped.
         ObjectNode hugeAcc = JsonNodeFactory.instance.objectNode();
@@ -126,6 +128,7 @@ public class AgentTelemetrySanitizerTest {
         assertTrue(hugeAccRes.isPresent());
         assertNull(hugeAccRes.get().getAccuracyM());
         assertEquals(NOW, hugeAccRes.get().getCapturedAt());
+        assertTrue(hugeAccRes.get().isCapturedAtClamped());
     }
 
     @Test

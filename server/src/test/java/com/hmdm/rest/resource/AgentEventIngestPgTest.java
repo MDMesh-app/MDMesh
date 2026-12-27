@@ -58,6 +58,9 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -67,6 +70,7 @@ import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -158,7 +162,8 @@ public class AgentEventIngestPgTest {
 
     @Before
     public void emptyTables() throws Exception {
-        sql("TRUNCATE " + schema + ".device_event, " + schema + ".device_state, " + schema + ".agentCommand",
+        sql("TRUNCATE " + schema + ".device_event, " + schema + ".device_state, " + schema + ".device_location, "
+                        + schema + ".agentCommand",
                 "UPDATE " + schema + ".devices SET lastUpdate = 0");
     }
 
@@ -327,18 +332,88 @@ public class AgentEventIngestPgTest {
 
     @Test
     public void aSnapshotJsonbCannotHoldIsStoredWholeAndItsImeisSearchable() throws Exception {
-        // Telemetry is stored as the text the agent sent. A value JSONB can't hold (an SSID is any bytes, so an
-        // escaped NUL is real) must not cost the device its snapshot, nor its IMEIs in the search.
+        // NUL bytes in telemetry keys/values are stripped before storage; other JSONB-incompatible values
+        // (such as huge scientific numbers) are stored whole, and in every case the snapshot and its IMEIs persist.
         JsonNodeFactory nodes = JsonNodeFactory.instance;
-        List<ObjectNode> incompatible = Arrays.asList(
-                nodes.objectNode().put("ssid", "a\0b"),
-                nodes.objectNode().put("bad\0key", "model"),
-                nodes.objectNode().put("value", new BigDecimal("1e1000000")));
-        for (ObjectNode telemetry : incompatible) {
-            telemetry.putObject("identity").putArray("imei").add("359881234567890").add("359889876543210");
-            String stored = storedTelemetry(telemetry);
-            assertEquals(telemetry.toString(), stored);
-            assertEquals(Arrays.asList("359881234567890", "359889876543210"), storedImeis());
+        List<String> expectedImeis = Arrays.asList("359881234567890", "359889876543210");
+
+        ObjectNode nulValue = nodes.objectNode().put("ssid", "a\0b");
+        nulValue.putObject("identity").putArray("imei").add("359881234567890").add("359889876543210");
+        assertEquals("{\"ssid\":\"ab\",\"identity\":{\"imei\":[\"359881234567890\",\"359889876543210\"]}}",
+                storedTelemetry(nulValue));
+        assertEquals(expectedImeis, storedImeis());
+
+        ObjectNode nulKey = nodes.objectNode().put("bad\0key", "model");
+        nulKey.putObject("identity").putArray("imei").add("359881234567890").add("359889876543210");
+        assertEquals("{\"badkey\":\"model\",\"identity\":{\"imei\":[\"359881234567890\",\"359889876543210\"]}}",
+                storedTelemetry(nulKey));
+        assertEquals(expectedImeis, storedImeis());
+
+        ObjectNode hugeNumber = nodes.objectNode().put("value", new BigDecimal("1e1000000"));
+        hugeNumber.putObject("identity").putArray("imei").add("359881234567890").add("359889876543210");
+        assertEquals(hugeNumber.toString(), storedTelemetry(hugeNumber));
+        assertEquals(expectedImeis, storedImeis());
+    }
+
+    @Test
+    public void clampedRepeatedLocationFixIsDeduplicatedInBreadcrumbTrail() throws Exception {
+        AtomicLong nowMs = new AtomicLong(1_700_000_000_000L);
+        Clock testClock = new Clock() {
+            @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public Instant instant() { return Instant.ofEpochMilli(nowMs.get()); }
+        };
+        AgentResource timed = new AgentResource(new AgentCheckInLimitsTest.FakeUnsecureDAO(), null,
+                injector.getInstance(AgentCommandDAO.class),
+                new AgentCheckInLimitsTest.NoopReconciler(), new AppReconciler(null, null, null, null),
+                new AgentCheckInLimitsTest.NoopRequeuer(), new InstallHashes(null, null),
+                new KioskLockoutAlert(null, null, null), null, testClock);
+
+        long futureTs = nowMs.get() + 3_600_000L;
+        ObjectMapper mapper = new ObjectMapper();
+
+        // First clamped fix is recorded.
+        checkInLocation(timed, mapper.readTree(
+                "{\"dynamic\":{\"location\":{\"lat\":52.1,\"lon\":4.3,\"accuracyM\":12.5,\"provider\":\"fused\",\"capturedAt\":" + futureTs + "}}}"));
+        assertEquals(1, locationCount());
+
+        // Same cached fix repeated 5 seconds later while clock is still skewed is deduplicated.
+        nowMs.addAndGet(5_000L);
+        checkInLocation(timed, mapper.readTree(
+                "{\"dynamic\":{\"location\":{\"lat\":52.1,\"lon\":4.3,\"accuracyM\":12.5,\"provider\":\"fused\",\"capturedAt\":" + futureTs + "}}}"));
+        assertEquals(1, locationCount());
+
+        // A moved fix (even still clamped, and with null accuracy/provider) is recorded, then deduplicated on repeat.
+        nowMs.addAndGet(5_000L);
+        checkInLocation(timed, mapper.readTree(
+                "{\"dynamic\":{\"location\":{\"lat\":52.2,\"lon\":4.4,\"capturedAt\":" + futureTs + "}}}"));
+        assertEquals(2, locationCount());
+        nowMs.addAndGet(5_000L);
+        checkInLocation(timed, mapper.readTree(
+                "{\"dynamic\":{\"location\":{\"lat\":52.2,\"lon\":4.4,\"capturedAt\":" + futureTs + "}}}"));
+        assertEquals(2, locationCount());
+
+        // Once the device reports a valid newer capturedAt at the same coordinates, normal collection resumes.
+        nowMs.addAndGet(5_000L);
+        checkInLocation(timed, mapper.readTree(
+                "{\"dynamic\":{\"location\":{\"lat\":52.2,\"lon\":4.4,\"capturedAt\":" + nowMs.get() + "}}}"));
+        assertEquals(3, locationCount());
+    }
+
+    private static void checkInLocation(AgentResource target, JsonNode telemetry) {
+        AgentCheckInRequest req = new AgentCheckInRequest();
+        req.setDeviceId(AgentCheckInLimitsTest.DEVICE);
+        req.setState(new AgentDeviceState());
+        req.setTelemetry(telemetry);
+        assertEquals(Response.ResponseStatus.OK,
+                target.checkin("Bearer " + AgentCheckInLimitsTest.SECRET, null, req).getStatus());
+    }
+
+    private static int locationCount() throws Exception {
+        try (Connection c = connect(); Statement s = c.createStatement();
+             ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM " + schema + ".device_location")) {
+            assertTrue(rs.next());
+            return rs.getInt(1);
         }
     }
 

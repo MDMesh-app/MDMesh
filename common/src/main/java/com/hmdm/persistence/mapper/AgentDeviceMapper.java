@@ -152,12 +152,21 @@ public interface AgentDeviceMapper {
     /**
      * Append a fix ONLY when it's newer than everything stored — dedupe and insert in one
      * statement, so two concurrent check-ins carrying the same fix can't both slip past a
-     * separate read-then-insert check.
+     * separate read-then-insert check. When the device's {@code capturedAt} was invalid and
+     * clamped to server receive time ({@code capturedAtClamped}), also skip if the latest stored
+     * fix already has the exact same coordinates, accuracy and provider so repeated cached fixes
+     * from a skewed clock cannot flood the breadcrumb trail.
      */
     @Insert({"INSERT INTO device_location (deviceNumber, lat, lon, accuracy, provider, capturedAt, recordedAt) " +
             "SELECT #{deviceNumber}, #{lat}, #{lon}, #{accuracy}, #{provider}, #{capturedAt}, #{recordedAt} " +
             "WHERE NOT EXISTS (SELECT 1 FROM device_location " +
-            "WHERE deviceNumber = #{deviceNumber} AND capturedAt >= #{capturedAt})"})
+            "WHERE deviceNumber = #{deviceNumber} AND capturedAt >= #{capturedAt}) " +
+            "AND (NOT #{capturedAtClamped} OR NOT EXISTS (" +
+            "SELECT 1 FROM (SELECT lat, lon, accuracy, provider FROM device_location " +
+            "WHERE deviceNumber = #{deviceNumber} ORDER BY capturedAt DESC, id DESC LIMIT 1) latest " +
+            "WHERE latest.lat = #{lat} AND latest.lon = #{lon} " +
+            "AND latest.accuracy IS NOT DISTINCT FROM CAST(#{accuracy} AS REAL) " +
+            "AND latest.provider IS NOT DISTINCT FROM CAST(#{provider} AS VARCHAR)))"})
     void insertLocation(DeviceLocation location);
 
     @Select({"SELECT * FROM device_location WHERE deviceNumber = #{deviceNumber} AND capturedAt >= #{since} " +

@@ -13,23 +13,30 @@ import com.google.inject.spi.DefaultBindingTargetVisitor;
 import com.google.inject.spi.Element;
 import com.google.inject.spi.Elements;
 import com.hmdm.guice.module.PrivateRestModule;
+import com.hmdm.persistence.domain.User;
+import com.hmdm.persistence.domain.UserRole;
 import com.hmdm.plugin.PluginList;
 import com.hmdm.rest.filter.AuthFilter;
 import com.hmdm.rest.filter.PrivateIPFilter;
 import com.hmdm.rest.filter.PrivateRouteGuard;
 import com.hmdm.rest.resource.PasswordResetResource;
+import com.hmdm.security.SecurityContext;
 import com.hmdm.security.jwt.JWTFilter;
 import com.mdmesh.fixture.FixturePrivateResource;
 import com.mdmesh.fixture.FixturePublicResource;
 import io.swagger.jaxrs.listing.ApiListingResource;
 import io.swagger.jaxrs.listing.SwaggerSerializers;
 import org.glassfish.hk2.utilities.binding.AbstractBinder;
+import org.glassfish.jersey.internal.MapPropertiesDelegate;
 import org.glassfish.jersey.server.ApplicationHandler;
+import org.glassfish.jersey.server.ContainerRequest;
+import org.glassfish.jersey.server.ContainerResponse;
 import org.glassfish.jersey.server.ResourceConfig;
 import org.junit.Test;
 
 import javax.servlet.ServletContext;
 import java.lang.reflect.Proxy;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -38,6 +45,7 @@ import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -106,6 +114,38 @@ public class HMDMApplicationTest {
                     Collections.<Class<?>>emptyList(), filterChain(new PrivateRestModule(servletContext("0")), path));
             assertEquals("enabled Swagger must require JWT/Auth/PrivateIP: " + path,
                     expectedChain, filterChain(new PrivateRestModule(servletContext("1")), path));
+        }
+    }
+
+    @Test
+    public void privateRouteGuardRefusesUnauthenticatedSwaggerRegardlessOfPathSpelling() throws Exception {
+        ApplicationHandler app = new ApplicationHandler(
+                new ResourceConfig(ApiListingResource.class, SwaggerSerializers.class, PrivateRouteGuard.class));
+        for (String path : new String[]{"swagger.json", "swagger.yaml", "swagger.json;x=y"}) {
+            ContainerRequest req = new ContainerRequest(
+                    URI.create("http://localhost/rest/"),
+                    URI.create("http://localhost/rest/" + path),
+                    "GET", null, new MapPropertiesDelegate());
+            ContainerResponse res = app.apply(req).get();
+            assertEquals("unauthenticated " + path + " must be refused by PrivateRouteGuard", 403, res.getStatus());
+        }
+
+        User user = new User();
+        user.setId(1);
+        user.setLogin("admin");
+        UserRole role = new UserRole();
+        role.setSuperAdmin(true);
+        user.setUserRole(role);
+        SecurityContext.init(user);
+        try {
+            ContainerRequest req = new ContainerRequest(
+                    URI.create("http://localhost/rest/"),
+                    URI.create("http://localhost/rest/swagger.json"),
+                    "GET", null, new MapPropertiesDelegate());
+            ContainerResponse res = app.apply(req).get();
+            assertNotEquals("signed-in Swagger request must pass PrivateRouteGuard", 403, res.getStatus());
+        } finally {
+            SecurityContext.release();
         }
     }
 

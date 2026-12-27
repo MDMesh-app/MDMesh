@@ -448,19 +448,28 @@ public class AgentResource {
             row.setPowerMode(storable("Device " + deviceNumber, "powerMode", s.getPowerMode(), MAX_POWER_MODE_CHARS));
             row.setAppliedConfigRevision(appliedRevision);
             row.setAppliedConfigAt(null);
+            // Extract IMEIs from the raw telemetry before NUL stripping (an IMEI with NUL is invalid, not repaired).
+            JsonNode rawTel = request.getTelemetry();
+            row.setReportedImeis(reportedImeis(rawTel));
+            // Normalize NUL characters in keys and values BEFORE writing server-owned fields or enforcing Do not track,
+            // so key collisions (e.g. "publicIp\0", "dynamic\0", "location\0") cannot overwrite publicIp or bypass privacy policy.
+            JsonNode tel = AgentTelemetrySanitizer.stripNul(rawTel);
             // The server (not the device) knows the public IP — inject it into the census JSON.
-            JsonNode tel = request.getTelemetry();
             if (tel != null && tel.isObject()) {
-                ((com.fasterxml.jackson.databind.node.ObjectNode) tel).put("publicIp", clientIp(httpRequest));
+                String ip = clientIp(httpRequest);
+                if (ip != null) {
+                    ((com.fasterxml.jackson.databind.node.ObjectNode) tel).put("publicIp", ip);
+                } else {
+                    ((com.fasterxml.jackson.databind.node.ObjectNode) tel).remove("publicIp");
+                }
             }
             dropLocationWhenNotTracked(device, tel);
             AgentTelemetrySanitizer.SanitizedTelemetry sanitized =
-                    AgentTelemetrySanitizer.sanitizeTelemetry(tel, receivedAt);
+                    AgentTelemetrySanitizer.sanitizeNormalizedTelemetry(tel, receivedAt);
             if (sanitized.isOversized()) {
                 logger.warn("Device {} telemetry oversized ({} chars) — dropped", deviceNumber, sanitized.getRawLength());
             }
             row.setTelemetry(sanitized.getTelemetryJson());
-            row.setReportedImeis(reportedImeis(tel));
             row.setUpdatedAt(clock.millis());
             unlessRefused(deviceNumber, "state", () -> commandDAO.upsertState(row));
             // Mirror the Android version into the device row (infojson) so the device LIST — which
@@ -1003,6 +1012,7 @@ public class AgentResource {
                 row.setProvider(loc.getProvider());
             }
             row.setCapturedAt(loc.getCapturedAt());
+            row.setCapturedAtClamped(loc.isCapturedAtClamped());
             commandDAO.recordLocation(row);
         } catch (DeviceGoneException e) {
             throw e;

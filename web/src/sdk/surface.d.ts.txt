@@ -131,6 +131,7 @@ export interface DeviceState {
 }
 
 // ---- api/configSync ----
+export type ConfigSyncState = 'no_configuration' | 'wiped' | 'unsupported' | 'in_sync' | 'in_sync_deferred' | 'applying' | 'apply_failed' | 'app_permissions_unsupported' | 'device_reset' | 'out_of_sync' | 'never_seen';
 export interface ConfigStatus {
     configurationId?: number | null;
     currentRevision?: string | null;
@@ -138,6 +139,7 @@ export interface ConfigStatus {
     appliedAt?: number | null;
     inSync: boolean;
     supported: boolean;
+    state?: ConfigSyncState;
     appPermissionsUnsupported?: boolean;
     lastCommand?: {
         id: number;

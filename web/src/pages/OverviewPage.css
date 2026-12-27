@@ -100,6 +100,9 @@
 .v2 .v2-ov-cfg__note.is-warn {
   color: var(--warn-ink);
 }
+.v2 .v2-ov-cfg__note.is-alert {
+  color: var(--alert-ink);
+}
 .v2 .v2-ov-cfg__note.is-muted {
   color: var(--secondary);
 }

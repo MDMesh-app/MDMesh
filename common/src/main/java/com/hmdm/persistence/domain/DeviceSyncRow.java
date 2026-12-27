@@ -14,8 +14,12 @@ public class DeviceSyncRow {
     private Integer configurationId;
     private String capabilitiesJson;
     private String appliedConfigRevision;
-    /** The latest config.apply result reports a deferred outcome (e.g. Wi-Fi radio Off on the only network). */
-    private boolean lastApplyDeferred;
+    /** Status of the latest config.apply command for this device (null if none). */
+    private String lastApplyStatus;
+    /** Result detail of the latest config.apply command (null if none). */
+    private String lastApplyDetail;
+    /** Payload JSON of the latest config.apply command, carrying its target revision (null if none). */
+    private String lastApplyPayload;
     /** devices.wipedAt is set: the device erased itself and can't report a new revision. */
     private boolean wiped;
 }

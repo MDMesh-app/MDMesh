@@ -82,4 +82,31 @@ describe('Security telemetry: pending system update and patch staleness', () => 
     expect(rowCell(sec3, 'System update')?.textContent).toBe('None reported');
     expect(screen.queryByRole('region', { name: 'Other' })).toBeNull();
   });
+
+  it('renders passcode compliance badge for true/false and omits cleanly on null without leaking to Other', () => {
+    const { unmount } = render(
+      <TelemetryTab loaded telemetry={{ security: { isDeviceOwner: true, passwordCompliant: true } }} />,
+    );
+    const secOk = screen.getByRole('region', { name: 'Security' });
+    const okBadge = within(rowCell(secOk, 'Passcode compliance')!).getByText('Compliant');
+    expect(okBadge.classList.contains('v2-badge--ok')).toBe(true);
+    expect(screen.queryByRole('region', { name: 'Other' })).toBeNull();
+    unmount();
+
+    const { unmount: unmountWarn } = render(
+      <TelemetryTab loaded telemetry={{ security: { isDeviceOwner: true, passwordCompliant: false } }} />,
+    );
+    const secWarn = screen.getByRole('region', { name: 'Security' });
+    const warnBadge = within(rowCell(secWarn, 'Passcode compliance')!).getByText('Non-compliant');
+    expect(warnBadge.classList.contains('v2-badge--warn')).toBe(true);
+    expect(screen.queryByRole('region', { name: 'Other' })).toBeNull();
+    unmountWarn();
+
+    render(
+      <TelemetryTab loaded telemetry={{ security: { isDeviceOwner: false, passwordCompliant: null } }} />,
+    );
+    const secNull = screen.getByRole('region', { name: 'Security' });
+    expect(rowCell(secNull, 'Passcode compliance')?.textContent).toBe('—');
+    expect(screen.queryByRole('region', { name: 'Other' })).toBeNull();
+  });
 });

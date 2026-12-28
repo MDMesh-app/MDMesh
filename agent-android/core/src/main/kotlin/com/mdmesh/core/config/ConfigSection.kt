@@ -5,6 +5,10 @@ import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.PolicyOutcome
+import com.mdmesh.policy.password.PasswordPolicyControl
+import com.mdmesh.policy.password.UnsupportedPasswordPolicyControl
+import com.mdmesh.policy.privatedns.PrivateDnsControl
+import com.mdmesh.policy.privatedns.UnsupportedPrivateDnsControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
 import com.mdmesh.policy.systemupdate.UnsupportedSystemUpdateControl
 import com.mdmesh.proto.ConfigApplyPayload
@@ -121,11 +125,15 @@ fun standardSections(
     grantLock: PermissionGrantLock,
     installs: PendingInstalls,
     systemUpdate: SystemUpdateControl = UnsupportedSystemUpdateControl,
+    passwordPolicy: PasswordPolicyControl = UnsupportedPasswordPolicyControl,
+    privateDns: PrivateDnsControl = UnsupportedPrivateDnsControl,
 ): List<ConfigSection> = listOf(
     LocationSection(setLocationMode),
     ConnectivitySection(setPowerMode),
     AppPermissionsSection(store, appPermissions, grantLock, installs),
     SystemUpdateSection(systemUpdate),
+    PasswordPolicySection(passwordPolicy),
+    PrivateDnsSection(privateDns),
 )
 
 /**

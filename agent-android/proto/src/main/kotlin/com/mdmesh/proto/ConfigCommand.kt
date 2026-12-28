@@ -26,6 +26,13 @@ data class ConfigApplyPayload(
     val appPermissions: List<ConfigAppPermissions>? = null,
     /** (1.14) Present = enforce OS system update policy and optional freeze periods; null = not managed. */
     val systemUpdate: ConfigSystemUpdate? = null,
+    /**
+     * (1.14) Present = enforce screen-lock password complexity (API 31+) and lock timeout (API 24+);
+     * null = not managed.
+     */
+    val passwordPolicy: ConfigPasswordPolicy? = null,
+    /** (1.14) Present = enforce global Private DNS mode and optional user lock (API 29+); null = not managed. */
+    val privateDns: ConfigPrivateDns? = null,
 )
 
 @Serializable
@@ -55,6 +62,20 @@ data class ConfigSystemUpdate(
 data class ConfigFreezePeriod(
     val start: String,
     val end: String,
+)
+
+@Serializable
+data class ConfigPasswordPolicy(
+    val complexity: String? = null,
+    @Serializable(with = StrictIntSerializer::class)
+    val maxTimeToLockSec: Int? = null,
+)
+
+@Serializable
+data class ConfigPrivateDns(
+    val mode: String,
+    val host: String? = null,
+    val lock: Boolean? = null,
 )
 
 /** JSON-encoded into `CommandResult.detail` (proto/payloads/config-apply-result.schema.json). */

@@ -14,6 +14,7 @@ import com.hmdm.persistence.domain.Configuration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -56,14 +57,25 @@ public final class CorePolicies {
 
     /** Structured policy key for Android OS system updates ({@link UpdatePolicies}). */
     public static final String KEY_SYSTEM_UPDATE = "systemUpdate";
+    /** Structured policy key for screen-lock password complexity and lock timeout ({@link PasswordPolicies}). */
+    public static final String KEY_PASSWORD_POLICY = "passwordPolicy";
+    /** Structured policy key for global Private DNS ({@link PrivateDnsPolicies}). */
+    public static final String KEY_PRIVATE_DNS = "privateDns";
 
     @FunctionalInterface
     interface StructuredValidator {
         JsonNode validate(JsonNode value, Configuration configuration);
     }
 
-    static final Map<String, StructuredValidator> STRUCTURED_VALIDATORS = Collections.unmodifiableMap(
-            Collections.<String, StructuredValidator>singletonMap(KEY_SYSTEM_UPDATE, UpdatePolicies::validateSystemUpdate));
+    static final Map<String, StructuredValidator> STRUCTURED_VALIDATORS;
+
+    static {
+        Map<String, StructuredValidator> validators = new LinkedHashMap<String, StructuredValidator>();
+        validators.put(KEY_SYSTEM_UPDATE, UpdatePolicies::validateSystemUpdate);
+        validators.put(KEY_PASSWORD_POLICY, PasswordPolicies::validatePasswordPolicy);
+        validators.put(KEY_PRIVATE_DNS, PrivateDnsPolicies::validatePrivateDns);
+        STRUCTURED_VALIDATORS = Collections.unmodifiableMap(validators);
+    }
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -118,6 +130,12 @@ public final class CorePolicies {
             } else {
                 throw new ValidationException(ERROR_UNKNOWN_KEY);
             }
+        }
+        JsonNode keyguard = normalized.get("keyguard");
+        JsonNode passwordPolicy = normalized.get(KEY_PASSWORD_POLICY);
+        if (keyguard != null && keyguard.isBoolean() && !keyguard.booleanValue()
+                && PasswordPolicies.requiresLockScreen(passwordPolicy)) {
+            throw new ValidationException(PasswordPolicies.ERROR_CONFLICT_WITH_KEYGUARD);
         }
         checkSize(normalized);
         return normalized;

@@ -52,12 +52,12 @@ public class ConfigSectionsTest {
     @Test
     public void everySectionOfTheDocumentHasARow() {
         assertEquals(Collections.<String>emptySet(), withoutARow(DesiredConfig.class));
-        assertEquals(Collections.singleton("privateDns"), withoutARow(WithAnotherSection.class));
+        assertEquals(Collections.singleton("exampleExtraSection"), withoutARow(WithAnotherSection.class));
     }
 
     /** A document with a section nobody registered. */
     static class WithAnotherSection extends DesiredConfig {
-        public String getPrivateDns() { return null; }
+        public String getExampleExtraSection() { return null; }
     }
 
     private static Set<String> withoutARow(Class<?> type) {
@@ -116,6 +116,8 @@ public class ConfigSectionsTest {
         cfg.setConnectivityMode(DesiredConfigBuilder.CONNECTIVITY_ALWAYS_ON);
         ObjectNode policies = MAPPER.createObjectNode();
         policies.putObject("systemUpdate").put("policy", "automatic");
+        policies.putObject("passwordPolicy").put("complexity", "medium").put("maxTimeToLockSec", 120);
+        policies.putObject("privateDns").put("mode", "hostname").put("host", "dns.quad9.net").put("lock", true);
         cfg.setPolicies(policies);
         DesiredConfig doc = DesiredConfigBuilder.build(cfg, Collections.<Application>emptyList(), Collections.emptyList());
         DesiredAppPermissions perm = new DesiredAppPermissions();

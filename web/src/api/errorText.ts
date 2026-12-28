@@ -185,6 +185,46 @@ const common = defineMessages({
     id: 'api.error.policiesSystemUpdateFreezeTooClose',
     defaultMessage: 'OS update freeze periods must be separated by at least 60 days.',
   },
+  'error.policies.passwordPolicy.invalid': {
+    id: 'api.error.policiesPasswordPolicyInvalid',
+    defaultMessage: 'Password policy is not valid.',
+  },
+  'error.policies.passwordPolicy.complexity.invalid': {
+    id: 'api.error.policiesPasswordPolicyComplexityInvalid',
+    defaultMessage: 'Choose None, Low, Medium, or High for required passcode complexity.',
+  },
+  'error.policies.passwordPolicy.maxTimeToLockSec.invalid': {
+    id: 'api.error.policiesPasswordPolicyMaxTimeToLockInvalid',
+    defaultMessage: 'Auto-lock timeout must be 0 (no limit) or between 15 and 86,400 seconds.',
+  },
+  'error.policies.passwordPolicy.conflictWithKeyguard': {
+    id: 'api.error.policiesPasswordPolicyConflictWithKeyguard',
+    defaultMessage: 'Passcode complexity cannot be required while the device lock screen is blocked.',
+  },
+  'error.policies.privateDns.invalid': {
+    id: 'api.error.policiesPrivateDnsInvalid',
+    defaultMessage: 'Private DNS policy is not valid.',
+  },
+  'error.policies.privateDns.mode.invalid': {
+    id: 'api.error.policiesPrivateDnsModeInvalid',
+    defaultMessage: 'Choose Automatic or Custom hostname for Private DNS.',
+  },
+  'error.policies.privateDns.host.required': {
+    id: 'api.error.policiesPrivateDnsHostRequired',
+    defaultMessage: 'Enter a DNS-over-TLS hostname when Private DNS uses a custom hostname.',
+  },
+  'error.policies.privateDns.host.forbidden': {
+    id: 'api.error.policiesPrivateDnsHostForbidden',
+    defaultMessage: 'A Private DNS hostname can only be set when Private DNS uses a custom hostname.',
+  },
+  'error.policies.privateDns.host.invalid': {
+    id: 'api.error.policiesPrivateDnsHostInvalid',
+    defaultMessage: 'Enter a valid DNS hostname (for example, dns.quad9.net), without a scheme, port, or IP address.',
+  },
+  'error.policies.privateDns.lock.invalid': {
+    id: 'api.error.policiesPrivateDnsLockInvalid',
+    defaultMessage: 'Private DNS lock must be true or false.',
+  },
   'error.rollout.version.empty': {
     id: 'api.error.rolloutVersionEmpty',
     defaultMessage: 'Enter a target version.',

@@ -362,6 +362,23 @@ class ConfigApplier(
     }
 
     /**
+     * Periodic self-heal for `privateDns` only (e.g. retrying after `deferred: host_not_serving` once connectivity
+     * returns, or correcting drift) without touching kiosk state. Serialized under the configuration lock.
+     */
+    suspend fun reapplyPrivateDns(): String? = locked {
+        val saved = store.load()
+        val doc = store.delivered ?: saved ?: return@locked null
+        if (doc.privateDns == null) return@locked null
+        val outcome = sections
+            .firstOrNull { it.name == PrivateDnsSection.NAME }
+            ?.applyKeys(doc, setOf(PrivateDnsSection.NAME))
+            ?.get(PrivateDnsSection.NAME)
+            ?: return@locked null
+        if (ConfigOutcome.isFailed(outcome) && doc.revision == saved?.revision) store.markStale()
+        outcome
+    }
+
+    /**
      * Heartbeat: undo a `wifiRadio` Off after which the device could not reach the server ([WifiRadioPolicy.selfHeal]).
      * When Wi-Fi was turned back on, the store reports a stale revision, so the server re-sends config.apply, whose
      * result then shows the Off as deferred. Serialized with [apply] and [reapplyPersisted].

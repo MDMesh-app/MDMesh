@@ -4,7 +4,7 @@ Open string registries. Adding a row is an additive (MINOR) change. Keep this fi
 with the agent's capability advertisement and the server's command catalog.
 
 A command's `requiresCapability` is a flattened **token**, not a bare key: the server turns each
-advertised key into `policy.<key>`, `app.<key>` or `device.<key>` (plus `remote.<tier>` and `oem.knox`;
+advertised key into `policy.<key>`, `network.<key>`, `app.<key>` or `device.<key>` (plus `remote.<tier>` and `oem.knox`;
 see `endpoints.md` and `AgentCapabilityTokens`), and delivers a command only if its token is in the
 device's set. A command with no `requiresCapability` is always delivered.
 
@@ -41,7 +41,8 @@ Advertised only when the device has a working strategy for it (`CapabilityRegist
 | `gps` | legacy location toggle | 24 | Not planned: the legacy launcher only asked the user to turn location on or off. Use `locationServices`, which switches Android Location services. |
 | `mobileData` | mobile data toggle | 24 | Not planned: the legacy launcher only asked the user to turn mobile data on or off, and a device owner can't switch it. |
 | `kioskLockTask` | COSU lock-task kiosk | 24 | Planned: not advertised; kiosk commands are ungated (see below). |
-| `passwordComplexity` | password policy | 31 | Planned: not advertised yet. setRequiredPasswordComplexity (setPasswordQuality deprecated @26) |
+| `password` | screen-lock password complexity and maximum time to lock | 24 | 1.14 (agent 0.7.0). Token `policy.password`. Device Owner only. Gates the `config.apply.passwordPolicy` section (`complexity`: `none`/`low`/`medium`/`high` on API 31+ via `setRequiredPasswordComplexity`, older devices report `unsupported`; `maxTimeToLockSec`: 15..86400s on API 24+ via `setMaximumTimeToLock`, 0 = no limit). Omitting the section after managing it resets complexity to `none` (API 31+) and maximum time to lock to `0`. Compliance telemetry adds `security.passwordCompliant` (`isActivePasswordSufficient()`, API 24+). |
+| `passwordComplexity` | legacy alias | 31 | Superseded by `password` above (never advertised). |
 | `systemUpdatePolicy` | OS system update policy and freeze periods | 24 | 1.14 (agent 0.7.0). Device Owner only. Gates the `config.apply.systemUpdate` section (`automatic`, `windowed`, `postpone`) and optional `freezePeriods` (API 28+; API 24–27 reports `unsupported` rather than silently dropping freeze periods). Omitting the section after managing it clears the OS update policy (`setSystemUpdatePolicy(null)`). Pending update telemetry adds `security.pendingSystemUpdateAt` (epoch ms, API 26+) and `security.pendingSystemUpdateSecurityPatch` (boolean, API 26+). |
 | `factoryResetProtection` | FRP policy | 30 | setFactoryResetProtectionPolicy; does not *prevent* a wipe, it decides whether a wiped device demands a Google account. Not implemented. |
 
@@ -57,6 +58,13 @@ hostname, a VPN profile) are planned as a new top-level section of the document,
 `"x": {"<pluginId>": {…}}`, filled by a new default method on `DesiredConfigContributor`, so existing plugins keep
 working. Old agents ignore an unknown section silently instead of reporting it `unsupported`, so that section comes
 with a protocol bump, a capability token and a per-section outcome, in the release that ships it.
+
+### network
+Advertised only when the device has a working strategy for it (`CapabilityRegistry.supportedNetworkKeys` in `agent-android/policy`). Flattened server-side to `network.<key>`.
+
+| key | meaning | min SDK | notes |
+|-----|---------|---------|-------|
+| `privateDns` | global Private DNS (DNS-over-TLS) mode and optional user lock | 29 | 1.14 (agent 0.7.0). Token `network.privateDns`. Device Owner on Android 10 (API 29) or later. Gates the `config.apply.privateDns` section (`mode`: `opportunistic` or `hostname`, `host` canonical ASCII FQDN required iff `hostname`, `lock` boolean holding `DISALLOW_CONFIG_PRIVATE_DNS`; shared vectors in `proto/vectors/private-dns.json`). When `setGlobalPrivateDnsModeSpecifiedHost` returns `PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING`, reports `deferred: host_not_serving` and periodic 30-minute self-heal retries. Omitting the section after managing it releases `DISALLOW_CONFIG_PRIVATE_DNS` and resets to opportunistic. |
 
 ### appManagement
 | key | meaning | notes |

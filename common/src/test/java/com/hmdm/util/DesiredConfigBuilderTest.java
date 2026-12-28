@@ -858,4 +858,40 @@ public class DesiredConfigBuilderTest {
         assertNotEquals(blockedDoc.getRevision(), allowedDoc.getRevision());
         assertNotEquals(baseline.getRevision(), allowedDoc.getRevision());
     }
+
+    @Test
+    public void password_policy_and_private_dns_project_with_zero_drift_when_absent_or_empty() {
+        ObjectMapper mapper = new ObjectMapper();
+        DesiredConfig baseline = build(policiesConfig(), Collections.<Application>emptyList());
+        assertNull(baseline.getPasswordPolicy());
+        assertNull(baseline.getPrivateDns());
+        assertEquals(resource("desired-config-policies.sha256"), baseline.getRevision());
+
+        Configuration emptySections = policiesConfig();
+        ObjectNode emptyPolicies = mapper.createObjectNode();
+        emptyPolicies.putObject("passwordPolicy");
+        emptyPolicies.putObject("privateDns");
+        emptySections.setPolicies(emptyPolicies);
+        DesiredConfig emptyDoc = build(emptySections, Collections.<Application>emptyList());
+        assertNull(emptyDoc.getPasswordPolicy());
+        assertNull(emptyDoc.getPrivateDns());
+        assertEquals("empty {} passwordPolicy/privateDns keep revision byte-identical",
+                baseline.getRevision(), emptyDoc.getRevision());
+
+        Configuration configured = policiesConfig();
+        ObjectNode policies = mapper.createObjectNode();
+        policies.putObject("passwordPolicy").put("complexity", "high").put("maxTimeToLockSec", 180);
+        policies.putObject("privateDns").put("mode", "hostname").put("host", "DNS.Google").put("lock", true);
+        configured.setPolicies(policies);
+
+        DesiredConfig doc = build(configured, Collections.<Application>emptyList());
+        assertNotNull(doc.getPasswordPolicy());
+        assertEquals("high", doc.getPasswordPolicy().getComplexity());
+        assertEquals(Integer.valueOf(180), doc.getPasswordPolicy().getMaxTimeToLockSec());
+        assertNotNull(doc.getPrivateDns());
+        assertEquals("hostname", doc.getPrivateDns().getMode());
+        assertEquals("dns.google", doc.getPrivateDns().getHost());
+        assertEquals(Boolean.TRUE, doc.getPrivateDns().getLock());
+        assertNotEquals(baseline.getRevision(), doc.getRevision());
+    }
 }

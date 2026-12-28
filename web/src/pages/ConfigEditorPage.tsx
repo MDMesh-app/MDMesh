@@ -90,7 +90,22 @@ import { NoAccess } from '../ext/hosts/RoutePage';
 import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
 import { AssignedApps } from './configurations/AssignedApps';
+import { PasswordPolicyControls } from './configurations/PasswordPolicyControls';
+import { PrivateDnsControls } from './configurations/PrivateDnsControls';
 import { SystemUpdateSection } from './configurations/SystemUpdateSection';
+import {
+  hasPasswordKeyguardConflict,
+  passwordPolicyChanged,
+  readPasswordPolicy,
+  validatePasswordPolicyInput,
+  writePasswordPolicy,
+} from '../data/passwordPolicy';
+import {
+  privateDnsChanged,
+  readPrivateDnsPolicy,
+  validatePrivateDnsPolicy,
+  writePrivateDnsPolicy,
+} from '../data/privateDnsPolicy';
 import {
   readSystemUpdatePolicy,
   systemUpdateChanged,
@@ -169,6 +184,27 @@ const updatesInvalid = defineMessages({
   toastBody: {
     id: 'configEditor.updates.invalidBody',
     defaultMessage: 'Fix the OS update window or freeze periods before saving.',
+  },
+});
+const passwordPolicyInvalidMsg = defineMessages({
+  navMeta: { id: 'configEditor.passwordPolicy.navInvalid', defaultMessage: 'Check security' },
+  toastTitle: { id: 'configEditor.passwordPolicy.invalidTitle', defaultMessage: 'Check password policy' },
+  toastBody: {
+    id: 'configEditor.passwordPolicy.invalidBody',
+    defaultMessage: 'Fix the passcode complexity or auto-lock timeout before saving.',
+  },
+  conflictTitle: { id: 'configEditor.passwordPolicy.conflictTitle', defaultMessage: 'Password policy conflict' },
+  conflictBody: {
+    id: 'configEditor.passwordPolicy.conflictBody',
+    defaultMessage: 'Passcode complexity cannot be required while Device lock screen is blocked.',
+  },
+});
+const privateDnsInvalidMsg = defineMessages({
+  navMeta: { id: 'configEditor.privateDns.navInvalid', defaultMessage: 'Check network' },
+  toastTitle: { id: 'configEditor.privateDns.invalidTitle', defaultMessage: 'Check Private DNS' },
+  toastBody: {
+    id: 'configEditor.privateDns.invalidBody',
+    defaultMessage: 'Enter a valid DNS-over-TLS hostname before saving.',
   },
 });
 
@@ -492,6 +528,8 @@ function changedKeys(before: Configuration, after: Configuration): Set<string> {
   if (appsSignature(before) !== appsSignature(after)) out.add('applications');
   if (appPermissionsSignature(before) !== appPermissionsSignature(after)) out.add('managedAppPermissions');
   if (systemUpdateChanged(before, after)) out.add('systemUpdate');
+  if (passwordPolicyChanged(before, after)) out.add('passwordPolicy');
+  if (privateDnsChanged(before, after)) out.add('privateDns');
   return out;
 }
 
@@ -627,6 +665,8 @@ function Editor({
     for (const k of changed) {
       if (k === 'applications') n += sec === 'apps' ? 1 : 0;
       else if (k === 'systemUpdate') n += sec === 'updates' ? 1 : 0;
+      else if (k === 'passwordPolicy') n += sec === 'security' ? 1 : 0;
+      else if (k === 'privateDns') n += sec === 'network' ? 1 : 0;
       else if (k === 'backgroundImageFileId') n += sec === 'kiosk' ? 1 : 0;
       else if (FIELD[k] && sectionOf(FIELD[k]) === sec) n++;
     }
@@ -638,6 +678,19 @@ function Editor({
     [systemUpdateDraft],
   );
   const systemUpdateInvalid = !readOnly && !systemUpdateValidation.valid;
+  const passwordPolicyDraft = readPasswordPolicy(draft);
+  const passwordPolicyValidation = useMemo(
+    () => validatePasswordPolicyInput(draft.policies?.passwordPolicy),
+    [draft.policies?.passwordPolicy],
+  );
+  const passwordKeyguardConflict = !readOnly && hasPasswordKeyguardConflict(draft);
+  const passwordPolicyInvalid = !readOnly && (!passwordPolicyValidation.valid || passwordKeyguardConflict);
+  const privateDnsDraft = readPrivateDnsPolicy(draft);
+  const privateDnsValidation = useMemo(
+    () => validatePrivateDnsPolicy(draft.policies?.privateDns),
+    [draft.policies?.privateDns],
+  );
+  const privateDnsInvalid = !readOnly && !privateDnsValidation.valid;
   const kioskChanged = changedIn('kiosk');
   const appsChanged = changedIn('apps');
   const hwChanged = changedIn('headwind');
@@ -664,8 +717,18 @@ function Editor({
                 : '',
       metaTone: pinProblem ? 'alert' : !kioskChanged && (defaultPin || noPin || legacyPin) ? 'warn' : 'default',
     },
-    network: { meta: changedLabel(changedIn('network')) },
-    security: { meta: changedLabel(changedIn('security')) },
+    network: {
+      meta: privateDnsInvalid
+        ? intl.formatMessage(privateDnsInvalidMsg.navMeta)
+        : changedLabel(changedIn('network')),
+      metaTone: privateDnsInvalid ? 'alert' : 'default',
+    },
+    security: {
+      meta: passwordPolicyInvalid
+        ? intl.formatMessage(passwordPolicyInvalidMsg.navMeta)
+        : changedLabel(changedIn('security')),
+      metaTone: passwordPolicyInvalid ? 'alert' : 'default',
+    },
     enrollment: { meta: changedLabel(changedIn('enrollment')) },
     headwind: { meta: hwChanged ? changedLabel(hwChanged) : String(LEGACY_FIELDS.length) },
   };
@@ -748,6 +811,27 @@ function Editor({
       scrollToProblem(document.getElementById('updates'));
       return;
     }
+    if (privateDnsInvalid) {
+      saving.fail(intl.formatMessage(privateDnsInvalidMsg.toastTitle), intl.formatMessage(privateDnsInvalidMsg.toastBody));
+      scrollToProblem(document.getElementById('network'));
+      return;
+    }
+    if (passwordKeyguardConflict) {
+      saving.fail(
+        intl.formatMessage(passwordPolicyInvalidMsg.conflictTitle),
+        intl.formatMessage(passwordPolicyInvalidMsg.conflictBody),
+      );
+      scrollToProblem(document.getElementById('security'));
+      return;
+    }
+    if (!passwordPolicyValidation.valid) {
+      saving.fail(
+        intl.formatMessage(passwordPolicyInvalidMsg.toastTitle),
+        intl.formatMessage(passwordPolicyInvalidMsg.toastBody),
+      );
+      scrollToProblem(document.getElementById('security'));
+      return;
+    }
     // The Extra QR parameters are stored as one JSON object: typed text that can't be read as one isn't saved.
     if (qrEdited && storedQrParameters(draft.qrParameters) == null) {
       saving.fail(intl.formatMessage(qrInvalid.toastTitle), intl.formatMessage(qrInvalid.toastBody));
@@ -782,10 +866,16 @@ function Editor({
       // unreadable text for the Enroll page to leave out and say so.
       const qrObject = qrEdited || !String(draft.qrParameters ?? '').trim().startsWith('{') ? storedQrParameters(draft.qrParameters) : null;
       const qrParameters = qrObject == null ? draft.qrParameters : qrObject || null;
-      const toSave =
+      let toSave =
         systemUpdateDraft != null || changed.has('systemUpdate')
           ? writeSystemUpdatePolicy(draft, systemUpdateValidation.normalized)
           : draft;
+      if (draft.policies?.passwordPolicy !== undefined || changed.has('passwordPolicy')) {
+        toSave = writePasswordPolicy(toSave, passwordPolicyValidation.normalized);
+      }
+      if (draft.policies?.privateDns !== undefined || changed.has('privateDns')) {
+        toSave = writePrivateDnsPolicy(toSave, privateDnsValidation.normalized);
+      }
       await saveConfiguration({ ...toSave, name, qrParameters, extensions: baseline.extensions }, host.changed);
       // A new configuration has no devices yet.
       if (isNew) toast.push('ok', 'Configuration created', name);
@@ -1158,6 +1248,26 @@ function Editor({
     <Card as="section" id={id} padding="rows" aria-labelledby={`${ids}-${id}-h`}>
       <CardHeader titleId={`${ids}-${id}-h`} title={title} subtitle={SECTION_SUB[id]} spacing={12} />
       {id === 'kiosk' ? kioskBody : renderItems(LAYOUT[id])}
+      {id === 'network' ? (
+        <PrivateDnsControls
+          value={privateDnsDraft}
+          rawValue={draft.policies?.privateDns}
+          changed={changed.has('privateDns')}
+          readOnly={readOnly}
+          onChange={(next) => setDraft((d) => writePrivateDnsPolicy(d, next))}
+        />
+      ) : null}
+      {id === 'security' ? (
+        <PasswordPolicyControls
+          value={passwordPolicyDraft}
+          rawValue={draft.policies?.passwordPolicy}
+          changed={changed.has('passwordPolicy')}
+          keyguardConflict={passwordKeyguardConflict}
+          readOnly={readOnly}
+          resetKey={discards}
+          onChange={(next) => setDraft((d) => writePasswordPolicy(d, next))}
+        />
+      ) : null}
     </Card>
   );
 

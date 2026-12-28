@@ -105,6 +105,10 @@ import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
 import com.mdmesh.policy.keyguard.DpmKeyguardControl
+import com.mdmesh.policy.password.DpmPasswordPolicyControl
+import com.mdmesh.policy.password.PasswordPolicyControl
+import com.mdmesh.policy.privatedns.DpmPrivateDnsControl
+import com.mdmesh.policy.privatedns.PrivateDnsControl
 import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
 import com.mdmesh.policy.uninstallapps.SharedPrefsUninstallAppsHoldStore
@@ -164,6 +168,16 @@ object AgentModule {
 
     @Provides
     @Singleton
+    fun providePasswordPolicyControl(handle: DpmHandle): PasswordPolicyControl =
+        DpmPasswordPolicyControl(handle)
+
+    @Provides
+    @Singleton
+    fun providePrivateDnsControl(handle: DpmHandle, restrictions: RestrictionAccess): PrivateDnsControl =
+        DpmPrivateDnsControl(handle, restrictions)
+
+    @Provides
+    @Singleton
     @Suppress("LongParameterList") // Hilt's explicit bindings keep this wiring auditable.
     fun provideCapabilityRegistry(
         @ApplicationContext context: Context,
@@ -173,6 +187,8 @@ object AgentModule {
         guard: KioskGuard,
         systemUpdate: SystemUpdateControl,
         uninstallAppsHold: UninstallAppsHold,
+        passwordPolicy: PasswordPolicyControl,
+        privateDns: PrivateDnsControl,
     ): CapabilityRegistry =
         CapabilityRegistry(
             handle, restrictions, AndroidWifiRadio.from(context), SharedPrefsWifiRadioOffState(context), wipeHold,
@@ -183,6 +199,8 @@ object AgentModule {
             uninstallAppsHold = uninstallAppsHold,
             usbDataSignalingControl = DpmUsbDataSignalingControl(handle),
             keyguardControl = DpmKeyguardControl(handle, context.getSystemService(KeyguardManager::class.java)),
+            passwordPolicy = passwordPolicy,
+            privateDns = privateDns,
         )
 
     /**
@@ -317,6 +335,7 @@ object AgentModule {
             // the server's capability gate won't queue an app.install we can't perform.
             deviceOwnerAppManagementKeys = AppManagement.DEVICE_OWNER_KEYS,
             deviceActionKeys = DeviceAction.ADVERTISED_KEYS,
+            networkKeys = registry::supportedNetworkKeys,
         )
     }
 
@@ -614,9 +633,25 @@ object AgentModule {
         userSetup: AndroidUserSetup,
         installs: PendingInstalls,
         systemUpdate: SystemUpdateControl,
-    ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, store,
-        standardSections(location::set, power::set, store, appPermissions, grantLock, installs, systemUpdate),
-        userSetup)
+        passwordPolicy: PasswordPolicyControl,
+        privateDns: PrivateDnsControl,
+    ): ConfigApplier = ConfigApplier(
+        registry::togglePolicies,
+        kiosk,
+        store,
+        standardSections(
+            location::set,
+            power::set,
+            store,
+            appPermissions,
+            grantLock,
+            installs,
+            systemUpdate,
+            passwordPolicy,
+            privateDns,
+        ),
+        userSetup,
+    )
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides

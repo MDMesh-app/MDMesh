@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hmdm.extension.ConfigurationExtensions;
 import com.hmdm.extension.DesiredConfigContributor;
 import com.hmdm.policy.CorePolicies;
+import com.hmdm.policy.PasswordPolicies;
+import com.hmdm.policy.PrivateDnsPolicies;
 import com.hmdm.policy.UpdatePolicies;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
@@ -18,6 +20,8 @@ import com.hmdm.rest.json.agent.DesiredKioskFeatures;
 import com.hmdm.rest.json.agent.DesiredKioskTheme;
 import com.hmdm.rest.json.agent.DesiredLocation;
 import com.hmdm.rest.json.agent.DesiredAppPermissions;
+import com.hmdm.rest.json.agent.DesiredPasswordPolicy;
+import com.hmdm.rest.json.agent.DesiredPrivateDns;
 import com.hmdm.rest.json.agent.DesiredSystemUpdate;
 import com.hmdm.persistence.domain.ManagedAppPermission;
 
@@ -51,10 +55,16 @@ public final class DesiredConfigBuilder {
     public static final String APP_PERMISSIONS_CAPABILITY = "app.runtimePermissions";
     /** Agent support token for the optional Android OS system update document section. */
     public static final String SYSTEM_UPDATE_CAPABILITY = "policy.systemUpdatePolicy";
+    /** Agent support token for the optional screen-lock password policy document section. */
+    public static final String PASSWORD_POLICY_CAPABILITY = "policy.password";
+    /** Agent support token for the optional global Private DNS document section. */
+    public static final String PRIVATE_DNS_CAPABILITY = "network.privateDns";
     public static final String POLICY_PREFIX = "policies.";
     public static final String KEY_KIOSK = "kiosk";
     public static final String KEY_LOCATION = "location";
     public static final String KEY_SYSTEM_UPDATE = "systemUpdate";
+    public static final String KEY_PASSWORD_POLICY = "passwordPolicy";
+    public static final String KEY_PRIVATE_DNS = "privateDns";
     public static final String CONNECTIVITY_ADAPTIVE = "adaptive";
     public static final String CONNECTIVITY_ALWAYS_ON = "alwaysOn";
     /** {@code configurationApplications.action} meaning "install this app". */
@@ -92,6 +102,8 @@ public final class DesiredConfigBuilder {
         }
         d.setAppPermissions(appPermissions(cfg, appList));
         d.setSystemUpdate(systemUpdate(cfg));
+        d.setPasswordPolicy(passwordPolicy(cfg));
+        d.setPrivateDns(privateDns(cfg));
         // Last, once core's sections are built from cfg, so a contributor can't change them.
         contribute(policies, cfg, Collections.unmodifiableList(appList), contributors);
         d.setRevision(revision(d));
@@ -130,6 +142,27 @@ public final class DesiredConfigBuilder {
             return null;
         }
         return UpdatePolicies.toDesired(policies.get(CorePolicies.KEY_SYSTEM_UPDATE));
+    }
+
+    /**
+     * Projects {@code configurations.policies["passwordPolicy"]} only. Never reads legacy
+     * {@code passwordMode} columns so existing configurations keep zero revision drift.
+     */
+    private static DesiredPasswordPolicy passwordPolicy(Configuration cfg) {
+        ObjectNode policies = cfg.getPolicies();
+        if (policies == null) {
+            return null;
+        }
+        return PasswordPolicies.toDesired(policies.get(CorePolicies.KEY_PASSWORD_POLICY));
+    }
+
+    /** Projects {@code configurations.policies["privateDns"]}. */
+    private static DesiredPrivateDns privateDns(Configuration cfg) {
+        ObjectNode policies = cfg.getPolicies();
+        if (policies == null) {
+            return null;
+        }
+        return PrivateDnsPolicies.toDesired(policies.get(CorePolicies.KEY_PRIVATE_DNS));
     }
 
     /**

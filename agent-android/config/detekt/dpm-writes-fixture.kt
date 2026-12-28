@@ -23,6 +23,10 @@ fun calls(dpm: DevicePolicyManager, maybe: DevicePolicyManager?, handle: Handle,
     dpm.setGlobalSetting(admin, "adb_enabled", "0") // found
     dpm.setUsbDataSignalingEnabled(false) // found
     dpm.setKeyguardDisabled(admin, true) // found
+    dpm.setRequiredPasswordComplexity(0) // found
+    dpm.setMaximumTimeToLock(admin, 60_000L) // found
+    dpm.setGlobalPrivateDnsModeOpportunistic(admin) // found
+    dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, "dns.quad9.net") // found
     val camera: (ComponentName, Boolean) -> Unit = dpm::setCameraDisabled // found
     camera(admin, dpm.getCameraDisabled(admin))
 }

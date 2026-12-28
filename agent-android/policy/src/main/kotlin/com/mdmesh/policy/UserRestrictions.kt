@@ -99,6 +99,11 @@ object UserRestrictions {
     const val DISALLOW_UNINSTALL_APPS = "no_uninstall_apps"
 
     /**
+     * API 29. Used by the `privateDns` policy when `lock == true`.
+     */
+    const val DISALLOW_CONFIG_PRIVATE_DNS = "no_config_private_dns"
+
+    /**
      * The capability keys that are a [UserRestrictionToggle], with the setting's name for outcome reasons. Their
      * restrictions have no other writer: never one that another policy, the kiosk or the wipe also sets.
      */

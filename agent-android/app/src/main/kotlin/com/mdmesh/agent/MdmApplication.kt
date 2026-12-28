@@ -11,6 +11,7 @@ import com.mdmesh.core.kiosk.AndroidUserSetup
 import com.mdmesh.core.kiosk.KioskGuard
 import com.mdmesh.core.kiosk.SetupQuiet
 import com.mdmesh.core.sync.CheckInWorker
+import com.mdmesh.core.sync.ConfigReapplyWorker
 import com.mdmesh.core.sync.KioskGuardWorker
 import com.mdmesh.kiosk.OverlayAccess
 import dagger.hilt.android.HiltAndroidApp
@@ -41,6 +42,7 @@ class MdmApplication : Application(), Configuration.Provider {
         super.onCreate()
         CheckInWorker.schedule(this)   // periodic reconcile (WorkManager floor)
         CheckInWorker.scheduleOnProcessStart(this) // prompt check-in on every cold start (install, reboot, kill)
+        ConfigReapplyWorker.schedulePeriodic(this) // periodic 30m self-heal for deferred Private DNS
         WakeKeepAlive.schedule(this)   // doze-proof reconcile heartbeat
         // Overlay access is read again once per process, and whenever a kiosk app's changes (KioskGuard).
         OverlayAccess(this).watch { pkg -> if (kioskGuard.overlayAccessChanged(pkg)) KioskGuardWorker.schedule(this) }

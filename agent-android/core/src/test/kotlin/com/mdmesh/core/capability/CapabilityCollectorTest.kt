@@ -23,6 +23,7 @@ class CapabilityCollectorTest {
         oem = { OemCapability() },
         deviceOwnerAppManagementKeys = listOf("silentInstall"),
         deviceActionKeys = deviceActionKeys,
+        networkKeys = { listOf("privateDns") },
         buildInfo = BuildInfo(sdkInt = 33, release = "13", manufacturer = "Test", model = "Unit"),
     )
 
@@ -51,6 +52,7 @@ class CapabilityCollectorTest {
         assertEquals(33, m.device.androidSdkInt)
         assertEquals("Unit", m.device.model)
         assertEquals(listOf("wifi", "bluetooth"), m.capabilities.policy)
+        assertEquals(listOf("privateDns"), m.capabilities.network)
         assertEquals(listOf("lock"), m.capabilities.device)
     }
 

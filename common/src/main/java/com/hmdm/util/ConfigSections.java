@@ -68,7 +68,11 @@ public final class ConfigSections {
             new Section<>("appPermissions", DesiredConfigBuilder.APP_PERMISSIONS_CAPABILITY,
                     DesiredConfig::getAppPermissions, DesiredConfig::setAppPermissions),
             new Section<>(DesiredConfigBuilder.KEY_SYSTEM_UPDATE, DesiredConfigBuilder.SYSTEM_UPDATE_CAPABILITY,
-                    DesiredConfig::getSystemUpdate, DesiredConfig::setSystemUpdate)));
+                    DesiredConfig::getSystemUpdate, DesiredConfig::setSystemUpdate),
+            new Section<>(DesiredConfigBuilder.KEY_PASSWORD_POLICY, DesiredConfigBuilder.PASSWORD_POLICY_CAPABILITY,
+                    DesiredConfig::getPasswordPolicy, DesiredConfig::setPasswordPolicy),
+            new Section<>(DesiredConfigBuilder.KEY_PRIVATE_DNS, DesiredConfigBuilder.PRIVATE_DNS_CAPABILITY,
+                    DesiredConfig::getPrivateDns, DesiredConfig::setPrivateDns)));
 
     private ConfigSections() {}
 

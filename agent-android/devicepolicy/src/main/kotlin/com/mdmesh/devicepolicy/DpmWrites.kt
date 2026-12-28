@@ -148,6 +148,57 @@ class DpmWrites(
      */
     fun keyguardDisabled(disabled: Boolean): Boolean = dpm.setKeyguardDisabled(admin, disabled)
 
+    /**
+     * Sets the required screen-lock password complexity (API 31+). Below API 31 this does nothing.
+     */
+    fun requiredPasswordComplexity(complexity: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            write({ dpm.requiredPasswordComplexity == complexity }) {
+                dpm.setRequiredPasswordComplexity(complexity)
+            }
+        }
+    }
+
+    /**
+     * Sets the maximum time to lock in milliseconds (`0L` = no limit, API 24+).
+     */
+    fun maximumTimeToLock(timeMs: Long) {
+        write({ dpm.getMaximumTimeToLock(admin) == timeMs }) {
+            dpm.setMaximumTimeToLock(admin, timeMs)
+        }
+    }
+
+    /**
+     * Sets global Private DNS to opportunistic mode (API 29+) and returns the framework status code.
+     */
+    fun globalPrivateDnsModeOpportunistic(): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return DevicePolicyManager.PRIVATE_DNS_SET_ERROR_FAILURE_SETTING
+        }
+        var status = DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
+        write({ dpm.getGlobalPrivateDnsMode(admin) == DevicePolicyManager.PRIVATE_DNS_MODE_OPPORTUNISTIC }) {
+            status = dpm.setGlobalPrivateDnsModeOpportunistic(admin)
+        }
+        return status
+    }
+
+    /**
+     * Sets global Private DNS to a specified DNS-over-TLS hostname (API 29+) and returns the framework status code.
+     */
+    fun globalPrivateDnsModeSpecifiedHost(host: String): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return DevicePolicyManager.PRIVATE_DNS_SET_ERROR_FAILURE_SETTING
+        }
+        var status = DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
+        write({
+            dpm.getGlobalPrivateDnsMode(admin) == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME &&
+                dpm.getGlobalPrivateDnsHost(admin)?.equals(host, ignoreCase = true) == true
+        }) {
+            status = dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, host)
+        }
+        return status
+    }
+
     private inline fun write(isSet: () -> Boolean, set: () -> Unit) {
         if (Build.VERSION.SDK_INT in verifiedLevels && runCatching(isSet).getOrDefault(false)) return
         set()

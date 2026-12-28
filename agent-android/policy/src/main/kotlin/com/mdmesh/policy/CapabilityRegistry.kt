@@ -12,6 +12,10 @@ import com.mdmesh.policy.keyguard.KeyguardPolicy
 import com.mdmesh.policy.keyguard.KeyguardPolicyFactory
 import com.mdmesh.policy.location.LocationServicesPolicy
 import com.mdmesh.policy.location.LocationServicesPolicyFactory
+import com.mdmesh.policy.password.DpmPasswordPolicyControl
+import com.mdmesh.policy.password.PasswordPolicyControl
+import com.mdmesh.policy.privatedns.DpmPrivateDnsControl
+import com.mdmesh.policy.privatedns.PrivateDnsControl
 import com.mdmesh.policy.safeboot.SafeBootPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicyFactory
 import com.mdmesh.policy.screenshots.ScreenshotsPolicy
@@ -79,9 +83,19 @@ class CapabilityRegistry(
     private val usbDataSignalingControl: UsbDataSignalingControl = DpmUsbDataSignalingControl(handle),
     /** Platform surface for `keyguard`; null leaves that key unadvertised. */
     private val keyguardControl: KeyguardControl? = null,
+    /** Screen-lock password policy surface (`config.apply.passwordPolicy`). */
+    private val passwordPolicy: PasswordPolicyControl = DpmPasswordPolicyControl(handle),
+    /** Global Private DNS policy surface (`config.apply.privateDns`). */
+    private val privateDns: PrivateDnsControl = DpmPrivateDnsControl(handle, restrictions),
 ) {
     @Volatile
     private var systemUpdateSupportedOnce = false
+
+    @Volatile
+    private var passwordPolicySupportedOnce = false
+
+    @Volatile
+    private var privateDnsSupportedOnce = false
 
     /** Probe errors, logged once per key and error class per interval, plus the recovery. */
     private val probeLog = ProbeErrorLog { message, error ->
@@ -159,6 +173,19 @@ class CapabilityRegistry(
         if (isSystemUpdateSupported()) {
             add(SystemUpdateControl.CAPABILITY_KEY)
         }
+        if (isPasswordPolicySupported()) {
+            add(PasswordPolicyControl.CAPABILITY_KEY)
+        }
+    }
+
+    /**
+     * Network policy capability keys supported on this device, emitted in `capabilities.network` and flattened
+     * server-side to `network.<key>` (see `proto/registry.md` § network).
+     */
+    fun supportedNetworkKeys(): List<String> = buildList {
+        if (isPrivateDnsSupported()) {
+            add(PrivateDnsControl.CAPABILITY_KEY)
+        }
     }
 
     private fun isSystemUpdateSupported(): Boolean = runCatching { systemUpdate.isSupported() }.fold(
@@ -170,6 +197,30 @@ class CapabilityRegistry(
         onFailure = { error ->
             probeLog.failed(SystemUpdateControl.CAPABILITY_KEY, error)
             systemUpdateSupportedOnce
+        },
+    )
+
+    private fun isPasswordPolicySupported(): Boolean = runCatching { passwordPolicy.isSupported() }.fold(
+        onSuccess = { supported ->
+            probeLog.recovered(PasswordPolicyControl.CAPABILITY_KEY)
+            if (supported) passwordPolicySupportedOnce = true
+            supported
+        },
+        onFailure = { error ->
+            probeLog.failed(PasswordPolicyControl.CAPABILITY_KEY, error)
+            passwordPolicySupportedOnce
+        },
+    )
+
+    private fun isPrivateDnsSupported(): Boolean = runCatching { privateDns.isSupported() }.fold(
+        onSuccess = { supported ->
+            probeLog.recovered(PrivateDnsControl.CAPABILITY_KEY)
+            if (supported) privateDnsSupportedOnce = true
+            supported
+        },
+        onFailure = { error ->
+            probeLog.failed(PrivateDnsControl.CAPABILITY_KEY, error)
+            privateDnsSupportedOnce
         },
     )
 

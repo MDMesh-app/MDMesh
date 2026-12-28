@@ -33,6 +33,7 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 // Re-assert the persisted desired state first (works offline); the check-in below reconciles any drift.
                 runCatching { ConfigReapplyWorker.scheduleNow(context) }
+                runCatching { ConfigReapplyWorker.schedulePeriodic(context) }
                 // Enqueue a check-in via WorkManager FIRST: this reliably runs from the background
                 // (including right after a self-update), so connectivity resumes in seconds even
                 // when starting the foreground service from a background receiver is blocked on

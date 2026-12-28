@@ -7,6 +7,7 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.workDataOf
 import com.mdmesh.core.config.ConfigApplier
 import com.mdmesh.core.install.UninstallAppsHoldHealer
 import com.mdmesh.core.kiosk.FakeController
@@ -22,8 +23,12 @@ import com.mdmesh.core.telemetry.EventSink
 import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.kiosk.OverlayReads
+import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.RestrictionAccess
+import com.mdmesh.policy.privatedns.PrivateDnsControl
 import com.mdmesh.policy.uninstallapps.UninstallAppsHold
+import com.mdmesh.proto.ConfigApplyPayload
+import com.mdmesh.proto.ConfigPrivateDns
 import com.mdmesh.proto.KioskApplyPayload
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -102,5 +107,50 @@ class ConfigReapplyKioskReturnTest {
             .build()
         assertEquals(ListenableWorker.Result.success(), runBlocking { worker.doWork() })
         assertEquals(listOf(false), controller.statusBar)
+    }
+
+    @Test fun `periodic worker self-heals deferred privateDns without re-entering a manually exited kiosk`() {
+        val controller = FakeController(KioskResult.Ok)
+        val kiosk = KioskApplier(
+            controller, InMemoryKioskStateStore(), FakeHome(), ComponentName("com.mdmesh.agent", "b"),
+        ) { false }
+        val config = InMemoryConfigStateStore()
+        val applied = mutableListOf<ConfigPrivateDns>()
+        var nextOutcome: PolicyOutcome = PolicyOutcome.Deferred(PrivateDnsControl.DEFERRED_HOST_NOT_SERVING)
+        val privateDns = object : PrivateDnsControl {
+            override fun isSupported() = true
+            override fun apply(config: ConfigPrivateDns): PolicyOutcome {
+                applied += config
+                return nextOutcome
+            }
+            override fun release() = PolicyOutcome.Applied
+        }
+        val applier = ConfigApplier(fixedToggles(), kiosk, {}, config, setPowerMode = {}, privateDns = privateDns)
+        val desired = ConfigPrivateDns(mode = "hostname", host = "dns.quad9.net", lock = true)
+        runBlocking {
+            applier.apply(
+                ConfigApplyPayload(
+                    revision = "r1",
+                    kiosk = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a")),
+                    privateDns = desired,
+                ),
+            )
+            // Operator exited kiosk manually; periodic self-heal must NOT re-enter kiosk.
+            kiosk.exit()
+        }
+        val entersBefore = controller.enters.size
+        nextOutcome = PolicyOutcome.Applied
+
+        val stores = AgentDataStores({ File(tmp.root, "$it.preferences_pb") }, config, events)
+        val worker = TestListenableWorkerBuilder<ConfigReapplyWorker>(context)
+            .setInputData(workDataOf(ConfigReapplyWorker.KEY_PERIODIC to true))
+            .setWorkerFactory(object : WorkerFactory() {
+                override fun createWorker(appContext: Context, workerClassName: String, params: WorkerParameters) =
+                    ConfigReapplyWorker(appContext, params, applier, kiosk, stores, events, noOpHealer)
+            })
+            .build()
+        assertEquals(ListenableWorker.Result.success(), runBlocking { worker.doWork() })
+        assertEquals(listOf(desired, desired), applied)
+        assertEquals("periodic self-heal must not re-enter kiosk", entersBefore, controller.enters.size)
     }
 }

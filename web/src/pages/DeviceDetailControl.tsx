@@ -110,6 +110,8 @@ export const configSectionMessages = defineMessages({
   systemUpdate: { id: 'configSection.systemUpdate', defaultMessage: 'OS updates' },
   organization: { id: 'configSection.organization', defaultMessage: 'Organization' },
   system: { id: 'configSection.system', defaultMessage: 'System and display' },
+  passwordPolicy: { id: 'configSection.passwordPolicy', defaultMessage: 'Password policy' },
+  privateDns: { id: 'configSection.privateDns', defaultMessage: 'Private DNS' },
 });
 
 const configPanelMessages = defineMessages<{

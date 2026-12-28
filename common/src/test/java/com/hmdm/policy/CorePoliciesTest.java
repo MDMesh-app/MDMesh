@@ -348,6 +348,58 @@ public class CorePoliciesTest {
                         MAPPER.createObjectNode().put("dateTime", "false"), cfg));
     }
 
+    @Test
+    public void registersPasswordPolicyAndPrivateDnsStructuredValidators() {
+        Configuration cfg = new Configuration();
+
+        ObjectNode raw = MAPPER.createObjectNode();
+        raw.putObject("passwordPolicy").put("complexity", "medium").put("maxTimeToLockSec", 300);
+        raw.putObject("privateDns").put("mode", "hostname").put("host", "DNS.Quad9.Net").put("lock", true);
+
+        ObjectNode out = CorePolicies.validateAndNormalize(raw, cfg);
+        assertEquals("medium", out.get("passwordPolicy").get("complexity").asText());
+        assertEquals(300, out.get("passwordPolicy").get("maxTimeToLockSec").asInt());
+        assertEquals("hostname", out.get("privateDns").get("mode").asText());
+        assertEquals("dns.quad9.net", out.get("privateDns").get("host").asText());
+        assertTrue(out.get("privateDns").get("lock").booleanValue());
+
+        // Empty objects normalize to omitted for zero revision drift.
+        ObjectNode emptyNested = MAPPER.createObjectNode();
+        emptyNested.putObject("passwordPolicy");
+        emptyNested.putObject("privateDns");
+        assertEquals(0, CorePolicies.validateAndNormalize(emptyNested, cfg).size());
+    }
+
+    @Test
+    public void rejectsPasswordComplexityConflictWithDisabledKeyguard() {
+        Configuration cfg = new Configuration();
+        for (String tier : new String[]{"low", "medium", "high"}) {
+            ObjectNode conflict = MAPPER.createObjectNode().put("keyguard", false);
+            conflict.putObject("passwordPolicy").put("complexity", tier);
+            expectValidationError(PasswordPolicies.ERROR_CONFLICT_WITH_KEYGUARD,
+                    () -> CorePolicies.validateAndNormalize(conflict, cfg));
+        }
+
+        // complexity "none" and timeout-only do NOT conflict with keyguard: false.
+        ObjectNode noneComplexity = MAPPER.createObjectNode().put("keyguard", false);
+        noneComplexity.putObject("passwordPolicy").put("complexity", "none");
+        ObjectNode noneOut = CorePolicies.validateAndNormalize(noneComplexity, cfg);
+        assertFalse(noneOut.get("keyguard").booleanValue());
+        assertEquals("none", noneOut.get("passwordPolicy").get("complexity").asText());
+
+        ObjectNode timeoutOnly = MAPPER.createObjectNode().put("keyguard", false);
+        timeoutOnly.putObject("passwordPolicy").put("maxTimeToLockSec", 60);
+        ObjectNode timeoutOut = CorePolicies.validateAndNormalize(timeoutOnly, cfg);
+        assertEquals(60, timeoutOut.get("passwordPolicy").get("maxTimeToLockSec").asInt());
+
+        // keyguard: true allows any complexity tier.
+        ObjectNode keyguardEnabled = MAPPER.createObjectNode().put("keyguard", true);
+        keyguardEnabled.putObject("passwordPolicy").put("complexity", "high");
+        ObjectNode enabledOut = CorePolicies.validateAndNormalize(keyguardEnabled, cfg);
+        assertTrue(enabledOut.get("keyguard").booleanValue());
+        assertEquals("high", enabledOut.get("passwordPolicy").get("complexity").asText());
+    }
+
     private static void expectValidationError(String expectedKey, Runnable action) {
         try {
             action.run();

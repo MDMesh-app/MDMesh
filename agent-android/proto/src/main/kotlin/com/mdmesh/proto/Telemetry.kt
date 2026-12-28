@@ -126,4 +126,6 @@ data class SecurityPosture(
     val pendingSystemUpdateAt: Long? = null,
     /** Whether the pending OS update is a security patch: true/false, or null when unknown/none (API 26+). */
     val pendingSystemUpdateSecurityPatch: Boolean? = null,
+    /** Whether the active screen lock satisfies current password policy requirements (API 24+, Device Owner). */
+    val passwordCompliant: Boolean? = null,
 )

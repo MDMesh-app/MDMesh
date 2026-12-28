@@ -361,6 +361,7 @@ const minApiMessages = defineMessages<{
 const ANDROID_VERSION_BY_API: Readonly<Record<number, string>> = {
   26: '8.0',
   28: '9',
+  29: '10',
   30: '11',
   31: '12',
   33: '13',

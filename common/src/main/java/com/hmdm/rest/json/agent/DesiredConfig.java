@@ -50,4 +50,12 @@ public class DesiredConfig {
      * Present (1.14) = device system and display settings. Absent (null) = not managed.
      */
     private DesiredSystemSettings system;
+    /**
+     * Present (1.14) = Screen-lock password complexity (API 31+) and maximum time to lock (API 24+). Absent (null) = not managed.
+     */
+    private DesiredPasswordPolicy passwordPolicy;
+    /**
+     * Present (1.14) = Global Private DNS (DNS-over-TLS) mode and optional user lock (API 29+). Absent (null) = not managed.
+     */
+    private DesiredPrivateDns privateDns;
 }

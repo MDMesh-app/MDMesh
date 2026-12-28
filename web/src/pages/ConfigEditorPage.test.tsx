@@ -379,7 +379,7 @@ describe('Configuration editor: app and hardware lockdown policies', () => {
     await settled();
     const securityCard = within(securityHeading.closest('section')!);
 
-    expect(securityCard.getByText('Android 12+')).toBeTruthy();
+    expect(securityCard.getAllByText('Android 12+').length).toBeGreaterThanOrEqual(2);
 
     const usbDataGroup = securityCard.getByRole('radiogroup', { name: 'USB data signaling' });
     expect(securityCard.queryByText(/cuts off wired file transfer, ADB, and USB peripherals/i)).toBeNull();
@@ -587,6 +587,89 @@ describe('Configuration editor: Organization, lock-screen text, and kiosk title'
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0].kioskMode).toBe(false);
     expect(puts[0].policies).toEqual({});
+    await settled();
+  });
+});
+
+describe('Configuration editor: password policy and Private DNS', () => {
+  it('blocks saving when passcode complexity conflicts with Device lock screen blocked, then saves once resolved', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'Locked', kioskMode: false, policies: { keyguard: false }, extensions: {} },
+    });
+
+    const securityHeading = await screen.findByRole('heading', { name: 'Security and restrictions', level: 2 });
+    await settled();
+    const securityCard = within(securityHeading.closest('section')!);
+    const complexityGroup = securityCard.getByRole('radiogroup', { name: 'Passcode complexity' });
+    const timeoutInput = securityCard.getByRole<HTMLInputElement>('textbox', { name: 'Auto-lock timeout (seconds)' });
+
+    // Choosing High while keyguard is false surfaces the conflict callout and blocks save.
+    fireEvent.click(within(complexityGroup).getByRole('radio', { name: 'High' }));
+    expect(securityCard.getByText(/cannot be required while Device lock screen is blocked/i)).toBeTruthy();
+    expect(navEntry('Security').textContent).toContain('Check security');
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+    expect(puts).toHaveLength(0);
+
+    // Invalid timeout (< 15s) also blocks save after resolving the keyguard conflict.
+    fireEvent.click(within(securityCard.getByRole('radiogroup', { name: 'Device lock screen' })).getByRole('radio', { name: 'Not managed' }));
+    fireEvent.change(timeoutInput, { target: { value: '10' } });
+    expect(securityCard.getByRole('alert').textContent).toMatch(/between 15 and 86,400/i);
+    fireEvent.click(saveBtn);
+    expect(puts).toHaveLength(0);
+
+    // Valid timeout resolves error and saves canonical policies.passwordPolicy.
+    fireEvent.change(timeoutInput, { target: { value: '300' } });
+    expect(navEntry('Security').textContent).toContain('2 changed');
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].policies).toEqual({
+      passwordPolicy: { complexity: 'high', maxTimeToLockSec: 300 },
+    });
+    await settled();
+  });
+
+  it('validates Private DNS hostname, canonicalizes to lowercase, and persists lock', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'DNS Fleet', kioskMode: false, extensions: {} },
+    });
+
+    const networkHeading = await screen.findByRole('heading', { name: 'Network', level: 2 });
+    await settled();
+    const networkCard = within(networkHeading.closest('section')!);
+    expect(networkCard.getByText('Android 10+')).toBeTruthy();
+
+    const modeGroup = networkCard.getByRole('radiogroup', { name: 'Private DNS' });
+    fireEvent.click(within(modeGroup).getByRole('radio', { name: 'Custom hostname' }));
+
+    // Empty hostname blocks save and flags Network nav.
+    expect(navEntry('Network').textContent).toContain('Check network');
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+    expect(puts).toHaveLength(0);
+
+    // IP literal is rejected.
+    const hostInput = networkCard.getByRole<HTMLInputElement>('textbox', { name: 'DNS-over-TLS hostname' });
+    fireEvent.change(hostInput, { target: { value: '1.1.1.1' } });
+    expect(networkCard.getByRole('alert').textContent).toMatch(/valid DNS hostname/i);
+    fireEvent.click(saveBtn);
+    expect(puts).toHaveLength(0);
+
+    // Uppercase valid FQDN + lock toggle saves canonical lowercase JSON.
+    fireEvent.change(hostInput, { target: { value: 'DNS.Quad9.NET' } });
+    fireEvent.click(networkCard.getByRole('switch', { name: 'Lock Private DNS settings' }));
+    expect(navEntry('Network').textContent).toContain('1 changed');
+
+    fireEvent.click(saveBtn);
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].policies).toEqual({
+      privateDns: { mode: 'hostname', host: 'dns.quad9.net', lock: true },
+    });
     await settled();
   });
 });

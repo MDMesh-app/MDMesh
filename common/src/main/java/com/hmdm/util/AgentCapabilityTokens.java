@@ -20,7 +20,9 @@ import java.util.Set;
  * <p>Token forms (see {@code proto/endpoints.md}):</p>
  * <ul>
  *     <li>each {@code capabilities.policy[]} entry &rarr; {@code policy.<key>}</li>
+ *     <li>each {@code capabilities.network[]} entry &rarr; {@code network.<key>}</li>
  *     <li>each {@code capabilities.appManagement[]} entry &rarr; {@code app.<key>}</li>
+ *     <li>each {@code capabilities.device[]} entry &rarr; {@code device.<key>}</li>
  *     <li>{@code capabilities.remoteControl.tier} (when not {@code none}) &rarr; {@code remote.<tier>}</li>
  *     <li>{@code capabilities.oem.knox == true} &rarr; {@code oem.knox}</li>
  * </ul>
@@ -113,6 +115,7 @@ public final class AgentCapabilityTokens {
         Set<String> tokens = new LinkedHashSet<>();
 
         addArrayTokens(tokens, capabilities.get("policy"), "policy.");
+        addArrayTokens(tokens, capabilities.get("network"), "network.");
         addArrayTokens(tokens, capabilities.get("appManagement"), "app.");
         addArrayTokens(tokens, capabilities.get("device"), "device.");
 

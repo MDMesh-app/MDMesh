@@ -27,6 +27,7 @@ class SecurityCollector @Inject constructor(
         }.getOrDefault(false)
         val isDeviceOwner = handle.dpm.isDeviceOwnerApp(context.packageName)
         val pendingUpdate = if (isDeviceOwner) readPendingSystemUpdate() else null
+        val passwordCompliant = if (isDeviceOwner) readPasswordCompliant() else null
         return SecurityPosture(
             storageEncrypted = isEncrypted(),
             deviceSecure = km.isDeviceSecure,
@@ -40,8 +41,12 @@ class SecurityCollector @Inject constructor(
             isDeviceOwner = isDeviceOwner,
             pendingSystemUpdateAt = pendingUpdate?.first,
             pendingSystemUpdateSecurityPatch = pendingUpdate?.second,
+            passwordCompliant = passwordCompliant,
         )
     }
+
+    private fun readPasswordCompliant(): Boolean? =
+        runCatching { handle.dpm.isActivePasswordSufficient }.getOrNull()
 
     private fun readPendingSystemUpdate(): Pair<Long, Boolean?>? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null

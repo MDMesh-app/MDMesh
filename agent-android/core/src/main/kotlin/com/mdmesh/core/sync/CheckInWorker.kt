@@ -53,7 +53,7 @@ class CheckInWorker @AssistedInject constructor(
     companion object {
         private const val TAG = "CheckInWorker"
         private const val UNIQUE_NAME = "mdm-checkin"
-        private const val NOW_NAME = "$UNIQUE_NAME-now"
+        internal const val NOW_NAME = "$UNIQUE_NAME-now"
         private const val LEGACY_START_NAME = "$UNIQUE_NAME-start"
         private const val INTERVAL_MINUTES = 15L
 

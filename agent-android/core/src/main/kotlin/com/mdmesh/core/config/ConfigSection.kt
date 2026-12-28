@@ -7,6 +7,10 @@ import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.organization.OrganizationControl
 import com.mdmesh.policy.organization.UnsupportedOrganizationControl
+import com.mdmesh.policy.password.PasswordPolicyControl
+import com.mdmesh.policy.password.UnsupportedPasswordPolicyControl
+import com.mdmesh.policy.privatedns.PrivateDnsControl
+import com.mdmesh.policy.privatedns.UnsupportedPrivateDnsControl
 import com.mdmesh.policy.systemsettings.SystemSettingsControl
 import com.mdmesh.policy.systemsettings.UnsupportedSystemSettingsControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
@@ -127,6 +131,8 @@ fun standardSections(
     systemUpdate: SystemUpdateControl = UnsupportedSystemUpdateControl,
     organization: OrganizationControl = UnsupportedOrganizationControl,
     systemSettings: SystemSettingsControl = UnsupportedSystemSettingsControl,
+    passwordPolicy: PasswordPolicyControl = UnsupportedPasswordPolicyControl,
+    privateDns: PrivateDnsControl = UnsupportedPrivateDnsControl,
 ): List<ConfigSection> = listOf(
     LocationSection(setLocationMode),
     ConnectivitySection(setPowerMode),
@@ -134,6 +140,8 @@ fun standardSections(
     SystemUpdateSection(systemUpdate),
     OrganizationSection(organization),
     SystemSettingsSection(systemSettings),
+    PasswordPolicySection(passwordPolicy),
+    PrivateDnsSection(privateDns),
 )
 
 /**

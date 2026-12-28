@@ -193,4 +193,32 @@ describe('outcomeKeyLabel', () => {
     expect(unsupportedOutcomeReason('system.keepScreenOn', { androidSdkInt: 27, isDeviceOwner: true }))
       .toBe('Requires agent 0.7.0 or later.');
   });
+
+  it('labels passwordPolicy and privateDns and explains unsupported and host_not_serving outcomes', () => {
+    expect(outcomeKeyLabel('passwordPolicy')).toBe('Password policy');
+    expect(outcomeKeyLabel('privateDns')).toBe('Private DNS');
+    expect(classifyOutcome('passwordPolicy', 'applied')).toMatchObject({ label: 'Password policy', kind: 'applied' });
+    expect(classifyOutcome('privateDns', 'deferred: host_not_serving')).toMatchObject({
+      label: 'Private DNS',
+      kind: 'deferred',
+      reason: 'host_not_serving',
+    });
+
+    expect(unsupportedOutcomeReason('passwordPolicy', { androidSdkInt: 30, isDeviceOwner: true }))
+      .toBe('Passcode complexity requires Android 12 or later (this device is API 30).');
+    expect(unsupportedOutcomeReason('passwordPolicy', { androidSdkInt: 34, isDeviceOwner: true }))
+      .toBe('Requires agent 0.7.0 or later.');
+    expect(unsupportedOutcomeReason('passwordPolicy', { androidSdkInt: 34, isDeviceOwner: false }))
+      .toBe('Requires Device Owner mode.');
+
+    expect(unsupportedOutcomeReason('privateDns', { androidSdkInt: 28, isDeviceOwner: true }))
+      .toBe('Requires Android 10 or later (this device is API 28).');
+    expect(unsupportedOutcomeReason('privateDns', { androidSdkInt: 34, isDeviceOwner: true }))
+      .toBe('Requires agent 0.7.0 or later.');
+    expect(unsupportedOutcomeReason('privateDns', { androidSdkInt: 34, isDeviceOwner: false }))
+      .toBe('Requires Device Owner mode.');
+
+    expect(deferredOutcomeReason('privateDns', 'host_not_serving'))
+      .toBe('DNS-over-TLS host could not be reached. The agent retries automatically every 30 minutes.');
+  });
 });

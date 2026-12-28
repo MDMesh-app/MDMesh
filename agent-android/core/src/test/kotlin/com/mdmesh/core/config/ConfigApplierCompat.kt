@@ -10,6 +10,10 @@ import com.mdmesh.policy.ResolvedToggles
 import com.mdmesh.policy.UnsupportedAppRuntimePermissions
 import com.mdmesh.policy.organization.OrganizationControl
 import com.mdmesh.policy.organization.UnsupportedOrganizationControl
+import com.mdmesh.policy.password.PasswordPolicyControl
+import com.mdmesh.policy.password.UnsupportedPasswordPolicyControl
+import com.mdmesh.policy.privatedns.PrivateDnsControl
+import com.mdmesh.policy.privatedns.UnsupportedPrivateDnsControl
 import com.mdmesh.policy.systemsettings.SystemSettingsControl
 import com.mdmesh.policy.systemsettings.UnsupportedSystemSettingsControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
@@ -30,11 +34,24 @@ fun ConfigApplier(
     systemUpdate: SystemUpdateControl = UnsupportedSystemUpdateControl,
     organization: OrganizationControl = UnsupportedOrganizationControl,
     systemSettings: SystemSettingsControl = UnsupportedSystemSettingsControl,
+    passwordPolicy: PasswordPolicyControl = UnsupportedPasswordPolicyControl,
+    privateDns: PrivateDnsControl = UnsupportedPrivateDnsControl,
+    privateDnsRetry: PrivateDnsRetryScheduler = PrivateDnsRetryScheduler.NoOp,
 ): ConfigApplier = ConfigApplier(
     toggles, kiosk, store,
     standardSections(
-        setLocationMode, setPowerMode, store, appPermissions, grantLock, installs,
-        systemUpdate, organization, systemSettings,
+        setLocationMode,
+        setPowerMode,
+        store,
+        appPermissions,
+        grantLock,
+        installs,
+        systemUpdate,
+        organization,
+        systemSettings,
+        passwordPolicy,
+        privateDns,
     ),
     userSetup,
+    privateDnsRetry,
 )

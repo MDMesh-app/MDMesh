@@ -38,6 +38,7 @@ dependencies {
 tasks.withType<Test>().configureEach {
     inputs.file(rootProject.file("../proto/vectors/system-update-policy.json"))
     inputs.file(rootProject.file("../proto/vectors/system-settings.json"))
+    inputs.file(rootProject.file("../proto/vectors/private-dns.json"))
     inputs.files(
         rootProject.fileTree(rootProject.projectDir) { include("*/src/main/**/*.kt", "*/src/main/**/*.java") },
     ).withPropertyName("productionSources").withPathSensitivity(PathSensitivity.RELATIVE)

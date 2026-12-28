@@ -113,6 +113,36 @@
         "brightness": { "type": "integer", "minimum": 0, "maximum": 100, "description": "Manual screen brightness percentage (0..100), mapped to AOSP 0..255 Settings.System.SCREEN_BRIGHTNESS (API 28+)." },
         "keepScreenOn": { "type": "boolean", "description": "Keep screen awake while plugged in via Settings.Global.STAY_ON_WHILE_PLUGGED_IN (AC|USB|WIRELESS = 7, off = 0; API 24+). Omitting after managing resets to 0." }
       }
+    },
+    "passwordPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "1.14 (agent 0.7.0): Device screen-lock password complexity (API 31+) and maximum time to lock (API 24+). Device Owner only. Absent = not managed; omitting it after a managed document resets complexity to none (API 31+) and maximum time to lock to 0.",
+      "properties": {
+        "complexity": { "type": "string", "enum": ["none", "low", "medium", "high"], "description": "API 31+ (Android 12): maps to DevicePolicyManager.setRequiredPasswordComplexity; devices below API 31 report unsupported." },
+        "maxTimeToLockSec": { "type": "integer", "minimum": 15, "maximum": 86400, "description": "API 24+: maximum screen-lock timeout in seconds (15..86400); omitted means no limit." }
+      }
+    },
+    "privateDns": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "description": "1.14 (agent 0.7.0): Global Private DNS (DNS-over-TLS) policy. Device Owner on Android 10+ (API 29). Absent = not managed; omitting it after a managed document releases DISALLOW_CONFIG_PRIVATE_DNS and resets mode to opportunistic.",
+      "properties": {
+        "mode": { "type": "string", "enum": ["opportunistic", "hostname"] },
+        "host": { "type": "string", "minLength": 1, "maxLength": 253, "description": "Required canonical lowercase ASCII FQDN when mode is hostname; forbidden when mode is opportunistic." },
+        "lock": { "type": "boolean", "description": "Optional (default false): true holds UserManager.DISALLOW_CONFIG_PRIVATE_DNS while managed." }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "const": "hostname" } }, "required": ["mode"] },
+          "then": { "required": ["host"] }
+        },
+        {
+          "if": { "properties": { "mode": { "const": "opportunistic" } }, "required": ["mode"] },
+          "then": { "not": { "required": ["host"] } }
+        }
+      ]
     }
   }
 }

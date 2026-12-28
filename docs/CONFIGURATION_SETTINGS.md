@@ -40,8 +40,8 @@ Most of these settings have three states:
 
 | Section | Settings |
 |---------|----------|
-| Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Bluetooth**, **Bluetooth sharing** (agent 0.7.0, Android 8.0+), **Mobile network settings**, **Data roaming**, **Airplane mode** (Android 9+), **Tethering and hotspot**, **Outgoing calls**, **SMS**, **Network reset** (agent 0.7.0), **Location services** (agent 0.5.0, Android 11 or later), **Location reporting**, **Connectivity** (agent 0.4.0) |
-| Security | **Camera**, **Accounts** (agent 0.7.0), **Install unknown apps** (agent 0.7.0), **App uninstalls** (agent 0.7.0), **USB storage**, **USB data signaling** (agent 0.7.0, Android 12+), **USB debugging** (agent 0.7.0), **Device lock screen** (agent 0.7.0), **Screenshots**, **Factory reset**, **Safe Mode**, **Date and time settings** (agent 0.7.0, Android 9+), **Automatic time** (agent 0.7.0), **Time zone** (agent 0.7.0, Android 9+), **Screen timeout** (agent 0.7.0, Android 9+), **Keep screen on while plugged in** (agent 0.7.0), **Adaptive brightness** (agent 0.7.0, Android 9+), **Screen brightness** (agent 0.7.0, Android 9+) |
+| Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Bluetooth**, **Bluetooth sharing** (agent 0.7.0, Android 8.0+), **Mobile network settings**, **Data roaming**, **Airplane mode** (Android 9+), **Tethering and hotspot**, **Outgoing calls**, **SMS**, **Network reset** (agent 0.7.0), **Location services** (agent 0.5.0, Android 11 or later), **Location reporting**, **Connectivity** (agent 0.4.0), **Private DNS** (agent 0.7.0, Android 10+) |
+| Security | **Camera**, **Accounts** (agent 0.7.0), **Install unknown apps** (agent 0.7.0), **App uninstalls** (agent 0.7.0), **USB storage**, **USB data signaling** (agent 0.7.0, Android 12+), **USB debugging** (agent 0.7.0), **Device lock screen** (agent 0.7.0), **Passcode complexity** (agent 0.7.0, Android 12+), **Auto-lock timeout** (agent 0.7.0), **Screenshots**, **Factory reset**, **Safe Mode**, **Date and time settings** (agent 0.7.0, Android 9+), **Automatic time** (agent 0.7.0), **Time zone** (agent 0.7.0, Android 9+), **Screen timeout** (agent 0.7.0, Android 9+), **Keep screen on while plugged in** (agent 0.7.0), **Adaptive brightness** (agent 0.7.0, Android 9+), **Screen brightness** (agent 0.7.0, Android 9+) |
 
 ### Lift a block
 
@@ -57,6 +57,8 @@ The exceptions:
 | **Bluetooth**, **Bluetooth sharing**, **Mobile network settings**, **Data roaming**, **Airplane mode**, **Tethering and hotspot**, **Outgoing calls**, **SMS**, **Network reset**, **USB storage**, **Wi-Fi settings**, **Screenshots**, **Factory reset**, **Install unknown apps**, **App uninstalls**, **USB data signaling**, **Device lock screen**, **Date and time settings** (agent 0.7.0 or later) | Lifts an MDMesh block. On a device in kiosk, the Factory reset and Install unknown apps blocks stay until kiosk ends. |
 | **Accounts** (agent 0.7.0 or later) | Lifts a block the configuration set on adding and removing accounts. Block stops people adding accounts; an app that manages its own accounts can still add them itself. |
 | **USB debugging** (agent 0.7.0 or later) | Lifts an MDMesh block and turns USB and wireless debugging off (devices never managed by this setting are untouched). |
+| **Passcode complexity** and **Auto-lock timeout** (agent 0.7.0 or later) | Resets required passcode complexity to **None** (Android 12+) and removes the auto-lock timeout limit (`0`). |
+| **Private DNS** (agent 0.7.0 or later) | Lifts any Private DNS settings lock and resets Private DNS to **Automatic** (opportunistic). |
 | **Keep screen on while plugged in** (agent 0.7.0 or later) | Turns stay-awake off if this configuration enabled it. |
 | **Automatic time**, **Time zone**, **Screen timeout**, **Adaptive brightness**, **Screen brightness** (agent 0.7.0 or later) | Stops managing the setting without changing or resetting the device's current value. |
 | **Safe Mode** (agent 0.3.7 or later) | Blocks Safe Mode on a configuration with kiosk on and on any device in kiosk, and otherwise allows it, lifting an earlier block. |
@@ -115,6 +117,33 @@ From agent 0.7.0, the **Security** section includes **Date and time** and **Disp
 - **Adaptive brightness** and **Screen brightness** (Android 9+): toggles automatic brightness and sets manual
   brightness from `0%` to `100%` (mapped to Android's `0`–`255` scale). Turn **Adaptive brightness** Off when enforcing
   a fixed brightness level.
+
+### Passcode complexity and auto-lock
+
+These Device Owner settings (agent 0.7.0 or later) sit under **Security and restrictions → Passcode and auto-lock**:
+
+- **Passcode complexity** (Android 12 / API 31 or later): sets the minimum screen-lock complexity (`None`, `Low`,
+  `Medium`, or `High`) via `setRequiredPasswordComplexity`. On Android 7–11, MDMesh still applies **Auto-lock
+  timeout** first and reports **Not supported** for the section when **Passcode complexity** is configured. MDMesh
+  rejects requiring `Low`, `Medium`, or `High` complexity when **Device lock screen** is set to **Block**.
+- **Auto-lock timeout (seconds)** (Android 7 / API 24 or later): sets the maximum idle time before the screen locks
+  (`15` to `86,400` seconds; leave blank or `0` for no limit).
+- **Passcode compliance telemetry**: devices report `passwordCompliant` (`isActivePasswordSufficient`) on check-in;
+  the device detail **Security** tab displays **Meets policy** or **Does not meet policy**.
+
+### Private DNS
+
+**Private DNS** (Device Owner only, agent 0.7.0 or later, Android 10 / API 29 or later) sits under **Network → Private
+DNS** and configures system-wide DNS-over-TLS:
+
+- **Automatic**: enables opportunistic DNS-over-TLS (`setGlobalPrivateDnsModeOpportunistic`).
+- **Custom hostname**: enforces strict DNS-over-TLS to one fully qualified domain name (for example `dns.quad9.net`;
+  schemes, ports, whitespace, and IP literals are rejected). If the resolver cannot be reached when config applies
+  (`PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING`), the agent reports **Deferred** instead of **Failed** and retries
+  automatically every 30 minutes while connected until it applies.
+- **Lock Private DNS settings**: holds `DISALLOW_CONFIG_PRIVATE_DNS` so users cannot change or turn off Private DNS
+  in Android Settings.
+- **Not managed**: clears `DISALLOW_CONFIG_PRIVATE_DNS` (if held) and resets Private DNS to **Automatic**.
 
 ### Location reporting and Connectivity
 

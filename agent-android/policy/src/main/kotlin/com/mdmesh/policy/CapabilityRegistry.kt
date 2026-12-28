@@ -1,6 +1,7 @@
 package com.mdmesh.policy
 
 import android.util.Log
+import java.util.concurrent.ConcurrentHashMap
 import com.mdmesh.policy.camera.CameraPolicy
 import com.mdmesh.policy.camera.CameraPolicyFactory
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
@@ -14,6 +15,10 @@ import com.mdmesh.policy.location.LocationServicesPolicy
 import com.mdmesh.policy.location.LocationServicesPolicyFactory
 import com.mdmesh.policy.organization.DpmOrganizationControl
 import com.mdmesh.policy.organization.OrganizationControl
+import com.mdmesh.policy.password.DpmPasswordPolicyControl
+import com.mdmesh.policy.password.PasswordPolicyControl
+import com.mdmesh.policy.privatedns.DpmPrivateDnsControl
+import com.mdmesh.policy.privatedns.PrivateDnsControl
 import com.mdmesh.policy.safeboot.SafeBootPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicyFactory
 import com.mdmesh.policy.screenshots.ScreenshotsPolicy
@@ -87,15 +92,13 @@ class CapabilityRegistry(
     private val usbDataSignalingControl: UsbDataSignalingControl = DpmUsbDataSignalingControl(handle),
     /** Platform surface for `keyguard`; null leaves that key unadvertised. */
     private val keyguardControl: KeyguardControl? = null,
+    /** Screen-lock password policy surface (`config.apply.passwordPolicy`). */
+    private val passwordPolicy: PasswordPolicyControl = DpmPasswordPolicyControl(handle),
+    /** Global Private DNS policy surface (`config.apply.privateDns`). */
+    private val privateDns: PrivateDnsControl = DpmPrivateDnsControl(handle, restrictions),
 ) {
-    @Volatile
-    private var systemUpdateSupportedOnce = false
-
-    @Volatile
-    private var organizationSupportedOnce = false
-
-    @Volatile
-    private var systemSettingsSupportedOnce = false
+    /** Capability keys that probed supported at least once, so transient probe errors stay advertised. */
+    private val stickySupported = ConcurrentHashMap.newKeySet<String>()
 
     /** Probe errors, logged once per key and error class per interval, plus the recovery. */
     private val probeLog = ProbeErrorLog { message, error ->
@@ -171,57 +174,46 @@ class CapabilityRegistry(
      */
     fun supportedPolicyKeys(): List<String> = buildList {
         addAll(togglePolicies().advertisedKeys)
-        if (isSystemUpdateSupported()) {
+        if (probeStickySupport(SystemUpdateControl.CAPABILITY_KEY, systemUpdate::isSupported)) {
             add(SystemUpdateControl.CAPABILITY_KEY)
         }
-        if (isSystemSettingsSupported()) {
+        if (probeStickySupport(SystemSettingsControl.CAPABILITY_KEY, systemSettings::isSupported)) {
             add(SystemSettingsControl.CAPABILITY_KEY)
+        }
+        if (probeStickySupport(PasswordPolicyControl.CAPABILITY_KEY, passwordPolicy::isSupported)) {
+            add(PasswordPolicyControl.CAPABILITY_KEY)
         }
     }
 
-    private fun isSystemUpdateSupported(): Boolean = runCatching { systemUpdate.isSupported() }.fold(
-        onSuccess = { supported ->
-            probeLog.recovered(SystemUpdateControl.CAPABILITY_KEY)
-            if (supported) systemUpdateSupportedOnce = true
-            supported
-        },
-        onFailure = { error ->
-            probeLog.failed(SystemUpdateControl.CAPABILITY_KEY, error)
-            systemUpdateSupportedOnce
-        },
-    )
-
-    private fun isSystemSettingsSupported(): Boolean = runCatching { systemSettings.isSupported() }.fold(
-        onSuccess = { supported ->
-            probeLog.recovered(SystemSettingsControl.CAPABILITY_KEY)
-            if (supported) systemSettingsSupportedOnce = true
-            supported
-        },
-        onFailure = { error ->
-            probeLog.failed(SystemSettingsControl.CAPABILITY_KEY, error)
-            systemSettingsSupportedOnce
-        },
-    )
+    /**
+     * Network policy capability keys supported on this device, emitted in `capabilities.network` and flattened
+     * server-side to `network.<key>` (see `proto/registry.md` § network).
+     */
+    fun supportedNetworkKeys(): List<String> = buildList {
+        if (probeStickySupport(PrivateDnsControl.CAPABILITY_KEY, privateDns::isSupported)) {
+            add(PrivateDnsControl.CAPABILITY_KEY)
+        }
+    }
 
     /**
      * Dynamically probed `capabilities.device` keys (flattened to `device.<key>` by the server).
      * Each entry corresponds to a row in `proto/registry.md` § device.
      */
     fun supportedDeviceKeys(): List<String> = buildList {
-        if (isOrganizationSupported()) {
+        if (probeStickySupport(OrganizationControl.CAPABILITY_KEY, organization::isSupported)) {
             add(OrganizationControl.CAPABILITY_KEY)
         }
     }
 
-    private fun isOrganizationSupported(): Boolean = runCatching { organization.isSupported() }.fold(
+    private fun probeStickySupport(key: String, probe: () -> Boolean): Boolean = runCatching(probe).fold(
         onSuccess = { supported ->
-            probeLog.recovered(OrganizationControl.CAPABILITY_KEY)
-            if (supported) organizationSupportedOnce = true
+            probeLog.recovered(key)
+            if (supported) stickySupported.add(key)
             supported
         },
         onFailure = { error ->
-            probeLog.failed(OrganizationControl.CAPABILITY_KEY, error)
-            organizationSupportedOnce
+            probeLog.failed(key, error)
+            stickySupported.contains(key)
         },
     )
 

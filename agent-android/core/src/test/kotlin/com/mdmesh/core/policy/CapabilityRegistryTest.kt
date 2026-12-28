@@ -12,6 +12,8 @@ import com.mdmesh.policy.keyguard.KeyguardControl
 import com.mdmesh.policy.keyguard.KeyguardPolicy
 import com.mdmesh.policy.organization.OrganizationControl
 import com.mdmesh.policy.organization.OrganizationField
+import com.mdmesh.policy.password.PasswordPolicyControl
+import com.mdmesh.policy.privatedns.PrivateDnsControl
 import com.mdmesh.policy.uninstallapps.UninstallAppsPolicy
 import com.mdmesh.policy.unknownsources.InstallUnknownSourcesPolicy
 import com.mdmesh.policy.usbdata.UsbDataSignalingControl
@@ -22,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -36,9 +39,14 @@ class CapabilityRegistryTest {
         usbDataHalSupported: Boolean = true,
     ): CapabilityRegistry {
         val app = ApplicationProvider.getApplicationContext<Application>()
+        val dpm = app.getSystemService(DevicePolicyManager::class.java)
+        val admin = ComponentName(app.packageName, "com.mdmesh.agent.admin.AdminReceiver")
+        if (deviceOwner) {
+            shadowOf(dpm).setDeviceOwner(admin)
+        }
         val handle = DpmHandle(
-            dpm = app.getSystemService(DevicePolicyManager::class.java),
-            admin = ComponentName(app.packageName, "com.mdmesh.agent.admin.AdminReceiver"),
+            dpm = dpm,
+            admin = admin,
             users = app.getSystemService(UserManager::class.java),
         )
         val usbDataControl = object : UsbDataSignalingControl {
@@ -94,20 +102,26 @@ class CapabilityRegistryTest {
     @Test
     @Config(sdk = [28])
     fun `API 28 advertises floor lockdown keys and omits usbDataSignaling`() {
-        val keys = registry().supportedPolicyKeys().toSet()
+        val reg = registry()
+        val keys = reg.supportedPolicyKeys().toSet()
         for (key in LOCKDOWN_FLOOR_KEYS) {
             assertTrue("expected $key at API 28", key in keys)
         }
+        assertTrue("password policy works on API 24+", PasswordPolicyControl.CAPABILITY_KEY in keys)
         assertFalse("usbDataSignaling requires API 31", UsbDataSignalingPolicy.CAPABILITY_KEY in keys)
+        assertFalse("privateDns requires API 29", PrivateDnsControl.CAPABILITY_KEY in reg.supportedNetworkKeys())
     }
 
     @Test
     @Config(sdk = [29])
-    fun `API 29 advertises floor lockdown keys and omits usbDataSignaling`() {
-        val keys = registry().supportedPolicyKeys().toSet()
+    fun `API 29 advertises floor lockdown keys and privateDns and omits usbDataSignaling`() {
+        val reg = registry()
+        val keys = reg.supportedPolicyKeys().toSet()
         for (key in LOCKDOWN_FLOOR_KEYS) {
             assertTrue("expected $key at API 29", key in keys)
         }
+        assertTrue("password policy works on API 24+", PasswordPolicyControl.CAPABILITY_KEY in keys)
+        assertTrue("privateDns is supported at API 29+", PrivateDnsControl.CAPABILITY_KEY in reg.supportedNetworkKeys())
         assertFalse("usbDataSignaling requires API 31", UsbDataSignalingPolicy.CAPABILITY_KEY in keys)
     }
 
@@ -138,10 +152,14 @@ class CapabilityRegistryTest {
     @Test
     @Config(sdk = [35])
     fun `non Device Owner advertises none of the cellular or lockdown keys`() {
-        val keys = registry(deviceOwner = false).supportedPolicyKeys().toSet()
-        for (key in ALL_8_KEYS + LOCKDOWN_FLOOR_KEYS + UsbDataSignalingPolicy.CAPABILITY_KEY) {
+        val reg = registry(deviceOwner = false)
+        val keys = reg.supportedPolicyKeys().toSet()
+        for (key in ALL_8_KEYS + LOCKDOWN_FLOOR_KEYS + UsbDataSignalingPolicy.CAPABILITY_KEY +
+            PasswordPolicyControl.CAPABILITY_KEY
+        ) {
             assertFalse("$key requires Device Owner", key in keys)
         }
+        assertFalse("privateDns requires Device Owner", PrivateDnsControl.CAPABILITY_KEY in reg.supportedNetworkKeys())
     }
 
     @Test

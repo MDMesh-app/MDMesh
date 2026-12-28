@@ -169,6 +169,32 @@ describe('apiErrorText', () => {
     expect(apiErrorText(refused('error.policies.system.keepScreenOn.invalid'))).toBe(
       'Keep screen on while plugged in must be on or off.',
     );
+    expect(apiErrorText(refused('error.policies.passwordPolicy.invalid'))).toBe('Password policy is not valid.');
+    expect(apiErrorText(refused('error.policies.passwordPolicy.complexity.invalid'))).toBe(
+      'Choose None, Low, Medium, or High for required passcode complexity.',
+    );
+    expect(apiErrorText(refused('error.policies.passwordPolicy.maxTimeToLockSec.invalid'))).toBe(
+      'Auto-lock timeout must be 0 (no limit) or between 15 and 86,400 seconds.',
+    );
+    expect(apiErrorText(refused('error.policies.passwordPolicy.conflictWithKeyguard'))).toBe(
+      'Passcode complexity cannot be required while the device lock screen is blocked.',
+    );
+    expect(apiErrorText(refused('error.policies.privateDns.invalid'))).toBe('Private DNS policy is not valid.');
+    expect(apiErrorText(refused('error.policies.privateDns.mode.invalid'))).toBe(
+      'Choose Automatic or Custom hostname for Private DNS.',
+    );
+    expect(apiErrorText(refused('error.policies.privateDns.host.required'))).toBe(
+      'Enter a DNS-over-TLS hostname when Private DNS uses a custom hostname.',
+    );
+    expect(apiErrorText(refused('error.policies.privateDns.host.forbidden'))).toBe(
+      'A Private DNS hostname can only be set when Private DNS uses a custom hostname.',
+    );
+    expect(apiErrorText(refused('error.policies.privateDns.host.invalid'))).toBe(
+      'Enter a valid DNS hostname (for example, dns.quad9.net), without a scheme, port, or IP address.',
+    );
+    expect(apiErrorText(refused('error.policies.privateDns.lock.invalid'))).toBe(
+      'Private DNS lock must be true or false.',
+    );
     expect(apiErrorText(refused('error.rollout.versionCode.invalid'))).toBe(
       'Version code must be a positive integer.',
     );

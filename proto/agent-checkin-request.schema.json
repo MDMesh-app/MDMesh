@@ -25,7 +25,8 @@
           "additionalProperties": true,
           "properties": {
             "pendingSystemUpdateAt": { "type": ["integer", "null"], "description": "1.14 (API 26+, Device Owner): epoch ms when a pending OS system update was first received by the device, or null when none is pending." },
-            "pendingSystemUpdateSecurityPatch": { "type": ["boolean", "null"], "description": "1.14 (API 26+, Device Owner): true if the pending OS update is a security patch, false if not, null if unknown or no update is pending." }
+            "pendingSystemUpdateSecurityPatch": { "type": ["boolean", "null"], "description": "1.14 (API 26+, Device Owner): true if the pending OS update is a security patch, false if not, null if unknown or no update is pending." },
+            "passwordCompliant": { "type": ["boolean", "null"], "description": "1.14 (API 24+, Device Owner): DevicePolicyManager.isActivePasswordSufficient(), or null when unavailable or not Device Owner." }
           }
         }
       }

@@ -72,7 +72,11 @@ public final class ConfigSections {
             new Section<>(DesiredConfigBuilder.KEY_ORGANIZATION, DesiredConfigBuilder.ORGANIZATION_CAPABILITY,
                     DesiredConfig::getOrganization, DesiredConfig::setOrganization),
             new Section<>(DesiredConfigBuilder.KEY_SYSTEM, DesiredConfigBuilder.SYSTEM_SETTINGS_CAPABILITY,
-                    DesiredConfig::getSystem, DesiredConfig::setSystem)));
+                    DesiredConfig::getSystem, DesiredConfig::setSystem),
+            new Section<>(DesiredConfigBuilder.KEY_PASSWORD_POLICY, DesiredConfigBuilder.PASSWORD_POLICY_CAPABILITY,
+                    DesiredConfig::getPasswordPolicy, DesiredConfig::setPasswordPolicy),
+            new Section<>(DesiredConfigBuilder.KEY_PRIVATE_DNS, DesiredConfigBuilder.PRIVATE_DNS_CAPABILITY,
+                    DesiredConfig::getPrivateDns, DesiredConfig::setPrivateDns)));
 
     private ConfigSections() {}
 

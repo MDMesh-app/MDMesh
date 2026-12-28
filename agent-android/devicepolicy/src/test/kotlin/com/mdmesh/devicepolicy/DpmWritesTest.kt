@@ -221,6 +221,72 @@ class DpmWritesTest {
             if (throwOnKeyguard) throw SecurityException("not device owner")
             return !refuseKeyguard
         }
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setRequiredPasswordComplexity(complexity: Int) {
+            record("passwordComplexity:$complexity")
+            passwordComplexity = complexity
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun getRequiredPasswordComplexity(): Int {
+            check(!failReads) { "read failed" }
+            return passwordComplexity
+        }
+
+        @Implementation
+        override fun setMaximumTimeToLock(admin: ComponentName?, timeMs: Long) {
+            record("maxTimeToLock:$timeMs")
+            maxTimeToLockMs = timeMs
+        }
+
+        @Implementation
+        override fun getMaximumTimeToLock(admin: ComponentName?): Long {
+            check(!failReads) { "read failed" }
+            return maxTimeToLockMs
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setGlobalPrivateDnsModeOpportunistic(
+            @Suppress("UNUSED_PARAMETER") admin: ComponentName?,
+        ): Int {
+            record("privateDns:opportunistic")
+            if (nextPrivateDnsStatus == DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) {
+                privateDnsMode = DevicePolicyManager.PRIVATE_DNS_MODE_OPPORTUNISTIC
+                privateDnsHost = null
+            }
+            return nextPrivateDnsStatus
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setGlobalPrivateDnsModeSpecifiedHost(
+            @Suppress("UNUSED_PARAMETER") admin: ComponentName?,
+            host: String,
+        ): Int {
+            record("privateDns:host:$host")
+            if (nextPrivateDnsStatus == DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) {
+                privateDnsMode = DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME
+                privateDnsHost = host
+            }
+            return nextPrivateDnsStatus
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun getGlobalPrivateDnsMode(@Suppress("UNUSED_PARAMETER") admin: ComponentName?): Int {
+            check(!failReads) { "read failed" }
+            return privateDnsMode
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun getGlobalPrivateDnsHost(@Suppress("UNUSED_PARAMETER") admin: ComponentName?): String? {
+            check(!failReads) { "read failed" }
+            return privateDnsHost
+        }
 
         @Implementation
         @Suppress("ProtectedMemberInFinalClass")
@@ -282,6 +348,11 @@ class DpmWritesTest {
             var throwOnUsbData = false
             var refuseKeyguard = false
             var throwOnKeyguard = false
+            var passwordComplexity = DevicePolicyManager.PASSWORD_COMPLEXITY_NONE
+            var maxTimeToLockMs = 0L
+            var privateDnsMode = DevicePolicyManager.PRIVATE_DNS_MODE_UNKNOWN
+            var privateDnsHost: String? = null
+            var nextPrivateDnsStatus = DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
             var throwOnSystemSetting = false
             var refuseTimeZone = false
             var throwOnTimeZone = false
@@ -320,6 +391,11 @@ class DpmWritesTest {
         Recording.throwOnUsbData = false
         Recording.refuseKeyguard = false
         Recording.throwOnKeyguard = false
+        Recording.passwordComplexity = DevicePolicyManager.PASSWORD_COMPLEXITY_NONE
+        Recording.maxTimeToLockMs = 0L
+        Recording.privateDnsMode = DevicePolicyManager.PRIVATE_DNS_MODE_UNKNOWN
+        Recording.privateDnsHost = null
+        Recording.nextPrivateDnsStatus = DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
         Recording.throwOnSystemSetting = false
         Recording.refuseTimeZone = false
         Recording.throwOnTimeZone = false
@@ -510,6 +586,48 @@ class DpmWritesTest {
         )
         Recording.throwOnKeyguard = true
         assertTrue(runCatching { gate.keyguardDisabled(false) }.exceptionOrNull() is SecurityException)
+    }
+
+    @Test fun `passwordComplexity and maxTimeToLock skip redundant writes on verified levels`() {
+        val gate = gate(setOf(SDK))
+        gate.requiredPasswordComplexity(DevicePolicyManager.PASSWORD_COMPLEXITY_MEDIUM)
+        gate.requiredPasswordComplexity(DevicePolicyManager.PASSWORD_COMPLEXITY_MEDIUM)
+        gate.maximumTimeToLock(120_000L)
+        gate.maximumTimeToLock(120_000L)
+        assertEquals(
+            listOf(
+                "passwordComplexity:${DevicePolicyManager.PASSWORD_COMPLEXITY_MEDIUM}",
+                "maxTimeToLock:120000",
+            ),
+            Recording.writes,
+        )
+    }
+
+    @Test fun `globalPrivateDns skips redundant writes and propagates host_not_serving status`() {
+        val gate = gate(setOf(SDK))
+        assertEquals(DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR, gate.globalPrivateDnsModeOpportunistic())
+        assertEquals(DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR, gate.globalPrivateDnsModeOpportunistic())
+        assertEquals(
+            DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR,
+            gate.globalPrivateDnsModeSpecifiedHost("dns.quad9.net"),
+        )
+        assertEquals(
+            DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR,
+            gate.globalPrivateDnsModeSpecifiedHost("dns.quad9.net"),
+        )
+        Recording.nextPrivateDnsStatus = DevicePolicyManager.PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING
+        assertEquals(
+            DevicePolicyManager.PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING,
+            gate.globalPrivateDnsModeSpecifiedHost("dns.unreachable.example"),
+        )
+        assertEquals(
+            listOf(
+                "privateDns:opportunistic",
+                "privateDns:host:dns.quad9.net",
+                "privateDns:host:dns.unreachable.example",
+            ),
+            Recording.writes,
+        )
     }
 
     @Test fun `systemSetting and timeZone write directly and propagate errors`() {

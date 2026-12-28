@@ -410,4 +410,136 @@ public class ConfigReconcilerPermissionCapabilityTest {
                 Fakes.noExtensionPoints());
         assertEquals(ConfigReconciler.Retry.IN_SYNC, capableReconciler.retryNow(device(), 1000L));
     }
+
+    @Test
+    public void passwordPolicyWithheldThroughAllSectionsReportsUnsupportedAndSectionsUnsupportedRetry() {
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode policies = mapper.createObjectNode();
+        policies.putObject("passwordPolicy")
+                .put("complexity", "medium")
+                .put("maxTimeToLockSec", 120);
+
+        Configuration configuration = new Configuration();
+        configuration.setId(7);
+        configuration.setCustomerId(1);
+        configuration.setPolicies(policies);
+        Application app = new Application();
+        app.setId(4);
+        app.setPkg("org.example.camera");
+        app.setAction(DesiredConfigBuilder.ACTION_INSTALL);
+
+        ConfigReconciler probe = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
+                null, Fakes.noExtensionPoints());
+
+        DesiredConfig full = probe.statusDocument(device());
+        assertEquals("medium", full.getPasswordPolicy().getComplexity());
+
+        DesiredConfig sentToOld = probe.currentDocument(device(), OLD_AGENT);
+        assertNull("agents lacking policy.password must not receive passwordPolicy", sentToOld.getPasswordPolicy());
+        assertNotEquals(full.getRevision(), sentToOld.getRevision());
+
+        String appliedWithoutPassword = sentToOld.getRevision();
+        List<String> unsupported = ConfigReconciler.unsupportedSections(full, OLD_AGENT, appliedWithoutPassword);
+        assertEquals(Collections.singletonList("passwordPolicy"), unsupported);
+
+        String currentStatusRev = probe.currentRevision(device(), OLD_AGENT);
+        assertEquals(full.getRevision(), currentStatusRev);
+        assertEquals(
+                ConfigSyncState.State.SECTIONS_UNSUPPORTED,
+                ConfigSyncState.classify(
+                        7, false, true, unsupported, currentStatusRev,
+                        appliedWithoutPassword, "done", null, false));
+
+        ConfigReconciler oldReconciler = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
+                deviceThatApplied("{\"device\":[\"configApply\"]}", appliedWithoutPassword),
+                Fakes.noExtensionPoints());
+        assertEquals(ConfigReconciler.Retry.SECTIONS_UNSUPPORTED, oldReconciler.retryNow(device(), 1000L));
+
+        Set<String> capableTokens = new java.util.HashSet<String>(Arrays.asList(
+                DesiredConfigBuilder.CAPABILITY,
+                DesiredConfigBuilder.APP_PERMISSIONS_CAPABILITY,
+                DesiredConfigBuilder.PASSWORD_POLICY_CAPABILITY));
+        DesiredConfig sentToCapable = probe.currentDocument(device(), capableTokens);
+        assertEquals("medium", sentToCapable.getPasswordPolicy().getComplexity());
+        assertEquals(full.getRevision(), sentToCapable.getRevision());
+        assertEquals(Collections.<String>emptyList(),
+                ConfigReconciler.unsupportedSections(full, capableTokens, full.getRevision()));
+
+        ConfigReconciler capableReconciler = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
+                deviceThatApplied(
+                        "{\"device\":[\"configApply\"],\"appManagement\":[\"runtimePermissions\"],\"policy\":[\"password\"]}",
+                        full.getRevision()),
+                Fakes.noExtensionPoints());
+        assertEquals(ConfigReconciler.Retry.IN_SYNC, capableReconciler.retryNow(device(), 1000L));
+    }
+
+    @Test
+    public void privateDnsWithheldThroughAllSectionsReportsUnsupportedAndSectionsUnsupportedRetry() {
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode policies = mapper.createObjectNode();
+        policies.putObject("privateDns")
+                .put("mode", "hostname")
+                .put("host", "dns.quad9.net")
+                .put("lock", true);
+
+        Configuration configuration = new Configuration();
+        configuration.setId(7);
+        configuration.setCustomerId(1);
+        configuration.setPolicies(policies);
+        Application app = new Application();
+        app.setId(4);
+        app.setPkg("org.example.camera");
+        app.setAction(DesiredConfigBuilder.ACTION_INSTALL);
+
+        ConfigReconciler probe = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
+                null, Fakes.noExtensionPoints());
+
+        DesiredConfig full = probe.statusDocument(device());
+        assertEquals("hostname", full.getPrivateDns().getMode());
+        assertEquals("dns.quad9.net", full.getPrivateDns().getHost());
+
+        DesiredConfig sentToOld = probe.currentDocument(device(), OLD_AGENT);
+        assertNull("agents lacking network.privateDns must not receive privateDns", sentToOld.getPrivateDns());
+        assertNotEquals(full.getRevision(), sentToOld.getRevision());
+
+        String appliedWithoutPrivateDns = sentToOld.getRevision();
+        List<String> unsupported = ConfigReconciler.unsupportedSections(full, OLD_AGENT, appliedWithoutPrivateDns);
+        assertEquals(Collections.singletonList("privateDns"), unsupported);
+
+        String currentStatusRev = probe.currentRevision(device(), OLD_AGENT);
+        assertEquals(full.getRevision(), currentStatusRev);
+        assertEquals(
+                ConfigSyncState.State.SECTIONS_UNSUPPORTED,
+                ConfigSyncState.classify(
+                        7, false, true, unsupported, currentStatusRev,
+                        appliedWithoutPrivateDns, "done", null, false));
+
+        ConfigReconciler oldReconciler = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
+                deviceThatApplied("{\"device\":[\"configApply\"]}", appliedWithoutPrivateDns),
+                Fakes.noExtensionPoints());
+        assertEquals(ConfigReconciler.Retry.SECTIONS_UNSUPPORTED, oldReconciler.retryNow(device(), 1000L));
+
+        Set<String> capableTokens = new java.util.HashSet<String>(Arrays.asList(
+                DesiredConfigBuilder.CAPABILITY,
+                DesiredConfigBuilder.APP_PERMISSIONS_CAPABILITY,
+                DesiredConfigBuilder.PRIVATE_DNS_CAPABILITY));
+        DesiredConfig sentToCapable = probe.currentDocument(device(), capableTokens);
+        assertEquals("hostname", sentToCapable.getPrivateDns().getMode());
+        assertEquals(full.getRevision(), sentToCapable.getRevision());
+        assertEquals(Collections.<String>emptyList(),
+                ConfigReconciler.unsupportedSections(full, capableTokens, full.getRevision()));
+
+        ConfigReconciler capableReconciler = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
+                deviceThatApplied(
+                        "{\"device\":[\"configApply\"],\"appManagement\":[\"runtimePermissions\"],\"network\":[\"privateDns\"]}",
+                        full.getRevision()),
+                Fakes.noExtensionPoints());
+        assertEquals(ConfigReconciler.Retry.IN_SYNC, capableReconciler.retryNow(device(), 1000L));
+    }
 }

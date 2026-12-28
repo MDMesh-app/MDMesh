@@ -47,6 +47,11 @@ data class DeviceInfo(
 data class Capabilities(
     /** Policy capability keys this device supports, e.g. `wifi`, `kioskLockTask`. */
     val policy: List<String> = emptyList(),
+    /**
+     * Network policy capability keys this device supports, e.g. `privateDns`.
+     * Flattened server-side to `network.<key>`.
+     */
+    val network: List<String> = emptyList(),
     /** App-management keys, e.g. `silentInstall`, `splitApk`. */
     val appManagement: List<String> = emptyList(),
     /** Device-action keys this agent supports, e.g. `lock`, `wipe`. Flattened server-side to `device.<key>`. */

@@ -18,6 +18,8 @@ const outcomeMessages = defineMessages<{
   systemAutoBrightnessLabel: NoMessageValues;
   systemBrightnessLabel: NoMessageValues;
   systemKeepScreenOnLabel: NoMessageValues;
+  passwordPolicyLabel: NoMessageValues;
+  privateDnsLabel: NoMessageValues;
   deviceOwnerRequired: NoMessageValues;
   usbDebuggingAgent: NoMessageValues;
   organizationAgent: NoMessageValues;
@@ -25,6 +27,9 @@ const outcomeMessages = defineMessages<{
   agent070Required: NoMessageValues;
   usbDataSignalingHalOrAgent: NoMessageValues;
   usbDataSignalingApi: { sdk: number };
+  passwordPolicyApi: { sdk: number };
+  privateDnsApi: { sdk: number };
+  privateDnsHostNotServing: NoMessageValues;
   systemUpdateFreezeAndroid9: { sdkInt: number };
   systemUpdateAgent: NoMessageValues;
   systemSettingsAgent: NoMessageValues;
@@ -54,6 +59,8 @@ const outcomeMessages = defineMessages<{
   systemAutoBrightnessLabel: { id: 'configOutcomes.system.autoBrightness', defaultMessage: 'Adaptive brightness' },
   systemBrightnessLabel: { id: 'configOutcomes.system.brightness', defaultMessage: 'Screen brightness' },
   systemKeepScreenOnLabel: { id: 'configOutcomes.system.keepScreenOn', defaultMessage: 'Keep screen on' },
+  passwordPolicyLabel: { id: 'configOutcomes.passwordPolicy', defaultMessage: 'Password policy' },
+  privateDnsLabel: { id: 'configOutcomes.privateDns', defaultMessage: 'Private DNS' },
   deviceOwnerRequired: {
     id: 'device.config.unsupported.deviceOwnerRequired',
     defaultMessage: 'Requires Device Owner mode.',
@@ -81,6 +88,18 @@ const outcomeMessages = defineMessages<{
   usbDataSignalingApi: {
     id: 'device.config.unsupported.usbDataSignalingApi',
     defaultMessage: 'Requires Android 12 or later (this device is API {sdk}).',
+  },
+  passwordPolicyApi: {
+    id: 'device.config.unsupported.passwordPolicyApi',
+    defaultMessage: 'Passcode complexity requires Android 12 or later (this device is API {sdk}).',
+  },
+  privateDnsApi: {
+    id: 'device.config.unsupported.privateDnsApi',
+    defaultMessage: 'Requires Android 10 or later (this device is API {sdk}).',
+  },
+  privateDnsHostNotServing: {
+    id: 'device.config.deferred.privateDnsHostNotServing',
+    defaultMessage: 'DNS-over-TLS host could not be reached. The agent retries automatically every 30 minutes.',
   },
   systemUpdateFreezeAndroid9: {
     id: 'configOutcomes.unsupported.systemUpdateFreezeAndroid9',
@@ -169,6 +188,8 @@ export function outcomeKeyLabel(key: string): string {
   if (k === 'system.autoBrightness') return defaultIntl.formatMessage(outcomeMessages.systemAutoBrightnessLabel);
   if (k === 'system.brightness') return defaultIntl.formatMessage(outcomeMessages.systemBrightnessLabel);
   if (k === 'system.keepScreenOn') return defaultIntl.formatMessage(outcomeMessages.systemKeepScreenOnLabel);
+  if (k === 'passwordPolicy') return defaultIntl.formatMessage(outcomeMessages.passwordPolicyLabel);
+  if (k === 'privateDns') return defaultIntl.formatMessage(outcomeMessages.privateDnsLabel);
   const plugin = key.startsWith('policies.') ? PLUGIN_KEY.exec(k) : null;
   if (plugin) return `${plugin[1]}: ${words(plugin[2])}`;
   return FIELD_LABEL.get(k) ?? key;
@@ -245,6 +266,20 @@ export function unsupportedOutcomeReason(
     }
     return fmt.formatMessage(outcomeMessages.usbDataSignalingHalOrAgent);
   }
+  if (key === 'passwordPolicy') {
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
+    if (context.androidSdkInt != null && context.androidSdkInt < 31) {
+      return fmt.formatMessage(outcomeMessages.passwordPolicyApi, { sdk: context.androidSdkInt });
+    }
+    return fmt.formatMessage(outcomeMessages.agent070Required);
+  }
+  if (key === 'privateDns') {
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
+    if (context.androidSdkInt != null && context.androidSdkInt < 29) {
+      return fmt.formatMessage(outcomeMessages.privateDnsApi, { sdk: context.androidSdkInt });
+    }
+    return fmt.formatMessage(outcomeMessages.agent070Required);
+  }
   if (
     key === 'policies.installUnknownSources' ||
     key === 'policies.uninstallApps' ||
@@ -277,6 +312,9 @@ export function deferredOutcomeReason(
   }
   if (key === 'policies.uninstallApps' && reason && /uninstall/i.test(reason)) {
     return fmt.formatMessage(outcomeMessages.uninstallAppsInProgress);
+  }
+  if (key === 'privateDns' && reason && /host_not_serving/i.test(reason)) {
+    return fmt.formatMessage(outcomeMessages.privateDnsHostNotServing);
   }
   return reason;
 }

@@ -26,7 +26,8 @@ const order = () =>
   main()
     .getAllByRole('link', { name: NAMES })
     .map((a) => NAMES.exec(a.textContent ?? '')?.[0]);
-const filterButton = () => main().getByRole('button', { name: /^Filter/ });
+const filterButton = () =>
+  within(document.querySelector('.v2-devices-toolbar') as HTMLElement).getByRole('button', { name: /^Filter/ });
 
 function stubFleet({
   latestApk = '0.7.0',
@@ -164,11 +165,11 @@ describe('DevicesPage agent version column, filter, and sort', () => {
     await main().findByText('Bravo', {}, LOAD);
     await settled();
 
-    // Dropdown lists versions in descending semver order (0.10.0 > 0.9.0 > 0.7.0 > 0.7.0-rc.1 > 0.6.10 > 0.6.5 > 0.5.0).
+    // 2-step Filter popover lists versions in descending semver order (0.10.0 > 0.9.0 > 0.7.0 > 0.7.0-rc.1 > 0.6.10 > 0.6.5 > 0.5.0).
     fireEvent.click(filterButton());
-    const select = screen.getByRole('combobox', { name: 'Agent version' });
-    fireEvent.click(select);
-    const optionTexts = screen.getAllByRole('option').map((o) => o.textContent);
+    fireEvent.click(screen.getByRole('button', { name: /Agent version/ }));
+    const listbox = screen.getByRole('listbox', { name: 'Agent version' });
+    const optionTexts = within(listbox).getAllByRole('option').map((o) => o.textContent);
     expect(optionTexts).toEqual([
       'All versions',
       '0.10.0',
@@ -181,11 +182,12 @@ describe('DevicesPage agent version column, filter, and sort', () => {
       'Not reported',
     ]);
     // Select 0.6.5 from the open listbox.
-    fireEvent.click(screen.getByRole('option', { name: '0.6.5' }));
+    fireEvent.click(within(listbox).getByRole('button', { name: '0.6.5' }));
     await settled();
 
     expect(order()).toEqual(['Alpha']);
     expect(filterButton().textContent).toBe('Filter1');
+    expect(screen.getByRole('region', { name: 'Active filters' }).textContent).toContain('0.6.5');
     expect(
       fetch.mock.calls.some(
         ([path, init]) =>
@@ -201,7 +203,8 @@ describe('DevicesPage agent version column, filter, and sort', () => {
 
     // Filter by Not reported (__none__).
     fireEvent.click(filterButton());
-    chooseOption(screen.getByRole('combobox', { name: 'Agent version' }), 'Not reported');
+    fireEvent.click(screen.getByRole('button', { name: /Agent version/ }));
+    fireEvent.click(within(screen.getByRole('listbox', { name: 'Agent version' })).getByRole('button', { name: 'Not reported' }));
     await settled();
     expect(order()).toEqual(['Delta']);
     expect(
@@ -213,8 +216,9 @@ describe('DevicesPage agent version column, filter, and sort', () => {
     ).toBe(true);
 
     // Filter by a version with 0 matching devices: shows filter-empty state (not "No devices yet").
-    // The Filter popover remains open after the previous selection.
-    chooseOption(screen.getByRole('combobox', { name: 'Agent version' }), '0.5.0');
+    fireEvent.click(filterButton());
+    fireEvent.click(screen.getByRole('button', { name: /Agent version/ }));
+    fireEvent.click(within(screen.getByRole('listbox', { name: 'Agent version' })).getByRole('button', { name: '0.5.0' }));
     await settled();
     expect(main().getByText('No devices match these filters')).toBeTruthy();
     expect(main().queryByText('No devices yet')).toBeNull();

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
 import { bulkForceSync, type BulkSyncRequest, type BulkSyncResult } from '../api/commands';
 import { ToastProvider } from '../ui/toast';
-import { bulkSyncToast, useBulkSync } from './useBulkSync';
+import { BULK_SYNC_SPIN_MS, bulkSyncToast, useBulkSync } from './useBulkSync';
 
 vi.mock('../api/commands', async (actual) => ({
   ...(await actual<typeof import('../api/commands')>()),
@@ -15,6 +15,7 @@ const bulkSync = vi.mocked(bulkForceSync);
 const intl = createIntl({ locale: 'en', defaultLocale: 'en' }, createIntlCache());
 
 afterEach(() => {
+  vi.useRealTimers();
   bulkSync.mockReset();
 });
 
@@ -126,11 +127,34 @@ describe('useBulkSync', () => {
       resolveFirst({ woken: 1, notConnected: 1, skipped: 0 });
     });
     expect(await screen.findByText('Woke 1 device; 1 not connected (syncs at next check-in).')).toBeTruthy();
-    await waitFor(() => expect(btn.getAttribute('data-syncing')).toBe('false'));
+    await waitFor(() => expect(btn.getAttribute('data-syncing')).toBe('false'), { timeout: 2500 });
 
     fireEvent.click(btn);
     await waitFor(() => expect(bulkSync).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('Woke 2 devices.')).toBeTruthy();
+  });
+
+  it('keeps syncing true for at least BULK_SYNC_SPIN_MS (850 ms) even when the server responds instantly', async () => {
+    vi.useFakeTimers();
+    bulkSync.mockResolvedValueOnce({ woken: 3, notConnected: 0, skipped: 0 });
+
+    renderHarness();
+    const btn = screen.getByRole('button', { name: 'Trigger sync' });
+
+    fireEvent.click(btn);
+    expect(btn.getAttribute('data-syncing')).toBe('true');
+
+    // Resolve microtasks + advance just short of the spin floor: still spinning.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(BULK_SYNC_SPIN_MS - 100);
+    });
+    expect(btn.getAttribute('data-syncing')).toBe('true');
+
+    // Passing the spin floor finishes the spin cleanly.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150);
+    });
+    expect(btn.getAttribute('data-syncing')).toBe('false');
   });
 
   it('toasts translated server errors on failure', async () => {

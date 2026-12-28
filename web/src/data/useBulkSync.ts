@@ -97,18 +97,25 @@ export interface BulkSyncRunner {
   run: (key: string, req: BulkSyncRequest) => Promise<BulkSyncResult | null>;
 }
 
+/** Minimum spin floor (matches useSyncNow SPIN_TURN_MS) so fast answers complete one visible turn. */
+export const BULK_SYNC_SPIN_MS = 850;
+
 export function useBulkSync(): BulkSyncRunner {
   const intl = useIntl();
   const toast = useToast();
   const [inFlight, setInFlight] = useState<ReadonlySet<string>>(new Set());
   // Synchronous lock so double-clicks before React re-renders never fire duplicate requests or toasts.
   const inFlightRef = useRef(new Set<string>());
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const mounted = useRef(true);
 
   useEffect(() => {
     mounted.current = true;
+    const activeTimers = timers.current;
     return () => {
       mounted.current = false;
+      for (const id of activeTimers) clearTimeout(id);
+      activeTimers.clear();
     };
   }, []);
 
@@ -117,24 +124,34 @@ export function useBulkSync(): BulkSyncRunner {
       if (inFlightRef.current.has(key)) return null;
       inFlightRef.current.add(key);
       setInFlight((s) => new Set(s).add(key));
+      const startedAt = Date.now();
+      let res: BulkSyncResult | null = null;
       try {
-        const res = await bulkForceSync(req);
+        res = await bulkForceSync(req);
         toast.push(...bulkSyncToast(intl, res));
-        return res;
       } catch (e) {
         toast.push('err', intl.formatMessage(messages.failed), apiErrorText(e));
-        return null;
-      } finally {
-        inFlightRef.current.delete(key);
-        if (mounted.current) {
-          setInFlight((s) => {
-            if (!s.has(key)) return s;
-            const next = new Set(s);
-            next.delete(key);
-            return next;
-          });
-        }
       }
+      const remaining = BULK_SYNC_SPIN_MS - (Date.now() - startedAt);
+      if (remaining > 0 && mounted.current) {
+        await new Promise<void>((resolve) => {
+          const id = setTimeout(() => {
+            timers.current.delete(id);
+            resolve();
+          }, remaining);
+          timers.current.add(id);
+        });
+      }
+      inFlightRef.current.delete(key);
+      if (mounted.current) {
+        setInFlight((s) => {
+          if (!s.has(key)) return s;
+          const next = new Set(s);
+          next.delete(key);
+          return next;
+        });
+      }
+      return res;
     },
     [intl, toast],
   );

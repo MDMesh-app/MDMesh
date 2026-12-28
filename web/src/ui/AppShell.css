@@ -15,7 +15,8 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  background: var(--app); /* on the page tone, no rule beside it: the page's cards carry the depth */
+  background: var(--surface);
+  border-right: var(--hairline) solid var(--border);
   z-index: var(--z-sticky);
 }
 .v2 .v2-shell__mainwrap {

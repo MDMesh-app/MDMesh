@@ -4,8 +4,9 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { settled, stubApi } from '../test/console';
 import { render } from '../test/render';
-import { RunActionModal } from './BulkModals';
+import { ChangeConfigurationModal, RunActionModal } from './BulkModals';
 import { ToastProvider } from './toast';
+import { UndoProvider } from './UndoBar';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -372,5 +373,82 @@ describe('disruptive bulk actions ask before queueing', () => {
     expect(await screen.findByText('Queued for 4 devices.')).toBeTruthy();
     await settled();
     expect(sent.map((s) => s.command.type)).toEqual(['device.ring']);
+  });
+
+  it('groups RunActionModal into semantic icon-led sections including Stop ringing', async () => {
+    openBulk(() => null);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Notify & Locate')).toBeTruthy();
+    expect(within(dialog).getByText('Kiosk')).toBeTruthy();
+    expect(within(dialog).getByText('Apps & Connectivity')).toBeTruthy();
+    expect(within(dialog).getByText('Power & Security')).toBeTruthy();
+    const stopBtn = within(dialog).getByRole('button', { name: 'Stop ringing' });
+    expect(stopBtn.querySelector('svg')).toBeTruthy();
+    const lockBtn = within(dialog).getByRole('button', { name: 'Lock' });
+    expect(lockBtn.className).toContain('is-danger');
+    expect(lockBtn.querySelector('svg')).toBeTruthy();
+  });
+});
+
+describe('ChangeConfigurationModal blast-radius confirmation and UndoBar revert', () => {
+  it('requires blast-radius review for multiple devices and reverts prior configurations on Undo (handling null safely)', async () => {
+    const bulkCalls: Array<{ ids: number[]; configurationId: number }> = [];
+    stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest', '');
+      if (p === '/private/devices' && init?.method === 'PUT') {
+        bulkCalls.push(JSON.parse(String(init.body)));
+        return null;
+      }
+      return null;
+    });
+
+    const onDone = vi.fn();
+    render(
+      <ToastProvider>
+        <UndoProvider>
+          <ChangeConfigurationModal
+            open
+            ids={[1, 2, 3]}
+            devices={[
+              { id: 1, configurationId: 10 },
+              { id: 2, configurationId: 11 },
+              { id: 3, configurationId: null },
+            ]}
+            configurations={[
+              { id: 10, name: 'Lobby' },
+              { id: 11, name: 'Warehouse' },
+              { id: 12, name: 'Kiosk Ops' },
+            ]}
+            onClose={() => undefined}
+            onDone={onDone}
+          />
+        </UndoProvider>
+      </ToastProvider>,
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Change configuration' });
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Configuration' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Kiosk Ops' }));
+
+    // Step 1 shows Review move (not immediate commit).
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Review move' }));
+    expect(bulkCalls).toEqual([]);
+    expect(dialog.textContent).toContain('Move 3 devices to Kiosk Ops');
+    expect(dialog.textContent).toContain('Unassigned · 1 device → Kiosk Ops');
+
+    // Step 2 commits the move and opens UndoBar.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Move 3 devices' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(bulkCalls).toEqual([{ ids: [1, 2, 3], configurationId: 12 }]);
+
+    // Clicking Undo restores the 2 previously-assigned devices to their original configurations (and skips null safely).
+    const undoBtn = await screen.findByRole('button', { name: 'Undo' });
+    fireEvent.click(undoBtn);
+    await waitFor(() => expect(bulkCalls).toHaveLength(3));
+    expect(bulkCalls.slice(1)).toEqual([
+      { ids: [1], configurationId: 10 },
+      { ids: [2], configurationId: 11 },
+    ]);
+    await settled();
   });
 });

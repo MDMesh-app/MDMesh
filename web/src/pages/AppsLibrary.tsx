@@ -23,6 +23,8 @@ import {
   IconButton,
   IconCheck,
   IconDownload,
+  IconShield,
+  IconTrash,
   IconWarning,
   Input,
   LabelledSelect,
@@ -79,6 +81,7 @@ const messages = defineMessages<{
   versionsSplitParts: { count: number };
   versionsMissingChecksum: NoMessageValues;
   versionsClose: NoMessageValues;
+  removing: NoMessageValues;
 }>({
   usedInNamed: {
     id: 'apps.library.remove.usedIn',
@@ -108,6 +111,7 @@ const messages = defineMessages<{
   },
   versionsMissingChecksum: { id: 'apps.library.versions.missingChecksum', defaultMessage: 'Missing checksum' },
   versionsClose: { id: 'apps.library.versions.close', defaultMessage: 'Close' },
+  removing: { id: 'apps.library.remove.removing', defaultMessage: 'Removing' },
 });
 
 /** The empty library's help: only the ways in and the deploying the role has. */
@@ -239,10 +243,11 @@ export function AppsLibrary({
   }
 
   async function remove(app: Application) {
-    setConfirmRemove(null);
+    if (removing !== null) return;
     setRemoving(app.id);
     try {
       await deleteApplication(app.id);
+      setConfirmRemove(null);
       setApps((cur) => cur.filter((a) => a.id !== app.id));
       toast.push('ok', 'Removed from Library', `${app.name} — devices keep the installed app.`);
     } catch (e) {
@@ -266,7 +271,10 @@ export function AppsLibrary({
   // The "…" menu comes from the registry: core's entries (ext/core/lists.tsx) pick these out of the helpers.
   const helpers = withCoreAppsParts(listHelpers, {
     row: {
-      checksum: (a) => (canEditSha(a) ? { key: 'sha', label: 'SHA-256 checksum', onSelect: () => void editSha256(a) } : null),
+      checksum: (a) =>
+        canEditSha(a)
+          ? { key: 'sha', label: 'SHA-256 checksum', icon: <IconShield size={15} />, onSelect: () => void editSha256(a) }
+          : null,
       remove: (a) => {
         if (!canRemove(a)) return null;
         // Already known to be in use: say where, rather than ask the server to refuse. While "Used in" is loading or
@@ -276,6 +284,7 @@ export function AppsLibrary({
           key: 'remove',
           label: removing === a.id ? 'Removing' : 'Remove from library',
           textValue: 'Remove from library',
+          icon: <IconTrash size={15} />,
           danger: true,
           disabled: removing != null && !reason,
           reason: reason ?? undefined,
@@ -599,16 +608,22 @@ export function AppsLibrary({
 
       <Modal
         open={confirmRemove !== null}
-        onClose={cancelRemove}
+        onClose={removing !== null ? () => undefined : cancelRemove}
         role="alertdialog"
         size="sm"
         title={removeShown ? `Remove ${removeShown.name} from the library?` : ''}
         footer={
           <>
-            <Button size="lg" onClick={cancelRemove}>
+            <Button size="lg" disabled={removing !== null} onClick={cancelRemove}>
               Cancel
             </Button>
-            <Button size="lg" variant="danger-primary" onClick={() => confirmRemove && void remove(confirmRemove)}>
+            <Button
+              size="lg"
+              variant="danger-primary"
+              pending={removing !== null}
+              pendingLabel={intl.formatMessage(messages.removing)}
+              onClick={() => confirmRemove && void remove(confirmRemove)}
+            >
               Remove from library
             </Button>
           </>

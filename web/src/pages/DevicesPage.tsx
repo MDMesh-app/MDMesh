@@ -5,8 +5,19 @@ import type { CommandTemplateExt } from '../api/commands';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import { AGENT_VERSION_NONE, listAgentVersions, type DeviceView } from '../api/devices';
 import { devicesCsv } from '../data/devicesCsv';
+import {
+  EMPTY_DEVICE_FILTERS,
+  extractFilterTokens,
+  hasActiveServerFilters,
+  readFiltersFromParams,
+  toServerFilters,
+  writeFiltersToParams,
+  type DeviceFilterState,
+  type FilterLookups,
+} from '../data/deviceFilters';
 import { compareAgentVersions, isOutdatedAgentVersion, parseSemver } from '../data/semver';
-import { LOAD_DEVICES_FAILED, useDevices } from '../data/useDevices';
+import { LOAD_DEVICES_FAILED, useDevices, type DeviceServerFilters } from '../data/useDevices';
+import { ActiveFilterStrip, AddFilterPopover, DevicesTokenSearch, type ActiveChipItem } from './DevicesFilterBar';
 import { useSupervisor } from '../data/useSupervisor';
 import { useNow } from '../data/useNow';
 import { field, readStorage, useSavedView } from '../data/useSavedView';
@@ -33,16 +44,13 @@ import {
   Card,
   DeviceInspectorDrawer,
   ErrorState,
-  Field,
   IconCheck,
   IconChevronDown,
   IconClose,
-  IconFilter,
   IconLibrary,
   Input,
   InspectorStage,
   Popover,
-  Select,
   SkeletonRows,
   Tooltip,
   Checkbox,
@@ -56,8 +64,10 @@ import {
   IconDevices,
   IconDownload,
   IconPlus,
+  IconSliders,
   IconSync,
   IconTable,
+  IconTrash,
   IconWarning,
   Menu,
   Notice,
@@ -65,7 +75,6 @@ import {
   Pagination,
   PresenceStatus,
   RelativeTime,
-  SearchInput,
   Segmented,
   StatusDot,
   Table,
@@ -246,6 +255,8 @@ export function DevicesPage() {
   const toast = useToast();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const initialUrlFilters = useMemo(() => readFiltersFromParams(params), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const initialServerFilters = useMemo(() => toServerFilters(initialUrlFilters), [initialUrlFilters]);
   const {
     devices,
     total,
@@ -254,9 +265,9 @@ export function DevicesPage() {
     error,
     known,
     query: serverQuery,
-    agentVersion: serverAgentVersion,
+    serverFilters,
     reload,
-  } = useDevices();
+  } = useDevices(initialUrlFilters.text.trim(), 1000, initialServerFilters);
   const { status: updateStatus } = useSupervisor();
   const latestAgentVersion =
     updateStatus?.apk?.available && updateStatus.apk.version && parseSemver(updateStatus.apk.version)
@@ -289,50 +300,42 @@ export function DevicesPage() {
     );
   };
 
-  // ---- filters ----
-  const [q, setQ] = useState('');
-  // ?status=online|attention|offline|wiped; the Overview legend (and its wiped count) links here with it.
-  const urlStatus = params.get('status');
-  const status: StatusFilter =
-    urlStatus === 'online' || urlStatus === 'attention' || urlStatus === 'offline' || urlStatus === 'wiped'
-      ? urlStatus
-      : 'all';
-  const setStatus = (v: StatusFilter) =>
-    setParams(
-      (p) => {
-        const next = new URLSearchParams(p);
-        if (v === 'all') next.delete('status');
-        else next.set('status', v);
-        return next;
-      },
-      { replace: true },
-    );
+  // ---- filters (canonical AST synced 1:1 with URL search params) ----
+  const urlFilters = useMemo(() => readFiltersFromParams(params), [params]);
+  const [q, setQ] = useState(() => urlFilters.text);
+  const lastUrlQRef = useRef(urlFilters.text);
+  useEffect(() => {
+    if (urlFilters.text !== lastUrlQRef.current) {
+      lastUrlQRef.current = urlFilters.text;
+      setQ(urlFilters.text);
+    }
+  }, [urlFilters.text]);
+
+  const updateFilters = useCallback(
+    (patch: Partial<DeviceFilterState>) => {
+      setParams(
+        (p) => {
+          const cur = readFiltersFromParams(p);
+          const next = { ...cur, ...patch };
+          if (patch.text !== undefined) lastUrlQRef.current = next.text.trim();
+          return writeFiltersToParams(p, next);
+        },
+        { replace: true },
+      );
+    },
+    [setParams],
+  );
+
   const [issue, setIssue] = useState<IssueKind | null>(null);
-  const [type, setType] = useState<'all' | DeviceKind>('all');
-  const [android, setAndroid] = useState('all');
-  const [agentVersion, setAgentVersion] = useState('all');
   const [serverAgentVersions, setServerAgentVersions] = useState<string[]>([]);
-  const [dupOnly, setDupOnly] = useState(false);
-  const [lowBatteryOnly, setLowBatteryOnly] = useState(false);
+  const [filterPopOpen, setFilterPopOpen] = useState(false);
   // Slide-over Device Inspector Drawer (#2), anchored cleanly to the table/card surface.
   const [inspectedId, setInspectedId] = useState<number | null>(null);
   // Saved Fleet Views (#5) + quiet battery probe for "Low battery".
   const { views: fleetViews, saveView, removeView } = useFleetViews();
   const [saveViewName, setSaveViewName] = useState('');
   const [viewsOpen, setViewsOpen] = useState(false);
-  const batteryLevels = useFleetBattery(devices, viewsOpen || lowBatteryOnly);
-  // ?config=<id> or ?config=none (Unassigned); the Configurations page links here with it.
-  const configFilter = params.get('config') ?? 'all';
-  const setConfigFilter = (v: string) =>
-    setParams(
-      (p) => {
-        const next = new URLSearchParams(p);
-        if (v === 'all') next.delete('config');
-        else next.set('config', v);
-        return next;
-      },
-      { replace: true },
-    );
+  const saveInputRef = useRef<HTMLInputElement>(null);
 
   // An extension column's sort applies to the table; the cards then sort as they do by default, and so does the
   // table once that column is gone (a role refresh, a plugin turned off).
@@ -350,7 +353,8 @@ export function DevicesPage() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [dialog, setDialog] = useState<
     | { kind: 'run'; ids: number[]; devices: DeviceView[] }
-    | { kind: 'move' | 'delete'; ids: number[]; label?: string; fromSelection: boolean }
+    | { kind: 'move'; ids: number[]; devices: DeviceView[]; label?: string; fromSelection: boolean }
+    | { kind: 'delete'; ids: number[]; label?: string; fromSelection: boolean }
     | { kind: 'action'; device: DeviceView; template: CommandTemplateExt }
     | null
   >(null);
@@ -382,30 +386,6 @@ export function DevicesPage() {
   // Online / offline decays as devices go quiet.
   const now = useNow(30_000);
 
-  // Server-side search (debounced) and agent-version filter: the list is one request of up to 1000, so the query and
-  // agent version go to the API too. Until that answer arrives the loaded list is filtered here; after it, the server's
-  // matches are shown (it also matches serial, model, IMEI, group names and devices past the first 1000).
-  // useDevices applies only the latest request's answer and reports which search it answers (serverQuery, serverAgentVersion).
-  const requested = useRef({ value: '', agentVersion: '' });
-  const prevSearch = useRef({ q: '', agentVersion: 'all' });
-  useEffect(() => {
-    if (prevSearch.current.q === q && prevSearch.current.agentVersion === agentVersion) return;
-    const qChanged = prevSearch.current.q !== q;
-    prevSearch.current = { q, agentVersion };
-    const value = q.trim();
-    const av = agentVersion === 'all' ? '' : agentVersion;
-    const run = () => {
-      requested.current = { value, agentVersion: av };
-      void reload(value, av || undefined);
-    };
-    if (!qChanged) {
-      run();
-      return;
-    }
-    const t = setTimeout(run, 300);
-    return () => clearTimeout(t);
-  }, [q, agentVersion, reload]);
-
   const configName = useCallback(
     (d: DeviceView) =>
       d.configurationId == null
@@ -432,12 +412,133 @@ export function DevicesPage() {
   }, [devices]);
   const dupOf = useCallback((d: DeviceView) => (d.hardwareId && d.wipedAt == null ? (dupCount.get(d.hardwareId) ?? 0) : 0), [dupCount]);
   const dupTotal = useMemo(() => devices.filter((d) => dupOf(d) > 1).length, [devices, dupOf]);
+
+  // ---- option catalogs for tokenized search & + Filter popover ----
+  const configOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    let unassigned = false;
+    for (const d of devices) {
+      if (d.configurationId == null) unassigned = true;
+      else m.set(String(d.configurationId), configName(d));
+    }
+    for (const c of allConfigs ?? []) {
+      if (!m.has(String(c.id))) m.set(String(c.id), c.name);
+    }
+    if (urlFilters.config !== 'all' && urlFilters.config !== 'none' && !m.has(urlFilters.config)) {
+      const knownName =
+        configurations[urlFilters.config]?.name ?? allConfigs?.find((c) => String(c.id) === urlFilters.config)?.name;
+      m.set(urlFilters.config, knownName ?? `Configuration #${urlFilters.config}`);
+    }
+    return {
+      list: [...m.entries()].sort((a, b) => compareText(a[1], b[1])),
+      unassigned: unassigned || urlFilters.config === 'none',
+    };
+  }, [devices, configName, urlFilters.config, configurations, allConfigs]);
+
+  const groupOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const d of devices) {
+      for (const g of d.groups ?? []) m.set(String(g.id), g.name);
+    }
+    if (urlFilters.group !== 'all' && !m.has(urlFilters.group)) {
+      m.set(urlFilters.group, `Group #${urlFilters.group}`);
+    }
+    return [...m.entries()].sort((a, b) => compareText(a[1], b[1])).map(([id, name]) => ({ id, name }));
+  }, [devices, urlFilters.group]);
+
+  const typeOptions = useMemo(() => {
+    const s = new Set<DeviceKind>();
+    for (const d of devices) s.add(kind(d));
+    if (urlFilters.type !== 'all') s.add(urlFilters.type);
+    return (Object.keys(DEVICE_KIND_LABEL) as DeviceKind[]).filter((k) => s.has(k));
+  }, [devices, kind, urlFilters.type]);
+
+  const androidOptions = useMemo(() => {
+    const s = new Set<string>();
+    for (const d of devices) if (d.androidVersion) s.add(d.androidVersion);
+    if (urlFilters.android !== 'all') s.add(urlFilters.android);
+    return [...s].sort((a, b) => compareText(b, a));
+  }, [devices, urlFilters.android]);
+
+  const agentVersionOptions = useMemo(() => {
+    const s = new Set<string>(serverAgentVersions);
+    for (const d of devices) if (d.agentVersion) s.add(d.agentVersion);
+    if (urlFilters.agent !== 'all' && urlFilters.agent !== AGENT_VERSION_NONE) s.add(urlFilters.agent);
+    return [...s].sort((a, b) => compareAgentVersions(b, a));
+  }, [serverAgentVersions, devices, urlFilters.agent]);
+
+  const filterLookups: FilterLookups = useMemo(
+    () => ({
+      configs: configOptions.list.map(([id, name]) => ({ id, name })),
+      groups: groupOptions,
+      androidVersions: androidOptions,
+      agentVersions: agentVersionOptions,
+      types: typeOptions.length > 0 ? typeOptions : (Object.keys(DEVICE_KIND_LABEL) as DeviceKind[]),
+      hasUnassignedConfig: configOptions.unassigned,
+      hasDuplicates: dupTotal > 0,
+    }),
+    [configOptions, groupOptions, androidOptions, agentVersionOptions, typeOptions, dupTotal],
+  );
+
+  // Live-parse any complete `key:value` tokens in the search input so typing filters immediately;
+  // picking a suggestion or pressing Enter commits them cleanly into URL params + visible chips.
+  const liveTokens = useMemo(() => extractFilterTokens(q, filterLookups), [q, filterLookups]);
+  const filters: DeviceFilterState = useMemo(
+    () => ({
+      ...urlFilters,
+      ...liveTokens.patch,
+      text: liveTokens.remainingText,
+    }),
+    [urlFilters, liveTokens],
+  );
+
+  const status = filters.status;
+  const configFilter = filters.config;
+  const groupFilter = filters.group;
+  const android = filters.android;
+  const agentVersion = filters.agent;
+  const type = filters.type;
+  const dupOnly = filters.dup;
+  const batteryMax = filters.batteryMax;
+
+  const setStatus = (v: StatusFilter) => updateFilters({ status: v });
+
+  const batteryLevels = useFleetBattery(devices, viewsOpen || batteryMax !== null);
+
+  // Server-side search (debounced) + wired server facets (`configurationId`, `groupId`, `androidVersion`,
+  // `kioskMode`, `agentVersion`).
+  const desiredServerFilters = useMemo(() => toServerFilters(filters), [filters]);
+  const desiredServerKey = JSON.stringify(desiredServerFilters);
+  const desiredQuery = filters.text.trim();
+  const requested = useRef<{ value: string; filters: DeviceServerFilters; key: string }>({
+    value: initialUrlFilters.text.trim(),
+    filters: initialServerFilters,
+    key: JSON.stringify(initialServerFilters),
+  });
   useEffect(() => {
-    if (dupTotal === 0 && dupOnly) setDupOnly(false);
-  }, [dupTotal, dupOnly]);
+    if (requested.current.value === desiredQuery && requested.current.key === desiredServerKey) return;
+    const qChanged = requested.current.value !== desiredQuery;
+    const run = () => {
+      requested.current = { value: desiredQuery, filters: desiredServerFilters, key: desiredServerKey };
+      if (qChanged && liveTokens.matchedCount === 0 && desiredQuery !== urlFilters.text.trim()) {
+        updateFilters({ text: desiredQuery });
+      }
+      void reload(desiredQuery, desiredServerFilters);
+    };
+    if (!qChanged) {
+      run();
+      return;
+    }
+    const t = setTimeout(run, 300);
+    return () => clearTimeout(t);
+  }, [desiredQuery, desiredServerKey, desiredServerFilters, reload, liveTokens.matchedCount, urlFilters.text, updateFilters]);
+
+  useEffect(() => {
+    if (dupTotal === 0 && urlFilters.dup && !loading) updateFilters({ dup: false });
+  }, [dupTotal, urlFilters.dup, loading, updateFilters]);
 
   // ---- filter, sort, page ----
-  const needle = q.trim().toLowerCase();
+  const needle = desiredQuery.toLowerCase();
   const textFilter = needle !== '' && needle !== serverQuery.toLowerCase();
   // Everything except presence (which needs the sync state of what is on screen).
   const baseFiltered = useMemo(
@@ -446,15 +547,16 @@ export function DevicesPage() {
         if (configFilter === 'none') {
           if (d.configurationId != null) return false;
         } else if (configFilter !== 'all' && String(d.configurationId) !== configFilter) return false;
+        if (groupFilter !== 'all' && !(d.groups ?? []).some((g) => String(g.id) === groupFilter)) return false;
         if (android !== 'all' && d.androidVersion !== android) return false;
         if (agentVersion === AGENT_VERSION_NONE) {
           if (d.agentVersion) return false;
         } else if (agentVersion !== 'all' && d.agentVersion !== agentVersion) return false;
         if (type !== 'all' && kind(d) !== type) return false;
         if (dupOnly && dupOf(d) <= 1) return false;
-        if (lowBatteryOnly) {
+        if (batteryMax !== null) {
           const lvl = batteryLevels.get(d.id);
-          if (lvl === undefined || lvl >= LOW_BATTERY_THRESHOLD) return false;
+          if (lvl === undefined || lvl >= batteryMax) return false;
         }
         if (textFilter) {
           const hay = [d.number, d.description, d.serial, d.imei, d.info?.imei, ...(d.reportedImeis ?? []), d.phone, configName(d), ...(d.groups ?? []).map((g) => g.name)]
@@ -465,7 +567,7 @@ export function DevicesPage() {
         }
         return true;
       }),
-    [devices, configFilter, android, agentVersion, type, kind, dupOnly, dupOf, lowBatteryOnly, batteryLevels, textFilter, needle, configName],
+    [devices, configFilter, groupFilter, android, agentVersion, type, kind, dupOnly, dupOf, batteryMax, batteryLevels, textFilter, needle, configName],
   );
 
   const [visible, setVisible] = useState<DeviceView[]>([]);
@@ -507,7 +609,8 @@ export function DevicesPage() {
     return { value, label, count, ariaLabel };
   };
   // No devices at all: the status and view choices have nothing to sort, so only the empty state shows.
-  const noDevices = countsKnown && devices.length === 0 && !serverQuery && !serverAgentVersion;
+  const hasServerFilter = hasActiveServerFilters(serverFilters);
+  const noDevices = countsKnown && devices.length === 0 && !serverQuery && !hasServerFilter;
 
   const issues = useMemo(() => {
     const m: Partial<Record<IssueKind, number>> = {};
@@ -590,43 +693,7 @@ export function DevicesPage() {
   useEffect(() => {
     setPage(1);
     if (answered.current) release();
-  }, [release, q, status, issue, type, configFilter, android, agentVersion, dupOnly, lowBatteryOnly, sort.key, sort.dir, view, pageSize]);
-
-  // ---- options for the selects (values present in the list) ----
-  const typeOptions = useMemo(() => {
-    const s = new Set<DeviceKind>();
-    for (const d of devices) s.add(kind(d));
-    return (Object.keys(DEVICE_KIND_LABEL) as DeviceKind[]).filter((k) => s.has(k) || k === type);
-  }, [devices, kind, type]);
-  const configOptions = useMemo(() => {
-    const m = new Map<string, string>();
-    let unassigned = false;
-    for (const d of devices) {
-      if (d.configurationId == null) unassigned = true;
-      else m.set(String(d.configurationId), configName(d));
-    }
-    // A linked configuration with no devices loaded still shows as selected.
-    if (configFilter !== 'all' && configFilter !== 'none' && !m.has(configFilter)) {
-      const known = configurations[configFilter]?.name ?? allConfigs?.find((c) => String(c.id) === configFilter)?.name;
-      m.set(configFilter, known ?? `Configuration #${configFilter}`);
-    }
-    return {
-      list: [...m.entries()].sort((a, b) => compareText(a[1], b[1])),
-      unassigned: unassigned || configFilter === 'none',
-    };
-  }, [devices, configName, configFilter, configurations, allConfigs]);
-  const androidOptions = useMemo(() => {
-    const s = new Set<string>();
-    for (const d of devices) if (d.androidVersion) s.add(d.androidVersion);
-    if (android !== 'all') s.add(android);
-    return [...s].sort((a, b) => compareText(b, a));
-  }, [devices, android]);
-  const agentVersionOptions = useMemo(() => {
-    const s = new Set<string>(serverAgentVersions);
-    for (const d of devices) if (d.agentVersion) s.add(d.agentVersion);
-    if (agentVersion !== 'all' && agentVersion !== AGENT_VERSION_NONE) s.add(agentVersion);
-    return [...s].sort((a, b) => compareAgentVersions(b, a));
-  }, [serverAgentVersions, devices, agentVersion]);
+  }, [release, q, status, issue, type, configFilter, groupFilter, android, agentVersion, dupOnly, batteryMax, sort.key, sort.dir, view, pageSize]);
 
   // ---- selection ----
   // Only rows that match the filters stay selected: a reload, search or filter change drops the rest, so the bar's
@@ -721,7 +788,7 @@ export function DevicesPage() {
 
   // The latest search asked for (its answer may still be on the way), so a refresh never brings back an older one.
   const refreshList = useCallback(
-    () => reload(requested.current.value, requested.current.agentVersion || undefined),
+    () => reload(requested.current.value, requested.current.filters),
     [reload],
   );
   const listHelpers = useDeviceActionHelpers(refreshList);
@@ -780,11 +847,13 @@ export function DevicesPage() {
       move: (d) => ({
         key: 'move',
         label: 'Change configuration',
-        onSelect: () => setDialog({ kind: 'move', ids: [d.id], label: d.number, fromSelection: false }),
+        icon: <IconSliders size={14} />,
+        onSelect: () => setDialog({ kind: 'move', ids: [d.id], devices: [d], label: d.number, fromSelection: false }),
       }),
       delete: (d) => ({
         key: 'delete',
         label: 'Delete',
+        icon: <IconTrash size={14} />,
         danger: true,
         onSelect: () => setDialog({ kind: 'delete', ids: [d.id], label: d.number, fromSelection: false }),
       }),
@@ -796,7 +865,7 @@ export function DevicesPage() {
         if (rows.length === 0) return;
         await runBulkSync('devices', { deviceIds: rows.map((d) => d.id) });
       },
-      move: () => setDialog({ kind: 'move', ids: selectedIds, fromSelection: true }),
+      move: () => setDialog({ kind: 'move', ids: selectedIds, devices: selectedRows, fromSelection: true }),
       exportCsv: (rows) => {
         if (rows.length === 0) return;
         exportDevicesCsv(rows, `mdmesh-devices-selected-${isoDate()}.csv`);
@@ -970,57 +1039,51 @@ export function DevicesPage() {
     issue !== null ||
     type !== 'all' ||
     configFilter !== 'all' ||
+    groupFilter !== 'all' ||
     android !== 'all' ||
     agentVersion !== 'all' ||
     dupOnly ||
-    lowBatteryOnly;
+    batteryMax !== null;
   const clearFilters = () => {
     setQ('');
     setIssue(null);
-    setType('all');
-    // One URL update for both (separate setParams calls would each start from this render's params).
-    setParams(
-      (p) => {
-        const next = new URLSearchParams(p);
-        next.delete('status');
-        next.delete('config');
-        return next;
-      },
-      { replace: true },
-    );
-    setAndroid('all');
-    setAgentVersion('all');
-    setDupOnly(false);
-    setLowBatteryOnly(false);
+    updateFilters(EMPTY_DEVICE_FILTERS);
   };
 
   const currentViewFilter: FleetViewFilter = useMemo(
-    () => ({ q, status, type, configFilter, android, agentVersion, lowBatteryOnly }),
-    [q, status, type, configFilter, android, agentVersion, lowBatteryOnly],
+    () => ({
+      q: desiredQuery,
+      status,
+      type,
+      configFilter,
+      group: groupFilter,
+      android,
+      agentVersion,
+      dupOnly,
+      lowBatteryOnly: batteryMax !== null,
+      batteryMax,
+    }),
+    [desiredQuery, status, type, configFilter, groupFilter, android, agentVersion, dupOnly, batteryMax],
   );
   const activeViewId = useMemo(
     () => fleetViews.find((v) => sameViewFilter(v.filter, currentViewFilter))?.id ?? null,
     [fleetViews, currentViewFilter],
   );
   const applyFleetView = (v: SavedFleetView) => {
+    const bat = v.filter.batteryMax ?? (v.filter.lowBatteryOnly ? LOW_BATTERY_THRESHOLD : null);
     setQ(v.filter.q);
     setIssue(null);
-    setType(v.filter.type);
-    setAndroid(v.filter.android);
-    setAgentVersion(v.filter.agentVersion);
-    setDupOnly(false);
-    setLowBatteryOnly(v.filter.lowBatteryOnly);
-    setParams(
-      (p) => {
-        const next = new URLSearchParams(p);
-        if (v.filter.status === 'all') next.delete('status');
-        else next.set('status', v.filter.status);
-        if (v.filter.configFilter === 'all') next.delete('config');
-        else next.set('config', v.filter.configFilter);
-        return next;
-      },
-      { replace: true },
-    );
+    updateFilters({
+      text: v.filter.q,
+      status: v.filter.status,
+      type: v.filter.type,
+      config: v.filter.configFilter,
+      group: v.filter.group ?? 'all',
+      android: v.filter.android,
+      agent: v.filter.agentVersion,
+      dup: Boolean(v.filter.dupOnly),
+      batteryMax: bat,
+    });
   };
   const viewCount = (v: SavedFleetView): number | null => {
     if (!countsKnown) return null;
@@ -1040,8 +1103,102 @@ export function DevicesPage() {
     return null;
   };
 
-  // The filters behind the Filter button: how many are on, and clearing just them.
-  const filterCount = [type !== 'all', configFilter !== 'all', android !== 'all', agentVersion !== 'all', dupOnly].filter(Boolean).length;
+  // Structured chips shown directly beneath the toolbar whenever any structured filter is active.
+  const activeChips: ActiveChipItem[] = useMemo(() => {
+    const list: ActiveChipItem[] = [];
+    if (status !== 'all') {
+      const statusText =
+        status === 'online'
+          ? 'Online'
+          : status === 'attention'
+            ? 'Needs attention'
+            : status === 'offline'
+              ? 'Offline'
+              : 'Wiped';
+      list.push({
+        key: 'status',
+        prefix: 'status',
+        valueLabel: statusText,
+        onRemove: () => {
+          setIssue(null);
+          updateFilters({ status: 'all' });
+        },
+      });
+    }
+    if (configFilter !== 'all') {
+      const label =
+        configFilter === 'none'
+          ? 'Unassigned'
+          : (configOptions.list.find(([id]) => id === configFilter)?.[1] ?? `#${configFilter}`);
+      list.push({
+        key: 'config',
+        prefix: 'config',
+        valueLabel: label,
+        onRemove: () => updateFilters({ config: 'all' }),
+      });
+    }
+    if (groupFilter !== 'all') {
+      const label = groupOptions.find((g) => g.id === groupFilter)?.name ?? `#${groupFilter}`;
+      list.push({
+        key: 'group',
+        prefix: 'group',
+        valueLabel: label,
+        onRemove: () => updateFilters({ group: 'all' }),
+      });
+    }
+    if (agentVersion !== 'all') {
+      list.push({
+        key: 'agent',
+        prefix: 'agent',
+        valueLabel: agentVersion === AGENT_VERSION_NONE ? intl.formatMessage(messages.filterAgentNone) : agentVersion,
+        onRemove: () => updateFilters({ agent: 'all' }),
+      });
+    }
+    if (android !== 'all') {
+      list.push({
+        key: 'android',
+        prefix: 'android',
+        valueLabel: android,
+        onRemove: () => updateFilters({ android: 'all' }),
+      });
+    }
+    if (type !== 'all') {
+      list.push({
+        key: 'type',
+        prefix: 'type',
+        valueLabel: DEVICE_KIND_LABEL[type],
+        onRemove: () => updateFilters({ type: 'all' }),
+      });
+    }
+    if (batteryMax !== null) {
+      list.push({
+        key: 'battery',
+        prefix: 'battery',
+        valueLabel: `<${batteryMax}%`,
+        onRemove: () => updateFilters({ batteryMax: null }),
+      });
+    }
+    if (dupOnly) {
+      list.push({
+        key: 'dup',
+        prefix: 'dup',
+        valueLabel: 'yes',
+        onRemove: () => updateFilters({ dup: false }),
+      });
+    }
+    return list;
+  }, [status, configFilter, configOptions, groupFilter, groupOptions, agentVersion, android, type, batteryMax, dupOnly, intl, updateFilters]);
+
+  // The filters behind the Filter button: how many are on.
+  const filterCount = [
+    type !== 'all',
+    configFilter !== 'all',
+    groupFilter !== 'all',
+    android !== 'all',
+    agentVersion !== 'all',
+    dupOnly,
+    batteryMax !== null,
+  ].filter(Boolean).length;
   const sortLabel = (key: SortKey) => (key === 'agent' ? intl.formatMessage(messages.sortAgent) : SORT_LABEL[key]);
   // The Sort picker offers each core sort in its usual direction. A column header can also reverse one, or sort by an
   // extension column: the picker then names that too, as its current choice.
@@ -1054,14 +1211,15 @@ export function DevicesPage() {
   const menuLabel = [
     filterCount ? intl.formatMessage(messages.filtersOn, { count: filterCount }) : null,
     isDefaultSort ? null : intl.formatMessage(messages.sortedBy, { sort: sortPicked ? sortLabel(sort.key as SortKey) : sortName }),
-  ].filter(Boolean);
-  const clearMenuFilters = () => {
-    setType('all');
-    setConfigFilter('all');
-    setAndroid('all');
-    setAgentVersion('all');
-    setDupOnly(false);
-  };
+  ].filter((v): v is string => Boolean(v));
+  const sortSelectOptions = useMemo(
+    () => [
+      ...SORT_KEYS.map((k) => ({ value: k, label: sortLabel(k) })),
+      ...(sortPicked ? [] : [{ value: CURRENT_SORT, label: sortName }]),
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sortPicked, sortName, intl],
+  );
 
   const pickIssue = (k: IssueKind) => {
     if (issue === k) {
@@ -1105,7 +1263,7 @@ export function DevicesPage() {
     ) : null;
 
   const empty =
-    devices.length === 0 && !serverAgentVersion ? (
+    devices.length === 0 && !hasServerFilter ? (
       <EmptyState
         icon={<IconDevices />}
         title={serverQuery ? 'No devices match this search' : 'No devices yet'}
@@ -1349,14 +1507,15 @@ export function DevicesPage() {
       ) : null}
 
       <div className="v2-devices-toolbar">
-        <div className="v2-devices-search">
-          <SearchInput
-            aria-label="Search devices"
-            placeholder="Name, number, IMEI or configuration"
-            value={q}
-            onChange={setQ}
-          />
-        </div>
+        <DevicesTokenSearch
+          value={q}
+          onChange={setQ}
+          lookups={filterLookups}
+          onCommitPatch={(patch, remainingText) => {
+            setQ(remainingText);
+            updateFilters({ ...patch, text: remainingText });
+          }}
+        />
         {noDevices ? null : (
           <Segmented<StatusFilter>
             aria-label="Status"
@@ -1375,98 +1534,20 @@ export function DevicesPage() {
             ]}
           />
         )}
-        <Popover
-          label="Filters"
-          align="start"
-          trigger={
-            <Button icon={<IconFilter />} aria-label={['Filter', ...menuLabel].join(', ')}>
-              Filter
-              {menuCount ? <span className="v2-devices-filtercount">{menuCount}</span> : null}
-            </Button>
-          }
-        >
-          <div className="v2-devices-filters">
-            <Field label="Type">
-              <Select value={type} onChange={(e) => setType(e.target.value as 'all' | DeviceKind)}>
-                <option value="all">All types</option>
-                {typeOptions.map((k) => (
-                  <option key={k} value={k}>
-                    {DEVICE_KIND_LABEL[k]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Configuration">
-              <Select value={configFilter} onChange={(e) => setConfigFilter(e.target.value)}>
-                <option value="all">All configurations</option>
-                {configOptions.list.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-                {configOptions.unassigned ? <option value="none">Unassigned</option> : null}
-              </Select>
-            </Field>
-            <Field label="Android">
-              <Select value={android} onChange={(e) => setAndroid(e.target.value)}>
-                <option value="all">All versions</option>
-                {androidOptions.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={intl.formatMessage(messages.filterAgent)}>
-              <Select value={agentVersion} onChange={(e) => setAgentVersion(e.target.value)}>
-                <option value="all">{intl.formatMessage(messages.filterAgentAll)}</option>
-                {agentVersionOptions.map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
-                <option value={AGENT_VERSION_NONE}>{intl.formatMessage(messages.filterAgentNone)}</option>
-              </Select>
-            </Field>
-            <Field label="Sort">
-              <Select
-                value={sortPicked ? sort.key : CURRENT_SORT}
-                onChange={(e) => {
-                  const k = e.target.value;
-                  if (isCoreSort(k)) setSort({ key: k, dir: SORT_DEFAULT_DIR[k] });
-                }}
-              >
-                {SORT_KEYS.map((k) => (
-                  <option key={k} value={k}>
-                    {sortLabel(k)}
-                  </option>
-                ))}
-                {sortPicked ? null : <option value={CURRENT_SORT}>{sortName}</option>}
-              </Select>
-            </Field>
-            {dupTotal > 0 ? (
-              <Checkbox
-                label={
-                  <span className="v2-devices-filters__dup">
-                    <span>
-                      Only duplicates <span className="v2-num v2-secondary">{dupTotal}</span>
-                    </span>
-                    <span className="v2-devices-filters__help">
-                      Devices that share a hardware ID with another row: likely one device enrolled more than once.
-                    </span>
-                  </span>
-                }
-                checked={dupOnly}
-                onChange={() => setDupOnly((v) => !v)}
-              />
-            ) : null}
-            {filterCount ? (
-              <Button variant="ghost" size="sm" className="v2-devices-filters__clear" onClick={clearMenuFilters}>
-                Clear filters
-              </Button>
-            ) : null}
-          </div>
-        </Popover>
+        <AddFilterPopover
+          open={filterPopOpen}
+          onOpenChange={setFilterPopOpen}
+          filters={filters}
+          lookups={filterLookups}
+          onUpdate={(patch) => updateFilters(patch)}
+          sortValue={sortPicked ? sort.key : CURRENT_SORT}
+          sortOptions={sortSelectOptions}
+          onSortChange={(k) => {
+            if (isCoreSort(k)) setSort({ key: k, dir: SORT_DEFAULT_DIR[k] });
+          }}
+          badgeCount={menuCount}
+          ariaSummary={menuLabel}
+        />
         {!noDevices ? (
           <Popover
             label={intl.formatMessage(messages.savedViews)}
@@ -1546,6 +1627,7 @@ export function DevicesPage() {
                   }}
                 >
                   <Input
+                    ref={saveInputRef}
                     size="sm"
                     value={saveViewName}
                     onChange={(e) => setSaveViewName(e.target.value)}
@@ -1578,6 +1660,16 @@ export function DevicesPage() {
           />
         ) : null}
       </div>
+
+      <ActiveFilterStrip
+        chips={activeChips}
+        onAddFilter={() => setFilterPopOpen(true)}
+        onSaveView={() => {
+          setViewsOpen(true);
+          requestAnimationFrame(() => saveInputRef.current?.focus());
+        }}
+        onClearAll={clearFilters}
+      />
 
       <InspectorStage
         open={inspectedDevice !== null}
@@ -1652,6 +1744,7 @@ export function DevicesPage() {
           key={opening}
           open={dialog?.kind === 'move'}
           ids={shown.ids}
+          devices={shown.devices}
           label={shown.label}
           configurations={allConfigs ?? []}
           configurationsError={allConfigsError}

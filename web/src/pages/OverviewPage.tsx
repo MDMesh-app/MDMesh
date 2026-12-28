@@ -52,7 +52,6 @@ import {
   type StatNote,
 } from '../ui';
 import { eventView } from './overview/eventView';
-import { Freshness } from './overview/Freshness';
 import { ServerCard } from './overview/ServerCard';
 import { countFleet, type FleetCounts, type SyncCheck } from '../data/fleetHealth';
 import { wipedOnlyLine } from './configurations/sync';
@@ -221,7 +220,17 @@ export function OverviewPage() {
       />
     ),
     recentActivity: <RecentActivity activity={unknown ? null : data.activity} appNames={data.appNames} unknown={unknown} />,
-    server: data.update ? <ServerCard status={data.update} /> : null,
+    server: (
+      <ServerCard
+        status={data.update}
+        loadedAt={data.loadedAt}
+        nextAt={data.nextAt}
+        error={data.error}
+        loading={data.loading}
+        syncCheck={syncCheck}
+        onRefresh={data.refresh}
+      />
+    ),
   };
 
   return (
@@ -229,16 +238,6 @@ export function OverviewPage() {
       <PageHeader
         title="Overview"
         className="v2-ov-header"
-        titleAdornment={
-          <Freshness
-            loadedAt={data.loadedAt}
-            nextAt={data.nextAt}
-            error={data.error}
-            loaded={devices.length}
-            online={live}
-            syncCheck={syncCheck}
-          />
-        }
         subtitle={landed ? <Subtitle data={data} counts={counts} syncCheck={syncCheck} now={now} /> : null}
         actions={
           canEnroll ? (

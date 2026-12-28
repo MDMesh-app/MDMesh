@@ -292,7 +292,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
   const bulkButtons = () =>
     within(screen.getByRole('region', { name: 'Selection' }))
       .getAllByRole('button')
-      .map((b) => b.textContent)
+      .map((b) => b.querySelector('.v2-btn__swap > span:not(.is-off)')?.textContent ?? b.textContent)
       .filter((t) => !/^(Select all|Clear)/.test(t ?? ''));
   const openMenu = async (number: string) => {
     fireEvent.click(main().getByRole('button', { name: `More actions for ${number}` }));
@@ -305,7 +305,13 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     await settled();
     expect(headers()).toEqual(['', 'Device', 'Status ↑', 'Configuration', 'Android', 'Agent', 'Last seen', 'Actions']);
     const menu = await openMenu('WH-1');
-    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock', 'Ring', 'Change configuration', 'Delete']);
+    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
+      'Lock',
+      'Ring',
+      'Stop ringing',
+      'Change configuration',
+      'Delete',
+    ]);
     expect(menu.getAllByRole('separator')).toHaveLength(1);
     fireEvent.keyDown(menu.getAllByRole('menuitem')[0], { key: 'Escape' });
     fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
@@ -378,7 +384,13 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     expect(headers()).toContain('Error');
     expect(firstColumn('Error')).toEqual(['ok', 'ok']);
     const menu = await openMenu('WH-1');
-    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock', 'Ring', 'Change configuration', 'Delete']);
+    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
+      'Lock',
+      'Ring',
+      'Stop ringing',
+      'Change configuration',
+      'Delete',
+    ]);
   });
 
   it('hands actions helpers they cannot change, so core’s Ring still sends its own command', async () => {
@@ -458,7 +470,14 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     await main().findByRole('link', { name: /Front desk/ });
     await settled();
     const menu = await openMenu('WH-1');
-    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock', 'Ring', 'Error', 'Change configuration', 'Delete']);
+    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
+      'Lock',
+      'Ring',
+      'Error',
+      'Stop ringing',
+      'Change configuration',
+      'Delete',
+    ]);
     fireEvent.click(menu.getByRole('menuitem', { name: 'Error' }));
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
@@ -487,10 +506,18 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 
-  it('keeps a bulk action focusable while its run is in flight (pending, not disabled)', async () => {
+  it('keeps a bulk action focusable while its run is in flight and swaps to pendingLabel', async () => {
     let finish = () => {};
     const slow = ext('slow', [
-      { slot: 'list.bulkAction', id: 'slow', list: 'devices', order: 1000, label: 'Slow', run: () => new Promise<void>((r) => (finish = r)) },
+      {
+        slot: 'list.bulkAction',
+        id: 'slow',
+        list: 'devices',
+        order: 1000,
+        label: 'Slow',
+        pendingLabel: 'Working',
+        run: () => new Promise<void>((r) => (finish = r)),
+      },
     ]);
     open('/devices', { registry: registryOf(slow) });
     await main().findByRole('link', { name: /Front desk/ });
@@ -501,10 +528,12 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     button.focus();
     fireEvent.click(button);
     await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
+    expect(button.querySelector('.v2-btn__swap > span:not(.is-off)')?.textContent).toBe('Working');
     expect(button.hasAttribute('disabled')).toBe(false);
     expect(document.activeElement).toBe(button);
     await act(async () => finish());
     await waitFor(() => expect(usable(button)).toBe(true));
+    expect(button.querySelector('.v2-btn__swap > span:not(.is-off)')?.textContent).toBe('Slow');
   });
 
   it('puts an extension row action among core’s, and hands it that row’s device', async () => {
@@ -512,7 +541,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     await main().findByRole('link', { name: /Back office/ });
     const menu = await openMenu('WH-2');
     expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
-      'Lock', 'Ring', 'Demo ping', 'Change configuration', 'Delete', 'Demo note',
+      'Lock', 'Ring', 'Stop ringing', 'Demo ping', 'Change configuration', 'Delete', 'Demo note',
     ]);
     fireEvent.click(menu.getByRole('menuitem', { name: 'Demo ping' }));
     expect(await screen.findByText('Demo ping queued')).toBeTruthy();

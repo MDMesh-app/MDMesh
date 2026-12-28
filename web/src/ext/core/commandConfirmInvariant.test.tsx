@@ -15,9 +15,11 @@ import {
 } from '../../api/commands';
 import type { DeviceView } from '../../api/devices';
 import { ActionDialog } from '../../pages/DeviceDetailControl';
-import { settled, stubApi } from '../../test/console';
+import { renderInConsole, ROLES, settled, stubApi } from '../../test/console';
 import { RunActionModal } from '../../ui/BulkModals';
+import { DeviceInspectorDrawer } from '../../ui/DeviceInspectorDrawer';
 import { ToastProvider } from '../../ui/toast';
+import { UndoProvider } from '../../ui/UndoBar';
 import type { DeviceActionHelpers, ListRowActionContribution } from '../types';
 import { CORE_LIST_ACTIONS, withCoreDevicesParts, type CoreDevicesParts } from './lists';
 
@@ -216,5 +218,46 @@ describe('multi-host command confirmation invariants', () => {
       expect(sent).toEqual([]);
       unmount();
     }
+  });
+
+  it('gates Lock and Reboot in DeviceInspectorDrawer behind ActionDialog (alertdialog) with zero immediate POST', async () => {
+    const commandPosts: unknown[] = [];
+    stubApi((path, init) => {
+      if (String(path).endsWith('/state')) return { battery: 82 };
+      if (String(path).endsWith('/telemetry')) return {};
+      if (String(path).endsWith('/commands') && (!init?.method || init.method === 'GET')) return [];
+      if (String(path).endsWith('/commands') && init?.method === 'POST') {
+        commandPosts.push(JSON.parse(String(init.body)));
+        return { id: 101 };
+      }
+      if (String(path).includes('/sync') && init?.method === 'POST') return { connected: true };
+      return null;
+    });
+
+    renderInConsole(
+      <UndoProvider>
+        <DeviceInspectorDrawer
+          device={DEVICE}
+          configurations={[{ id: 3, name: 'Warehouse' }]}
+          canEdit
+          placement="docked"
+          onClose={vi.fn()}
+        />
+      </UndoProvider>,
+      { user: ROLES.admin },
+    );
+    await screen.findByText('WH-101');
+    await settled();
+
+    for (const [buttonLabel, expectedTitle] of [
+      ['Lock', 'Lock device?'],
+      ['Reboot', 'Reboot device?'],
+    ] as const) {
+      fireEvent.click(screen.getByRole('button', { name: buttonLabel }));
+      const dialog = await screen.findByRole('alertdialog', { name: expectedTitle });
+      expect(commandPosts).toEqual([]);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    }
+    expect(commandPosts).toEqual([]);
   });
 });

@@ -220,6 +220,13 @@
 .v2 .v2-cmd__dot.is-wiped {
   background: var(--bar-idle);
 }
+.v2 .v2-cmd__primary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex: 0 1 auto;
+  min-width: 0;
+}
 .v2 .v2-cmd__label {
   flex: 0 1 auto;
   min-width: 0;
@@ -310,15 +317,25 @@
   font-family: var(--font-mono);
 }
 
-/* Narrow viewports: keep the primary label, status dot/icon, Kiosk pill and Enter affordance legible without crushing. */
+/* Narrow viewports: stack device number beneath the device name inside .v2-cmd__primary so WH-01/WH-02 stay
+   distinguishable without horizontal overflow, while dropping lower-priority meta/recency columns. */
 @media (max-width: 560px) {
   .v2 .v2-cmd__item {
     gap: var(--space-2);
+    height: auto;
+    min-height: var(--row);
+    padding-block: var(--space-1);
   }
-  .v2 .v2-cmd__label {
+  .v2 .v2-cmd__primary {
     flex: 1 1 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
   }
-  .v2 .v2-cmd__code,
+  .v2 .v2-cmd__label,
+  .v2 .v2-cmd__code {
+    max-width: 100%;
+  }
   .v2 .v2-cmd__meta,
   .v2 .v2-cmd__recency {
     display: none;

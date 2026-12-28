@@ -200,8 +200,8 @@ function DeviceName({
           }}
         />
         <div className="v2-device-rename__actions">
-          <Button type="submit" variant="primary" size="md" disabled={saving}>
-            {saving ? 'Saving' : 'Save'}
+          <Button type="submit" variant="primary" size="md" pending={saving} pendingLabel="Saving">
+            Save
           </Button>
           <Button size="md" disabled={saving} onClick={cancel}>
             Cancel
@@ -1148,6 +1148,8 @@ export function DeviceDetailPage() {
               <RemoteActions
                 busy={busy || wiped}
                 onAction={runAction}
+                pendingRing={history.find((c) => c.type === 'device.ring' && (c.status === 'pending' || c.status === 'queued'))}
+                onCancelRing={(cmd) => void cancelPending(cmd)}
                 onEnterKiosk={openKiosk}
                 kioskReturn={kioskReturn}
                 onInstallConfigApps={() => void installConfigApps()}

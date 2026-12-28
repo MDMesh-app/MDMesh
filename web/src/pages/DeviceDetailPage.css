@@ -452,7 +452,8 @@
   border-top: var(--hairline) solid var(--line-soft);
 }
 .v2 .v2-device-cmds__cmd {
-  min-width: 240px;
+  min-width: 220px;
+  max-width: 360px;
   overflow-wrap: anywhere;
 }
 .v2 .v2-device-cmds__name {
@@ -461,6 +462,13 @@
 .v2 .v2-device-cmds__by,
 .v2 .v2-device-cmds__detail {
   color: var(--secondary);
+}
+.v2 .v2-device-cmds__detail {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
 }
 .v2 .v2-device-cmds__when {
   color: var(--secondary);

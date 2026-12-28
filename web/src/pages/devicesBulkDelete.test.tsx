@@ -127,7 +127,8 @@ describe('a bulk action that clears the selection', () => {
     fireEvent.click(opener);
     const dialog = await screen.findByRole('dialog', { name: 'Change configuration' });
     chooseOption(within(dialog).getByRole('combobox', { name: 'Configuration' }), 'Warehouse');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Review move' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Move 2 devices' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), LOAD);
     await waitFor(() => expect(checked()).toEqual([]));

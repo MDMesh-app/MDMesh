@@ -766,8 +766,10 @@ function CommandPaletteDialog({
                             item.icon
                           )}
                         </span>
-                        <span className={cx('v2-cmd__label', item.mono && 'v2-mono')}>{item.label}</span>
-                        {item.subCode ? <span className="v2-cmd__code">{item.subCode}</span> : null}
+                        <span className="v2-cmd__primary">
+                          <span className={cx('v2-cmd__label', item.mono && 'v2-mono')}>{item.label}</span>
+                          {item.subCode ? <span className="v2-cmd__code">{item.subCode}</span> : null}
+                        </span>
                         {item.pill ? <span className="v2-cmd__pill">{item.pill}</span> : null}
                         {item.meta ? (
                           <span className={cx('v2-cmd__meta', item.metaMono && 'v2-cmd__meta--mono')}>{item.meta}</span>

@@ -108,7 +108,13 @@ describe('wiped devices on Devices', () => {
     fireEvent.click(table().getByRole('button', { name: 'More actions for WH-9' }));
     const menu = within(await screen.findByRole('menu'));
     const disabled = Object.fromEntries(menu.getAllByRole('menuitem').map((m) => [m.textContent, m.getAttribute('aria-disabled') === 'true']));
-    expect(disabled).toEqual({ Lock: true, Ring: true, 'Change configuration': false, 'Delete': false });
+    expect(disabled).toEqual({
+      Lock: true,
+      Ring: true,
+      'Stop ringing': true,
+      'Change configuration': false,
+      Delete: false,
+    });
     await settled();
   }, SLOW);
 

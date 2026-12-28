@@ -301,6 +301,9 @@
   "apps.deploy.version": {
     "defaultMessage": "· version {name}"
   },
+  "apps.library.remove.removing": {
+    "defaultMessage": "Removing"
+  },
   "apps.library.remove.usedIn": {
     "defaultMessage": "Used in {names}: remove it there first",
     "description": "A disabled menu item in place of Remove from library; names are one or two configurations"
@@ -641,6 +644,12 @@
   },
   "device.action.exitKiosk.title": {
     "defaultMessage": "Exit kiosk mode?"
+  },
+  "device.actions.cancelRing": {
+    "defaultMessage": "Cancel ring"
+  },
+  "device.actions.cancelRingTip": {
+    "defaultMessage": "Cancels the queued ring command before the device plays it."
   },
   "device.command.someWaitForCapability": {
     "defaultMessage": "{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command waits up to an hour for them."
@@ -1005,6 +1014,63 @@
   "devices.bulk.exportCsv": {
     "defaultMessage": "Export CSV"
   },
+  "devices.bulk.move.alreadyOnTarget": {
+    "defaultMessage": "{count, plural, one {# device is} other {# devices are}} already on this configuration."
+  },
+  "devices.bulk.move.alreadyOnTargetPlain": {
+    "defaultMessage": "Already on this configuration"
+  },
+  "devices.bulk.move.confirmButton": {
+    "defaultMessage": "Move {count, plural, one {# device} other {# devices}}"
+  },
+  "devices.bulk.move.confirmButtonPlain": {
+    "defaultMessage": "Move"
+  },
+  "devices.bulk.move.confirmSummary": {
+    "defaultMessage": "{count, plural, one {# device switches} other {# devices switch}} to {name} at the next check-in. Policies, apps and kiosk settings from the new configuration replace the current ones."
+  },
+  "devices.bulk.move.confirmSummaryPlain": {
+    "defaultMessage": "Policies change at next check-in."
+  },
+  "devices.bulk.move.confirmTitle": {
+    "defaultMessage": "Move {count, plural, one {# device} other {# devices}} to {name}?"
+  },
+  "devices.bulk.move.confirmTitlePlain": {
+    "defaultMessage": "Move devices?"
+  },
+  "devices.bulk.move.continue": {
+    "defaultMessage": "Review move"
+  },
+  "devices.bulk.move.unassigned": {
+    "defaultMessage": "Unassigned"
+  },
+  "devices.bulk.move.undoDetail": {
+    "defaultMessage": "Previously on {from}"
+  },
+  "devices.bulk.move.undoDetailPlain": {
+    "defaultMessage": "Previously assigned elsewhere"
+  },
+  "devices.bulk.move.undoDetailUnassigned": {
+    "defaultMessage": "Previously on {from}. {unassigned, plural, one {# unassigned device stays} other {# unassigned devices stay}} on {name}."
+  },
+  "devices.bulk.move.undoDetailUnassignedPlain": {
+    "defaultMessage": "Previously unassigned devices stay on the new configuration."
+  },
+  "devices.bulk.move.undoFailed": {
+    "defaultMessage": "Could not undo configuration move"
+  },
+  "devices.bulk.move.undoRestored": {
+    "defaultMessage": "Restored {count, plural, one {# device} other {# devices}} to previous configurations."
+  },
+  "devices.bulk.move.undoRestoredPlain": {
+    "defaultMessage": "Previous configurations restored"
+  },
+  "devices.bulk.move.undoTitle": {
+    "defaultMessage": "Moved {count, plural, one {# device} other {# devices}} to {name}"
+  },
+  "devices.bulk.move.undoTitlePlain": {
+    "defaultMessage": "Configuration changed"
+  },
   "devices.bulk.nothingQueued": {
     "defaultMessage": "{action}: nothing queued"
   },
@@ -1016,11 +1082,44 @@
     "defaultMessage": "Queued for {queued, plural, one {# device} other {# devices}}{skipped, plural, =0 {} other { (# skipped)}}; unconfirmed for {unconfirmed, plural, one {# device} other {# devices}}, which may have it already{rest, plural, =0 {} one {; not sent to # device} other {; not sent to # devices}}: {reason}",
     "description": "A send to several devices whose answer was lost part-way: queued, skipped by the server, sent but not confirmed (the server may have queued it), and not sent; reason is the lost answer"
   },
+  "devices.bulk.picker.appsConnectivity": {
+    "defaultMessage": "Apps & Connectivity"
+  },
+  "devices.bulk.picker.customKiosk": {
+    "defaultMessage": "Custom kiosk"
+  },
+  "devices.bulk.picker.customKioskDesc": {
+    "defaultMessage": "Locks the devices to apps you pick now, as a one-time kiosk their configurations don’t define."
+  },
+  "devices.bulk.picker.installApp": {
+    "defaultMessage": "Install app"
+  },
+  "devices.bulk.picker.installAppDesc": {
+    "defaultMessage": "Deploy an APK or split bundle from the Library."
+  },
+  "devices.bulk.picker.kiosk": {
+    "defaultMessage": "Kiosk"
+  },
+  "devices.bulk.picker.notify": {
+    "defaultMessage": "Notify & Locate"
+  },
+  "devices.bulk.picker.powerSecurity": {
+    "defaultMessage": "Power & Security"
+  },
+  "devices.bulk.picker.returnKiosk": {
+    "defaultMessage": "Return to configured kiosk"
+  },
+  "devices.bulk.picker.returnKioskDesc": {
+    "defaultMessage": "Puts each device back into the kiosk its configuration defines."
+  },
   "devices.bulk.returnKiosk": {
     "defaultMessage": "Return to configured kiosk"
   },
   "devices.bulk.sync": {
     "defaultMessage": "Sync"
+  },
+  "devices.bulk.syncing": {
+    "defaultMessage": "Syncing"
   },
   "devices.check.failed": {
     "defaultMessage": "Couldn’t check which need attention"
@@ -1081,6 +1180,153 @@
   },
   "devices.filter.sortedBy": {
     "defaultMessage": "sorted by {sort}"
+  },
+  "devices.filterBar.activeFilters": {
+    "defaultMessage": "Active filters"
+  },
+  "devices.filterBar.addFilter": {
+    "defaultMessage": "Add filter"
+  },
+  "devices.filterBar.all.agents": {
+    "defaultMessage": "All versions"
+  },
+  "devices.filterBar.all.android": {
+    "defaultMessage": "All versions"
+  },
+  "devices.filterBar.all.battery": {
+    "defaultMessage": "Any level"
+  },
+  "devices.filterBar.all.configs": {
+    "defaultMessage": "All configurations"
+  },
+  "devices.filterBar.all.groups": {
+    "defaultMessage": "All groups"
+  },
+  "devices.filterBar.all.types": {
+    "defaultMessage": "All types"
+  },
+  "devices.filterBar.backToFields": {
+    "defaultMessage": "All filter fields"
+  },
+  "devices.filterBar.chooseField": {
+    "defaultMessage": "Filter by"
+  },
+  "devices.filterBar.clearAll": {
+    "defaultMessage": "Clear all"
+  },
+  "devices.filterBar.field.agent": {
+    "defaultMessage": "Agent version"
+  },
+  "devices.filterBar.field.android": {
+    "defaultMessage": "Android"
+  },
+  "devices.filterBar.field.battery": {
+    "defaultMessage": "Battery"
+  },
+  "devices.filterBar.field.config": {
+    "defaultMessage": "Configuration"
+  },
+  "devices.filterBar.field.dup": {
+    "defaultMessage": "Duplicates"
+  },
+  "devices.filterBar.field.group": {
+    "defaultMessage": "Group"
+  },
+  "devices.filterBar.field.status": {
+    "defaultMessage": "Status"
+  },
+  "devices.filterBar.field.type": {
+    "defaultMessage": "Type"
+  },
+  "devices.filterBar.filterButton": {
+    "defaultMessage": "Filter"
+  },
+  "devices.filterBar.filterCountAria": {
+    "defaultMessage": "{count} active"
+  },
+  "devices.filterBar.filtersDialog": {
+    "defaultMessage": "Filters"
+  },
+  "devices.filterBar.hint.agent": {
+    "defaultMessage": "agent version"
+  },
+  "devices.filterBar.hint.android": {
+    "defaultMessage": "Android version"
+  },
+  "devices.filterBar.hint.battery": {
+    "defaultMessage": "<25"
+  },
+  "devices.filterBar.hint.batteryUnder": {
+    "defaultMessage": "Under {max}%"
+  },
+  "devices.filterBar.hint.config": {
+    "defaultMessage": "configuration name"
+  },
+  "devices.filterBar.hint.dup": {
+    "defaultMessage": "yes"
+  },
+  "devices.filterBar.hint.dupOnly": {
+    "defaultMessage": "Only duplicate hardware IDs"
+  },
+  "devices.filterBar.hint.group": {
+    "defaultMessage": "device group"
+  },
+  "devices.filterBar.hint.status": {
+    "defaultMessage": "online, offline, attention"
+  },
+  "devices.filterBar.hint.type": {
+    "defaultMessage": "kiosk, phone, tablet, scanner"
+  },
+  "devices.filterBar.removeChip": {
+    "defaultMessage": "Remove filter {prefix}: {value}"
+  },
+  "devices.filterBar.saveView": {
+    "defaultMessage": "Save view"
+  },
+  "devices.filterBar.searchAria": {
+    "defaultMessage": "Search devices"
+  },
+  "devices.filterBar.searchPlaceholder": {
+    "defaultMessage": "Search or filter (status:, config:)"
+  },
+  "devices.filterBar.sort": {
+    "defaultMessage": "Sort"
+  },
+  "devices.filterBar.status.attention": {
+    "defaultMessage": "Needs attention"
+  },
+  "devices.filterBar.status.offline": {
+    "defaultMessage": "Offline"
+  },
+  "devices.filterBar.status.online": {
+    "defaultMessage": "Online"
+  },
+  "devices.filterBar.status.wiped": {
+    "defaultMessage": "Wiped"
+  },
+  "devices.filterBar.suggestionsLabel": {
+    "defaultMessage": "Filter suggestions"
+  },
+  "devices.filterBar.value.allDevices": {
+    "defaultMessage": "All devices"
+  },
+  "devices.filterBar.value.batteryUnder": {
+    "defaultMessage": "< {max}%"
+  },
+  "devices.filterBar.value.dupYes": {
+    "defaultMessage": "Yes"
+  },
+  "devices.filterBar.value.notReported": {
+    "defaultMessage": "Not reported"
+  },
+  "devices.filterBar.value.onlyDuplicates": {
+    "defaultMessage": "Only duplicates"
+  },
+  "devices.filterBar.value.unassigned": {
+    "defaultMessage": "Unassigned"
+  },
+  "devices.row.stopRinging": {
+    "defaultMessage": "Stop ringing"
   },
   "devices.sort.agent": {
     "defaultMessage": "Agent version"
@@ -1272,7 +1518,7 @@
   },
   "overview.fresh.check": {
     "defaultMessage": "Configuration check",
-    "description": "Freshness card row"
+    "description": "Freshness row"
   },
   "overview.fresh.checkComplete": {
     "defaultMessage": "Complete",
@@ -1284,7 +1530,7 @@
   },
   "overview.fresh.checkPartial": {
     "defaultMessage": "Partial",
-    "description": "Configuration check: some devices were not checked (too many, or a check failed)"
+    "description": "Configuration check: some devices were not checked"
   },
   "overview.fresh.checkPending": {
     "defaultMessage": "Checking",
@@ -1292,27 +1538,11 @@
   },
   "overview.fresh.dataFrom": {
     "defaultMessage": "Showing data from",
-    "description": "Freshness card row, failed: how old the data on screen is"
-  },
-  "overview.fresh.devices": {
-    "defaultMessage": "Devices",
-    "description": "Freshness card row label"
-  },
-  "overview.fresh.devicesFailed": {
-    "defaultMessage": "{loaded, number}, from that load",
-    "description": "Freshness card, failed: the devices on screen come from the last good load"
-  },
-  "overview.fresh.devicesLive": {
-    "defaultMessage": "{loaded, number} loaded, {online, number} online",
-    "description": "Freshness card: devices in the last load, and how many of them are online"
-  },
-  "overview.fresh.error": {
-    "defaultMessage": "Error",
-    "description": "Freshness card row, failed"
+    "description": "Freshness row, failed: how old the data on screen is"
   },
   "overview.fresh.failed": {
     "defaultMessage": "Refresh failed",
-    "description": "Overview pill"
+    "description": "Overview status"
   },
   "overview.fresh.inSeconds": {
     "defaultMessage": "in {seconds, number}s",
@@ -1320,15 +1550,15 @@
   },
   "overview.fresh.live": {
     "defaultMessage": "Live",
-    "description": "Overview pill: the latest refresh worked"
+    "description": "Overview status: the latest refresh worked"
   },
   "overview.fresh.nextRefresh": {
     "defaultMessage": "Next refresh",
-    "description": "Freshness card row"
+    "description": "Freshness row"
   },
   "overview.fresh.nextTry": {
     "defaultMessage": "Next try",
-    "description": "Freshness card row, failed"
+    "description": "Freshness row, failed"
   },
   "overview.fresh.now": {
     "defaultMessage": "Now",
@@ -1336,10 +1566,35 @@
   },
   "overview.fresh.updated": {
     "defaultMessage": "Updated",
-    "description": "Freshness card row label"
+    "description": "Freshness row label"
+  },
+  "overview.fresh.updatedWithClock": {
+    "defaultMessage": "{relative} · {clock}"
   },
   "overview.rollout.stalled": {
     "defaultMessage": "Stalled: newer than the server ({server})"
+  },
+  "overview.server.connected": {
+    "defaultMessage": "Connected"
+  },
+  "overview.server.connectedTo": {
+    "defaultMessage": "Connected to {host}",
+    "description": "Server card fallback when supervisor status is unavailable"
+  },
+  "overview.server.refresh": {
+    "defaultMessage": "Refresh overview"
+  },
+  "overview.server.refreshTip": {
+    "defaultMessage": "Refresh overview now"
+  },
+  "overview.server.refreshing": {
+    "defaultMessage": "Refreshing overview"
+  },
+  "overview.server.unreachable": {
+    "defaultMessage": "Server unreachable"
+  },
+  "overview.server.updatesUnavailable": {
+    "defaultMessage": "Supervisor status unavailable"
   },
   "overview.subtitle.offlineCheckFailed": {
     "defaultMessage": "{count, plural, one {# device is} other {# devices are}} offline. Configuration sync could not be checked."
@@ -1499,6 +1754,12 @@
   "sidebar.account.reloadHint": {
     "defaultMessage": "The console was probably updated while this tab was open. Reload to get the current version."
   },
+  "sidebar.account.scopeAll": {
+    "defaultMessage": "All devices"
+  },
+  "sidebar.account.scopeLimited": {
+    "defaultMessage": "Scoped access"
+  },
   "sidebar.account.signOut": {
     "defaultMessage": "Sign out"
   },
@@ -1507,6 +1768,18 @@
   },
   "sidebar.account.theme": {
     "defaultMessage": "Theme"
+  },
+  "sidebar.account.unreachable": {
+    "defaultMessage": "Unreachable"
+  },
+  "sidebar.account.updateBadge": {
+    "defaultMessage": "Update {version}"
+  },
+  "sidebar.account.versionOnly": {
+    "defaultMessage": "v{version}"
+  },
+  "sidebar.account.versionWithChannel": {
+    "defaultMessage": "v{version} · {channel}"
   },
   "sidebar.group.admin": {
     "defaultMessage": "Admin",
@@ -1564,6 +1837,27 @@
   "theme.system": {
     "defaultMessage": "Match system",
     "description": "Follow the computer’s light or dark setting"
+  },
+  "ui.actionDialog.cancel": {
+    "defaultMessage": "Cancel"
+  },
+  "ui.actionDialog.devicePrefix": {
+    "defaultMessage": "Device"
+  },
+  "ui.actionDialog.interruptsWarning": {
+    "defaultMessage": "This interrupts whoever is using the device."
+  },
+  "ui.actionDialog.send": {
+    "defaultMessage": "Send"
+  },
+  "ui.actionDialog.sending": {
+    "defaultMessage": "Sending"
+  },
+  "ui.actionDialog.targetWithDesc": {
+    "defaultMessage": "{device} · {description}"
+  },
+  "ui.actionDialog.typeWipeConfirm": {
+    "defaultMessage": "Type <b>WIPE</b> to confirm"
   },
   "ui.commandPalette.act.attention": {
     "defaultMessage": "View devices needing attention"
@@ -1706,33 +2000,29 @@
   "ui.deviceInspector.actions.cancel": {
     "defaultMessage": "Cancel"
   },
-  "ui.deviceInspector.actions.confirmLock": {
-    "defaultMessage": "Lock {number}’s screen now?",
-    "description": "DESTRUCTIVE: confirmation prompt before locking a device screen"
+  "ui.deviceInspector.actions.cancelRing": {
+    "defaultMessage": "Cancel ring"
   },
-  "ui.deviceInspector.actions.confirmReboot": {
-    "defaultMessage": "Restart {number}? It will be offline for ~1 minute.",
-    "description": "DESTRUCTIVE: confirmation prompt before rebooting a device"
+  "ui.deviceInspector.actions.cancelling": {
+    "defaultMessage": "Cancelling"
   },
   "ui.deviceInspector.actions.lock": {
     "defaultMessage": "Lock"
   },
-  "ui.deviceInspector.actions.lockNow": {
-    "defaultMessage": "Lock now",
-    "description": "DESTRUCTIVE: confirm button to lock a device screen"
-  },
   "ui.deviceInspector.actions.reboot": {
     "defaultMessage": "Reboot"
-  },
-  "ui.deviceInspector.actions.rebootNow": {
-    "defaultMessage": "Reboot now",
-    "description": "DESTRUCTIVE: confirm button to reboot a device"
   },
   "ui.deviceInspector.actions.ring": {
     "defaultMessage": "Ring"
   },
   "ui.deviceInspector.actions.ringing": {
     "defaultMessage": "Ringing"
+  },
+  "ui.deviceInspector.actions.stopRinging": {
+    "defaultMessage": "Stop ringing"
+  },
+  "ui.deviceInspector.actions.stopping": {
+    "defaultMessage": "Stopping"
   },
   "ui.deviceInspector.actions.syncNow": {
     "defaultMessage": "Sync now"
@@ -1751,6 +2041,12 @@
   },
   "ui.deviceInspector.cmd.appUninstall": {
     "defaultMessage": "Uninstall app"
+  },
+  "ui.deviceInspector.cmd.cancelFailed": {
+    "defaultMessage": "Couldn’t cancel command"
+  },
+  "ui.deviceInspector.cmd.cancelled": {
+    "defaultMessage": "{action} cancelled"
   },
   "ui.deviceInspector.cmd.configApply": {
     "defaultMessage": "Apply configuration"
@@ -1772,6 +2068,9 @@
   },
   "ui.deviceInspector.cmd.powerMode": {
     "defaultMessage": "Connection mode"
+  },
+  "ui.deviceInspector.cmd.queued": {
+    "defaultMessage": "{action} queued"
   },
   "ui.deviceInspector.cmd.reboot": {
     "defaultMessage": "Reboot device"

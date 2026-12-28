@@ -468,7 +468,10 @@ class KioskLauncherActivity : ComponentActivity() {
         val known = (screen as? KioskScreen.Grid)?.takeIf { it.packages == packages }?.apps
         // Single-app kiosk whose app can't be opened: the grid says so (and its other apps stay usable).
         val missing = p.pinPackage?.takeIf { p.mode == "single" && !pinnedLaunchable(p) }
-        val grid = KioskScreen.Grid(palette(p), exitFor(p), IconSize.of(p.theme.iconSize), packages, known, missing)
+        val title = p.theme.title?.trim()
+        val grid = KioskScreen.Grid(
+            palette(p), exitFor(p), IconSize.of(p.theme.iconSize), packages, known, missing, title,
+        )
         render(grid)
         load {
             val loaded = apps.load(packages)

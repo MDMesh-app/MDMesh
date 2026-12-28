@@ -919,9 +919,9 @@ describe('configuration editor: kiosk mode off', () => {
   const folded = (el: Element) => el.closest('[inert]') != null;
   const button = (name: string) => within(kioskCard()).getByRole('button', { name });
 
-  it('folds the 12 kiosk rows into one line, said once, and Show them opens them disabled', async () => {
+  it('folds the 13 kiosk rows into one line, said once, and Show them opens them disabled', async () => {
     open();
-    expect((await foldLine()).textContent).toContain('12 kiosk settings');
+    expect((await foldLine()).textContent).toContain('13 kiosk settings');
     expect(within(kioskCard()).queryByText(/Turn on kiosk mode to change|Only applies in kiosk mode/)).toBeNull();
     expect(folded(homeRow())).toBe(true);
     expect(folded(kioskSwitch())).toBe(false);
@@ -973,12 +973,12 @@ describe('configuration editor: kiosk mode off', () => {
 
   it('keeps a PIN that stops the save out of the fold, and there once it is fixed', async () => {
     open({ config: { kioskMode: false, password: '4931' } }, { path: '/configurations/new?from=7' });
-    expect((await foldLine()).textContent).toContain('11 kiosk settings');
+    expect((await foldLine()).textContent).toContain('12 kiosk settings');
     const field = (await screen.findByLabelText('Kiosk exit PIN')) as HTMLInputElement;
     expect(folded(field)).toBe(false);
     fireEvent.change(field, { target: { value: '' } });
     expect(folded(field)).toBe(false);
-    expect((await foldLine()).textContent).toContain('11 kiosk settings');
+    expect((await foldLine()).textContent).toContain('12 kiosk settings');
   });
 });
 

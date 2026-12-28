@@ -819,6 +819,81 @@ public class DesiredConfigBuilderTest {
     }
 
     @Test
+    public void organization_projects_when_set_and_keeps_zero_drift_when_absent_or_empty() {
+        ObjectMapper mapper = new ObjectMapper();
+        DesiredConfig baseline = build(policiesConfig(), Collections.<Application>emptyList());
+        assertNull(baseline.getOrganization());
+
+        Configuration emptyOrg = policiesConfig();
+        ObjectNode emptyPolicies = mapper.createObjectNode();
+        emptyPolicies.putObject("organization").put("name", "   ");
+        emptyOrg.setPolicies(emptyPolicies);
+        DesiredConfig emptyDoc = build(emptyOrg, Collections.<Application>emptyList());
+        assertNull(emptyDoc.getOrganization());
+        assertEquals(resource("desired-config-policies.json"), DesiredConfigBuilder.canonicalJson(emptyDoc));
+        assertEquals(resource("desired-config-policies.sha256"), emptyDoc.getRevision());
+
+        Configuration withOrg = policiesConfig();
+        ObjectNode policies = mapper.createObjectNode();
+        ObjectNode org = policies.putObject("organization");
+        org.put("name", "  Acme Fleet  ");
+        org.put("lockScreenInfo", "Call IT on 555-0100");
+        org.put("shortSupportMessage", "Managed by IT");
+        org.put("longSupportMessage", "Contact help@acme.example");
+        withOrg.setPolicies(policies);
+
+        DesiredConfig doc = build(withOrg, Collections.<Application>emptyList());
+        assertNotNull(doc.getOrganization());
+        assertEquals("Acme Fleet", doc.getOrganization().getName());
+        assertEquals("Call IT on 555-0100", doc.getOrganization().getLockScreenInfo());
+        assertEquals("Managed by IT", doc.getOrganization().getShortSupportMessage());
+        assertEquals("Contact help@acme.example", doc.getOrganization().getLongSupportMessage());
+        assertNotEquals(baseline.getRevision(), doc.getRevision());
+    }
+
+    @Test
+    public void kioskTitle_projects_three_states_into_kiosk_theme_with_zero_drift_when_absent() {
+        ObjectMapper mapper = new ObjectMapper();
+        List<Application> kioskApps = Arrays.asList(app(5, 505, "com.acme.pos", 1));
+
+        // 1. Null / omitted -> default (zero revision drift).
+        Configuration nullTitle = kioskConfig();
+        ObjectNode nullPolicies = mapper.createObjectNode();
+        nullPolicies.putNull("kioskTitle");
+        nullTitle.setPolicies(nullPolicies);
+        DesiredConfig nullDoc = build(nullTitle, kioskApps);
+        assertNull(nullDoc.getKiosk().getTheme().getTitle());
+        assertEquals(resource("desired-config-kiosk.json"), DesiredConfigBuilder.canonicalJson(nullDoc));
+        assertEquals(resource("desired-config-kiosk.sha256"), nullDoc.getRevision());
+
+        // 2. Empty string (or whitespace-only) -> explicitly hidden header (emits "title":"").
+        Configuration hiddenTitle = kioskConfig();
+        hiddenTitle.setPolicies(mapper.createObjectNode().put("kioskTitle", ""));
+        DesiredConfig hiddenDoc = build(hiddenTitle, kioskApps);
+        assertEquals("", hiddenDoc.getKiosk().getTheme().getTitle());
+        assertTrue(DesiredConfigBuilder.canonicalJson(hiddenDoc).contains("\"title\":\"\""));
+        assertNotEquals(resource("desired-config-kiosk.sha256"), hiddenDoc.getRevision());
+
+        Configuration whitespaceTitle = kioskConfig();
+        whitespaceTitle.setPolicies(mapper.createObjectNode().put("kioskTitle", " \u3000 "));
+        DesiredConfig whitespaceDoc = build(whitespaceTitle, kioskApps);
+        assertEquals("", whitespaceDoc.getKiosk().getTheme().getTitle());
+        assertEquals(hiddenDoc.getRevision(), whitespaceDoc.getRevision());
+
+        // 3. Non-empty string -> custom title (trimmed).
+        Configuration titled = kioskConfig();
+        titled.setPolicies(mapper.createObjectNode().put("kioskTitle", "  Warehouse Scanner  "));
+        DesiredConfig titledDoc = build(titled, kioskApps);
+        assertEquals("Warehouse Scanner", titledDoc.getKiosk().getTheme().getTitle());
+        assertNotEquals(resource("desired-config-kiosk.sha256"), titledDoc.getRevision());
+        assertNotEquals(hiddenDoc.getRevision(), titledDoc.getRevision());
+
+        // When kioskMode is off, kioskTitle does not emit a kiosk block.
+        titled.setKioskMode(false);
+        assertNull(build(titled, kioskApps).getKiosk());
+    }
+
+    @Test
     public void app_and_hardware_lockdown_policies_project_with_zero_drift_when_absent() {
         ObjectMapper mapper = new ObjectMapper();
         List<String> keys = Arrays.asList(

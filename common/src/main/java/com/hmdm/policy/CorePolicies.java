@@ -14,6 +14,7 @@ import com.hmdm.persistence.domain.Configuration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -56,14 +57,24 @@ public final class CorePolicies {
 
     /** Structured policy key for Android OS system updates ({@link UpdatePolicies}). */
     public static final String KEY_SYSTEM_UPDATE = "systemUpdate";
+    /** Structured policy key for organization identity, lock-screen text, and support messages ({@link OrganizationPolicies}). */
+    public static final String KEY_ORGANIZATION = "organization";
+    /** Structured policy key for custom kiosk launcher header title ({@link OrganizationPolicies}). */
+    public static final String KEY_KIOSK_TITLE = "kioskTitle";
 
     @FunctionalInterface
     interface StructuredValidator {
         JsonNode validate(JsonNode value, Configuration configuration);
     }
 
-    static final Map<String, StructuredValidator> STRUCTURED_VALIDATORS = Collections.unmodifiableMap(
-            Collections.<String, StructuredValidator>singletonMap(KEY_SYSTEM_UPDATE, UpdatePolicies::validateSystemUpdate));
+    static final Map<String, StructuredValidator> STRUCTURED_VALIDATORS;
+    static {
+        Map<String, StructuredValidator> m = new LinkedHashMap<String, StructuredValidator>();
+        m.put(KEY_SYSTEM_UPDATE, UpdatePolicies::validateSystemUpdate);
+        m.put(KEY_ORGANIZATION, OrganizationPolicies::validateOrganization);
+        m.put(KEY_KIOSK_TITLE, OrganizationPolicies::validateKioskTitle);
+        STRUCTURED_VALIDATORS = Collections.unmodifiableMap(m);
+    }
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 

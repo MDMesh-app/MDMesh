@@ -41,4 +41,9 @@ public class DesiredConfig {
      * Present (1.14) = Android OS system update policy and optional freeze periods. Absent (null) = not managed.
      */
     private DesiredSystemUpdate systemUpdate;
+    /**
+     * Present (1.14) = Organization identity, lock-screen text, and support messages (Device Owner, API 24+).
+     * Absent (null) = not managed.
+     */
+    private DesiredOrganization organization;
 }

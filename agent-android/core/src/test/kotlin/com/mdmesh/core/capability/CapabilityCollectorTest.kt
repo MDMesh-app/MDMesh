@@ -59,4 +59,20 @@ class CapabilityCollectorTest {
         val m = collector(deviceActionKeys = DeviceAction.ADVERTISED_KEYS) { true }.collect("dev-3")
         assertTrue(m.capabilities.device.contains(DeviceAction.CONFIG_APPLY_KEY))
     }
+
+    @Test
+    fun `merges dynamically probed deviceKeys without duplicates`() {
+        val dynamic = CapabilityCollector(
+            agentVersion = "0.7.0",
+            agentPackage = "com.mdmesh.agent",
+            isDeviceOwner = { true },
+            policyKeys = { emptyList() },
+            remoteControl = { RemoteControlCapability() },
+            oem = { OemCapability() },
+            deviceActionKeys = listOf("configApply", "lock"),
+            deviceKeys = { listOf("organization", "lock") },
+            buildInfo = BuildInfo(sdkInt = 34, release = "14", manufacturer = "Test", model = "Unit"),
+        )
+        assertEquals(listOf("configApply", "lock", "organization"), dynamic.collect("dev-4").capabilities.device)
+    }
 }

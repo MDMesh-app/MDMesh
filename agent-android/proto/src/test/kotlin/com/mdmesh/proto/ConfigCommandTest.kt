@@ -102,4 +102,18 @@ class ConfigCommandTest {
         assertTrue(encoded.contains("\"pendingSystemUpdateAt\":1735689600000"))
         assertTrue(encoded.contains("\"pendingSystemUpdateSecurityPatch\":true"))
     }
+
+    @Test
+    fun `organization decodes all fields and defaults to null`() {
+        val json = """{"revision":"r","organization":{"name":"Acme","lockScreenInfo":"Call IT",""" +
+            """"shortSupportMessage":"Blocked by IT","longSupportMessage":"Contact help@acme.example"}}"""
+        val p = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), json)
+        assertEquals("Acme", p.organization?.name)
+        assertEquals("Call IT", p.organization?.lockScreenInfo)
+        assertEquals("Blocked by IT", p.organization?.shortSupportMessage)
+        assertEquals("Contact help@acme.example", p.organization?.longSupportMessage)
+
+        val absent = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), """{"revision":"r"}""")
+        assertNull(absent.organization)
+    }
 }

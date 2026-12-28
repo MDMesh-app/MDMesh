@@ -93,6 +93,7 @@ string, except `configApply` and `kioskClearPinLockout`.
 | `configApply` | `device.configApply` | `config.apply` |
 | `locationOff` | `device.locationOff` | `device.locationMode` with `mode: "off"` (1.4: the agent honours `off`; older agents read it as passive) |
 | `kioskClearPinLockout` | `device.kioskClearPinLockout` | `kiosk.clearPinLockout` (1.11, agent 0.5.0) |
+| `organization` | `device.organization` | gates the `config.apply.organization` section (1.14, agent 0.7.0, Device Owner: `name` requires API 26+, lock-screen text and short/long support messages API 24+); advertised dynamically when Device Owner |
 
 ## Command types
 
@@ -115,12 +116,12 @@ can arrive first or alone. Agents must not rely on the order: each command stand
 | `app.uninstall` | — | `{ packageName }`; no console or server sender yet |
 | `apps.scan` | — | none; result detail is `{ apps: [...] }` |
 | `apps.icons` | — | `{ packages: [...] }`; result detail is `{ icons: [{ pkg, pngBase64 }] }` |
-| `kiosk.enter` | — | `{ mode, allowedPackages, pinPackage, features, exitMode, password, theme }` (`KioskApplyPayload`); `features.lockButtons` blocks the power menu, `features.lockVolume` (1.4) blocks volume changes and mutes while in kiosk; `theme.backgroundImage` `{ url, sha256 }` (agent 0.5.0) is an image the agent downloads only over HTTPS (an `http://` URL, which the server queues as-is on an HTTP-only install, is refused and the agent keeps `theme.backgroundColor`), checks by SHA-256 (at most 10 MB and 16 megapixels) and draws behind the launcher, keeping `theme.backgroundColor` on any failure; 1.10 adds optional `fit` (`fit`) and `focalX`/`focalY` (0..1), sent only when not the default (fill, centre); the server refuses a `password` that isn't 6 to 12 digits (or empty), and replaces `"configuredPin": true` (an admin request, never sent to the agent) with the target device's own configuration PIN; `{ "configured": true }` (admin API only, never on the wire) is Return to configured kiosk: the server sends the device's configuration kiosk, the same block `config.apply` carries, built when the device picks the command up |
+| `kiosk.enter` | — | `{ mode, allowedPackages, pinPackage, features, exitMode, password, theme }` (`KioskApplyPayload`); `features.lockButtons` blocks the power menu, `features.lockVolume` (1.4) blocks volume changes and mutes while in kiosk; `theme.title` (1.14, agent 0.7.0, max 80 chars) controls launcher header text (absent = agent default, `""` = hide header, non-empty = custom title); `theme.backgroundImage` `{ url, sha256 }` (agent 0.5.0) is an image the agent downloads only over HTTPS (an `http://` URL, which the server queues as-is on an HTTP-only install, is refused and the agent keeps `theme.backgroundColor`), checks by SHA-256 (at most 10 MB and 16 megapixels) and draws behind the launcher, keeping `theme.backgroundColor` on any failure; 1.10 adds optional `fit` (`fit`) and `focalX`/`focalY` (0..1), sent only when not the default (fill, centre); the server refuses a `password` that isn't 6 to 12 digits (or empty), and replaces `"configuredPin": true` (an admin request, never sent to the agent) with the target device's own configuration PIN; `{ "configured": true }` (admin API only, never on the wire) is Return to configured kiosk: the server sends the device's configuration kiosk, the same block `config.apply` carries, built when the device picks the command up |
 | `kiosk.exit` | — | none |
 | `kiosk.clearPinLockout` | `device.kioskClearPinLockout` | none (1.11): clears the exit PIN's wrong-PIN count and any lockout; the device stays in kiosk. Result `done` with a detail saying what it cleared (also when there was nothing), `failed` when the cleared count couldn't be saved |
 | `device.lock` | `device.lock` | none |
 | `device.reboot` | `device.reboot` | none (DO). The agent saves `done: rebooting` before the reboot and sends it on the first check-in after boot; a refusal (such as during a phone call) is `failed` with a plain detail |
-| `device.lockscreenMessage` | `device.lockscreenMessage` | `{ message }` (empty clears it) |
+| `device.lockscreenMessage` | `device.lockscreenMessage` | `{ message }` (empty clears it). Ad-hoc one-shot write; when a configuration sets `organization.lockScreenInfo`, the next `config.apply` reconcile restores the configured text. |
 | `device.alert` | `device.alert` | `{ title?, body }` |
 | `device.ring` | `device.ring` | `{ durationMs? }` |
 | `device.ringStop` | `device.ringStop` | none |

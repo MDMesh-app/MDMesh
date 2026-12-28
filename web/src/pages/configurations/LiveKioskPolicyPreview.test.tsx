@@ -125,3 +125,62 @@ describe('LiveKioskPolicyPreview geometry across all 4 device/orientation combin
     }
   });
 });
+
+describe('LiveKioskPolicyPreview kiosk title states', () => {
+  it('renders custom policies.kioskTitle in the launcher header and posture summary when kiosk is on', () => {
+    const { container } = render(
+      <LiveKioskPolicyPreview
+        draft={{ ...DRAFT, kioskMode: true, policies: { kioskTitle: 'Store #42 POS' } }}
+        colours={COLOURS}
+        appNames={APPS}
+      />,
+    );
+
+    const header = container.querySelector<HTMLElement>('.v2-lk__header');
+    expect(header?.textContent).toBe('Store #42 POS');
+    expect(screen.getAllByText('Store #42 POS').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('falls back to the default MDMesh Kiosk header when policies.kioskTitle is absent and hides header when empty string', () => {
+    const { container, rerender } = render(
+      <LiveKioskPolicyPreview
+        draft={{ ...DRAFT, kioskMode: true, policies: {} }}
+        colours={COLOURS}
+        appNames={APPS}
+      />,
+    );
+
+    expect(container.querySelector<HTMLElement>('.v2-lk__header')?.textContent).toBe('MDMesh Kiosk');
+    expect(screen.getByText('Default (MDMesh Kiosk)')).toBeTruthy();
+    const defaultAppsTop = pxNum(container.querySelector<HTMLElement>('.v2-lk__apps')!.style.top);
+
+    rerender(
+      <LiveKioskPolicyPreview
+        draft={{ ...DRAFT, kioskMode: true, policies: { kioskTitle: '' } }}
+        colours={COLOURS}
+        appNames={APPS}
+      />,
+    );
+
+    expect(container.querySelector('.v2-lk__header')).toBeNull();
+    expect(screen.getAllByText('Hidden').length).toBeGreaterThanOrEqual(1);
+    const hiddenAppsTop = pxNum(container.querySelector<HTMLElement>('.v2-lk__apps')!.style.top);
+    expect(hiddenAppsTop).toBeLessThan(defaultAppsTop);
+  });
+
+  it('renders the kiosk-off state without a launcher header or custom title when kioskMode is false', () => {
+    const { container } = render(
+      <LiveKioskPolicyPreview
+        draft={{ ...DRAFT, kioskMode: false, policies: { kioskTitle: 'Store #42 POS' } }}
+        colours={COLOURS}
+        appNames={APPS}
+      />,
+    );
+
+    expect(container.querySelector('.v2-lk__header')).toBeNull();
+    expect(container.querySelector('.v2-lk__launcher')).toBeNull();
+    expect(screen.queryByText('Store #42 POS')).toBeNull();
+    expect(screen.getByText('Kiosk mode is off')).toBeTruthy();
+    expect(screen.getByText('Not applied (kiosk off)')).toBeTruthy();
+  });
+});

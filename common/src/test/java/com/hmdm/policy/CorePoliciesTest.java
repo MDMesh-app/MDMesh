@@ -241,6 +241,40 @@ public class CorePoliciesTest {
     }
 
     @Test
+    public void registersOrganizationAndKioskTitleStructuredValidators() {
+        Configuration cfg = new Configuration();
+        ObjectNode raw = MAPPER.createObjectNode();
+        ObjectNode org = raw.putObject("organization");
+        org.put("name", "  Acme Corp  ");
+        org.put("lockScreenInfo", "   ");
+        raw.put("kioskTitle", "  Lobby Kiosk  ");
+
+        ObjectNode out = CorePolicies.validateAndNormalize(raw, cfg);
+        assertEquals("Acme Corp", out.get("organization").get("name").asText());
+        assertFalse(out.get("organization").has("lockScreenInfo"));
+        assertEquals("Lobby Kiosk", out.get("kioskTitle").asText());
+
+        // Empty organization and null kioskTitle normalize out completely; empty string kioskTitle is preserved (hidden header).
+        ObjectNode empty = MAPPER.createObjectNode();
+        empty.putObject("organization");
+        empty.putNull("kioskTitle");
+        assertEquals(0, CorePolicies.validateAndNormalize(empty, cfg).size());
+
+        ObjectNode hidden = MAPPER.createObjectNode();
+        hidden.put("kioskTitle", "");
+        assertEquals("", CorePolicies.validateAndNormalize(hidden, cfg).get("kioskTitle").asText());
+
+        ObjectNode badOrg = MAPPER.createObjectNode();
+        badOrg.putObject("organization").put("unknown", "x");
+        expectValidationError(OrganizationPolicies.ERROR_UNKNOWN_KEY,
+                () -> CorePolicies.validateAndNormalize(badOrg, cfg));
+
+        ObjectNode badTitle = MAPPER.createObjectNode().put("kioskTitle", "Line1\nLine2");
+        expectValidationError(OrganizationPolicies.ERROR_KIOSK_TITLE_INVALID,
+                () -> CorePolicies.validateAndNormalize(badTitle, cfg));
+    }
+
+    @Test
     public void appAndHardwareLockdownKeysAreRegisteredAndValidated() {
         List<String> expected = Arrays.asList(
                 "installUnknownSources", "uninstallApps", "usbDataSignaling", "keyguard");

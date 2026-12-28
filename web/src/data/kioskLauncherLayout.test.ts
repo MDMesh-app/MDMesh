@@ -46,8 +46,8 @@ describe('launcherLayout (agent KioskRenderer)', () => {
     expect(l.cells[0].w).toBe(86);
     expect(l.cells[0].x).toBe(8);
     expect(l.cells[0].icon.x).toBe(8 + 15);
-    expect(l.header.x).toBe(l.cells[0].icon.x);
-    expect(l.header.y).toBe(24);
+    expect(l.header!.x).toBe(l.cells[0].icon.x);
+    expect(l.header!.y).toBe(24);
     expect(l.cells[4].y).toBe(l.cells[0].y + l.cells[0].h);
   });
 
@@ -68,11 +68,26 @@ describe('launcherLayout (agent KioskRenderer)', () => {
   it('wraps the header title only, with 8 / 4 dp padding', () => {
     const l = launcherLayout({ w: 360, h: 780 }, apps, { iconSize: 'SMALL', exitVisible: false }, measure);
     expect(l.headerPlate).toEqual({
-      x: l.header.x - PLATE_PAD_X,
-      y: l.header.y - PLATE_PAD_Y,
+      x: l.header!.x - PLATE_PAD_X,
+      y: l.header!.y - PLATE_PAD_Y,
       w: measure('MDMesh Kiosk', 20, 500) + 2 * PLATE_PAD_X,
-      h: l.header.h + 2 * PLATE_PAD_Y,
+      h: l.header!.h + 2 * PLATE_PAD_Y,
     });
+  });
+
+  it('supports all 3 title states: default (null), custom, and hidden ("") reclaiming header height', () => {
+    const def = launcherLayout({ w: 360, h: 780 }, apps, { iconSize: 'SMALL', exitVisible: false, title: null }, measure);
+    expect(def.header?.text).toBe('MDMesh Kiosk');
+
+    const custom = launcherLayout({ w: 360, h: 780 }, apps, { iconSize: 'SMALL', exitVisible: false, title: '  Store #42 POS  ' }, measure);
+    expect(custom.header?.text).toBe('Store #42 POS');
+
+    const hidden = launcherLayout({ w: 360, h: 780 }, apps, { iconSize: 'SMALL', exitVisible: false, title: '' }, measure);
+    expect(hidden.header).toBeNull();
+    expect(hidden.headerPlate).toBeNull();
+    expect(hidden.cells[0].y).toBe(24);
+    expect(hidden.cells[0].y).toBeLessThan(def.cells[0].y);
+    expect(hidden.elements.find((e) => e.id === 'header')).toBeUndefined();
   });
 
   it('gives every label of a grid row one plate width: the widest line, at most the cell less 8 dp', () => {
@@ -161,7 +176,7 @@ describe('launcherLayout (agent KioskRenderer)', () => {
     }
     expect(top.elements.filter((e) => e.id.startsWith('label')).length).toBeLessThan(top.cells.length);
     const mid = launcherLayout({ w: 360, h: 640 }, many, { iconSize: 'SMALL', exitVisible: true, scrollY: 100 }, measure);
-    expect(mid.header.y).toBe(top.header.y - 100);
+    expect(mid.header!.y).toBe(top.header!.y - 100);
     expect(mid.cells[0].y).toBe(top.cells[0].y - 100);
     expect(mid.labelPlates[0].y).toBe(top.labelPlates[0].y - 100);
     expect(mid.exit).toEqual(top.exit);

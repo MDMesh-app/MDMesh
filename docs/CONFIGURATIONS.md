@@ -96,6 +96,20 @@ On a device's **Telemetry** tab under **Security**, MDMesh shows the security pa
 days, **Stale** from 90 to 179 days, **Overdue** at 180 days or more) and any pending OS update reported by Device
 Owner devices on Android 8 or later.
 
+## USB debugging
+
+Under **Security and restrictions**, **USB debugging** (Device Owner only, agent 0.7.0 or later) offers **Not managed**,
+**Block** and **On** (see [Configuration settings](CONFIGURATION_SETTINGS.md#usb-debugging)):
+
+- **Block** ends active USB and wireless ADB sessions immediately (including on emulators). Block makes Developer
+  options unusable; the device may still report them switched on.
+- **On** is for test devices: any computer this device has trusted gets a shell. When kiosk mode is also on, a computer
+  trusted before kiosk started can leave the kiosk; in lock task, new computers can only be trusted during setup or
+  after a PIN exit.
+- **Not managed**: switching back to Not managed turns USB and wireless debugging off (and clears the restriction), so
+  wireless debugging turned on during an **On** window never survives release. Devices never managed by USB debugging
+  are untouched.
+
 ## Templates and copies
 
 The built-in templates (marked **Built-in**) are view only. Use **Duplicate to edit** to make an editable copy.

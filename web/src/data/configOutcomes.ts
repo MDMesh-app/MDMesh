@@ -1,19 +1,24 @@
 // config.apply outcomes (the agent's per-key result in a command's `detail`): labels, classification and the one-line
 // summary. Shared by the device page's configuration panel and the command history wording (deviceActivity.ts).
-import { createIntl, createIntlCache, defineMessages, type NoMessageValues } from 'react-intl';
+import { createIntl, createIntlCache, defineMessages, type IntlShape, type NoMessageValues } from 'react-intl';
 import { SOURCE_LOCALE } from '../i18n/locales';
 import { CONFIG_FIELDS } from './configFields';
 
 const outcomeMessages = defineMessages<{
   systemUpdateLabel: NoMessageValues;
-  requiresDeviceOwner: NoMessageValues;
+  deviceOwnerRequired: NoMessageValues;
+  usbDebuggingAgent: NoMessageValues;
   systemUpdateFreezeAndroid9: { sdkInt: number };
   systemUpdateAgent: NoMessageValues;
 }>({
   systemUpdateLabel: { id: 'configOutcomes.systemUpdate', defaultMessage: 'OS updates' },
-  requiresDeviceOwner: {
-    id: 'configOutcomes.unsupported.deviceOwner',
+  deviceOwnerRequired: {
+    id: 'device.config.unsupported.deviceOwnerRequired',
     defaultMessage: 'Requires Device Owner mode.',
+  },
+  usbDebuggingAgent: {
+    id: 'device.config.unsupported.usbDebuggingAgent',
+    defaultMessage: 'Requires agent 0.7.0 or later.',
   },
   systemUpdateFreezeAndroid9: {
     id: 'configOutcomes.unsupported.systemUpdateFreezeAndroid9',
@@ -26,7 +31,6 @@ const outcomeMessages = defineMessages<{
 });
 
 const defaultIntl = createIntl({ locale: SOURCE_LOCALE, defaultLocale: SOURCE_LOCALE }, createIntlCache());
-
 /** A field's label by the key its outcome carries. */
 const FIELD_LABEL = new Map(CONFIG_FIELDS.map((f) => [f.wire ?? f.policyKey ?? f.key, f.label]));
 
@@ -109,19 +113,28 @@ const VERSION_GATED_POLICY: Readonly<Record<string, { minApi: number; android: s
  * An older agent and an older Android release both return the wire-level `unsupported` outcome. Give version-gated
  * core policies a useful, truthful distinction without inventing a new protocol result reason.
  */
-export function unsupportedOutcomeReason(key: string, context: OutcomeDeviceContext): string | undefined {
+export function unsupportedOutcomeReason(
+  key: string,
+  context: OutcomeDeviceContext,
+  intl?: IntlShape,
+): string | undefined {
+  const fmt = intl ?? defaultIntl;
+  if (key === 'policies.usbDebugging') {
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
+    return fmt.formatMessage(outcomeMessages.usbDebuggingAgent);
+  }
   if (key === 'systemUpdate') {
-    if (context.isDeviceOwner === false) return defaultIntl.formatMessage(outcomeMessages.requiresDeviceOwner);
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
     if (context.androidSdkInt != null && context.androidSdkInt < 28) {
-      return defaultIntl.formatMessage(outcomeMessages.systemUpdateFreezeAndroid9, {
+      return fmt.formatMessage(outcomeMessages.systemUpdateFreezeAndroid9, {
         sdkInt: context.androidSdkInt,
       });
     }
-    return defaultIntl.formatMessage(outcomeMessages.systemUpdateAgent);
+    return fmt.formatMessage(outcomeMessages.systemUpdateAgent);
   }
   const gate = VERSION_GATED_POLICY[key];
   if (!gate) return undefined;
-  if (context.isDeviceOwner === false) return defaultIntl.formatMessage(outcomeMessages.requiresDeviceOwner);
+  if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
   if (context.androidSdkInt != null && context.androidSdkInt < gate.minApi) {
     return `Requires Android ${gate.android} or later (this device is API ${context.androidSdkInt}).`;
   }

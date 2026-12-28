@@ -50,7 +50,8 @@ public final class CorePolicies {
     public static final Set<String> BOOLEAN_KEYS = Collections.unmodifiableSet(new LinkedHashSet<String>(
             Arrays.asList(
                     "mobileNetworks", "dataRoaming", "airplaneMode", "tethering",
-                    "outgoingCalls", "sms", "networkReset", "bluetoothSharing")));
+                    "outgoingCalls", "sms", "networkReset", "bluetoothSharing",
+                    "usbDebugging")));
 
     /** Structured policy key for Android OS system updates ({@link UpdatePolicies}). */
     public static final String KEY_SYSTEM_UPDATE = "systemUpdate";

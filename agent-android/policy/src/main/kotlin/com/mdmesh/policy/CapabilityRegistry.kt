@@ -15,6 +15,9 @@ import com.mdmesh.policy.screenshots.ScreenshotsPolicy
 import com.mdmesh.policy.screenshots.ScreenshotsPolicyFactory
 import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
+import com.mdmesh.policy.usbdebugging.UsbDebuggingPolicy
+import com.mdmesh.policy.usbdebugging.UsbDebuggingPolicyFactory
+import com.mdmesh.policy.usbdebugging.UsbDebuggingSettings
 import com.mdmesh.policy.wifi.DpmHandle
 import com.mdmesh.policy.wifi.WifiPolicy
 import com.mdmesh.policy.wifi.WifiPolicyFactory
@@ -38,7 +41,7 @@ import com.mdmesh.policy.wifi.WifiRadioPolicyFactory
  * its factory probe here. The `:core` module wraps this together with app-mgmt,
  * remote-control, and OEM probes to build the full matrix.
  */
-@Suppress("LongParameterList") // Explicit policy strategy seams keep DI and tests auditable.
+@Suppress("LongParameterList") // One optional surface per policy family keeps CapabilityRegistry testable.
 class CapabilityRegistry(
     private val handle: DpmHandle,
     /** For the [UserRestrictionToggle]s; shared with `device.wipe`. */
@@ -53,6 +56,8 @@ class CapabilityRegistry(
     private val kioskHold: FactoryResetKioskHold = FactoryResetKioskHold.None,
     /** OS system update policy surface (`config.apply.systemUpdate`). */
     private val systemUpdate: SystemUpdateControl = DpmSystemUpdateControl(handle),
+    /** Global settings surface for `usbDebugging`; null leaves that key unadvertised. */
+    private val usbDebuggingSettings: UsbDebuggingSettings? = null,
 ) {
     @Volatile
     private var systemUpdateSupportedOnce = false
@@ -88,6 +93,9 @@ class CapabilityRegistry(
             restrictionToggle("sms"),
             restrictionToggle("networkReset"),
             restrictionToggle("bluetoothSharing"),
+            UsbDebuggingPolicy.CAPABILITY_KEY to {
+                UsbDebuggingPolicyFactory.create(restrictions, usbDebuggingSettings)
+            },
             WifiRadioPolicy.CAPABILITY_KEY to { WifiRadioPolicyFactory.create(handle, wifiRadio, wifiRadioState) },
         ),
         onProbeError = probeLog::failed,

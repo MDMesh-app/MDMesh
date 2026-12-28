@@ -122,6 +122,13 @@ class DpmWrites(
                 Api28SystemUpdate.freezePairs(current) == Api28SystemUpdate.freezePairs(desired)
         }
 
+    /**
+     * Writes a Device-Owner global setting ([DevicePolicyManager.setGlobalSetting]). Android exposes no DPM getter
+     * (settings are read through ContentResolver), so every call writes directly.
+     */
+    fun globalSetting(setting: String, value: String) {
+        dpm.setGlobalSetting(admin, setting, value)
+    }
     private inline fun write(isSet: () -> Boolean, set: () -> Unit) {
         if (Build.VERSION.SDK_INT in verifiedLevels && runCatching(isSet).getOrDefault(false)) return
         set()

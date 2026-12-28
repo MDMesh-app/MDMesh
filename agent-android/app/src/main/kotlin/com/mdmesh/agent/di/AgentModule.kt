@@ -105,6 +105,7 @@ import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
 import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
+import com.mdmesh.policy.usbdebugging.AndroidUsbDebuggingSettings
 import com.mdmesh.policy.wifi.AndroidWifiRadio
 import com.mdmesh.policy.wifi.DpmHandle
 import com.mdmesh.policy.wifi.SharedPrefsWifiRadioOffState
@@ -169,6 +170,7 @@ object AgentModule {
             handle, restrictions, AndroidWifiRadio.from(context), SharedPrefsWifiRadioOffState(context), wipeHold,
             kioskHold = guard,
             systemUpdate = systemUpdate,
+            usbDebuggingSettings = AndroidUsbDebuggingSettings(context.contentResolver, handle.writes),
         )
 
     /**

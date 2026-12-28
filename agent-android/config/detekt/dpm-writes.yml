@@ -30,3 +30,5 @@ style:
         reason: 'use DpmWrites.statusBarDisabled'
       - value: 'android.app.admin.DevicePolicyManager.setSystemUpdatePolicy'
         reason: 'use DpmWrites.systemUpdatePolicy'
+      - value: 'android.app.admin.DevicePolicyManager.setGlobalSetting'
+        reason: 'use DpmWrites.globalSetting'

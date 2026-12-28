@@ -93,7 +93,7 @@ export function SettingsPage() {
 
   const s = sup.status;
   // Core's sections and extensions' come from the registry (ext/core/settings.tsx); the page builds core's bodies.
-  const { sections } = useSettingsSections({});
+  const sections = useSettingsSections();
 
   const version = versionLine(s);
   // What's new again, beside the version, when this console has notes for it.

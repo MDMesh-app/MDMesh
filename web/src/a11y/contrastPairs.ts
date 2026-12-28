@@ -43,6 +43,7 @@ export const PAIRS: ContrastPair[] = [
   ...grid('Body, label and help text', ['text', 'text-2', 'secondary', 'ink'], NEUTRAL, 'text'),
   ...grid('Status text (Status.tsx stext, Field ok/error)', ['ok-ink', 'warn-ink', 'alert-ink', 'idle-ink'], NEUTRAL, 'text'),
   { element: 'Placeholder text', fg: 'placeholder', bg: 'field', kind: 'text' },
+  { element: 'Placeholder text on raised surface (Command Palette)', fg: 'placeholder', bg: 'surface-raised', kind: 'text' },
   ...grid('Secondary button label, hovered and pressed', ['ink', 'text-2'], ['fill-hover', 'fill-pressed'], 'text'),
   { element: 'Placeholder in a read-only input', fg: 'placeholder', bg: 'app', kind: 'text' },
   { element: 'Placeholder in a disabled input', fg: 'placeholder', bg: 'surface-sunken', kind: 'text' },
@@ -68,7 +69,7 @@ export const PAIRS: ContrastPair[] = [
   // A field's edge against the field/select inside it and the real host grounds around it (card, raised dialog/popover,
   // page, sunken panel). Inputs never sit on --surface-2 (nav fill / letter tiles).
   ...grid('Text input / select / checkbox border, at rest and hovered', ['input-border', 'input-border-hover'],
-    ['field', 'select-bg', 'surface', 'surface-raised', 'app', 'surface-sunken'], 'ui'),
+    ['field', 'select-bg', 'select-bg-hover', 'surface', 'surface-raised', 'app', 'surface-sunken'], 'ui'),
   // Owner's rule, "inputs strong, buttons soft": the colour picker takes --control-border; icon-only buttons and the
   // password toggle are bare buttons whose icon carries the 3:1 ("Icon in a button" below); text buttons are filled
   // or bare, with no edge (exempt rows below).

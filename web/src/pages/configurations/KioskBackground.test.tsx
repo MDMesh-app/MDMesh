@@ -5,7 +5,8 @@ import axe from 'axe-core';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { KioskBackgroundImageInfo } from '../../api/configurations';
-import { DeviceKioskBackground, KioskBackgroundField, hostedPath } from './KioskBackground';
+import { DeviceKioskBackground, KioskBackgroundField, KioskBackgroundHow, hostedPath } from './KioskBackground';
+import { FieldRow } from '../../ui';
 import { render } from '../../test/render';
 
 const INFO: KioskBackgroundImageInfo = {
@@ -140,10 +141,33 @@ describe('KioskBackgroundField (viewer)', () => {
     expect(await violations()).toEqual([]);
   });
 
-  it('is read-only on a locked configuration', () => {
-    field({ readOnly: true });
+  it('is read-only on a locked configuration while keeping "How it works" operable', () => {
+    render(
+      <div className="v2">
+        <FieldRow label="Background image" disabled={true} below={<KioskBackgroundHow />}>
+          {({ labelId }) => (
+            <KioskBackgroundField
+              fileId={42}
+              info={INFO}
+              error={null}
+              readOnly={true}
+              uploading={false}
+              showHow={false}
+              onFile={() => undefined}
+              onRemove={() => undefined}
+              labelId={labelId}
+            />
+          )}
+        </FieldRow>
+      </div>,
+    );
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Replace image' }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Remove' }).disabled).toBe(true);
+    const how = screen.getByRole<HTMLButtonElement>('button', { name: 'How it works' });
+    expect(how.disabled).toBe(false);
+    expect(how.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(how);
+    expect(how.getAttribute('aria-expanded')).toBe('true');
   });
 });
 

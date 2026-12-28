@@ -1,5 +1,9 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import type { Node, SourceFile } from 'typescript/unstable/ast';
+import { isIdentifier, isJsxAttribute, isJsxOpeningElement, isJsxSelfClosingElement } from 'typescript/unstable/ast/is';
+import { createVirtualFileSystem } from 'typescript/unstable/fs';
+import { API } from 'typescript/unstable/sync';
 import { useState } from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -314,34 +318,94 @@ describe('Tooltip placement', () => {
     await act(() => new Promise((r) => setTimeout(r, 600)));
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
+
+  it('gives static inline elements a persistent accessible description when closed without polluting parent textContent', () => {
+    const { container } = render(
+      <div>
+        <Tooltip content="Full SHA-256 hash">
+          <span>0123456789ab</span>
+        </Tooltip>
+        <Tooltip content="Rename device">
+          <button type="button">Rename</button>
+        </Tooltip>
+      </div>,
+    );
+    const span = screen.getByText('0123456789ab');
+    expect(span.getAttribute('aria-description')).toBe('Full SHA-256 hash');
+    // No hidden DOM text node is injected into the container or document.body.
+    expect(container.textContent).toBe('0123456789abRename');
+    expect(screen.queryByText('Full SHA-256 hash')).toBeNull();
+    // Interactive button keeps Radix's dynamic aria-describedby only when open (no duplicate static description).
+    expect(screen.getByRole('button', { name: 'Rename' }).getAttribute('aria-description')).toBeNull();
+  });
 });
 
-function walkTsx(dir: string, out: string[] = []): string[] {
-  for (const name of readdirSync(dir)) {
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) {
-      if (name !== '__fixtures__') walkTsx(full, out);
-    } else if (name.endsWith('.tsx') && !name.includes('.test.')) {
-      out.push(full);
+const GUARDED_TITLE_TAGS = new Set(['time', 'span', 'button', 'Badge', 'Button', 'IconButton']);
+const GUARDED_ROOT_RE = /^src\/(ui|pages|ext)\/.*\.tsx$/;
+const WEB_ROOT = resolve(import.meta.dirname, '../..');
+
+function nativeTitlesIn(file: SourceFile): Array<{ line: number; tag: string }> {
+  const hits: Array<{ line: number; tag: string }> = [];
+  const lineAt = (pos: number) => file.text.slice(0, pos).split('\n').length;
+  const visit = (node: Node) => {
+    if (isJsxOpeningElement(node) || isJsxSelfClosingElement(node)) {
+      const tag = isIdentifier(node.tagName) ? node.tagName.text : '';
+      if (GUARDED_TITLE_TAGS.has(tag)) {
+        for (const prop of node.attributes.properties) {
+          if (isJsxAttribute(prop) && isIdentifier(prop.name) && prop.name.text === 'title') {
+            hits.push({ line: lineAt(prop.pos), tag });
+          }
+        }
+      }
     }
-  }
-  return out;
+    node.forEachChild(visit);
+  };
+  visit(file);
+  return hits;
 }
 
 describe('Tooltip adoption guardrail', () => {
+  it('detects native title= before or after arrow-function JSX props using the TypeScript AST', () => {
+    const sample = [
+      'const A = () => <Button title="Before" onClick={() => save()} />;',
+      'const B = () => <Button onClick={() => save()} title="After" />;',
+      'const C = () => <Tooltip content="Ok"><Button onClick={() => save()} /></Tooltip>;',
+    ].join('\n');
+    const api = new API({
+      cwd: '/v',
+      fs: createVirtualFileSystem({
+        '/v/sample.tsx': sample,
+        '/v/tsconfig.json': JSON.stringify({ compilerOptions: { jsx: 'react-jsx', noLib: true }, files: ['/v/sample.tsx'] }),
+      }),
+    });
+    try {
+      const project = api.updateSnapshot({ openProjects: ['/v/tsconfig.json'] }).getProjects()[0];
+      const sf = project.program.getSourceFile('/v/sample.tsx') as SourceFile;
+      expect(nativeTitlesIn(sf)).toEqual([
+        { line: 1, tag: 'Button' },
+        { line: 2, tag: 'Button' },
+      ]);
+    } finally {
+      api.close();
+    }
+  });
+
   it('forbids native HTML title= on timestamps, buttons, badges, and spans in console UI', () => {
-    const srcRoot = resolve(import.meta.dirname, '..');
-    const roots = ['ui', 'pages', 'ext'].map((d) => join(srcRoot, d));
-    const nativeTitleTag = /<(time|span|button|Badge|Button|IconButton)\b[^>]*\btitle=/g;
+    const api = new API({ cwd: WEB_ROOT });
     const hits: string[] = [];
-    for (const root of roots) {
-      for (const file of walkTsx(root)) {
-        const text = readFileSync(file, 'utf8');
-        for (const m of text.matchAll(nativeTitleTag)) {
-          const line = text.slice(0, m.index).split('\n').length;
-          hits.push(`${relative(srcRoot, file)}:${line}: ${m[0].replace(/\s+/g, ' ').slice(0, 80)}`);
+    try {
+      const project = api.updateSnapshot({ openProjects: [join(WEB_ROOT, 'tsconfig.app.json')] }).getProjects()[0];
+      for (const path of project.rootFiles) {
+        const rel = relative(WEB_ROOT, path).split('\\').join('/');
+        if (!GUARDED_ROOT_RE.test(rel) || rel.includes('/__fixtures__/')) continue;
+        const sf = project.program.getSourceFile(path);
+        if (!sf) throw new Error(`TypeScript returned no source for ${rel}`);
+        for (const h of nativeTitlesIn(sf)) {
+          hits.push(`${rel}:${h.line}: <${h.tag} title=...>`);
         }
       }
+    } finally {
+      api.close();
     }
     expect(hits).toEqual([]);
   });

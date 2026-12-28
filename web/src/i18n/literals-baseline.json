@@ -17,7 +17,7 @@
   "src/data/kioskBackground.ts": 7,
   "src/data/kioskLauncherLayout.ts": 2,
   "src/data/managedAppPermissions.ts": 31,
-  "src/data/updateStatus.ts": 20,
+  "src/data/updateStatus.ts": 18,
   "src/data/useDevices.ts": 2,
   "src/data/useFleetSync.ts": 3,
   "src/enroll/arrivals.ts": 3,

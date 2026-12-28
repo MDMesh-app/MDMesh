@@ -56,6 +56,22 @@ export function useKioskBackgroundInfo(fileId: number | null | undefined): {
   return fileId != null && state?.fileId === fileId ? { info: state.info, error: state.error } : { info: null, error: null };
 }
 
+/** Expandable explanation of how kiosk background images are processed and delivered. Kept outside disabled fieldsets. */
+export function KioskBackgroundHow() {
+  return (
+    <Disclosure className="v2-kbg__how" summary="How it works">
+      <ul>
+        <li>At most 10 MB and 16 megapixels. The console scales larger photos to 3840 px before uploading.</li>
+        <li>The server removes location, camera and other details before devices get the image.</li>
+        <li>Devices download it only over HTTPS and check it by its SHA-256; on any problem they keep the color.</li>
+        <li>Text gets a plate of the background color where the image behind it is busy, so it stays readable.</li>
+        <li>It is hosted in Files, where anyone with its link can open it: don't use a confidential image.</li>
+        <li>Remove also clears the legacy Background image URL.</li>
+      </ul>
+    </Disclosure>
+  );
+}
+
 /** What is set (thumbnail and facts, or the legacy URL, or nothing) with Choose/Replace and Remove. */
 export function KioskBackgroundField({
   fileId,
@@ -68,6 +84,7 @@ export function KioskBackgroundField({
   onRemove,
   onBrowse,
   labelId,
+  showHow = true,
 }: {
   /** The managed image (draft): an uploaded file id. */
   fileId: number | null | undefined;
@@ -82,6 +99,8 @@ export function KioskBackgroundField({
   /** Opens "Uploaded images"; left out, the button isn't shown. */
   onBrowse?: () => void;
   labelId?: string;
+  /** Render the "How it works" disclosure inline (set false when the caller places KioskBackgroundHow outside a disabled fieldset). */
+  showHow?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const has = fileId != null || !!legacyUrl;
@@ -136,16 +155,7 @@ export function KioskBackgroundField({
           </Button>
         ) : null}
       </div>
-      <Disclosure className="v2-kbg__how" summary="How it works">
-        <ul>
-          <li>At most 10 MB and 16 megapixels. The console scales larger photos to 3840 px before uploading.</li>
-          <li>The server removes location, camera and other details before devices get the image.</li>
-          <li>Devices download it only over HTTPS and check it by its SHA-256; on any problem they keep the color.</li>
-          <li>Text gets a plate of the background color where the image behind it is busy, so it stays readable.</li>
-          <li>It is hosted in Files, where anyone with its link can open it: don't use a confidential image.</li>
-          <li>Remove also clears the legacy Background image URL.</li>
-        </ul>
-      </Disclosure>
+      {showHow ? <KioskBackgroundHow /> : null}
     </div>
   );
 }

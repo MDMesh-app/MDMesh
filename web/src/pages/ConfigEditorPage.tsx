@@ -86,7 +86,7 @@ import { NoAccess } from '../ext/hosts/RoutePage';
 import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
 import { AssignedApps } from './configurations/AssignedApps';
-import { KioskBackgroundField, hostedPath, useKioskBackgroundInfo } from './configurations/KioskBackground';
+import { KioskBackgroundField, KioskBackgroundHow, hostedPath, useKioskBackgroundInfo } from './configurations/KioskBackground';
 import { KioskBackgroundPreview } from './configurations/KioskPreview';
 import { LiveKioskPolicyPreview } from './configurations/LiveKioskPolicyPreview';
 import { kioskColours, type FitMode } from '../data/kioskScrim';
@@ -891,32 +891,37 @@ function Editor({
         </>
       }
       disabled={readOnly}
-      below={backgroundInfo.info ? (
-        <div className="v2-cfged-kbg">
-          <KioskPlacement
-            src={hostedPath(backgroundInfo.info.url)}
-            width={backgroundInfo.info.width}
-            height={backgroundInfo.info.height}
-            fit={imageFitMode}
-            focal={imageFocal}
-            disabled={readOnly}
-            onFit={(v) => setDraft((d) => ({ ...d, backgroundImageFit: v }))}
-            onFocal={(f) => setDraft((d) => ({ ...d, backgroundImageFocalX: f.x, backgroundImageFocalY: f.y }))}
-          />
-          <KioskBackgroundPreview
-            src={hostedPath(backgroundInfo.info.url)}
-            width={backgroundInfo.info.width}
-            height={backgroundInfo.info.height}
-            colours={kioskColours(draft.backgroundColor as string | undefined, draft.textColor as string | undefined)}
-            appNames={kioskAppNames}
-            pinned={pinnedApp}
-            exitVisible={draft.kioskExit === true}
-            iconSize={draft.iconSize as string | undefined}
-            fit={imageFitMode}
-            focal={imageFocal}
-          />
-        </div>
-      ) : undefined}
+      below={
+        <>
+          <KioskBackgroundHow />
+          {backgroundInfo.info ? (
+            <div className="v2-cfged-kbg">
+              <KioskPlacement
+                src={hostedPath(backgroundInfo.info.url)}
+                width={backgroundInfo.info.width}
+                height={backgroundInfo.info.height}
+                fit={imageFitMode}
+                focal={imageFocal}
+                disabled={readOnly}
+                onFit={(v) => setDraft((d) => ({ ...d, backgroundImageFit: v }))}
+                onFocal={(f) => setDraft((d) => ({ ...d, backgroundImageFocalX: f.x, backgroundImageFocalY: f.y }))}
+              />
+              <KioskBackgroundPreview
+                src={hostedPath(backgroundInfo.info.url)}
+                width={backgroundInfo.info.width}
+                height={backgroundInfo.info.height}
+                colours={kioskColours(draft.backgroundColor as string | undefined, draft.textColor as string | undefined)}
+                appNames={kioskAppNames}
+                pinned={pinnedApp}
+                exitVisible={draft.kioskExit === true}
+                iconSize={draft.iconSize as string | undefined}
+                fit={imageFitMode}
+                focal={imageFocal}
+              />
+            </div>
+          ) : null}
+        </>
+      }
     >
       {({ labelId }) => (
         <KioskBackgroundField
@@ -926,6 +931,7 @@ function Editor({
           legacyUrl={draft.backgroundImageUrl as string | undefined}
           readOnly={readOnly}
           uploading={backgroundUploading}
+          showHow={false}
           onFile={(file) => void uploadBackgroundImage(file)}
           onRemove={() => setDraft((d) => ({
             ...d,

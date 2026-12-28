@@ -86,4 +86,42 @@ describe('LiveKioskPolicyPreview geometry across all 4 device/orientation combin
       }
     }
   });
+
+  it('reserves exit-button clearance for a dense 14-app SMALL grid in phone landscape with zero label overlap', () => {
+    const manyApps = Array.from({ length: 14 }, (_, i) => `App ${i + 1}`);
+    const { container } = render(
+      <LiveKioskPolicyPreview
+        draft={{ ...DRAFT, iconSize: 'SMALL' }}
+        colours={COLOURS}
+        appNames={manyApps}
+      />,
+    );
+
+    // Rotate to phone landscape (the tightest vertical envelope).
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate' }));
+
+    const screenEl = container.querySelector<HTMLElement>('.v2-lk__screen')!;
+    const appsEl = container.querySelector<HTMLElement>('.v2-lk__apps')!;
+    const exitEl = container.querySelector<HTMLElement>('.v2-lk__exitbtn')!;
+    const labels = [...container.querySelectorAll<HTMLElement>('.v2-lk__applabel')];
+
+    expect(appsEl).toBeTruthy();
+    expect(labels.length).toBeGreaterThan(0);
+
+    const screenH = pxNum(screenEl.style.height);
+    const appsTop = pxNum(appsEl.style.top);
+    const appsBottom = pxNum(appsEl.style.bottom);
+    const exitBottom = pxNum(exitEl.style.bottom);
+    const exitH = pxNum(exitEl.style.height);
+    const exitTop = screenH - exitBottom - exitH;
+
+    // App viewport ends strictly above the Exit button.
+    expect(screenH - appsBottom).toBeLessThanOrEqual(exitTop);
+
+    // Every rendered app label stays completely inside the viewport and strictly above the Exit button.
+    for (const label of labels) {
+      const labelBottom = appsTop + pxNum(label.style.top) + pxNum(label.style.height);
+      expect(labelBottom).toBeLessThanOrEqual(exitTop);
+    }
+  });
 });

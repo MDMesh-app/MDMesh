@@ -55,12 +55,6 @@
   color: var(--disabled-ink);
   cursor: default;
 }
-.v2 .v2-input.is-invalid {
-  border-color: var(--alert);
-}
-.v2 .v2-input.is-warn {
-  border-color: var(--warn);
-}
 
 /* Textarea: grows with its content from three lines (field-sizing where supported; else rows + resize). */
 .v2 .v2-textarea {
@@ -95,6 +89,13 @@
   outline: none;
   border-color: var(--focus);
   box-shadow: var(--elev-select-focus);
+}
+/* Validation tones sit after both input and select hover/focus/open rules so error/warning borders stay visible. */
+.v2 .v2-input.is-invalid {
+  border-color: var(--alert);
+}
+.v2 .v2-input.is-warn {
+  border-color: var(--warn);
 }
 .v2 .v2-select--sm {
   height: var(--control-sm);

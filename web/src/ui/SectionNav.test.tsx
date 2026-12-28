@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applyCssAt } from '../test/cssAt';
+import { markProgrammaticScroll } from './scrollToProblem';
 import { SectionLayout, SectionNav } from './SectionNav';
 
 const CSS = readFileSync(resolve(import.meta.dirname, 'SectionNav.css'), 'utf8');
@@ -110,7 +111,7 @@ describe('SectionNav scroll-spy and pin release', () => {
     vi.restoreAllMocks();
   });
 
-  function setupScrollPage(docTops: Record<string, number>, scrollHeight: number, innerHeight: number) {
+  function setupScrollPage(docTops: Record<string, number>, scrollHeight: number, innerHeight: number, initialEntry = '/') {
     let scrollY = 0;
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: innerHeight });
     Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY });
@@ -121,7 +122,7 @@ describe('SectionNav scroll-spy and pin release', () => {
     });
     const items = Object.keys(docTops).map((id) => ({ id, label: id.toUpperCase() }));
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <div className="v2">
           <SectionLayout nav={<SectionNav items={items} aria-label="Sections" />}>
             {items.map((it) => (
@@ -181,6 +182,30 @@ describe('SectionNav scroll-spy and pin release', () => {
     expect(currentHref()).toBe('#c');
 
     // User drags the scrollbar back up to #a (scroll events only — no wheel/touch/keydown).
+    scrollTo(0);
+    expect(currentHref()).toBe('#a');
+  });
+
+  it('keeps a deep-linked #hash pin active during late programmatic re-scrolls from layout growth', () => {
+    vi.useFakeTimers();
+    const { scrollTo, currentHref } = setupScrollPage({ a: 100, b: 900, c: 1750, d: 2000 }, 2200, 900, '/configurations/1#c');
+    expect(currentHref()).toBe('#c');
+
+    // Initial settle elapses (> 160ms).
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(currentHref()).toBe('#c');
+
+    // Async section above grows and AppShell's useHashTarget re-scrolls via markProgrammaticScroll().
+    markProgrammaticScroll();
+    scrollTo(920);
+    expect(currentHref()).toBe('#c');
+
+    // Once that re-scroll settles and programmatic window expires, a real scrollbar drag releases the pin.
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
     scrollTo(0);
     expect(currentHref()).toBe('#a');
   });

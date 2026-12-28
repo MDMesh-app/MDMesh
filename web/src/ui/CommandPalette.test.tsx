@@ -272,4 +272,65 @@ describe('CommandPalette', () => {
     expect(appRow.textContent).toContain('com.acme.scan · v2.1.0 · Uploaded');
     await settled();
   });
+
+  it('omits derived configuration device counts when the fleet exceeds the 100-device page limit', async () => {
+    clearSwr();
+    stubApi((path) => {
+      if (path.includes('/devices/search')) {
+        return {
+          devices: {
+            items: [
+              { id: 1, number: 'WH-01', configurationId: 3, lastUpdate: Date.now() },
+              { id: 2, number: 'WH-02', configurationId: 3, lastUpdate: Date.now() },
+            ],
+            totalItemsCount: 150,
+          },
+          configurations: {},
+        };
+      }
+      if (path.includes('/configurations/search')) {
+        return [{ id: 3, name: 'Warehouse', description: 'Floor scanners' }];
+      }
+      if (path.includes('/applications/search')) return [];
+      return null;
+    });
+
+    renderDeck(ROLES.admin);
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'MDMesh command palette' }));
+    const cfgGroup = within(await dialog.findByRole('group', { name: 'Configurations' }));
+    const cfgRow = cfgGroup.getByRole('option', { name: /Warehouse/ });
+    expect(cfgRow.textContent).not.toContain('devices');
+    expect(cfgRow.textContent).toContain('Floor scanners');
+    await settled();
+  });
+
+  it('scopes the SWR cache key by signed-in user so switching accounts never shows stale items', async () => {
+    clearSwr();
+    let activeTenant = 'A';
+    stubApi((path) => {
+      if (path.includes('/devices/search')) {
+        const dev = activeTenant === 'A' ? DEVICE_A : DEVICE_B;
+        return { devices: { items: [dev], totalItemsCount: 1 }, configurations: {} };
+      }
+      if (path.includes('/configurations/search')) return [];
+      if (path.includes('/applications/search')) return [];
+      return null;
+    });
+
+    const first = renderDeck({ ...ROLES.admin, id: 101, login: 'alice' });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    const d1 = within(await screen.findByRole('dialog', { name: 'MDMesh command palette' }));
+    await d1.findByRole('option', { name: /Warehouse A/ });
+    await settled();
+    first.unmount();
+
+    activeTenant = 'B';
+    renderDeck({ ...ROLES.admin, id: 202, login: 'bob' });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    const d2 = within(await screen.findByRole('dialog', { name: 'MDMesh command palette' }));
+    await d2.findByRole('option', { name: /Lab B/ });
+    expect(d2.queryByRole('option', { name: /Warehouse A/ })).toBeNull();
+    await settled();
+  });
 });

@@ -80,6 +80,17 @@ describe('focus > hover precedence in Input.css', () => {
     }
   });
 
+  it('keeps .is-invalid and .is-warn after .v2-select hover, focus and open rules', () => {
+    const selectFocus = /\.v2 \.v2-select:focus-visible,\s*\.v2 \.v2-select\[data-state='open'\]/.exec(INPUT_CSS);
+    const invalid = /\.v2 \.v2-input\.is-invalid\s*\{/.exec(INPUT_CSS);
+    const warn = /\.v2 \.v2-input\.is-warn\s*\{/.exec(INPUT_CSS);
+    expect(selectFocus).not.toBeNull();
+    expect(invalid).not.toBeNull();
+    expect(warn).not.toBeNull();
+    expect(invalid!.index).toBeGreaterThan(selectFocus!.index);
+    expect(warn!.index).toBeGreaterThan(selectFocus!.index);
+  });
+
   it('uses matched shadow tokens on .v2-role-card instead of switching inset/outset slots', () => {
     expect(USERS_CSS).toContain('box-shadow: var(--elev-select);');
     expect(USERS_CSS).toContain('box-shadow: var(--elev-select-hover);');

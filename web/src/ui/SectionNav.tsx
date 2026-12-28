@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { cx } from './cx';
-import { revealAndFocus } from './scrollToProblem';
+import { isProgrammaticScroll, revealAndFocus } from './scrollToProblem';
 import { useKeepCurrentInView, useOverflowFade } from './useOverflowFade';
 import './SectionNav.css';
 
@@ -115,7 +115,9 @@ function usePinnedSection(ids: ReadonlyArray<string>): [string | null, (id: stri
       if (e.clientX >= document.documentElement.clientWidth) clear();
     };
     const onScroll = () => {
-      if (!settled) {
+      if (isProgrammaticScroll() || !settled) {
+        settled = false;
+        settledY = window.scrollY;
         clearTimeout(timer);
         timer = setTimeout(markSettled, SETTLE_IDLE_MS);
         return;
@@ -142,7 +144,7 @@ function usePinnedSection(ids: ReadonlyArray<string>): [string | null, (id: stri
 }
 
 /**
- * Section side-nav (configuration editor, Settings): a quiet rail, the current item marked by an ink bar on its left
+ * Section side-nav (configuration editor): a quiet rail, the current item marked by an ink bar on its left
  * edge, ink text at 500 and `aria-current="location"`. Real `href="#id"` anchors. Narrow screens: a scrollable line
  * menu, the current item underlined.
  * The current item follows the scroll position, except that a section jumped to stays current until the user

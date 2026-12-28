@@ -8,7 +8,7 @@ import { searchDevices, type DeviceView } from '../api/devices';
 import { isOnline } from '../data/presence';
 import { getSwr, setSwr } from '../data/swrCache';
 import { CORE_PAGE_ACCESS } from '../ext/core/access';
-import { usePermission } from '../ext/permissions';
+import { useCurrentUser, usePermission } from '../ext/permissions';
 import { paths } from '../routes';
 import { cx } from './cx';
 import {
@@ -294,11 +294,13 @@ function CommandPaletteDialog({
   const intl = useIntl();
   const navigate = useNavigate();
   const { theme, setPreference } = useTheme();
+  const user = useCurrentUser();
   const canConfigurations = usePermission(CORE_PAGE_ACCESS.configurations);
   const canApps = usePermission(CORE_PAGE_ACCESS.apps);
   const canEnroll = usePermission(CORE_PAGE_ACCESS.enroll);
   const canUsers = usePermission(CORE_PAGE_ACCESS.users);
-  const cacheKey = `${PALETTE_CACHE_KEY}:${Number(canConfigurations)}:${Number(canApps)}`;
+  const userScope = user ? `${user.id}:${user.login}` : 'anon';
+  const cacheKey = `${PALETTE_CACHE_KEY}:${userScope}:${Number(canConfigurations)}:${Number(canApps)}`;
   const initialCache = getSwr<PaletteCache>(cacheKey, CACHE_TTL_MS);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -446,9 +448,10 @@ function CommandPaletteDialog({
       });
     }
 
+    const allDevicesLoaded = totalDevices <= devices.length;
     if (canConfigurations) {
       for (const c of configs) {
-        const stats = configDeviceStats.get(c.id);
+        const stats = allDevicesLoaded ? configDeviceStats.get(c.id) : undefined;
         const countLabel =
           stats && stats.total > 0
             ? intl.formatMessage(paletteMessages.configDeviceCounts, { total: stats.total, online: stats.online })

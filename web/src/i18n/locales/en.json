@@ -1362,9 +1362,6 @@
   "rollout.stalled": {
     "defaultMessage": "This rollout is stalled: agent {version} is newer than the server ({server}), so the updater won’t give it to devices. {finishing, select, true {Finish} other {Cancel}} the rollout, or update the server to {version}."
   },
-  "settings.nav.updates.rollingBack": {
-    "defaultMessage": "Rolling back"
-  },
   "settings.newDevices.clear": {
     "defaultMessage": "Clear and stop these codes"
   },

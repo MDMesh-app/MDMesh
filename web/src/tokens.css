@@ -369,7 +369,7 @@
   --border-float: rgba(255, 255, 255, 0.13);
   --border-strong: #39404e;
   --line-soft: #21262f;
-  --input-border: #636c7c;
+  --input-border: #687182;
   --input-border-hover: #788294;
   --focus-halo-off: 0 0 0 0px rgba(43, 185, 121, 0);
   --focus-halo: 0 0 0 3px rgba(43, 185, 121, 0.22);
@@ -385,7 +385,7 @@
   --text: #e7ebf1;
   --text-2: #c4ccd7;
   --secondary: #a2abb8;
-  --placeholder: #7b8494;
+  --placeholder: #7f8999;
   --muted: #8b95a3;
   --faint: #6c7480;
 

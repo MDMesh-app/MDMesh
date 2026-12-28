@@ -1,11 +1,33 @@
 import { FOCUSABLE } from './focusPlace';
 
+let programmaticScrollAt = 0;
+let programmaticScrollUntil = 0;
+
+/** Mark a programmatic jump or hash-target re-scroll so scroll-spy pin listeners don't treat it as user scrolling. */
+export function markProgrammaticScroll(durationMs = 240) {
+  const now = performance.now();
+  const until = now + durationMs;
+  if (now >= programmaticScrollAt && now < programmaticScrollUntil) {
+    programmaticScrollUntil = Math.max(programmaticScrollUntil, until);
+  } else {
+    programmaticScrollAt = now;
+    programmaticScrollUntil = until;
+  }
+}
+
+/** Whether a recent programmatic jump or hash-target layout re-scroll is still settling. */
+export function isProgrammaticScroll(): boolean {
+  const now = performance.now();
+  return now >= programmaticScrollAt && now < programmaticScrollUntil;
+}
+
 /**
  * Bring `el` into view, gliding unless the user asked for reduced motion, then focus `target` (default `el`) where it
  * now stands, so the focus doesn't jump the page a second time. `block: 'start'` for a section jumped to by name.
  */
 export function revealAndFocus(el: HTMLElement, block: ScrollLogicalPosition, target: HTMLElement = el) {
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  markProgrammaticScroll();
   el.scrollIntoView?.({ block, behavior: reduce ? 'auto' : 'smooth' });
   target.focus({ preventScroll: true });
 }

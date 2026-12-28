@@ -139,6 +139,12 @@
   position: absolute;
   inset: 0;
 }
+.v2 .v2-lk__apps {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+}
 .v2 .v2-lk__header,
 .v2 .v2-lk__appicon,
 .v2 .v2-lk__applabel,

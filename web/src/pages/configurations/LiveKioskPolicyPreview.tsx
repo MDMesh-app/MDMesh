@@ -325,7 +325,6 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
   const headerLH = Math.max(Math.ceil(headerFont * 1.25), Math.round(layout.header.h * scale));
   const headerLeft = Math.max(6, layout.header.x * scale);
   const headerTop = Math.max(layout.header.y * scale, topInset + 4);
-  const yShift = headerTop - layout.header.y * scale;
   const labelFont = Math.max(7, layout.labelSize * scale);
   const labelLH = Math.max(Math.ceil(labelFont * 1.3), Math.round(layout.labelLineHeight * scale));
   const exitFont = layout.exit ? Math.max(8, Math.round(layout.exit.size * scale * 10) / 10) : 0;
@@ -333,6 +332,19 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
   const exitBottom = layout.exit
     ? Math.max(Math.round((win.h - (layout.exit.button.y + layout.exit.button.h)) * scale), bottomInset + 8)
     : 0;
+  // Reserve the app grid strictly between the header and the Exit button / navbar so shifted rows never collide.
+  const appsTop = headerTop + headerLH + 4;
+  const appsBottom = layout.exit ? exitBottom + exitH + 4 : bottomInset + 4;
+  const appsViewportH = Math.max(0, screenH - appsTop - appsBottom);
+  const gridOriginY = layout.cells.length > 0 ? Math.min(...layout.cells.map((c) => c.icon.y * scale)) : 0;
+  const visibleCells = layout.cells
+    .map((c) => {
+      const iconTop = c.icon.y * scale - gridOriginY;
+      const labelTop = c.label.y * scale - gridOriginY;
+      const labelH = Math.max(c.label.h * scale, labelLH);
+      return { cell: c, iconTop, labelTop, labelH };
+    })
+    .filter(({ labelTop, labelH }) => labelTop + labelH <= appsViewportH);
   const shapeLabel = intl.formatMessage(shape === 'phone' ? previewMessages.phone : previewMessages.tablet);
   const orientationLabel = intl.formatMessage(orientation === 'portrait' ? previewMessages.portrait : previewMessages.landscape);
   const fallbackLetter = intl.formatMessage(previewMessages.pinnedFallbackLetter);
@@ -425,33 +437,35 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
                     {layout.cells.length === 0 ? (
                       <span className="v2-lk__emptygrid">{intl.formatMessage(previewMessages.emptyGridHint)}</span>
                     ) : (
-                      layout.cells.map((c, idx) => (
-                        <span key={idx}>
-                          <span
-                            className="v2-lk__appicon"
-                            style={{
-                              ...px(c.icon, scale),
-                              top: c.icon.y * scale + yShift,
-                              borderRadius: Math.max(6, 14 * scale),
-                              fontSize: Math.max(9, c.icon.w * 0.42 * scale),
-                            }}
-                          >
-                            {iconLetter(c.name) ?? ''}
+                      <div className="v2-lk__apps" style={{ top: appsTop, bottom: appsBottom }}>
+                        {visibleCells.map(({ cell: c, iconTop, labelTop, labelH }, idx) => (
+                          <span key={idx}>
+                            <span
+                              className="v2-lk__appicon"
+                              style={{
+                                ...px(c.icon, scale),
+                                top: iconTop,
+                                borderRadius: Math.max(6, 14 * scale),
+                                fontSize: Math.max(9, c.icon.w * 0.42 * scale),
+                              }}
+                            >
+                              {iconLetter(c.name) ?? ''}
+                            </span>
+                            <span
+                              className="v2-lk__applabel"
+                              style={{
+                                ...px(c.label, scale),
+                                top: labelTop,
+                                height: labelH,
+                                fontSize: labelFont,
+                                lineHeight: `${labelLH}px`,
+                              }}
+                            >
+                              {c.name}
+                            </span>
                           </span>
-                          <span
-                            className="v2-lk__applabel"
-                            style={{
-                              ...px(c.label, scale),
-                              top: c.label.y * scale + yShift,
-                              height: Math.max(c.label.h * scale, labelLH),
-                              fontSize: labelFont,
-                              lineHeight: `${labelLH}px`,
-                            }}
-                          >
-                            {c.name}
-                          </span>
-                        </span>
-                      ))
+                        ))}
+                      </div>
                     )}
                     {layout.exit ? (
                       <span

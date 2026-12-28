@@ -52,8 +52,9 @@ describe('cloneForNew', () => {
     expect(cloneForNew(null).autoUpdate).toBe(false);
   });
 
-  it('preserves autoUpdate when copying an existing configuration', () => {
+  it('preserves autoUpdate when copying an existing configuration and defaults absent values to false', () => {
     expect(cloneForNew({ id: 7, name: 'Warehouse', autoUpdate: true }).autoUpdate).toBe(true);
     expect(cloneForNew({ id: 7, name: 'Warehouse', autoUpdate: false }).autoUpdate).toBe(false);
+    expect(cloneForNew({ id: 7, name: 'Warehouse' }).autoUpdate).toBe(false);
   });
 });

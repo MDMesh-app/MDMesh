@@ -228,4 +228,56 @@ describe('Library cells', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await settled();
   });
+
+  it('starts fresh and keeps focus inside the dialog when reopened for another app after an error', async () => {
+    let releaseLegacy: (() => void) | null = null;
+    const fetch = open(
+      () => [],
+      (id) => {
+        if (id === 1) throw new Error('down');
+        return [
+          { id: 21, applicationId: 2, version: '0.9', versionCode: 9, url: 'https://cdn.example.com/legacy-0.9.apk', apkHash: 'c'.repeat(64) },
+        ];
+      },
+    );
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation((input, init) => {
+      if (String(input).includes('/applications/2/versions')) {
+        return new Promise<Response>((resolve) => {
+          releaseLegacy = () => void base(input, init).then(resolve);
+        });
+      }
+      return base(input, init);
+    });
+    await loaded();
+
+    // Opening 1: Scanner fails into an error state with a Retry button.
+    const scannerRow = within(main().getByText('com.acme.scanner').closest('tr')!);
+    fireEvent.click(scannerRow.getByRole('button', { name: '1.0, view versions for Scanner' }));
+    const firstDialog = await screen.findByRole('dialog', { name: 'Versions of Scanner' }, LOAD);
+    expect(await within(firstDialog).findByRole('alert', undefined, LOAD)).toBeTruthy();
+    expect(within(firstDialog).getByRole('button', { name: 'Retry' })).toBeTruthy();
+
+    fireEvent.click(within(firstDialog).getByText('Close'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // Opening 2: Legacy opens while its request is still in flight; prior error must not appear and focus must stay inside.
+    const legacyRow = within(main().getByText('com.acme.legacy').closest('tr')!);
+    fireEvent.click(legacyRow.getByRole('button', { name: '0.9, view versions for Legacy' }));
+    const secondDialog = await screen.findByRole('dialog', { name: 'Versions of Legacy' }, LOAD);
+    expect(within(secondDialog).queryByRole('alert')).toBeNull();
+    expect(within(secondDialog).queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(within(secondDialog).queryByRole('listitem')).toBeNull();
+    await waitFor(() => expect(secondDialog.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement).not.toBe(document.body);
+
+    releaseLegacy!();
+    const items = await within(secondDialog).findAllByRole('listitem', undefined, LOAD);
+    expect(items.map((li) => li.textContent)).toEqual(['0.9Latestcode 9']);
+    expect(secondDialog.contains(document.activeElement)).toBe(true);
+
+    fireEvent.click(within(secondDialog).getByText('Close'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await settled();
+  });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FormattedMessage, defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import {
   deleteApplication,
@@ -160,11 +160,15 @@ export function AppsLibrary({
   }, [usedInLoading]);
   const [confirmRemove, setConfirmRemove] = useState<Application | null>(null);
   const [shaFor, setShaFor] = useState<{ app: Application; version: ApplicationVersion } | null>(null);
-  const [versionsFor, setVersionsFor] = useState<Application | null>(null);
+  // Numbered per opening so each open mounts a fresh VersionsDialog (no stale error/versions flash or dropped focus),
+  // while a closing one stays mounted with its last app to play its exit.
+  const [versionsState, setVersionsState] = useState<{ app: Application; n: number } | null>(null);
+  const versionsOpenings = useRef(0);
+  const openVersions = (app: Application) => setVersionsState({ app, n: ++versionsOpenings.current });
   // Dialogs stay mounted while they close, showing what they showed (exit motion).
   const removeShown = useStickyValue(confirmRemove);
   const shaShown = useStickyValue(shaFor);
-  const versionsShown = useStickyValue(versionsFor);
+  const versionsShown = useStickyValue(versionsState);
   // Only extension columns sort (core's never did): null until one is picked.
   const [sort, setSort] = useState<{ key: string; dir: SortDir } | null>(null);
   const extensionColumns = useListColumns('apps');
@@ -383,7 +387,7 @@ export function AppsLibrary({
         type="button"
         className="v2-apps-lib__verbtn"
         aria-label={intl.formatMessage(messages.versionsTrigger, { version: a.version, name: a.name })}
-        onClick={() => setVersionsFor(a)}
+        onClick={() => openVersions(a)}
       >
         {a.version}
       </button>
@@ -570,10 +574,11 @@ export function AppsLibrary({
 
       {versionsShown ? (
         <VersionsDialog
-          open={versionsFor !== null}
-          app={versionsShown}
+          key={versionsShown.n}
+          open={versionsState !== null}
+          app={versionsShown.app}
           baseUrl={baseUrl}
-          onClose={() => setVersionsFor(null)}
+          onClose={() => setVersionsState(null)}
         />
       ) : null}
 

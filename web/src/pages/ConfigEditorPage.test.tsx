@@ -147,6 +147,30 @@ describe('Configuration editor: Follow latest app versions (autoUpdate)', () => 
     await settled();
   });
 
+  it('does not trigger KioskConfirmModal when toggling autoUpdate on a kiosk-mode configuration', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'Warehouse', kioskMode: true, password: '482139', autoUpdate: false, extensions: {} },
+    });
+
+    const appsHeading = await screen.findByRole('heading', { name: 'Apps', level: 2 });
+    await settled();
+    const toggle = within(appsHeading.closest('section')!).getByRole<HTMLButtonElement>('switch', {
+      name: 'Follow latest app versions',
+    });
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].autoUpdate).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await settled();
+  });
+
   it('keeps the switch read-only on a built-in template', async () => {
     openEditor({
       config: { id: 1, name: 'Managed Launcher', kioskMode: false, autoUpdate: false, extensions: {} },

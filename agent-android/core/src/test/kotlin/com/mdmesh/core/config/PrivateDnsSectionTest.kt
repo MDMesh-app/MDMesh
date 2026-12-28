@@ -169,4 +169,43 @@ class PrivateDnsSectionTest {
         assertFalse(retry.scheduled)
         assertEquals(0, retry.recoveredCalls)
     }
+
+    @Test fun `boot reapplyPersisted recovering from deferred keeps retry scheduled until reapplyPrivateDns reports`() =
+        runTest {
+            val store = InMemoryConfigStateStore()
+            val control = FakePrivateDnsControl()
+            val retry = RecordingRetryScheduler()
+            val applier = ConfigApplier(
+                fixedToggles(),
+                noKiosk(),
+                {},
+                store,
+                privateDns = control,
+                privateDnsRetry = retry,
+            )
+
+            control.nextApplyOutcome = PolicyOutcome.Deferred(PrivateDnsControl.DEFERRED_HOST_NOT_SERVING)
+            val desired = ConfigPrivateDns(mode = "hostname", host = "dns.quad9.net", lock = true)
+            applier.apply(ConfigApplyPayload(revision = "r1", privateDns = desired))
+            assertTrue(retry.scheduled)
+            assertEquals("r1", store.reportedRevision())
+
+            // Boot reapply succeeds once network is back, but never reports to the server itself:
+            // keep the periodic retry scheduled so reapplyPrivateDns can mark stale and clear in_sync_deferred.
+            control.nextApplyOutcome = PolicyOutcome.Applied
+            val boot = applier.reapplyPersisted()
+            assertEquals(ConfigOutcome.APPLIED, boot?.outcomes?.get("privateDns"))
+            assertTrue(
+                "boot reapplyPersisted must not cancel pending retry before convergence is reported",
+                retry.scheduled,
+            )
+            assertEquals("r1", store.reportedRevision())
+            assertEquals(0, retry.recoveredCalls)
+
+            // Periodic retry then runs, cancels itself, marks config stale, and nudges recovery check-in.
+            assertEquals(ConfigOutcome.APPLIED, applier.reapplyPrivateDns())
+            assertFalse(retry.scheduled)
+            assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
+            assertEquals(1, retry.recoveredCalls)
+        }
 }

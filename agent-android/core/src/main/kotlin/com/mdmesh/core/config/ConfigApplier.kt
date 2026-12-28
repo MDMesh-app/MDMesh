@@ -240,7 +240,7 @@ class ConfigApplier(
         val run = SectionRun(doc, previous, unreleased, outcomes)
         // One that throws outside its keys (its record) fails on its name; the keys it reported stay.
         sections.forEach { s -> section<String?>(s.name) { s.apply(run); null }?.let { outcomes[s.name] = it } }
-        reconcilePrivateDnsRetry(outcomes[PrivateDnsSection.NAME])
+        reconcilePrivateDnsRetry(outcomes[PrivateDnsSection.NAME], persist)
         // The guard settled while the released rules still held: again, so MDMesh's app is granted now (best effort).
         if (run.released.any { it.startsWith("${AppPermissionsSection.NAME}.") }) {
             section(KIOSK_GUARD) { kiosk.reconcileGuard(); null }
@@ -415,10 +415,10 @@ class ConfigApplier(
         outcome
     }
 
-    private fun reconcilePrivateDnsRetry(outcome: String?) {
+    private fun reconcilePrivateDnsRetry(outcome: String?, persist: Boolean) {
         if (isPrivateDnsHostDeferred(outcome)) {
             runCatching { privateDnsRetry.schedule() }
-        } else {
+        } else if (persist) {
             runCatching { privateDnsRetry.cancel() }
         }
     }

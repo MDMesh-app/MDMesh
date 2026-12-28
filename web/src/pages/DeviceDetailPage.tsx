@@ -216,16 +216,17 @@ function DeviceName({
     <div className="v2-device-name">
       <h1 className="v2-device-name__h">{named ? device.description : device.number}</h1>
       {canRename ? (
-        <IconButton
-          ref={pencilRef}
-          size="xs"
-          className="v2-device-name__edit"
-          label={named ? 'Rename device' : 'Add a name'}
-          title={named ? 'Rename this device' : 'Add a name'}
-          onClick={() => setEditing(true)}
-        >
-          <IconPencil size={14} />
-        </IconButton>
+        <Tooltip content={named ? 'Rename this device' : 'Add a name'}>
+          <IconButton
+            ref={pencilRef}
+            size="xs"
+            className="v2-device-name__edit"
+            label={named ? 'Rename device' : 'Add a name'}
+            onClick={() => setEditing(true)}
+          >
+            <IconPencil size={14} />
+          </IconButton>
+        </Tooltip>
       ) : null}
     </div>
   );
@@ -1028,16 +1029,22 @@ export function DeviceDetailPage() {
         {
           key: 'src',
           label: 'Source',
-          value: loc.provider ? <span title={loc.provider}>{providerLabel(loc.provider)}</span> : DASH,
+          value: loc.provider ? (
+            <Tooltip content={loc.provider}>
+              <span>{providerLabel(loc.provider)}</span>
+            </Tooltip>
+          ) : (
+            DASH
+          ),
         },
         {
           key: 'age',
           label: 'Fix age',
           value:
             loc.capturedAt && fixIso ? (
-              <time dateTime={fixIso} title={fmtDateTime(loc.capturedAt)}>
-                {fmtAge(loc.capturedAt, now)}
-              </time>
+              <Tooltip content={fmtDateTime(loc.capturedAt)}>
+                <time dateTime={fixIso}>{fmtAge(loc.capturedAt, now)}</time>
+              </Tooltip>
             ) : (
               DASH
             ),
@@ -1238,9 +1245,9 @@ export function DeviceDetailPage() {
               <span>
                 checked in{' '}
                 {lastSeen && lastAge && lastIso ? (
-                  <time dateTime={lastIso} title={fmtDateTime(lastSeen)}>
-                    {lastAge === 'just now' ? lastAge : `${lastAge} ago`}
-                  </time>
+                  <Tooltip content={fmtDateTime(lastSeen)}>
+                    <time dateTime={lastIso}>{lastAge === 'just now' ? lastAge : `${lastAge} ago`}</time>
+                  </Tooltip>
                 ) : (
                   'never'
                 )}

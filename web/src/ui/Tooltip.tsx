@@ -44,6 +44,8 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
 }
 
 const REDUCE_MOTION = '(prefers-reduced-motion: reduce)';
+/** Non-interactive inline tags whose tooltip replaces native `title=`: keep a persistent hidden description when closed. */
+const STATIC_TAGS = new Set(['time', 'span', 'code', 'abbr', 'strong', 'em', 'small']);
 
 /**
  * A short label on hover or keyboard focus (Radix Tooltip), in place of the native `title`: it shows for keyboard
@@ -74,10 +76,19 @@ export function Tooltip({
   // A disabled control gets no pointer events: the tooltip goes on a wrapper the pointer reaches instead. A child that
   // takes `disabled` at all is always wrapped, enabled or not and with text or none: switching the wrapper on and off
   // would remount the control (it loses focus, and a dialog it opened has nothing to return focus to).
-  const props = children.props as { disabled?: boolean; 'aria-describedby'?: string };
+  const props = children.props as { disabled?: boolean; 'aria-describedby'?: string; 'aria-description'?: string };
   const wrapped = 'disabled' in props;
+  const staticDesc =
+    !wrapped &&
+    !empty &&
+    typeof content === 'string' &&
+    typeof children.type === 'string' &&
+    STATIC_TAGS.has(children.type) &&
+    !props['aria-description'];
   if (empty && !wrapped) return children;
   // Wrapped, the trigger is the wrapper, so Radix describes it, not the control: the control names the text itself.
+  // For static inline elements (<time>, <span>) that cannot receive keyboard focus, keep a persistent ARIA description
+  // via `aria-description` so assistive tech reads the full value while closed without injecting hidden text nodes.
   const target = wrapped ? (
     <span className="v2-tooltip-wrap">
       {empty
@@ -91,6 +102,10 @@ export function Tooltip({
         </span>
       )}
     </span>
+  ) : staticDesc ? (
+    cloneElement(children as ReactElement<Record<string, unknown>>, {
+      'aria-description': content,
+    })
   ) : (
     children
   );

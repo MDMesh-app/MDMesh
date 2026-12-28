@@ -1,9 +1,25 @@
-/* Settings. Card shells, rows, tables and the section nav come from the shared components; this file holds the
-   sections' own pieces. Every selector is scoped `.v2 .v2-settings…`. */
+/* Settings. Card shells, rows and tables come from the shared components; this file holds the sections' own pieces.
+   Every selector is scoped `.v2 .v2-settings…`. */
 
-/* One column of cards beside the section nav, at the width forms and settings prose read best. */
-.v2 .v2-settings-layout > .v2-seclayout__content {
+/* Centered single-column stack at the width forms and settings prose read best; hash anchors keep scroll headroom. */
+.v2 .v2-settings-page {
+  width: 100%;
   max-width: var(--prose-max);
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--grid-gap);
+}
+.v2 .v2-settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--grid-gap);
+}
+.v2 .v2-settings-stack > [id] {
+  scroll-margin-top: var(--space-6);
+}
+.v2 .v2-settings-stack > [id][tabindex='-1']:focus {
+  outline: none;
 }
 
 .v2 .v2-settings-meta {

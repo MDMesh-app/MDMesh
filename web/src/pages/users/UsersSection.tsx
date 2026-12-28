@@ -33,6 +33,7 @@ import {
   Table,
   TabPanel,
   Tabs,
+  Toggletip,
   isRowClick,
   noShiftSelect,
   useStickyValue,
@@ -443,9 +444,9 @@ export function UsersSection({
     <>
       {u.id === user?.id ? <Badge tone="neutral">{intl.formatMessage(sectionMessages.badgeYou)}</Badge> : null}
       {beyondReach(u) ? (
-        <Badge tone="neutral" title={intl.formatMessage(sectionMessages.beyondAccessTitle)}>
-          {intl.formatMessage(sectionMessages.beyondAccess)}
-        </Badge>
+        <Toggletip hover content={intl.formatMessage(sectionMessages.beyondAccessTitle)}>
+          <Badge tone="neutral">{intl.formatMessage(sectionMessages.beyondAccess)}</Badge>
+        </Toggletip>
       ) : null}
     </>
   );

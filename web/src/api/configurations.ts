@@ -14,6 +14,7 @@ export interface ConfigurationSummary {
   /** Opaque key used to reference this configuration from the public QR routes. */
   qrCodeKey?: string;
   description?: string;
+  kioskMode?: boolean;
 }
 
 /**

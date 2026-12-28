@@ -2,13 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createPortal } from 'react-dom';
 import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
 import { useNavigate } from 'react-router';
-import { listApplications, type Application } from '../api/applications';
+import { appCategory, listApplications, type Application } from '../api/applications';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import { searchDevices, type DeviceView } from '../api/devices';
 import { isOnline } from '../data/presence';
 import { getSwr, setSwr } from '../data/swrCache';
 import { CORE_PAGE_ACCESS } from '../ext/core/access';
-import { usePermission } from '../ext/permissions';
+import { useCurrentUser, usePermission } from '../ext/permissions';
 import { paths } from '../routes';
 import { cx } from './cx';
 import {
@@ -16,6 +16,7 @@ import {
   IconConfigurations,
   IconDevices,
   IconEnroll,
+  IconEnter,
   IconMoon,
   IconOverview,
   IconSearch,
@@ -23,6 +24,7 @@ import {
   IconSun,
   IconUsers,
 } from './icons';
+import { RelativeTime } from './RelativeTime';
 import { useTheme } from './theme';
 import { useExit } from './useExit';
 import './CommandPalette.css';
@@ -46,6 +48,10 @@ const paletteMessages = defineMessages<
     | 'groupQuickActions'
     | 'configurationFallback'
     | 'applicationFallback'
+    | 'kioskPill'
+    | 'appCatUploaded'
+    | 'appCatSystem'
+    | 'appCatWeb'
     | 'navOverview'
     | 'navOverviewMeta'
     | 'navDevices'
@@ -70,6 +76,9 @@ const paletteMessages = defineMessages<
     empty: { query: string };
     footerSummary: { devices: number; configs: number };
     androidVersion: { version: string };
+    agentVersion: { version: string };
+    configDeviceCounts: { total: number; online: number };
+    appVersion: { version: string };
     navDevicesMeta: { count: number };
     navConfigurationsMeta: { count: number };
   }
@@ -96,6 +105,16 @@ const paletteMessages = defineMessages<
   groupNavigate: { id: 'ui.commandPalette.group.navigate', defaultMessage: 'Navigate' },
   groupQuickActions: { id: 'ui.commandPalette.group.quickActions', defaultMessage: 'Quick actions' },
   androidVersion: { id: 'ui.commandPalette.device.androidVersion', defaultMessage: 'Android {version}' },
+  agentVersion: { id: 'ui.commandPalette.device.agentVersion', defaultMessage: 'Agent {version}' },
+  kioskPill: { id: 'ui.commandPalette.kiosk', defaultMessage: 'Kiosk' },
+  configDeviceCounts: {
+    id: 'ui.commandPalette.config.deviceCounts',
+    defaultMessage: '{total, plural, one {# device} other {# devices}} · {online} online',
+  },
+  appVersion: { id: 'ui.commandPalette.app.version', defaultMessage: 'v{version}' },
+  appCatUploaded: { id: 'ui.commandPalette.app.uploaded', defaultMessage: 'Uploaded' },
+  appCatSystem: { id: 'ui.commandPalette.app.system', defaultMessage: 'System' },
+  appCatWeb: { id: 'ui.commandPalette.app.web', defaultMessage: 'Web' },
   configurationFallback: { id: 'ui.commandPalette.config.fallback', defaultMessage: 'Configuration' },
   applicationFallback: { id: 'ui.commandPalette.app.fallback', defaultMessage: 'Application' },
   navOverview: { id: 'ui.commandPalette.nav.overview', defaultMessage: 'Overview' },
@@ -165,7 +184,11 @@ interface PaletteItem {
   id: string;
   group: PaletteGroup;
   label: string;
+  subCode?: string;
+  pill?: string;
   meta?: string;
+  metaMono?: boolean;
+  recency?: number;
   mono?: boolean;
   tone?: 'online' | 'offline' | 'wiped';
   icon?: ReactNode;
@@ -182,10 +205,10 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 function scoreMatch(item: PaletteItem, q: string): number {
   if (!q) return 1;
-  const hay = `${item.label} ${item.meta ?? ''} ${item.keywords}`.toLowerCase();
+  const hay = `${item.label} ${item.subCode ?? ''} ${item.meta ?? ''} ${item.keywords}`.toLowerCase();
   const label = item.label.toLowerCase();
-  if (label === q) return 100;
-  if (label.startsWith(q)) return 80;
+  if (label === q || item.subCode?.toLowerCase() === q) return 100;
+  if (label.startsWith(q) || item.subCode?.toLowerCase().startsWith(q)) return 80;
   if (hay.includes(q)) return 50;
   // Subsequence fuzzy fallback for quick ID typing (e.g. "wh04" -> "WH-SCAN-04")
   let qi = 0;
@@ -271,11 +294,14 @@ function CommandPaletteDialog({
   const intl = useIntl();
   const navigate = useNavigate();
   const { theme, setPreference } = useTheme();
+  const user = useCurrentUser();
   const canConfigurations = usePermission(CORE_PAGE_ACCESS.configurations);
   const canApps = usePermission(CORE_PAGE_ACCESS.apps);
   const canEnroll = usePermission(CORE_PAGE_ACCESS.enroll);
   const canUsers = usePermission(CORE_PAGE_ACCESS.users);
-  const initialCache = getSwr<PaletteCache>(PALETTE_CACHE_KEY, CACHE_TTL_MS);
+  const userScope = user ? `${user.id}:${user.login}` : 'anon';
+  const cacheKey = `${PALETTE_CACHE_KEY}:${userScope}:${Number(canConfigurations)}:${Number(canApps)}`;
+  const initialCache = getSwr<PaletteCache>(cacheKey, CACHE_TTL_MS);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [loading, setLoading] = useState(!initialCache);
@@ -333,7 +359,6 @@ function CommandPaletteDialog({
   }, [leaving, onClose]);
 
   useEffect(() => {
-    const cacheKey = `${PALETTE_CACHE_KEY}:${Number(canConfigurations)}:${Number(canApps)}`;
     const cached = getSwr<PaletteCache>(cacheKey, CACHE_TTL_MS);
     if (cached) {
       setDevices(cached.devices);
@@ -371,7 +396,7 @@ function CommandPaletteDialog({
     return () => {
       cancelled = true;
     };
-  }, [canConfigurations, canApps]);
+  }, [cacheKey, canConfigurations, canApps]);
 
   const configMap = useMemo(() => {
     const map = new Map<number, string>();
@@ -379,56 +404,94 @@ function CommandPaletteDialog({
     return map;
   }, [configs]);
 
+  const configDeviceStats = useMemo(() => {
+    const map = new Map<number, { total: number; online: number }>();
+    for (const d of devices) {
+      if (d.configurationId == null) continue;
+      const cur = map.get(d.configurationId) ?? { total: 0, online: 0 };
+      cur.total += 1;
+      if (d.wipedAt == null && isOnline(d.lastUpdate)) cur.online += 1;
+      map.set(d.configurationId, cur);
+    }
+    return map;
+  }, [devices]);
+
   const allItems = useMemo<PaletteItem[]>(() => {
     const go = (to: string) => () => {
       onClose();
       navigate(to);
     };
     const items: PaletteItem[] = [];
+    const kioskLabel = intl.formatMessage(paletteMessages.kioskPill);
 
     for (const d of devices) {
       const cfgName = d.configurationId != null ? configMap.get(d.configurationId) : undefined;
       const tone: PaletteItem['tone'] = d.wipedAt != null ? 'wiped' : isOnline(d.lastUpdate) ? 'online' : 'offline';
+      const named = Boolean(d.description?.trim());
       const metaParts = [
-        d.description,
         cfgName,
         d.androidVersion ? intl.formatMessage(paletteMessages.androidVersion, { version: d.androidVersion }) : null,
+        d.agentVersion ? intl.formatMessage(paletteMessages.agentVersion, { version: d.agentVersion }) : null,
       ].filter(Boolean);
       items.push({
         id: `dev:${d.id}`,
         group: 'devices',
-        label: d.number,
+        label: named ? d.description!.trim() : d.number,
+        subCode: named ? d.number : undefined,
+        pill: d.kioskMode ? kioskLabel : undefined,
         meta: metaParts.join(' · ') || undefined,
-        mono: true,
+        recency: tone === 'offline' && d.lastUpdate ? d.lastUpdate : undefined,
+        mono: !named,
         tone,
-        keywords: `${d.number} ${d.description ?? ''} ${d.serial ?? ''} ${d.imei ?? ''} ${cfgName ?? ''} device`,
+        keywords: `${d.number} ${d.description ?? ''} ${d.serial ?? ''} ${d.imei ?? ''} ${d.publicIp ?? ''} ${d.agentVersion ?? ''} ${d.kioskMode ? 'kiosk' : ''} ${cfgName ?? ''} device`,
         run: go(paths.device(d.number)),
       });
     }
 
+    const allDevicesLoaded = totalDevices <= devices.length;
     if (canConfigurations) {
       for (const c of configs) {
+        const stats = allDevicesLoaded ? configDeviceStats.get(c.id) : undefined;
+        const countLabel =
+          stats && stats.total > 0
+            ? intl.formatMessage(paletteMessages.configDeviceCounts, { total: stats.total, online: stats.online })
+            : null;
+        const metaParts = [countLabel, c.description].filter(Boolean);
         items.push({
           id: `cfg:${c.id}`,
           group: 'configurations',
           label: c.name,
-          meta: c.description || intl.formatMessage(paletteMessages.configurationFallback),
+          pill: c.kioskMode ? kioskLabel : undefined,
+          meta: metaParts.join(' · ') || intl.formatMessage(paletteMessages.configurationFallback),
           icon: <IconConfigurations size={15} />,
-          keywords: `${c.name} ${c.description ?? ''} config policy kiosk`,
+          keywords: `${c.name} ${c.description ?? ''} ${c.kioskMode ? 'kiosk' : ''} config policy`,
           run: go(paths.configuration(c.id)),
         });
       }
     }
 
     if (canApps) {
+      const catLabels = {
+        uploaded: intl.formatMessage(paletteMessages.appCatUploaded),
+        system: intl.formatMessage(paletteMessages.appCatSystem),
+        web: intl.formatMessage(paletteMessages.appCatWeb),
+      };
       for (const a of apps) {
+        const cat = appCategory(a);
+        const catLabel = catLabels[cat];
+        const metaParts = [
+          a.pkg,
+          a.version ? intl.formatMessage(paletteMessages.appVersion, { version: a.version }) : null,
+          catLabel,
+        ].filter(Boolean);
         items.push({
           id: `app:${a.id ?? a.pkg}`,
           group: 'apps',
           label: a.name || a.pkg || intl.formatMessage(paletteMessages.applicationFallback),
-          meta: a.pkg,
+          meta: metaParts.join(' · ') || undefined,
+          metaMono: true,
           icon: <IconApps size={15} />,
-          keywords: `${a.name ?? ''} ${a.pkg ?? ''} apk app`,
+          keywords: `${a.name ?? ''} ${a.pkg ?? ''} ${a.version ?? ''} ${catLabel} apk app`,
           run: go(paths.apps),
         });
       }
@@ -548,6 +611,7 @@ function CommandPaletteDialog({
     configs,
     apps,
     configMap,
+    configDeviceStats,
     canConfigurations,
     canApps,
     canEnroll,
@@ -703,8 +767,21 @@ function CommandPaletteDialog({
                           )}
                         </span>
                         <span className={cx('v2-cmd__label', item.mono && 'v2-mono')}>{item.label}</span>
-                        {item.meta ? <span className="v2-cmd__meta">{item.meta}</span> : null}
-                        {isActive ? <span className="v2-cmd__enter" aria-hidden="true">↵</span> : null}
+                        {item.subCode ? <span className="v2-cmd__code">{item.subCode}</span> : null}
+                        {item.pill ? <span className="v2-cmd__pill">{item.pill}</span> : null}
+                        {item.meta ? (
+                          <span className={cx('v2-cmd__meta', item.metaMono && 'v2-cmd__meta--mono')}>{item.meta}</span>
+                        ) : null}
+                        {item.recency ? (
+                          <span className="v2-cmd__recency">
+                            <RelativeTime value={item.recency} />
+                          </span>
+                        ) : null}
+                        {isActive ? (
+                          <span className="v2-cmd__enter" aria-hidden="true">
+                            <IconEnter size={12} />
+                          </span>
+                        ) : null}
                       </button>
                     );
                   })}
@@ -721,7 +798,9 @@ function CommandPaletteDialog({
             {intl.formatMessage(paletteMessages.hintMove)}
           </span>
           <span className="v2-cmd__hint">
-            <kbd className="v2-kbd">↵</kbd>
+            <kbd className="v2-kbd">
+              <IconEnter size={11} />
+            </kbd>
             {intl.formatMessage(paletteMessages.hintOpen)}
           </span>
           <span className="v2-cmd__hint v2-cmd__hint--right">

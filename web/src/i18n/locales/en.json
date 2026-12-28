@@ -425,6 +425,10 @@
   "configs.editor.blocked.uploading": {
     "defaultMessage": "The background image is still uploading."
   },
+  "configs.field.moreAbout": {
+    "defaultMessage": "More about {label}",
+    "description": "Accessible label for the quiet info button next to a configuration field label"
+  },
   "configs.field.unsetDefault": {
     "defaultMessage": "{option} (default)"
   },
@@ -439,18 +443,6 @@
   },
   "configs.livePreview.hardwareLabel": {
     "defaultMessage": "Preview hardware"
-  },
-  "configs.livePreview.hw.powerLocked": {
-    "defaultMessage": "Power menu locked"
-  },
-  "configs.livePreview.hw.powerUnlocked": {
-    "defaultMessage": "Power menu unlocked"
-  },
-  "configs.livePreview.hw.volumeLocked": {
-    "defaultMessage": "Volume buttons locked"
-  },
-  "configs.livePreview.hw.volumeUnlocked": {
-    "defaultMessage": "Volume buttons unlocked"
   },
   "configs.livePreview.label": {
     "defaultMessage": "Live kiosk and policy preview"
@@ -1370,9 +1362,6 @@
   "rollout.stalled": {
     "defaultMessage": "This rollout is stalled: agent {version} is newer than the server ({server}), so the updater won’t give it to devices. {finishing, select, true {Finish} other {Cancel}} the rollout, or update the server to {version}."
   },
-  "settings.nav.updates.rollingBack": {
-    "defaultMessage": "Rolling back"
-  },
   "settings.newDevices.clear": {
     "defaultMessage": "Clear and stop these codes"
   },
@@ -1600,8 +1589,26 @@
   "ui.commandPalette.app.fallback": {
     "defaultMessage": "Application"
   },
+  "ui.commandPalette.app.system": {
+    "defaultMessage": "System"
+  },
+  "ui.commandPalette.app.uploaded": {
+    "defaultMessage": "Uploaded"
+  },
+  "ui.commandPalette.app.version": {
+    "defaultMessage": "v{version}"
+  },
+  "ui.commandPalette.app.web": {
+    "defaultMessage": "Web"
+  },
+  "ui.commandPalette.config.deviceCounts": {
+    "defaultMessage": "{total, plural, one {# device} other {# devices}} · {online} online"
+  },
   "ui.commandPalette.config.fallback": {
     "defaultMessage": "Configuration"
+  },
+  "ui.commandPalette.device.agentVersion": {
+    "defaultMessage": "Agent {version}"
   },
   "ui.commandPalette.device.androidVersion": {
     "defaultMessage": "Android {version}"
@@ -1635,6 +1642,9 @@
   },
   "ui.commandPalette.hintOpen": {
     "defaultMessage": "Open"
+  },
+  "ui.commandPalette.kiosk": {
+    "defaultMessage": "Kiosk"
   },
   "ui.commandPalette.nav.apps": {
     "defaultMessage": "Apps"

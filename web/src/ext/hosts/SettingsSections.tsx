@@ -1,13 +1,9 @@
 import { createElement, type ReactNode } from 'react';
 import { Card, CardHeader } from '../../ui/Card';
-import type { SectionNavItem } from '../../ui/SectionNav';
 import { ExtensionBoundary } from '../ExtensionBoundary';
 import { sectionAnchor, type SlotEntry } from '../registry';
 import type { SettingsSectionContribution } from '../types';
 import { useContributions } from '../useContributions';
-
-/** A core section's nav meta ("1 ready", "Running"), which the page works out from its own data. */
-export type SectionMeta = Pick<SectionNavItem, 'meta' | 'metaTone'>;
 
 /**
  * One section in its boundary. A crash keeps the card, its anchor and its heading, with the callout inside; a core
@@ -32,25 +28,12 @@ function SettingsSection({ entry }: { entry: SlotEntry<SettingsSectionContributi
 }
 
 /**
- * The Settings page's sections the role may see, core's and extensions' in order, and the section nav that goes
- * with them. `coreMeta` is keyed by core section id; `hiddenCoreSections` leaves out core sections the page has no
- * body for yet (Users & roles, until the server says the account administers users).
+ * The Settings page's sections the role may see, core's and extensions' in order. `hiddenCoreSections` leaves out
+ * core sections the page has no body for yet (Users & roles, until the server says the account administers users).
  */
-export function useSettingsSections(
-  coreMeta: Readonly<Record<string, SectionMeta>>,
-  hiddenCoreSections: readonly string[] = [],
-): {
-  nav: SectionNavItem[];
-  sections: ReactNode;
-} {
+export function useSettingsSections(hiddenCoreSections: readonly string[] = []): ReactNode {
   const entries = useContributions('settings.section').filter(
     (entry) => !entry.extension.core || !hiddenCoreSections.includes(entry.contribution.id),
   );
-  const nav = entries.map((entry) => ({
-    id: sectionAnchor(entry.extension, entry.contribution.id),
-    label: entry.contribution.title,
-    ...(entry.extension.core ? coreMeta[entry.contribution.id] : undefined),
-  }));
-  const sections = entries.map((entry) => <SettingsSection key={entry.key} entry={entry} />);
-  return { nav, sections };
+  return entries.map((entry) => <SettingsSection key={entry.key} entry={entry} />);
 }

@@ -6,7 +6,7 @@ import { Link } from 'react-router';
 import { getKioskBackgroundImage, type KioskBackgroundImageInfo } from '../../api/configurations';
 import { KIOSK_IMAGE_TYPES } from '../../data/kioskBackground';
 import { paths } from '../../routes';
-import { Button, Card, IconInfo, KeyValueList } from '../../ui';
+import { Button, Card, Disclosure, IconInfo, KeyValueList, Tooltip } from '../../ui';
 import { fmtDateTime } from '../../ui/format';
 import { fmtBytes } from '../deviceDetailFormat';
 import './KioskBackground.css';
@@ -56,6 +56,22 @@ export function useKioskBackgroundInfo(fileId: number | null | undefined): {
   return fileId != null && state?.fileId === fileId ? { info: state.info, error: state.error } : { info: null, error: null };
 }
 
+/** Expandable explanation of how kiosk background images are processed and delivered. Kept outside disabled fieldsets. */
+export function KioskBackgroundHow() {
+  return (
+    <Disclosure className="v2-kbg__how" summary="How it works">
+      <ul>
+        <li>At most 10 MB and 16 megapixels. The console scales larger photos to 3840 px before uploading.</li>
+        <li>The server removes location, camera and other details before devices get the image.</li>
+        <li>Devices download it only over HTTPS and check it by its SHA-256; on any problem they keep the color.</li>
+        <li>Text gets a plate of the background color where the image behind it is busy, so it stays readable.</li>
+        <li>It is hosted in Files, where anyone with its link can open it: don't use a confidential image.</li>
+        <li>Remove also clears the legacy Background image URL.</li>
+      </ul>
+    </Disclosure>
+  );
+}
+
 /** What is set (thumbnail and facts, or the legacy URL, or nothing) with Choose/Replace and Remove. */
 export function KioskBackgroundField({
   fileId,
@@ -68,6 +84,7 @@ export function KioskBackgroundField({
   onRemove,
   onBrowse,
   labelId,
+  showHow = true,
 }: {
   /** The managed image (draft): an uploaded file id. */
   fileId: number | null | undefined;
@@ -82,6 +99,8 @@ export function KioskBackgroundField({
   /** Opens "Uploaded images"; left out, the button isn't shown. */
   onBrowse?: () => void;
   labelId?: string;
+  /** Render the "How it works" disclosure inline (set false when the caller places KioskBackgroundHow outside a disabled fieldset). */
+  showHow?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const has = fileId != null || !!legacyUrl;
@@ -136,17 +155,7 @@ export function KioskBackgroundField({
           </Button>
         ) : null}
       </div>
-      <details className="v2-kbg__how">
-        <summary>How it works</summary>
-        <ul>
-          <li>At most 10 MB and 16 megapixels. The console scales larger photos to 3840 px before uploading.</li>
-          <li>The server removes location, camera and other details before devices get the image.</li>
-          <li>Devices download it only over HTTPS and check it by its SHA-256; on any problem they keep the color.</li>
-          <li>Text gets a plate of the background color where the image behind it is busy, so it stays readable.</li>
-          <li>It is hosted in Files, where anyone with its link can open it: don't use a confidential image.</li>
-          <li>Remove also clears the legacy Background image URL.</li>
-        </ul>
-      </details>
+      {showHow ? <KioskBackgroundHow /> : null}
     </div>
   );
 }
@@ -191,9 +200,9 @@ export function KioskBackgroundSummary({ info }: { info: KioskBackgroundImageInf
               label: 'SHA-256',
               mono: true,
               value: (
-                <span title={info.sha256} aria-label={`SHA-256 starting ${shortSha(info.sha256)}`}>
-                  {shortSha(info.sha256)}
-                </span>
+                <Tooltip content={info.sha256}>
+                  <span aria-label={`SHA-256 starting ${shortSha(info.sha256)}`}>{shortSha(info.sha256)}</span>
+                </Tooltip>
               ),
             },
           ]}
@@ -249,9 +258,9 @@ export function DeviceKioskBackground({
         </h2>
         <p className="v2-kbg-device__text">
           {configurationId != null ? <Link to={paths.configuration(configurationId)}>{name}</Link> : name} sets the image{' '}
-          <span className="v2-mono" title={image.sha256}>
-            {shortSha(image.sha256)}
-          </span>
+          <Tooltip content={image.sha256}>
+            <span className="v2-mono">{shortSha(image.sha256)}</span>
+          </Tooltip>
           . Whether the device shows it isn&rsquo;t reported yet.
         </p>
       </div>

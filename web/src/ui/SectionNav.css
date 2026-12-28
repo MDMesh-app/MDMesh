@@ -138,7 +138,7 @@
   }
   .v2 .v2-secnav {
     flex-direction: row;
-    gap: var(--space-2);
+    gap: var(--space-1);
     overflow-x: auto;
     scrollbar-width: none;
     border-left: 0;
@@ -157,12 +157,12 @@
   }
   .v2 .v2-secnav__item {
     flex: 0 0 auto;
-    min-height: var(--control-lg);
+    min-height: var(--control-md);
     padding: 0 var(--space-2);
     border-left: 0;
     border-radius: var(--radius-control);
-    font-size: var(--text-ui);
-    line-height: var(--lh-ui);
+    font-size: var(--text-meta);
+    line-height: var(--lh-meta);
     font-weight: var(--weight-medium);
     white-space: nowrap;
   }
@@ -199,7 +199,7 @@
 /* Nor may the pinned menu, alone or under the top bar (AppShell.css), cover the focused element: its height + 8. */
 @media (max-width: 900px) {
   html:has(.v2-secnav) {
-    scroll-padding-top: 49px; /* --control-lg + its line */
+    scroll-padding-top: 45px; /* --control-md + its line */
   }
 }
 @media (max-width: 860px) {

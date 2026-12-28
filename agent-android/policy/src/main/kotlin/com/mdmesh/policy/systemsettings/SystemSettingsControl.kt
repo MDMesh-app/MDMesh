@@ -78,6 +78,7 @@ interface SystemSettingsPlatform {
     fun setGlobalSetting(setting: String, value: String)
     fun readGlobalInt(setting: String): Result<Int?>
     fun setTimeZone(timeZone: String): Boolean
+    fun setAutoTimeZone(enabled: Boolean)
     fun readTimeZone(): Result<String?>
     fun setAutoTime(enabled: Boolean)
     fun readAutoTime(): Result<Boolean?>
@@ -126,6 +127,8 @@ class DpmSystemSettingsControl(
         }
         var accepted = false
         val writeFailure = writeSafely("failed to set timezone") {
+            // AOSP DevicePolicyManager.setTimeZone returns false whenever AUTO_TIME_ZONE is enabled (the default).
+            platform.setAutoTimeZone(false)
             accepted = platform.setTimeZone(timeZone)
         }
         if (writeFailure != null) return writeFailure
@@ -135,7 +138,7 @@ class DpmSystemSettingsControl(
 
         val readBack = platform.readTimeZone()
         val actual = readBack.getOrNull()
-        if (readBack.isSuccess && actual != null && actual != timeZone) {
+        if (readBack.isSuccess && actual != null && !matchesTimeZone(actual, timeZone, availableTimeZones)) {
             return PolicyOutcome.Failed("timezone did not match after write")
         }
         return PolicyOutcome.Applied
@@ -189,7 +192,12 @@ class DpmSystemSettingsControl(
         val readBack = platform.readSystemInt(SETTING_SCREEN_BRIGHTNESS)
         val actual = readBack.getOrNull()
         if (readBack.isSuccess && actual != null && !matchesBrightness(actual, percent, targetAosp)) {
-            return PolicyOutcome.Failed("screen brightness did not match after write")
+            // When adaptive brightness is active, AutomaticBrightnessController may immediately overwrite
+            // SCREEN_BRIGHTNESS from the ambient light sensor; treat the write as applied rather than failing.
+            val mode = platform.readSystemInt(SETTING_SCREEN_BRIGHTNESS_MODE).getOrNull()
+            if (mode != BRIGHTNESS_MODE_AUTOMATIC) {
+                return PolicyOutcome.Failed("screen brightness did not match after write")
+            }
         }
         return PolicyOutcome.Applied
     }
@@ -233,6 +241,13 @@ class DpmSystemSettingsControl(
 private fun matchesBrightness(actualAosp: Int, desiredPercent: Int, targetAosp: Int): Boolean =
     actualAosp == targetAosp || SystemSettingsControl.aospBrightnessToPercent(actualAosp) == desiredPercent
 
+private fun matchesTimeZone(actual: String, desired: String, availableTimeZones: Set<String>): Boolean =
+    actual == desired || (
+        actual in availableTimeZones &&
+            desired in availableTimeZones &&
+            TimeZone.getTimeZone(actual).hasSameRules(TimeZone.getTimeZone(desired))
+        )
+
 private inline fun writeSafely(fallbackMessage: String, write: () -> Unit): PolicyOutcome.Failed? =
     try {
         write()
@@ -252,6 +267,7 @@ private inline fun writeSafely(fallbackMessage: String, write: () -> Unit): Poli
 internal class DpmSystemSettingsPlatform(
     private val handle: DpmHandle,
     private val contentResolver: ContentResolver,
+    private val clearTimeZoneCache: () -> Unit = { TimeZone.setDefault(null) },
 ) : SystemSettingsPlatform {
 
     override val sdkInt: Int get() = Build.VERSION.SDK_INT
@@ -278,7 +294,13 @@ internal class DpmSystemSettingsPlatform(
     override fun setTimeZone(timeZone: String): Boolean =
         handle.writes.timeZone(timeZone)
 
+    override fun setAutoTimeZone(enabled: Boolean) {
+        handle.writes.autoTimeZone(enabled)
+    }
+
     override fun readTimeZone(): Result<String?> = runCatching {
+        // Clear libcore's static defaultTimeZone cache so synchronous readback reflects dpm.setTimeZone().
+        clearTimeZoneCache()
         TimeZone.getDefault().id
     }
 

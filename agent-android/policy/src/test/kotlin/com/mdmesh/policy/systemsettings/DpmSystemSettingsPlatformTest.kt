@@ -33,7 +33,8 @@ import org.robolectric.shadows.ShadowDevicePolicyManager
 /**
  * Robolectric framework tests exercising [DpmSystemSettingsPlatform], [DpmSystemSettingsControl],
  * and [CapabilityRegistry] across API 27 (pre-API 28, no `NewApi`/`NoClassDefFoundError`) and
- * API 28 / 31 / 35 (API 28+ system settings + timezone, API 30+ `setAutoTime`/`getAutoTime`).
+ * API 28 / 31 / 35 (API 28+ system settings + timezone with `AUTO_TIME_ZONE` disabled first and
+ * stale `TimeZone.getDefault()` cache cleared, API 30+ `setAutoTimeEnabled`/`setAutoTimeZoneEnabled`).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [DpmSystemSettingsPlatformTest.SystemSettingsDpmShadow::class])
@@ -63,13 +64,19 @@ class DpmSystemSettingsPlatformTest {
             calls += "global:$setting=$value"
             val ctx = ApplicationProvider.getApplicationContext<Application>()
             Settings.Global.putString(ctx.contentResolver, setting, value)
+            if (setting == "auto_time_zone") {
+                autoTimeZoneState = value != "0"
+            }
         }
 
         @Implementation
         override fun setTimeZone(admin: ComponentName?, timeZone: String?): Boolean {
             calls += "timeZone:$timeZone"
-            if (timeZone == null) return false
-            TimeZone.setDefault(TimeZone.getTimeZone(timeZone))
+            // Match real AOSP behavior: setTimeZone returns false whenever AUTO_TIME_ZONE is enabled.
+            if (timeZone == null || autoTimeZoneState) return false
+            // Update user.timezone without touching TimeZone.setDefault(...) so readback proves
+            // DpmSystemSettingsPlatform clears the stale process-cached default TimeZone.
+            System.setProperty("user.timezone", timeZone)
             return true
         }
 
@@ -82,9 +89,19 @@ class DpmSystemSettingsPlatformTest {
         @Implementation
         override fun getAutoTimeEnabled(admin: ComponentName?): Boolean = autoTimeState
 
+        @Implementation
+        override fun setAutoTimeZoneEnabled(admin: ComponentName?, enabled: Boolean) {
+            calls += "autoTimeZone:$enabled"
+            autoTimeZoneState = enabled
+        }
+
+        @Implementation
+        override fun getAutoTimeZoneEnabled(admin: ComponentName?): Boolean = autoTimeZoneState
+
         companion object {
             val calls = mutableListOf<String>()
             var autoTimeState = false
+            var autoTimeZoneState = true
         }
     }
 
@@ -94,13 +111,17 @@ class DpmSystemSettingsPlatformTest {
     private lateinit var handle: DpmHandle
     private lateinit var control: DpmSystemSettingsControl
     private lateinit var originalTimeZone: TimeZone
+    private var originalUserTimeZone: String? = null
 
     @Before
     fun setUp() {
         originalTimeZone = TimeZone.getDefault()
+        originalUserTimeZone = System.getProperty("user.timezone")
         SystemSettingsDpmShadow.calls.clear()
         SystemSettingsDpmShadow.autoTimeState = false
+        SystemSettingsDpmShadow.autoTimeZoneState = true
         app = ApplicationProvider.getApplicationContext()
+        Settings.Global.putString(app.contentResolver, "auto_time_zone", "1")
         dpm = app.getSystemService(DevicePolicyManager::class.java)
         admin = ComponentName(app.packageName, "com.mdmesh.agent.admin.AdminReceiver")
         shadowOf(dpm).setDeviceOwner(admin)
@@ -114,6 +135,11 @@ class DpmSystemSettingsPlatformTest {
 
     @After
     fun tearDown() {
+        if (originalUserTimeZone == null) {
+            System.clearProperty("user.timezone")
+        } else {
+            System.setProperty("user.timezone", originalUserTimeZone!!)
+        }
         TimeZone.setDefault(originalTimeZone)
     }
 
@@ -148,15 +174,30 @@ class DpmSystemSettingsPlatformTest {
 
     @Test
     @Config(sdk = [28, 31, 35])
-    fun `API 28+ applies all system settings, uses setAutoTime on API 30+, and advertises dateTime`() {
+    fun `API 28+ disables autoTimeZone before setTimeZone, clears stale TimeZone cache, and advertises dateTime`() {
         assertTrue(control.isSupported())
 
         assertEquals(PolicyOutcome.Applied, control.applyScreenTimeout(120))
         assertEquals("120000", Settings.System.getString(app.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT))
 
+        // Seed a stale cached default TimeZone different from the target; shadow starts with AUTO_TIME_ZONE=1
+        // and only updates user.timezone so readback fails unless autoTimeZone is disabled first AND cache cleared.
+        TimeZone.setDefault(TimeZone.getTimeZone("Pacific/Auckland"))
+        SystemSettingsDpmShadow.calls.clear()
         assertEquals(PolicyOutcome.Applied, control.applyTimeZone("America/New_York"))
+        assertFalse(SystemSettingsDpmShadow.autoTimeZoneState)
         assertEquals("America/New_York", TimeZone.getDefault().id)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            assertEquals(listOf("autoTimeZone:false", "timeZone:America/New_York"), SystemSettingsDpmShadow.calls)
+        } else {
+            assertEquals(
+                listOf("global:auto_time_zone=0", "timeZone:America/New_York"),
+                SystemSettingsDpmShadow.calls,
+            )
+            assertEquals("0", Settings.Global.getString(app.contentResolver, "auto_time_zone"))
+        }
 
+        SystemSettingsDpmShadow.calls.clear()
         assertEquals(PolicyOutcome.Applied, control.applyAutoTime(true))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             assertTrue("autoTime:true" in SystemSettingsDpmShadow.calls)
@@ -185,5 +226,21 @@ class DpmSystemSettingsPlatformTest {
         val keys = registry.supportedPolicyKeys()
         assertTrue(SystemSettingsControl.CAPABILITY_KEY in keys)
         assertTrue("dateTime" in keys)
+    }
+
+    @Test
+    @Config(sdk = [31])
+    fun `DpmSystemSettingsPlatform invokes clearTimeZoneCache on every readTimeZone call`() {
+        var cleared = 0
+        val platform = DpmSystemSettingsPlatform(handle, app.contentResolver) {
+            cleared++
+            TimeZone.setDefault(null)
+        }
+        val customControl = DpmSystemSettingsControl(platform)
+        TimeZone.setDefault(TimeZone.getTimeZone("Pacific/Auckland"))
+
+        assertEquals(PolicyOutcome.Applied, customControl.applyTimeZone("Europe/Berlin"))
+        assertEquals(1, cleared)
+        assertEquals("Europe/Berlin", TimeZone.getDefault().id)
     }
 }

@@ -42,3 +42,5 @@ style:
         reason: 'use DpmWrites.timeZone'
       - value: 'android.app.admin.DevicePolicyManager.setAutoTimeEnabled'
         reason: 'use DpmWrites.autoTime'
+      - value: 'android.app.admin.DevicePolicyManager.setAutoTimeZoneEnabled'
+        reason: 'use DpmWrites.autoTimeZone'

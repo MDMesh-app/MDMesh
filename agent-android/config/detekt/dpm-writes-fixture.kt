@@ -26,6 +26,7 @@ fun calls(dpm: DevicePolicyManager, maybe: DevicePolicyManager?, handle: Handle,
     dpm.setSystemSetting(admin, "screen_off_timeout", "60000") // found
     dpm.setTimeZone(admin, "UTC") // found
     dpm.setAutoTimeEnabled(admin, true) // found
+    dpm.setAutoTimeZoneEnabled(admin, true) // found
     val camera: (ComponentName, Boolean) -> Unit = dpm::setCameraDisabled // found
     camera(admin, dpm.getCameraDisabled(admin))
 }

@@ -1,6 +1,12 @@
 package com.mdmesh.proto
 
+import java.io.File
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -118,5 +124,63 @@ class ConfigCommandTest {
 
         val absent = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), """{"revision":"r"}""")
         assertNull(absent.system)
+    }
+
+    @Test
+    fun `proto vectors system-settings json valid cases decode and invalid wire types are rejected`() {
+        val path = "proto/vectors/system-settings.json"
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, path).isFile }
+        val vectors = Json.parseToJsonElement(File(root, path).readText()).jsonObject
+
+        val strict = Json {
+            ignoreUnknownKeys = false
+            isLenient = false
+            explicitNulls = false
+        }
+
+        val valid = vectors["valid"]!!.jsonArray
+        assertTrue(valid.isNotEmpty())
+        for (entry in valid) {
+            val obj = entry.jsonObject
+            val name = obj["name"]!!.jsonPrimitive.content
+            val raw = obj["input"]!!.toString()
+            val decoded = strict.decodeFromString(ConfigSystemSettings.serializer(), raw)
+            if (obj["empty"]?.jsonPrimitive?.content == "true") {
+                assertEquals(name, ConfigSystemSettings(), decoded)
+            }
+        }
+
+        val wireInvalidNames = setOf(
+            "root-string",
+            "root-array",
+            "root-number",
+            "unknown-sub-key",
+            "screen-timeout-float",
+            "screen-timeout-string",
+            "screen-timeout-boolean",
+            "time-zone-number",
+            "brightness-float",
+            "brightness-string",
+            "brightness-boolean",
+            "auto-time-string",
+            "auto-time-number",
+            "auto-brightness-string",
+            "keep-screen-on-number",
+        )
+        for (entry in vectors["invalid"]!!.jsonArray) {
+            val obj = entry.jsonObject
+            val name = obj["name"]!!.jsonPrimitive.content
+            if (name !in wireInvalidNames) continue
+            val raw = obj["input"]!!.toString()
+            val failed = try {
+                strict.decodeFromString(ConfigSystemSettings.serializer(), raw)
+                false
+            } catch (_: SerializationException) {
+                true
+            } catch (_: IllegalArgumentException) {
+                true
+            }
+            assertTrue("$name: expected strict wire rejection", failed)
+        }
     }
 }

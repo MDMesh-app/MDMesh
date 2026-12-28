@@ -57,6 +57,7 @@ const FALLBACK_ZONES = [
 ];
 
 let cachedZones: readonly string[] | null = null;
+let cachedZoneSet: ReadonlySet<string> | null = null;
 
 /** Sorted list of IANA timezone IDs supported by this browser/runtime, always including UTC. */
 export function supportedTimeZones(): readonly string[] {
@@ -73,18 +74,34 @@ export function supportedTimeZones(): readonly string[] {
   return cachedZones;
 }
 
-/** Validates an IANA timezone ID without leading/trailing whitespace. */
+function supportedTimeZoneSet(): ReadonlySet<string> {
+  if (!cachedZoneSet) {
+    cachedZoneSet = new Set(supportedTimeZones());
+  }
+  return cachedZoneSet;
+}
+
+/** Validates a case-sensitive IANA timezone ID without leading/trailing whitespace. */
 export function isValidTimeZone(raw: unknown): raw is string {
   if (typeof raw !== 'string' || raw.length === 0 || !IANA_ZONE_SYNTAX.test(raw)) return false;
   if (raw === 'UTC' || raw === 'Etc/UTC' || raw === 'GMT') return true;
-  if (supportedTimeZones().includes(raw)) return true;
+  if (supportedTimeZoneSet().has(raw)) return true;
   try {
-    new Intl.DateTimeFormat('en-US', { timeZone: raw });
-    return true;
+    const resolved = new Intl.DateTimeFormat('en-US', { timeZone: raw }).resolvedOptions().timeZone;
+    return resolved === raw;
   } catch {
     return false;
   }
 }
+
+const ALLOWED_KEYS: ReadonlySet<string> = new Set([
+  'screenTimeout',
+  'timeZone',
+  'autoTime',
+  'autoBrightness',
+  'brightness',
+  'keepScreenOn',
+]);
 
 function isIntInRange(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
@@ -155,6 +172,22 @@ export function validateSystemSettingsPolicy(
     problems,
     normalized: Object.keys(normalized).length > 0 ? normalized : null,
   };
+}
+
+/**
+ * Strict wire-shape validator for raw untrusted JSON (`proto/vectors/system-settings.json`).
+ * Rejects non-objects, arrays, and unknown sub-keys in addition to sub-key type/range checks.
+ */
+export function validateSystemSettingsInput(raw: unknown): SystemSettingsValidation {
+  if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { valid: false, problems: {}, normalized: null };
+  }
+  for (const key of Object.keys(raw as Record<string, unknown>)) {
+    if (!ALLOWED_KEYS.has(key)) {
+      return { valid: false, problems: {}, normalized: null };
+    }
+  }
+  return validateSystemSettingsPolicy(raw as SystemSettingsPolicyConfig);
 }
 
 /** Reads `config.policies.system`, returning null when absent or not a plain object. */

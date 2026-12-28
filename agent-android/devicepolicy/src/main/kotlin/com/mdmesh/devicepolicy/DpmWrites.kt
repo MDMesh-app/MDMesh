@@ -184,6 +184,22 @@ class DpmWrites(
             dpm.setGlobalSetting(admin, Settings.Global.AUTO_TIME, if (enabled) "1" else "0")
         }
     }
+
+    /**
+     * Enables or disables automatic network time zone. On API 30+ uses [DevicePolicyManager.setAutoTimeZoneEnabled]
+     * with readback skip via [DevicePolicyManager.getAutoTimeZoneEnabled]; on API 24–29 writes
+     * [Settings.Global.AUTO_TIME_ZONE].
+     */
+    fun autoTimeZone(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            write({ Api30AutoTime.getAutoTimeZoneEnabled(dpm, admin) == enabled }) {
+                Api30AutoTime.setAutoTimeZoneEnabled(dpm, admin, enabled)
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            dpm.setGlobalSetting(admin, Settings.Global.AUTO_TIME_ZONE, if (enabled) "1" else "0")
+        }
+    }
     private inline fun write(isSet: () -> Boolean, set: () -> Unit) {
         if (Build.VERSION.SDK_INT in verifiedLevels && runCatching(isSet).getOrDefault(false)) return
         set()
@@ -233,5 +249,12 @@ private object Api30AutoTime {
 
     fun setAutoTimeEnabled(dpm: DevicePolicyManager, admin: ComponentName, enabled: Boolean) {
         dpm.setAutoTimeEnabled(admin, enabled)
+    }
+
+    fun getAutoTimeZoneEnabled(dpm: DevicePolicyManager, admin: ComponentName): Boolean =
+        dpm.getAutoTimeZoneEnabled(admin)
+
+    fun setAutoTimeZoneEnabled(dpm: DevicePolicyManager, admin: ComponentName, enabled: Boolean) {
+        dpm.setAutoTimeZoneEnabled(admin, enabled)
     }
 }

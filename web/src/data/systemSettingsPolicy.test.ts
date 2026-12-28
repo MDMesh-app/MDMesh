@@ -1,12 +1,25 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   isValidTimeZone,
   readSystemSettingsPolicy,
   supportedTimeZones,
   systemSettingsChanged,
+  validateSystemSettingsInput,
   validateSystemSettingsPolicy,
   writeSystemSettingsPolicy,
 } from './systemSettingsPolicy';
+
+interface VectorFile {
+  version: number;
+  valid: Array<{ name: string; input: unknown; empty?: boolean }>;
+  invalid: Array<{ name: string; input: unknown; errorKey: string }>;
+}
+
+const VECTORS = JSON.parse(
+  readFileSync(resolve(__dirname, '../../../proto/vectors/system-settings.json'), 'utf8'),
+) as VectorFile;
 
 describe('systemSettingsPolicy', () => {
   it('lists supported IANA time zones including UTC', () => {
@@ -15,13 +28,35 @@ describe('systemSettingsPolicy', () => {
     expect(zones).toContain('UTC');
   });
 
-  it('validates IANA time zone IDs strictly', () => {
+  it('validates IANA time zone IDs strictly and case-sensitively', () => {
     expect(isValidTimeZone('UTC')).toBe(true);
     expect(isValidTimeZone('America/New_York')).toBe(true);
     expect(isValidTimeZone('Europe/Berlin')).toBe(true);
     expect(isValidTimeZone('')).toBe(false);
     expect(isValidTimeZone(' UTC ')).toBe(false);
+    expect(isValidTimeZone('utc')).toBe(false);
+    expect(isValidTimeZone('america/new_york')).toBe(false);
     expect(isValidTimeZone('Not/A_Zone')).toBe(false);
+  });
+
+  it('matches proto/vectors/system-settings.json parity across valid and invalid vectors', () => {
+    expect(VECTORS.valid.length).toBeGreaterThan(0);
+    for (const entry of VECTORS.valid) {
+      const res = validateSystemSettingsInput(entry.input);
+      expect(res.valid, `expected valid: ${entry.name}`).toBe(true);
+      if (entry.empty) {
+        expect(res.normalized, `expected null normalized: ${entry.name}`).toBeNull();
+      } else {
+        expect(res.normalized, `expected non-null normalized: ${entry.name}`).not.toBeNull();
+        expect(validateSystemSettingsInput(res.normalized).valid, `round-trip: ${entry.name}`).toBe(true);
+      }
+    }
+
+    expect(VECTORS.invalid.length).toBeGreaterThan(0);
+    for (const entry of VECTORS.invalid) {
+      const res = validateSystemSettingsInput(entry.input);
+      expect(res.valid, `expected invalid: ${entry.name}`).toBe(false);
+    }
   });
 
   it('normalizes null and empty objects to null for zero revision drift', () => {

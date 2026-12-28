@@ -210,6 +210,15 @@ class DpmWritesTest {
 
         @Implementation
         override fun getAutoTimeEnabled(admin: ComponentName?): Boolean = autoTimeEnabled
+
+        @Implementation
+        override fun setAutoTimeZoneEnabled(admin: ComponentName?, enabled: Boolean) {
+            record("autoTimeZone:$enabled")
+            autoTimeZoneEnabled = enabled
+        }
+
+        @Implementation
+        override fun getAutoTimeZoneEnabled(admin: ComponentName?): Boolean = autoTimeZoneEnabled
         private fun record(write: String) {
             writes += write
         }
@@ -235,6 +244,7 @@ class DpmWritesTest {
             var refuseTimeZone = false
             var throwOnTimeZone = false
             var autoTimeEnabled = false
+            var autoTimeZoneEnabled = true
         }
     }
 
@@ -268,6 +278,7 @@ class DpmWritesTest {
         Recording.refuseTimeZone = false
         Recording.throwOnTimeZone = false
         Recording.autoTimeEnabled = false
+        Recording.autoTimeZoneEnabled = true
     }
 
     /** Sets every gated value twice: the writes the second pass makes are the ones a verified level skips. */
@@ -451,6 +462,15 @@ class DpmWritesTest {
         gate.autoTime(false)
         gate.autoTime(false)
         assertEquals(listOf("autoTime:true", "autoTime:false"), Recording.writes)
+    }
+
+    @Test fun `autoTimeZone skips identical value on API 30+ verified level and writes when changed`() {
+        val gate = gate(setOf(SDK))
+        gate.autoTimeZone(true) // already true -> skipped
+        gate.autoTimeZone(false)
+        gate.autoTimeZone(false) // already false -> skipped
+        gate.autoTimeZone(true)
+        assertEquals(listOf("autoTimeZone:false", "autoTimeZone:true"), Recording.writes)
     }
 }
 

@@ -4,12 +4,16 @@
 
 package com.hmdm.policy;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hmdm.persistence.ValidationException;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.rest.json.agent.DesiredSystemSettings;
+import com.hmdm.testsupport.RepoRoot;
 import org.junit.Test;
+
+import java.io.File;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -21,6 +25,51 @@ import static org.junit.Assert.fail;
 public class SystemPoliciesTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private static JsonNode loadVectors() throws Exception {
+        return MAPPER.readTree(new File(RepoRoot.get(), "proto/vectors/system-settings.json"));
+    }
+
+    @Test
+    public void sharedVectorsValidCasesValidateAndRoundTrip() throws Exception {
+        JsonNode valid = loadVectors().get("valid");
+        assertTrue(valid.isArray() && valid.size() > 0);
+        Configuration cfg = new Configuration();
+        for (JsonNode entry : valid) {
+            String name = entry.get("name").asText();
+            JsonNode input = entry.get("input");
+            boolean empty = entry.has("empty") && entry.get("empty").asBoolean();
+            ObjectNode normalized = SystemPolicies.validateSystem(input, cfg);
+            if (empty) {
+                assertNull(name + ": empty input must normalize to null", normalized);
+                assertNull(name + ": toDesired must return null", SystemPolicies.toDesired(input));
+            } else {
+                assertNotNull(name, normalized);
+                assertEquals(name + ": canonical round-trip", normalized,
+                        SystemPolicies.validateSystem(normalized, cfg));
+                assertNotNull(name + ": toDesired", SystemPolicies.toDesired(normalized));
+            }
+        }
+    }
+
+    @Test
+    public void sharedVectorsInvalidCasesAreRejected() throws Exception {
+        JsonNode invalid = loadVectors().get("invalid");
+        assertTrue(invalid.isArray() && invalid.size() > 0);
+        Configuration cfg = new Configuration();
+        for (JsonNode entry : invalid) {
+            String name = entry.get("name").asText();
+            JsonNode input = entry.get("input");
+            String expectedKey = entry.get("errorKey").asText();
+            try {
+                SystemPolicies.validateSystem(input, cfg);
+                fail(name + ": expected ValidationException(" + expectedKey + ")");
+            } catch (ValidationException expected) {
+                assertEquals(name + ": errorKey", expectedKey, expected.getErrorKey());
+            }
+            assertNull(name + ": toDesired must return null", SystemPolicies.toDesired(input));
+        }
+    }
 
     @Test
     public void emptyObjectOrAllNullsNormalizesToNull() {

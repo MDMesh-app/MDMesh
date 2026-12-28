@@ -99,12 +99,10 @@ try {
     await context.close();
   }
 
-  // settings.section: its card at #x-demo-demo and its nav entry.
+  // settings.section: its card at #x-demo-demo.
   {
     const { context, page } = await open('/settings#x-demo-demo');
     ok('settings.section: the "Demo settings" card at #x-demo-demo', await shown(page.locator('#x-demo-demo').getByText('Demo settings')));
-    ok('settings.section: its nav entry links to #x-demo-demo',
-      (await page.getByRole('navigation', { name: 'Settings sections' }).locator('a[href="#x-demo-demo"]').count()) === 1);
     await context.close();
   }
 

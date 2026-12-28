@@ -4,9 +4,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { CSSProperties } from 'react';
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applyCssAt } from '../test/cssAt';
 import { SectionLayout, SectionNav } from './SectionNav';
 
@@ -101,5 +101,87 @@ describe('SectionNav look', () => {
     expect([indicator.content, indicator.height, indicator.backgroundColor, indicator.opacity]).toEqual([
       '""', '2px', 'rgb(1, 2, 3)', '1',
     ]);
+  });
+});
+
+describe('SectionNav scroll-spy and pin release', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function setupScrollPage(docTops: Record<string, number>, scrollHeight: number, innerHeight: number) {
+    let scrollY = 0;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: innerHeight });
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY });
+    Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: scrollHeight });
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 0;
+    });
+    const items = Object.keys(docTops).map((id) => ({ id, label: id.toUpperCase() }));
+    render(
+      <MemoryRouter>
+        <div className="v2">
+          <SectionLayout nav={<SectionNav items={items} aria-label="Sections" />}>
+            {items.map((it) => (
+              <section key={it.id} id={it.id} />
+            ))}
+          </SectionLayout>
+        </div>
+      </MemoryRouter>,
+    );
+    for (const [id, top] of Object.entries(docTops)) {
+      const el = document.getElementById(id)!;
+      el.getBoundingClientRect = () => ({ top: top - scrollY, bottom: top - scrollY + 200, left: 0, right: 600, width: 600, height: 200, x: 0, y: top - scrollY, toJSON: () => ({}) });
+    }
+    const scrollTo = (y: number) => {
+      scrollY = y;
+      act(() => {
+        window.dispatchEvent(new Event('scroll'));
+      });
+    };
+    scrollTo(0);
+    const currentHref = () =>
+      document.querySelector('.v2-secnav [aria-current="location"]')?.getAttribute('href') ?? null;
+    return { scrollTo, currentHref };
+  }
+
+  it('activates short tail sections progressively instead of skipping and teleporting on the last 2px', () => {
+    // Viewport 900, scrollHeight 2200 -> maxScrollY = 1300.
+    // Tail sections c (1750) and d (2000) can never reach y <= 120 because maxScrollY + 120 = 1420.
+    const { scrollTo, currentHref } = setupScrollPage({ a: 100, b: 900, c: 1750, d: 2000 }, 2200, 900);
+    expect(currentHref()).toBe('#a');
+
+    scrollTo(820);
+    expect(currentHref()).toBe('#b');
+
+    // Mid-tail scroll activates #c BEFORE reaching the bottom deadzone!
+    scrollTo(1160);
+    expect(currentHref()).toBe('#c');
+
+    // Near the bottom activates #d cleanly.
+    scrollTo(1290);
+    expect(currentHref()).toBe('#d');
+  });
+
+  it('releases a clicked pin when the user drags the scrollbar after the jump settles', () => {
+    vi.useFakeTimers();
+    const { scrollTo, currentHref } = setupScrollPage({ a: 100, b: 900, c: 1750, d: 2000 }, 2200, 900);
+
+    // Click #c in the nav -> pins #c.
+    fireEvent.click(screen.getByRole('link', { name: 'C' }));
+    expect(currentHref()).toBe('#c');
+
+    // Programmatic jump scrolls toward #c and settles.
+    scrollTo(1200);
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    expect(currentHref()).toBe('#c');
+
+    // User drags the scrollbar back up to #a (scroll events only — no wheel/touch/keydown).
+    scrollTo(0);
+    expect(currentHref()).toBe('#a');
   });
 });

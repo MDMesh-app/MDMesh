@@ -82,47 +82,42 @@ const main = () => within(screen.getByRole('main'));
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
 
 describe('settings.section', () => {
-  const nav = () => within(screen.getByRole('navigation', { name: 'Settings sections' }));
-  const navLinks = () => nav().getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')]);
   const sectionIds = () => Array.from(document.querySelectorAll('.v2-card[id]')).map((c) => c.id);
 
-  it('shows core’s sections and nav as before without extensions', async () => {
+  it('shows core’s sections in a clean single-column stack without a left rail', async () => {
     open('/settings', { registry: registryOf() });
     await main().findByRole('heading', { name: 'Appearance' });
     await settled();
-    expect(navLinks()).toEqual([
-      ['Account', '#account'], ['Users & roles', '#users'], ['Server', '#server'], ['Updates', '#updates'],
-      ['Agent rollout', '#agent-rollout'], ['Enrollment', '#enrollment'], ['Appearance', '#appearance'],
-    ]);
+    expect(screen.queryByRole('navigation', { name: 'Settings sections' })).toBeNull();
     expect(sectionIds()).toEqual(['account', 'users', 'server', 'updates', 'agent-rollout', 'enrollment', 'appearance']);
     expect(document.getElementById('account')?.getAttribute('aria-labelledby')).toBe('account-title');
   });
 
-  it('places an extension’s section and nav entry among core’s, under its own anchor', async () => {
+  it('places an extension’s section among core’s, under its own anchor', async () => {
     open('/settings');
     const card = await main().findByRole('heading', { name: 'Demo settings' });
-    expect(navLinks()[4]).toEqual(['Demo', '#x-demo-demo']);
     expect(sectionIds().indexOf('x-demo-demo')).toBe(4);
     expect(card.id).toBe('x-demo-demo-title');
     expect(main().getByText('Anchored at #x-demo-demo')).toBeTruthy();
   });
 
-  it('drops a core section with its nav entry when it leaves the registry', async () => {
+  it('drops a core section when it leaves the registry', async () => {
     open('/settings', { registry: coreWithout('settings.section:enrollment') });
     await main().findByRole('heading', { name: 'Appearance' });
     await settled();
     expect(sectionIds()).not.toContain('enrollment');
-    expect(navLinks().map(([label]) => label)).not.toContain('Enrollment');
+    expect(main().queryByRole('heading', { name: 'Enrollment' })).toBeNull();
   });
 
-  it('hides a section the role may not use, with its nav entry', async () => {
+  it('hides a section the role may not use', async () => {
     const gated = ext('gated', [
       { slot: 'settings.section', id: 'audit', order: 50, title: 'Audit', requires: { permission: 'settings' }, component: throwing('never') },
     ]);
     open('/settings', { registry: registryOf(gated), user: ROLES.user });
     await main().findByRole('heading', { name: 'Appearance' });
     await settled();
-    expect(navLinks().map(([label]) => label)).not.toContain('Audit');
+    expect(sectionIds()).not.toContain('x-gated-audit');
+    expect(main().queryByRole('heading', { name: 'Audit' })).toBeNull();
   });
 
   it('shows a section that crashes as a callout in its own card, keeping its anchor and heading', async () => {

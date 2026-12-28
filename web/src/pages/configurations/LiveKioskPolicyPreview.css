@@ -149,6 +149,8 @@
 .v2 .v2-lk__header {
   font-weight: var(--weight-semibold);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .v2 .v2-lk__appicon {
   display: grid;
@@ -174,9 +176,13 @@
   opacity: 0.72;
 }
 .v2 .v2-lk__exitbtn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: max-content;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: var(--weight-medium);
   background: var(--kbg-bg);
   color: var(--kbg-text);

@@ -4,7 +4,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--kbd-h);
+  min-width: var(--kbd-min-w);
   height: var(--kbd-h);
   padding: 0 var(--space-1);
   border: var(--hairline) solid var(--kbd-border);
@@ -227,6 +227,27 @@
   white-space: nowrap;
   font-weight: var(--weight-medium);
 }
+.v2 .v2-cmd__code {
+  flex: 0 0 auto;
+  color: var(--secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+}
+.v2 .v2-cmd__pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: var(--kbd-h);
+  padding: 0 var(--space-1);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-chip);
+  background: var(--surface-2);
+  color: var(--secondary);
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  font-weight: var(--weight-medium);
+}
 .v2 .v2-cmd__meta {
   flex: 1 1 auto;
   min-width: 0;
@@ -237,11 +258,23 @@
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
 }
+.v2 .v2-cmd__meta--mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+}
+.v2 .v2-cmd__recency {
+  flex: 0 0 auto;
+  color: var(--secondary);
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+}
 .v2 .v2-cmd__enter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
   margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: var(--text-meta);
   color: var(--secondary);
 }
 .v2 .v2-cmd__empty {

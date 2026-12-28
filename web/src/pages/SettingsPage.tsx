@@ -13,22 +13,18 @@ import {
   CardHeader,
   KeyValueList,
   PageHeader,
-  SectionLayout,
-  SectionNav,
   Segmented,
   LinkButton,
 } from '../ui';
 import { ChangePasswordModal } from './settings/ChangePasswordModal';
 import { NewDevicesPref } from './settings/NewDevicesPref';
-import { rolloutStalledOn } from '../data/rollout';
 import { usersMessages } from './users/messages';
 import { useSupervisor } from '../data/useSupervisor';
-import { updatesNavMeta } from '../data/updateStatus';
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { CORE_SETTINGS, CoreSettingsProvider } from '../ext/core/settings';
-import { useSettingsSections, type SectionMeta } from '../ext/hosts/SettingsSections';
+import { useSettingsSections } from '../ext/hosts/SettingsSections';
 import { usePermission } from '../ext/permissions';
-import { rolloutActive, useActiveRollout, useConnection, type Connection } from './settings/hooks';
+import { useActiveRollout, useConnection, type Connection } from './settings/hooks';
 import { RolloutSection } from './settings/RolloutSection';
 import { UpdatesSection } from './settings/UpdatesSection';
 import { useWhatsNew } from '../whatsnew/WhatsNew';
@@ -96,18 +92,8 @@ export function SettingsPage() {
   const canEnroll = usePermission(CORE_ACTION_ACCESS.editDevices);
 
   const s = sup.status;
-  const updMeta: SectionMeta = updatesNavMeta(s, intl);
   // Core's sections and extensions' come from the registry (ext/core/settings.tsx); the page builds core's bodies.
-  const { nav, sections } = useSettingsSections({
-    [S.updates]: updMeta,
-    // Stalled in the alert tone, as the card says (RolloutSection).
-    [S.agentRollout]: rolloutStalledOn(ro.rollout, s)
-      ? { meta: 'Stalled', metaTone: 'alert' }
-      : rolloutActive(ro.rollout)
-        ? { meta: 'Running', metaTone: 'warn' }
-        : {},
-  });
-  const sideNav = <SectionNav items={nav} aria-label="Settings sections" />;
+  const { sections } = useSettingsSections({});
 
   const version = versionLine(s);
   // What's new again, beside the version, when this console has notes for it.
@@ -240,15 +226,13 @@ export function SettingsPage() {
   };
 
   return (
-    <>
+    <div className="v2-settings-page">
       <PageHeader title="Settings" subtitle="Your account, the server, updates and console preferences." />
       <CoreSettingsProvider parts={core}>
-        <SectionLayout nav={sideNav} className="v2-settings-layout">
-          {sections}
-        </SectionLayout>
+        <div className="v2-settings-stack">{sections}</div>
       </CoreSettingsProvider>
 
       <ChangePasswordModal key={pwSession} open={pwOpen} user={user} onClose={() => setPwOpen(false)} />
-    </>
+    </div>
   );
 }

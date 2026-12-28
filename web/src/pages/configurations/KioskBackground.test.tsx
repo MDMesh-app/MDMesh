@@ -72,7 +72,10 @@ describe('KioskBackgroundField (viewer)', () => {
     expect(img.getAttribute('src')).toBe('/files/acme/kiosk-0123456789ab-beach.jpg');
     expect(screen.getByText('beach.jpg')).toBeTruthy();
     expect(screen.getByText('3840 × 2160 px · 2 MB · JPEG')).toBeTruthy();
-    expect(screen.getByText('0123456789ab').getAttribute('title')).toBe(INFO.sha256);
+    const sha = screen.getByText('0123456789ab');
+    expect(sha.getAttribute('title')).toBeNull();
+    fireEvent.pointerMove(sha, { clientX: 80, clientY: 40, pointerType: 'mouse' });
+    expect((await screen.findByRole('tooltip')).textContent).toBe(INFO.sha256);
     expect(screen.getByText(/2026/)).toBeTruthy();
     expect(screen.getByText(/location and camera details are removed when you save/)).toBeTruthy();
     expect(await violations()).toEqual([]);

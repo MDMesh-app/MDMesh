@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { FormattedMessage } from 'react-intl';
+import { useState } from 'react';
+import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import type { Application } from '../../api/applications';
 import type { ConfigApp } from '../../api/configurations';
 import { DEFAULT_SEGMENTS, flagOffValue, type FieldDef } from '../../data/configFields';
@@ -10,6 +10,7 @@ import {
   ColourInput,
   IconEye,
   IconEyeOff,
+  IconHelp,
   Input,
   Segmented,
   Select,
@@ -20,6 +21,14 @@ import {
   TwoState,
   type InputTone,
 } from '../../ui';
+
+const helpMessages = defineMessages<{ moreAbout: { label: string } }>({
+  moreAbout: {
+    id: 'configs.field.moreAbout',
+    defaultMessage: 'More about {label}',
+    description: 'Accessible label for the quiet info button next to a configuration field label',
+  },
+});
 
 export interface ControlProps {
   def: FieldDef;
@@ -135,7 +144,7 @@ export function FieldControl({ def, value, stored, onChange, disabled, labelId, 
           {...aria}
           className="v2-cfged-ctl v2-cfged-ctl--num"
           type="number"
-          size="sm"
+          size="md"
           min={def.min}
           max={def.max}
           value={value == null ? '' : String(value)}
@@ -161,7 +170,7 @@ export function FieldControl({ def, value, stored, onChange, disabled, labelId, 
           {...aria}
           className="v2-cfged-ctl"
           type="time"
-          size="sm"
+          size="md"
           value={value == null ? '' : String(value)}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value || null)}
@@ -194,7 +203,7 @@ export function FieldControl({ def, value, stored, onChange, disabled, labelId, 
         <Input
           {...aria}
           className="v2-cfged-ctl v2-cfged-ctl--wide"
-          size="sm"
+          size="md"
           value={value == null ? '' : String(value)}
           disabled={disabled}
           onChange={(e) => onChange(textValue(e.target.value, stored))}
@@ -278,7 +287,7 @@ function SecretInput({
         aria-describedby={helpId}
         className={pin ? 'v2-cfged-secret__input v2-cfged-secret__input--pin' : 'v2-cfged-secret__input'}
         type={shown ? 'text' : 'password'}
-        size="sm"
+        size="md"
         mono={pin}
         tone={tone}
         value={value == null ? '' : String(value)}
@@ -302,18 +311,18 @@ function SecretInput({
   );
 }
 
-/** A setting's help: one line (at most 80 characters), and its longer explanation behind "Learn more". */
-export function FieldHelp({ text, more }: { text: string; more?: string }): ReactNode {
-  const [open, setOpen] = useState(false);
-  if (!more) return text;
+/** A setting's longer explanation behind a quiet `?` Toggletip right next to its label. */
+export function FieldMore({ label, more }: { label: string; more: string }) {
+  const intl = useIntl();
   return (
-    <>
-      {text}{' '}
-      <button type="button" className="v2-cfged-more" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        {open ? 'Show less' : 'Learn more'}
-      </button>
-      {open ? <span className="v2-cfged-moretext">{more}</span> : null}
-    </>
+    <Toggletip
+      hover
+      content={more}
+      label={intl.formatMessage(helpMessages.moreAbout, { label })}
+      className="v2-fieldhelp__btn"
+    >
+      <IconHelp size={14} />
+    </Toggletip>
   );
 }
 

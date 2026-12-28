@@ -196,14 +196,14 @@ export function ConfigPanel({
   // W6: the revisions are detail, not the headline: folded under "Revision", 7-character short forms.
   const appliedWhen =
     status.appliedAt && isoTime(status.appliedAt) ? (
-      <time dateTime={isoTime(status.appliedAt)} title={fmtDateTime(status.appliedAt)}>
-        {fmtWhen(status.appliedAt, now)}
-      </time>
+      <Tooltip content={fmtDateTime(status.appliedAt)}>
+        <time dateTime={isoTime(status.appliedAt)}>{fmtWhen(status.appliedAt, now)}</time>
+      </Tooltip>
     ) : null;
   const rev = (r: string | null | undefined) => (
-    <span className="v2-mono" title={r ?? undefined}>
-      {shortRevision(r)}
-    </span>
+    <Tooltip content={r ?? undefined}>
+      <span className="v2-mono">{shortRevision(r)}</span>
+    </Tooltip>
   );
   const sameRevision = !!status.appliedRevision && status.appliedRevision === status.currentRevision;
   const revisionLine = (
@@ -1010,9 +1010,9 @@ export function CommandsCard({
           <span className="v2-device-cmds__status">
             <StatusPill status={st.kind} label={st.label} dot={false} />
             {expiry && c.expiresAt != null ? (
-              <span className="v2-device-cmds__expiry" title={fmtDateTime(c.expiresAt)}>
-                {expiry}
-              </span>
+              <Tooltip content={fmtDateTime(c.expiresAt)}>
+                <span className="v2-device-cmds__expiry">{expiry}</span>
+              </Tooltip>
             ) : null}
           </span>
         );
@@ -1027,9 +1027,9 @@ export function CommandsCard({
       cell: (c) => {
         const when = commandTime(c);
         return when && isoTime(when) ? (
-          <time dateTime={isoTime(when)} title={fmtDateTime(when)}>
-            {fmtWhen(when, now)}
-          </time>
+          <Tooltip content={fmtDateTime(when)}>
+            <time dateTime={isoTime(when)}>{fmtWhen(when, now)}</time>
+          </Tooltip>
         ) : (
           '—'
         );

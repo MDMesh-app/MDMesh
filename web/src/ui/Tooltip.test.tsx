@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import { useState } from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -313,5 +313,36 @@ describe('Tooltip placement', () => {
     hover(screen.getByRole('button', { name: 'Glyph' }), 100, 50, 'touch');
     await act(() => new Promise((r) => setTimeout(r, 600)));
     expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+});
+
+function walkTsx(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) {
+      if (name !== '__fixtures__') walkTsx(full, out);
+    } else if (name.endsWith('.tsx') && !name.includes('.test.')) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+describe('Tooltip adoption guardrail', () => {
+  it('forbids native HTML title= on timestamps, buttons, badges, and spans in console UI', () => {
+    const srcRoot = resolve(import.meta.dirname, '..');
+    const roots = ['ui', 'pages', 'ext'].map((d) => join(srcRoot, d));
+    const nativeTitleTag = /<(time|span|button|Badge|Button|IconButton)\b[^>]*\btitle=/g;
+    const hits: string[] = [];
+    for (const root of roots) {
+      for (const file of walkTsx(root)) {
+        const text = readFileSync(file, 'utf8');
+        for (const m of text.matchAll(nativeTitleTag)) {
+          const line = text.slice(0, m.index).split('\n').length;
+          hits.push(`${relative(srcRoot, file)}:${line}: ${m[0].replace(/\s+/g, ' ').slice(0, 80)}`);
+        }
+      }
+    }
+    expect(hits).toEqual([]);
   });
 });

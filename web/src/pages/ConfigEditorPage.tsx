@@ -51,6 +51,7 @@ import {
   Card,
   CardHeader,
   ChangedChip,
+  Disclosure,
   EmptyState,
   ErrorState,
   Eyebrow,
@@ -91,7 +92,7 @@ import { LiveKioskPolicyPreview } from './configurations/LiveKioskPolicyPreview'
 import { kioskColours, type FitMode } from '../data/kioskScrim';
 import { KioskPlacement } from './configurations/KioskPlacement';
 import { KioskGallery } from './configurations/KioskGallery';
-import { AgentTag, AppSelect, FieldControl, FieldHelp } from './configurations/controls';
+import { AgentTag, AppSelect, FieldControl, FieldMore } from './configurations/controls';
 import {
   extrasUnchecked,
   parseExtraQrParameters,
@@ -774,10 +775,11 @@ function Editor({
         key={key}
         id={`${ids}-${key}`}
         label={label}
-        help={<FieldHelp text={help} more={more} />}
+        help={help}
         adornment={
-          def.agent || (changed.has(key) && !readOnly) ? (
+          more || def.agent || (changed.has(key) && !readOnly) ? (
             <>
+              {more ? <FieldMore label={label} more={more} /> : null}
               {def.agent ? <AgentTag version={def.agent} /> : null}
               {changed.has(key) && !readOnly ? <ChangedChip /> : null}
             </>
@@ -874,14 +876,16 @@ function Editor({
   const focalY = typeof draft.backgroundImageFocalY === 'number' ? draft.backgroundImageFocalY : 0.5;
   const imageFocal = useMemo(() => ({ x: focalX, y: focalY }), [focalX, focalY]);
 
+  const bgLabel = 'Background image';
   const backgroundImageRow = kioskOn ? (
     <FieldRow
       id={`${ids}-backgroundImage`}
       className="v2-cfged-row--under"
-      label="Background image"
-      help={<FieldHelp text="A PNG, JPEG or WebP photo behind the kiosk launcher." more="Where the image can’t be shown, the background color is used." />}
+      label={bgLabel}
+      help="A PNG, JPEG or WebP photo behind the kiosk launcher."
       adornment={
         <>
+          <FieldMore label={bgLabel} more="Where the image can’t be shown, the background color is used." />
           <AgentTag version={KIOSK_IMAGE_AGENT} />
           {changed.has('backgroundImageFileId') && !readOnly ? <ChangedChip /> : null}
         </>
@@ -1196,13 +1200,20 @@ function Editor({
         <FieldRow
           id={`${ids}-mainAppId`}
           label={FIELD.mainAppId.label}
-          help={
-            <FieldHelp
-              text={kioskOn ? FIELD.mainAppId.help : 'The app the kiosk opens. Turn kiosk mode on to choose one.'}
-              more={kioskOn ? 'Only apps set to Install and shown in kiosk can be chosen.' : undefined}
-            />
+          help={kioskOn ? FIELD.mainAppId.help : 'The app the kiosk opens. Turn kiosk mode on to choose one.'}
+          adornment={
+            kioskOn || (changed.has('mainAppId') && !readOnly) ? (
+              <>
+                {kioskOn ? (
+                  <FieldMore
+                    label={FIELD.mainAppId.label}
+                    more="Only apps set to Install and shown in kiosk can be chosen."
+                  />
+                ) : null}
+                {changed.has('mainAppId') && !readOnly ? <ChangedChip /> : null}
+              </>
+            ) : undefined
           }
-          adornment={changed.has('mainAppId') && !readOnly ? <ChangedChip /> : undefined}
           disabled={!kioskOn}
           className="v2-cfged-row--under"
         >
@@ -1253,14 +1264,13 @@ function Editor({
             );
           }}
         />
-        <details className="v2-cfged-apps__note">
-          <summary>What On devices does</summary>
+        <Disclosure className="v2-cfged-apps__note" summary="What On devices does">
           <p>
             “Do not install” keeps an app listed without installing it. “Remove” takes the app out of this
             configuration; it is not uninstalled from devices yet.
             {kioskOn ? ' “Show in kiosk” sets whether an installed app appears in the kiosk launcher.' : ''}
           </p>
-        </details>
+        </Disclosure>
       </Card>
     ),
     kiosk: section('kiosk', 'Kiosk'),

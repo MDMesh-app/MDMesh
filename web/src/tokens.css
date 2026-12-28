@@ -41,7 +41,9 @@
   --surface-raised: #ffffff; /* dialogs and floating bars (lighter than cards in dark) */
   --surface-2: #eef0f3; /* current nav item, letter tiles */
   --surface-sunken: #f8f9fa; /* recessed panels inside a card, the dialog footer band */
-  --field: #ffffff; /* the inside of a text field, a checkbox */
+  --field: #fafbfc; /* the inside of a text field, a checkbox: subtly recessed from white cards */
+  --select-bg: #ffffff; /* raised picker trigger (Select), distinct from recessed text wells */
+  --select-bg-hover: #f7f8fa;
   --row-selected: rgba(21, 24, 29, 0.045); /* selected table row (translucent: on an opaque row, lay it over --surface) */
   --hover: rgba(21, 24, 29, 0.045); /* hover wash for rows and bare controls: works on any surface */
   --pressed: rgba(21, 24, 29, 0.08); /* pressed wash for bare controls */
@@ -55,15 +57,16 @@
   --border-float: rgba(15, 23, 42, 0.12); /* crisp outer edge on dropdowns, popovers, command palette, drawers */
   --border-strong: #d6dae1; /* outline tags */
   --line-soft: #eef0f3; /* dividers inside one surface, bar tracks (opaque, so a bar is 3:1 on any ground) */
-  --input-border: #828996; /* text inputs, selects, checkboxes: 3:1 on white, --app and --surface-2 (1.4.11) */
-  --input-border-hover: #5b6474;
+  --input-border: #878e9b; /* text inputs, selects, checkboxes: 3:1 on field, card, raised, sunken and app (1.4.11) */
+  --input-border-hover: #646d7d;
   --control-border: var(--input-border);
+  --focus-halo-off: 0 0 0 0px rgba(19, 145, 90, 0);
   --focus-halo: 0 0 0 3px rgba(19, 145, 90, 0.16);
   --focus-soft: rgba(19, 145, 90, 0.1);
   --elev-row-active: inset var(--rail-w) 0 0 var(--focus);
-  --kbd-bg: #f3f4f7;
-  --kbd-border: rgba(15, 23, 42, 0.14);
-  --elev-kbd: inset 0 -1px 0 rgba(15, 23, 42, 0.1), 0 1px 1px rgba(15, 23, 42, 0.04);
+  --kbd-bg: var(--surface-2);
+  --kbd-border: var(--border);
+  --elev-kbd: none;
 
   /* ---- ink + text: ink is for doing (actions, on, selection) ---- */
   --ink: #15181d; /* primary button, current-state indicators, switch on */
@@ -73,6 +76,7 @@
   --text: #1b2230;
   --text-2: #384152; /* labels in rows, subtitles, inactive nav */
   --secondary: #555e6e; /* help, meta, table head: 4.5:1 on every neutral ground */
+  --placeholder: #667080; /* input placeholders: calmer than --secondary while holding 4.5:1 on field, app, sunken */
   --muted: #6b7686; /* offline ring only: 4.30:1 on --app, never text off white */
   --faint: #9aa3b0; /* disabled text only */
 
@@ -121,7 +125,7 @@
   /* ---- controls ---- */
   --switch-on: var(--ink);
   --switch-on-knob: #ffffff;
-  --switch-off: var(--input-border); /* a filled 3:1 track */
+  --switch-off: #828996; /* a filled 3:1 track on every ground a switch sits on, decoupled from --input-border */
   --switch-off-hover: #6d7585;
   --switch-off-knob: #ffffff;
   --switch-off-ring: var(--muted); /* no longer drawn (the off track is 3:1 itself); kept for extensions */
@@ -136,10 +140,19 @@
   /* ---- elevation: one shadow per depth. --ring is the edge drawn as a shadow; --elev-2 and --elev-3 leave it out
      while their surfaces still have a border, so the edge is never doubled. ---- */
   --ring: 0 0 0 1px var(--border);
-  --elev-field: 0 1px 2px rgba(15, 23, 42, 0.05), inset 0 1px 1px rgba(15, 23, 42, 0.025); /* engineered crisp depth on text fields & selects */
-  --elev-field-hover: 0 1px 3px rgba(15, 23, 42, 0.08);
-  --elev-check: 0 1px 2px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7);
-  --elev-check-on: 0 1px 2px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  /* Field, select and checkbox shadows keep identical [inset, outset, outset] slots across rest, hover and focus so
+     CSS transitions interpolate the focus halo in one smooth curve with zero inset/outset snap. */
+  --elev-field: inset 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 1px rgba(15, 23, 42, 0.02), var(--focus-halo-off);
+  --elev-field-hover: inset 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.06), var(--focus-halo-off);
+  --elev-field-focus: inset 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 1px rgba(15, 23, 42, 0.02), var(--focus-halo);
+  --elev-select: inset 0 -1px 0 rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.05), var(--focus-halo-off);
+  --elev-select-hover: inset 0 -1px 0 rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.08), var(--focus-halo-off);
+  --elev-select-focus: inset 0 -1px 0 rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.05), var(--focus-halo);
+  --elev-select-active: inset 0 -1px 0 rgba(15, 23, 42, 0.02), 0 1px 2px rgba(15, 23, 42, 0.1), var(--focus-halo-off);
+  --elev-check: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(15, 23, 42, 0.08), var(--focus-halo-off);
+  --elev-check-focus: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(15, 23, 42, 0.08), var(--focus-halo);
+  --elev-check-on: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(15, 23, 42, 0.18), var(--focus-halo-off);
+  --elev-check-on-focus: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(15, 23, 42, 0.18), var(--focus-halo);
   --elev-ctl: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(20, 30, 55, 0.2); /* ink buttons */
   --elev-1: 0 1px 2px rgba(15, 23, 42, 0.12), 0 0 0 0.5px rgba(15, 23, 42, 0.06); /* raised segment, switch knob */
   --elev-card: var(--ring), 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 6px -2px rgba(15, 23, 42, 0.03); /* grounded: cards on the page */
@@ -234,6 +247,8 @@
   --palette-list-max: 380px;
   --undo-duration: 5000ms;
   --kbd-h: 20px;
+  --kbd-min-w: 22px;
+  --input-pad-sm: 10px;
   --rail-w: 3px;
   --content-max: 1440px; /* left-anchored page column */
   --prose-max: 760px; /* forms and settings prose */
@@ -340,6 +355,8 @@
   --surface-2: #1f2430;
   --surface-sunken: #0f1218;
   --field: #0e1016; /* recessed: darker than the card */
+  --select-bg: #1c212c; /* subtly raised picker control, distinct from recessed text wells */
+  --select-bg-hover: #212734;
   --row-selected: rgba(255, 255, 255, 0.055);
   --hover: rgba(255, 255, 255, 0.055);
   --pressed: rgba(255, 255, 255, 0.095);
@@ -352,13 +369,14 @@
   --border-float: rgba(255, 255, 255, 0.13);
   --border-strong: #39404e;
   --line-soft: #21262f;
-  --input-border: #6b7484;
-  --input-border-hover: #8b95a3;
+  --input-border: #636c7c;
+  --input-border-hover: #788294;
+  --focus-halo-off: 0 0 0 0px rgba(43, 185, 121, 0);
   --focus-halo: 0 0 0 3px rgba(43, 185, 121, 0.22);
   --focus-soft: rgba(43, 185, 121, 0.14);
-  --kbd-bg: #1c212c;
-  --kbd-border: rgba(255, 255, 255, 0.14);
-  --elev-kbd: inset 0 -1px 0 rgba(0, 0, 0, 0.45), 0 1px 1px rgba(0, 0, 0, 0.3);
+  --kbd-bg: var(--surface-2);
+  --kbd-border: var(--border);
+  --elev-kbd: none;
 
   --ink: #eef1f5; /* primary fill: off-white */
   --on-ink: #111319;
@@ -367,6 +385,7 @@
   --text: #e7ebf1;
   --text-2: #c4ccd7;
   --secondary: #a2abb8;
+  --placeholder: #7b8494;
   --muted: #8b95a3;
   --faint: #6c7480;
 
@@ -403,7 +422,7 @@
   --disabled-ink: #aeb6c1;
 
   --switch-on-knob: #111319;
-  --switch-off: var(--input-border); /* the field edge: 3:1 on every ground a switch sits on */
+  --switch-off: #6b7484; /* 3:1 on every ground a switch sits on, decoupled from --input-border */
   --switch-off-hover: #7d8799;
   --switch-off-knob: #e3e7ed;
   --switch-off-ring: var(--muted);
@@ -414,10 +433,17 @@
   --skeleton: #1e222c;
   --skeleton-shine: rgba(255, 255, 255, 0.04);
 
-  --elev-field: inset 0 1px 2px rgba(0, 0, 0, 0.32), 0 1px 0 rgba(255, 255, 255, 0.03);
-  --elev-field-hover: inset 0 1px 2px rgba(0, 0, 0, 0.32), 0 1px 0 rgba(255, 255, 255, 0.05);
-  --elev-check: inset 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(255, 255, 255, 0.04);
-  --elev-check-on: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 1px 2px rgba(0, 0, 0, 0.45);
+  --elev-field: inset 0 1px 2px rgba(0, 0, 0, 0.34), 0 1px 0 rgba(255, 255, 255, 0.03), var(--focus-halo-off);
+  --elev-field-hover: inset 0 1px 2px rgba(0, 0, 0, 0.34), 0 1px 0 rgba(255, 255, 255, 0.05), var(--focus-halo-off);
+  --elev-field-focus: inset 0 1px 2px rgba(0, 0, 0, 0.34), 0 1px 0 rgba(255, 255, 255, 0.03), var(--focus-halo);
+  --elev-select: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.28), var(--focus-halo-off);
+  --elev-select-hover: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 1px 3px rgba(0, 0, 0, 0.34), var(--focus-halo-off);
+  --elev-select-focus: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.28), var(--focus-halo);
+  --elev-select-active: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 3px rgba(0, 0, 0, 0.45), var(--focus-halo-off);
+  --elev-check: inset 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(255, 255, 255, 0.04), var(--focus-halo-off);
+  --elev-check-focus: inset 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(255, 255, 255, 0.04), var(--focus-halo);
+  --elev-check-on: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 1px 2px rgba(0, 0, 0, 0.45), var(--focus-halo-off);
+  --elev-check-on-focus: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 1px 2px rgba(0, 0, 0, 0.45), var(--focus-halo);
   --elev-ctl: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 1px 2px rgba(0, 0, 0, 0.5);
   --elev-1: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 3px rgba(0, 0, 0, 0.45);
   --elev-card: var(--ring), inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 1px 3px rgba(0, 0, 0, 0.28);
@@ -483,6 +509,7 @@ body,
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   /* A word too long for its line (a name typed without spaces) breaks rather than widening the page. */
   overflow-wrap: break-word;
 }
@@ -512,7 +539,7 @@ body,
   text-wrap: balance;
 }
 .v2 ::placeholder {
-  color: var(--secondary);
+  color: var(--placeholder);
   opacity: 1;
 }
 

@@ -39,7 +39,7 @@
   min-width: 240px;
   max-width: min(360px, calc(100vw - 16px));
   padding: var(--space-3);
-  border: var(--hairline) solid transparent;
+  border: var(--hairline) solid var(--border-float);
   border-radius: var(--radius-control);
   background: var(--surface);
   box-shadow: var(--elev-float);

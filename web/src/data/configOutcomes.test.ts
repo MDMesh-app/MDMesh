@@ -50,12 +50,32 @@ describe('outcomeKeyLabel', () => {
       .toMatchObject({ label: 'org.example.maps: camera', text: 'Not requested by this app', kind: 'unsupported' });
   });
 
-  it('distinguishes an old Android release from an agent that lacks Location-services support', () => {
+  it('names the 8 cellular and connectivity policy outcomes', () => {
+    expect(outcomeKeyLabel('policies.mobileNetworks')).toBe('Mobile network settings');
+    expect(outcomeKeyLabel('policies.dataRoaming')).toBe('Data roaming');
+    expect(outcomeKeyLabel('policies.airplaneMode')).toBe('Airplane mode');
+    expect(outcomeKeyLabel('policies.tethering')).toBe('Tethering and hotspot');
+    expect(outcomeKeyLabel('policies.outgoingCalls')).toBe('Outgoing calls');
+    expect(outcomeKeyLabel('policies.sms')).toBe('SMS');
+    expect(outcomeKeyLabel('policies.networkReset')).toBe('Network reset');
+    expect(outcomeKeyLabel('policies.bluetoothSharing')).toBe('Bluetooth sharing');
+  });
+
+  it('distinguishes an old Android release from an agent that lacks version-gated policy support', () => {
     expect(unsupportedOutcomeReason('policies.locationServices', { androidSdkInt: 28, isDeviceOwner: true }))
       .toBe('Requires Android 11 or later (this device is API 28).');
     expect(unsupportedOutcomeReason('policies.locationServices', { androidSdkInt: 34, isDeviceOwner: true }))
       .toBe('Requires an agent that supports Location services.');
     expect(unsupportedOutcomeReason('policies.locationServices', { androidSdkInt: 34, isDeviceOwner: false }))
+      .toBe('Requires Device Owner mode.');
+
+    expect(unsupportedOutcomeReason('policies.airplaneMode', { androidSdkInt: 27, isDeviceOwner: true }))
+      .toBe('Requires Android 9 or later (this device is API 27).');
+    expect(unsupportedOutcomeReason('policies.airplaneMode', { androidSdkInt: 28, isDeviceOwner: true }))
+      .toBe('Requires an agent that supports Airplane mode.');
+    expect(unsupportedOutcomeReason('policies.bluetoothSharing', { androidSdkInt: 25, isDeviceOwner: true }))
+      .toBe('Requires Android 8.0 or later (this device is API 25).');
+    expect(unsupportedOutcomeReason('policies.bluetoothSharing', { androidSdkInt: 26, isDeviceOwner: false }))
       .toBe('Requires Device Owner mode.');
   });
 

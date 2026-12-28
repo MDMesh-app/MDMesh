@@ -66,6 +66,10 @@ export { Stepper, RolloutSteps, NumberedSteps, StepTitle, IconTile } from './Ste
 export type { RolloutStep, StepTitleProps, IconTileTone } from './Steps';
 export { FileDropZone, FileReadPanel } from './Files';
 export { ColourInput } from './ColourInput';
+export { TimeWindowInput } from './TimeWindowInput';
+export type { TimeWindowInputProps } from './TimeWindowInput';
+export { PolicyHazardBanner } from './PolicyHazardBanner';
+export type { PolicyHazardBannerProps } from './PolicyHazardBanner';
 export { PasswordInput, RuleList, useRuleMarks } from './Password';
 export type { Rule } from './Password';
 export { AppTile } from './AppTile';

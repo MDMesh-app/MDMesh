@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CONFIG_FIELDS } from './configFields';
+import { CONFIG_FIELDS, readConfigField, writeConfigField } from './configFields';
+import type { Configuration } from '../api/configurations';
 
 describe('Factory reset field', () => {
   const field = CONFIG_FIELDS.find((f) => f.key === 'disableFactoryReset');
@@ -79,5 +80,62 @@ describe('wire keys', () => {
     const wires = CONFIG_FIELDS.flatMap((f) => (f.wire ? [f.wire] : []));
     expect(wires.length).toBeGreaterThan(0);
     for (const w of wires) expect(sent, w).toContain(w);
+  });
+});
+
+describe('readConfigField and writeConfigField', () => {
+  it('reads and writes top-level columns by default without mutating the original object', () => {
+    const original: Configuration = { name: 'Warehouse', camera: true };
+    const field = { key: 'camera' };
+
+    expect(readConfigField(original, field)).toBe(true);
+    const updated = writeConfigField(original, field, false);
+    expect(updated.camera).toBe(false);
+    expect(original.camera).toBe(true);
+
+    const cleared = writeConfigField(updated, field, null);
+    expect(cleared.camera).toBeNull();
+    expect(cleared.policies).toBeUndefined();
+  });
+
+  it('reads and writes storage: policies using policyKey fallback and omits null/undefined keys', () => {
+    const original: Configuration = {
+      name: 'Warehouse',
+      policies: { debugging: false, tethering: true },
+    };
+    const field = { key: 'debugging', storage: 'policies' as const };
+    const aliased = { key: 'usbSignaling', storage: 'policies' as const, policyKey: 'usbDataSignaling' };
+
+    expect(readConfigField(original, field)).toBe(false);
+    expect(readConfigField(original, aliased)).toBeUndefined();
+
+    // Setting a policy clones policies and leaves original untouched.
+    const withAlias = writeConfigField(original, aliased, false);
+    expect(withAlias.policies).toEqual({ debugging: false, tethering: true, usbDataSignaling: false });
+    expect(original.policies).toEqual({ debugging: false, tethering: true });
+    expect(readConfigField(withAlias, aliased)).toBe(false);
+
+    // Clearing with null deletes the key instead of writing a spurious null entry.
+    const clearedNull = writeConfigField(withAlias, field, null);
+    expect(clearedNull.policies).toEqual({ tethering: true, usbDataSignaling: false });
+    expect('debugging' in (clearedNull.policies ?? {})).toBe(false);
+
+    // Clearing with undefined also deletes the key.
+    const clearedUndef = writeConfigField(clearedNull, aliased, undefined);
+    expect(clearedUndef.policies).toEqual({ tethering: true });
+    expect('usbDataSignaling' in (clearedUndef.policies ?? {})).toBe(false);
+
+    // Clearing the final key yields an empty object (not undefined/null) so updates clear stored policies.
+    const empty = writeConfigField(clearedUndef, { key: 'tethering', storage: 'policies' as const }, null);
+    expect(empty.policies).toEqual({});
+  });
+
+  it('handles absent or null policies cleanly on read and write', () => {
+    const empty: Configuration = { name: 'Blank', policies: null };
+    const field = { key: 'debugging', storage: 'policies' as const };
+
+    expect(readConfigField(empty, field)).toBeUndefined();
+    const written = writeConfigField(empty, field, false);
+    expect(written.policies).toEqual({ debugging: false });
   });
 });

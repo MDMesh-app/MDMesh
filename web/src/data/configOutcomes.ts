@@ -1,6 +1,18 @@
 // config.apply outcomes (the agent's per-key result in a command's `detail`): labels, classification and the one-line
 // summary. Shared by the device page's configuration panel and the command history wording (deviceActivity.ts).
+import { defineMessages, type IntlShape } from 'react-intl';
 import { CONFIG_FIELDS } from './configFields';
+
+const unsupportedMessages = defineMessages({
+  deviceOwnerRequired: {
+    id: 'device.config.unsupported.deviceOwnerRequired',
+    defaultMessage: 'Requires Device Owner mode.',
+  },
+  usbDebuggingAgent: {
+    id: 'device.config.unsupported.usbDebuggingAgent',
+    defaultMessage: 'Requires agent 0.7.0 or later.',
+  },
+});
 
 /** A field's label by the key its outcome carries. */
 const FIELD_LABEL = new Map(CONFIG_FIELDS.map((f) => [f.wire ?? f.policyKey ?? f.key, f.label]));
@@ -73,16 +85,28 @@ export interface OutcomeDeviceContext {
 }
 
 /**
- * An older agent and an older Android release both return the wire-level `unsupported` outcome. Give the only
- * version-gated core policy a useful, truthful distinction without inventing a new protocol result reason.
+ * An older agent and an older Android release both return the wire-level `unsupported` outcome. Give version-gated
+ * core policies a useful, truthful distinction without inventing a new protocol result reason.
  */
-export function unsupportedOutcomeReason(key: string, context: OutcomeDeviceContext): string | undefined {
-  if (key !== 'policies.locationServices') return undefined;
-  if (context.isDeviceOwner === false) return 'Requires Device Owner mode.';
-  if (context.androidSdkInt != null && context.androidSdkInt < 30) {
-    return `Requires Android 11 or later (this device is API ${context.androidSdkInt}).`;
+export function unsupportedOutcomeReason(
+  key: string,
+  context: OutcomeDeviceContext,
+  intl?: IntlShape,
+): string | undefined {
+  const format = (m: (typeof unsupportedMessages)[keyof typeof unsupportedMessages]) =>
+    intl ? intl.formatMessage(m) : String(m.defaultMessage);
+  if (key === 'policies.locationServices') {
+    if (context.isDeviceOwner === false) return format(unsupportedMessages.deviceOwnerRequired);
+    if (context.androidSdkInt != null && context.androidSdkInt < 30) {
+      return `Requires Android 11 or later (this device is API ${context.androidSdkInt}).`;
+    }
+    return 'Requires an agent that supports Location services.';
   }
-  return 'Requires an agent that supports Location services.';
+  if (key === 'policies.usbDebugging') {
+    if (context.isDeviceOwner === false) return format(unsupportedMessages.deviceOwnerRequired);
+    return format(unsupportedMessages.usbDebuggingAgent);
+  }
+  return undefined;
 }
 
 /** Classify one outcome string from `lastCommand.detail` (proto config-apply-result). */

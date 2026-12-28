@@ -128,12 +128,6 @@ class ConfigApplierUsbDebuggingTest {
         assertFalse(env.inner.holdsRestriction(UserRestrictions.DISALLOW_DEBUGGING_FEATURES))
         assertEquals(0, env.globals[UsbDebuggingPolicy.ADB_ENABLED])
         assertEquals(0, env.globals[UsbDebuggingPolicy.ADB_WIFI_ENABLED])
-        assertEquals(
-            listOf(
-                UsbDebuggingPolicy.ADB_ENABLED to "0",
-                UsbDebuggingPolicy.ADB_WIFI_ENABLED to "0",
-            ),
-            env.writes,
-        )
+        assertTrue("already zeroed by Block -> no redundant global setting writes", env.writes.isEmpty())
     }
 }

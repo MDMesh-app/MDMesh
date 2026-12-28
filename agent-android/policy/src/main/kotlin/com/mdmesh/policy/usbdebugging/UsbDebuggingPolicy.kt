@@ -69,32 +69,33 @@ class UsbDebuggingPolicy(
     }.getOrElse { PolicyOutcome.Failed(it.message ?: "usbDebugging setEnabled failed") }
 
     override fun release(): PolicyOutcome = runCatching {
-        restrictions.clearRestriction(UserRestrictions.DISALLOW_DEBUGGING_FEATURES)
-        settings.setGlobalSetting(ADB_ENABLED, VALUE_OFF)
-        if (sdkInt >= ADB_WIFI_MIN_SDK) {
-            settings.setGlobalSetting(ADB_WIFI_ENABLED, VALUE_OFF)
-        }
-        PolicyOutcome.Applied
+        releaseInternal()
     }.getOrElse { PolicyOutcome.Failed(it.message ?: "usbDebugging release failed") }
+
+    private fun releaseInternal(): PolicyOutcome {
+        if (holdsDebuggingRestriction()) {
+            restrictions.clearRestriction(UserRestrictions.DISALLOW_DEBUGGING_FEATURES)
+        }
+        clearGlobalIfOn(ADB_ENABLED)
+        if (sdkInt >= ADB_WIFI_MIN_SDK) {
+            clearGlobalIfOn(ADB_WIFI_ENABLED)
+        }
+        if (restrictions.holdsRestriction(UserRestrictions.DISALLOW_DEBUGGING_FEATURES)) {
+            return PolicyOutcome.Failed("Android did not clear DISALLOW_DEBUGGING_FEATURES")
+        }
+        return verifyDebuggingOff("releasing")
+    }
 
     private fun block(): PolicyOutcome {
         restrictions.addRestriction(UserRestrictions.DISALLOW_DEBUGGING_FEATURES)
-        val restricted = restrictions.hasRestriction(UserRestrictions.DISALLOW_DEBUGGING_FEATURES)
-        val adb = settings.getGlobalInt(ADB_ENABLED) ?: 0
-        val adbWifi = if (sdkInt >= ADB_WIFI_MIN_SDK) settings.getGlobalInt(ADB_WIFI_ENABLED) ?: 0 else 0
-        return when {
-            !restricted -> PolicyOutcome.Failed("Android did not record DISALLOW_DEBUGGING_FEATURES")
-            adb != 0 -> PolicyOutcome.Failed("USB debugging stayed on after blocking ($ADB_ENABLED=$adb)")
-            adbWifi != 0 ->
-                PolicyOutcome.Failed("Wireless debugging stayed on after blocking ($ADB_WIFI_ENABLED=$adbWifi)")
-            else -> PolicyOutcome.Applied
+        if (!restrictions.hasRestriction(UserRestrictions.DISALLOW_DEBUGGING_FEATURES)) {
+            return PolicyOutcome.Failed("Android did not record DISALLOW_DEBUGGING_FEATURES")
         }
+        return verifyDebuggingOff("blocking")
     }
 
     private fun turnOn(): PolicyOutcome {
-        val holds = runCatching { restrictions.holdsRestriction(UserRestrictions.DISALLOW_DEBUGGING_FEATURES) }
-            .getOrDefault(true)
-        if (holds) {
+        if (holdsDebuggingRestriction()) {
             restrictions.clearRestriction(UserRestrictions.DISALLOW_DEBUGGING_FEATURES)
         }
         settings.setGlobalSetting(ADB_ENABLED, VALUE_ON)
@@ -104,6 +105,27 @@ class UsbDebuggingPolicy(
             restrictions.hasRestriction(UserRestrictions.DISALLOW_DEBUGGING_FEATURES) ->
                 PolicyOutcome.Failed("USB debugging could not be enabled: DISALLOW_DEBUGGING_FEATURES is still active")
             else -> PolicyOutcome.Failed("USB debugging did not turn on ($ADB_ENABLED=${adb ?: "unset"})")
+        }
+    }
+
+    private fun holdsDebuggingRestriction(): Boolean =
+        runCatching { restrictions.holdsRestriction(UserRestrictions.DISALLOW_DEBUGGING_FEATURES) }
+            .getOrDefault(true)
+
+    private fun clearGlobalIfOn(name: String) {
+        if ((settings.getGlobalInt(name) ?: 0) != 0) {
+            settings.setGlobalSetting(name, VALUE_OFF)
+        }
+    }
+
+    private fun verifyDebuggingOff(action: String): PolicyOutcome {
+        val adb = settings.getGlobalInt(ADB_ENABLED) ?: 0
+        val adbWifi = if (sdkInt >= ADB_WIFI_MIN_SDK) settings.getGlobalInt(ADB_WIFI_ENABLED) ?: 0 else 0
+        return when {
+            adb != 0 -> PolicyOutcome.Failed("USB debugging stayed on after $action ($ADB_ENABLED=$adb)")
+            adbWifi != 0 ->
+                PolicyOutcome.Failed("Wireless debugging stayed on after $action ($ADB_WIFI_ENABLED=$adbWifi)")
+            else -> PolicyOutcome.Applied
         }
     }
 

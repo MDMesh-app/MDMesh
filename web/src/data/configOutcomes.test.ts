@@ -65,4 +65,13 @@ describe('outcomeKeyLabel', () => {
     expect(unsupportedOutcomeReason('policies.locationServices', { androidSdkInt: 34, isDeviceOwner: false }))
       .toBe('Requires Device Owner mode.');
   });
+
+  it('distinguishes non-DO mode from an older agent for USB debugging', () => {
+    expect(unsupportedOutcomeReason('policies.usbDebugging', { androidSdkInt: 34, isDeviceOwner: false }))
+      .toBe('Requires Device Owner mode.');
+    expect(unsupportedOutcomeReason('policies.usbDebugging', { androidSdkInt: 34, isDeviceOwner: true }))
+      .toBe('Requires agent 0.7.0 or later.');
+    expect(unsupportedOutcomeReason('policies.usbDebugging', {}))
+      .toBe('Requires agent 0.7.0 or later.');
+  });
 });

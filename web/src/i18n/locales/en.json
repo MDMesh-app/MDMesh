@@ -767,6 +767,12 @@
   "device.config.sectionsUnsupported.title": {
     "defaultMessage": "Some configuration sections not applied"
   },
+  "device.config.unsupported.deviceOwnerRequired": {
+    "defaultMessage": "Requires Device Owner mode."
+  },
+  "device.config.unsupported.usbDebuggingAgent": {
+    "defaultMessage": "Requires agent 0.7.0 or later."
+  },
   "device.config.wiped.text": {
     "defaultMessage": "This device erased itself and can no longer report whether <b>{name}</b> is applied."
   },

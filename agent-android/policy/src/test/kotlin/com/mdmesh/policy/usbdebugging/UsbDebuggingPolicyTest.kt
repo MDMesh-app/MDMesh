@@ -32,8 +32,10 @@ class UsbDebuggingPolicyTest {
     ) : RestrictionAccess, UsbDebuggingSettings {
 
         var dropRestriction: Boolean = false
+        var stickyRestriction: Boolean = false
         var aospZeroesOnRestrict: Boolean = true
         var blockAdbOnWrite: Boolean = false
+        val ignoreOffWrites: MutableSet<String> = mutableSetOf()
         val calls = mutableListOf<String>()
 
         override fun isDeviceOwner(): Boolean = deviceOwner
@@ -57,13 +59,18 @@ class UsbDebuggingPolicyTest {
 
         override fun clearRestriction(key: String) {
             calls += "clearRestriction:$key"
-            held -= key
+            if (!stickyRestriction) {
+                held -= key
+            }
         }
 
         override fun getGlobalInt(name: String): Int? = globals[name]
 
         override fun setGlobalSetting(name: String, value: String) {
             calls += "setGlobalSetting:$name=$value"
+            if (value == "0" && name in ignoreOffWrites) {
+                return
+            }
             if (name == UsbDebuggingPolicy.ADB_ENABLED && value != "0") {
                 if (hasRestriction(UserRestrictions.DISALLOW_DEBUGGING_FEATURES) || blockAdbOnWrite) {
                     // Mirrors AOSP UserRestrictionsUtils.isSettingRestrictedForUser / OEM refusal.
@@ -245,6 +252,61 @@ class UsbDebuggingPolicyTest {
             ),
             device.calls,
         )
+    }
+
+    @Test
+    fun `release skips clearRestriction when unheld and skips writing settings already off or absent`() {
+        val device = FakeDevice(
+            elsewhere = mutableSetOf(UserRestrictions.DISALLOW_DEBUGGING_FEATURES),
+            globals = mutableMapOf(UsbDebuggingPolicy.ADB_ENABLED to 0),
+        )
+        val policy = UsbDebuggingPolicy(device, device, sdkInt = 34)
+
+        assertEquals(PolicyOutcome.Applied, policy.release())
+        assertTrue("expected no writes when unheld and debugging already off", device.calls.isEmpty())
+    }
+
+    @Test
+    fun `release fails when adb_enabled stays 1 after write`() {
+        val device = FakeDevice(
+            globals = mutableMapOf(UsbDebuggingPolicy.ADB_ENABLED to 1),
+        ).apply { ignoreOffWrites += UsbDebuggingPolicy.ADB_ENABLED }
+        val policy = UsbDebuggingPolicy(device, device, sdkInt = 34)
+
+        val outcome = policy.release()
+
+        assertTrue(outcome is PolicyOutcome.Failed)
+        assertTrue((outcome as PolicyOutcome.Failed).reason.contains(UsbDebuggingPolicy.ADB_ENABLED))
+    }
+
+    @Test
+    fun `release fails on API 30+ when adb_wifi_enabled stays 1 after write`() {
+        val device = FakeDevice(
+            globals = mutableMapOf(
+                UsbDebuggingPolicy.ADB_ENABLED to 0,
+                UsbDebuggingPolicy.ADB_WIFI_ENABLED to 1,
+            ),
+        ).apply { ignoreOffWrites += UsbDebuggingPolicy.ADB_WIFI_ENABLED }
+        val policy = UsbDebuggingPolicy(device, device, sdkInt = 30)
+
+        val outcome = policy.release()
+
+        assertTrue(outcome is PolicyOutcome.Failed)
+        assertTrue((outcome as PolicyOutcome.Failed).reason.contains(UsbDebuggingPolicy.ADB_WIFI_ENABLED))
+    }
+
+    @Test
+    fun `release fails when DISALLOW_DEBUGGING_FEATURES remains held after clear`() {
+        val device = FakeDevice(
+            held = mutableSetOf(UserRestrictions.DISALLOW_DEBUGGING_FEATURES),
+            globals = mutableMapOf(UsbDebuggingPolicy.ADB_ENABLED to 0),
+        ).apply { stickyRestriction = true }
+        val policy = UsbDebuggingPolicy(device, device, sdkInt = 34)
+
+        val outcome = policy.release()
+
+        assertTrue(outcome is PolicyOutcome.Failed)
+        assertTrue((outcome as PolicyOutcome.Failed).reason.contains("DISALLOW_DEBUGGING_FEATURES"))
     }
 
     @Test

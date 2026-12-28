@@ -13,6 +13,7 @@ import { Sidebar, Wordmark } from './Sidebar';
 import { Skeleton, SkeletonRows } from './Skeleton';
 import { MOBILE_QUERY, useMediaQuery } from './useMediaQuery';
 import { releaseFloor } from './keepInPlace';
+import { markProgrammaticScroll } from './scrollToProblem';
 import { cx } from './cx';
 import './AppShell.css';
 
@@ -66,12 +67,16 @@ function useHashTarget(main: RefObject<HTMLElement | null>) {
         else stop();
         return;
       }
+      markProgrammaticScroll();
       target.scrollIntoView({ block: 'start' });
       focusTarget(target);
       if (main.current && typeof ResizeObserver !== 'undefined') {
         observer = new ResizeObserver(() => {
           if (performance.now() > until) stop();
-          else target?.scrollIntoView({ block: 'start' });
+          else {
+            markProgrammaticScroll();
+            target?.scrollIntoView({ block: 'start' });
+          }
         });
         observer.observe(main.current);
       }

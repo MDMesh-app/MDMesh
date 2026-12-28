@@ -4,7 +4,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--kbd-h);
+  min-width: var(--kbd-min-w);
   height: var(--kbd-h);
   padding: 0 var(--space-1);
   border: var(--hairline) solid var(--kbd-border);
@@ -178,6 +178,7 @@
   width: 100%;
   min-height: var(--control-md);
   padding: var(--space-1) var(--space-2);
+  overflow: hidden;
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -219,12 +220,44 @@
 .v2 .v2-cmd__dot.is-wiped {
   background: var(--bar-idle);
 }
+.v2 .v2-cmd__primary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex: 0 1 auto;
+  min-width: 0;
+}
 .v2 .v2-cmd__label {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-weight: var(--weight-medium);
+}
+.v2 .v2-cmd__code {
+  flex: 0 1 auto;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+}
+.v2 .v2-cmd__pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: var(--kbd-h);
+  padding: 0 var(--space-1);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-chip);
+  background: var(--surface-2);
+  color: var(--secondary);
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
   font-weight: var(--weight-medium);
 }
 .v2 .v2-cmd__meta {
@@ -237,11 +270,24 @@
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
 }
+.v2 .v2-cmd__meta--mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+}
+.v2 .v2-cmd__recency {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  color: var(--secondary);
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+}
 .v2 .v2-cmd__enter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
   margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: var(--text-meta);
   color: var(--secondary);
 }
 .v2 .v2-cmd__empty {
@@ -269,4 +315,36 @@
 .v2 .v2-cmd__hint--right {
   margin-left: auto;
   font-family: var(--font-mono);
+}
+
+/* Narrow viewports: stack device number beneath the device name inside .v2-cmd__primary so WH-01/WH-02 stay
+   distinguishable without horizontal overflow, while dropping lower-priority meta/recency columns. */
+@media (max-width: 560px) {
+  .v2 .v2-cmd__item {
+    gap: var(--space-2);
+    height: auto;
+    min-height: var(--row);
+    padding-block: var(--space-1);
+  }
+  .v2 .v2-cmd__primary {
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+  .v2 .v2-cmd__label,
+  .v2 .v2-cmd__code {
+    max-width: 100%;
+  }
+  .v2 .v2-cmd__meta,
+  .v2 .v2-cmd__recency {
+    display: none;
+  }
+  .v2 .v2-cmd__foot {
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+  }
+  .v2 .v2-cmd__hint {
+    white-space: nowrap;
+  }
 }

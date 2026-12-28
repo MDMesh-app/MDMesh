@@ -57,9 +57,11 @@ describe('Configuration editor: Follow latest app versions (autoUpdate)', () => 
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     expect(saveBar()).toBeNull();
 
-    // Learn more reveals the detailed explanation.
-    fireEvent.click(appsCard.getByRole('button', { name: 'Learn more' }));
-    expect(appsCard.getByText(/Existing pinned versions also move to the latest version when turned on\./)).toBeTruthy();
+    // Quiet `?` Toggletip next to the label reveals the detailed explanation.
+    fireEvent.click(appsCard.getByRole('button', { name: 'More about Follow latest app versions' }));
+    expect(screen.getByRole('tooltip').textContent).toMatch(
+      /Existing pinned versions also move to the latest version when turned on\./,
+    );
 
     // Toggling on marks the form and Apps section dirty.
     fireEvent.click(toggle);

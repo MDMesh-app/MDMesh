@@ -6,7 +6,16 @@ import { defineMessages, type NoMessageValues } from 'react-intl';
 import type { Application } from '../../api/applications';
 import { ACTION_TEMPLATES, requiresActionDialog, type CommandTemplateExt } from '../../api/commands';
 import type { DeviceView } from '../../api/devices';
-import { IconDownload, IconPlay, IconSliders, IconSync, IconTrash } from '../../ui/icons';
+import {
+  IconDownload,
+  IconLock,
+  IconPlay,
+  IconRing,
+  IconSliders,
+  IconStopRing,
+  IconSync,
+  IconTrash,
+} from '../../ui/icons';
 import type { MenuItem } from '../../ui/Menu';
 import type {
   DeviceActionHelpers,
@@ -63,13 +72,18 @@ const editDevices = CORE_ACTION_ACCESS.editDevices;
  * ActionDialog, while safe zero-input commands (Ring) dispatch immediately. Greyed out for a wiped device: it erased
  * itself, so nothing would run it.
  */
-function command(id: 'lock' | 'ring', label: string): ListRowActionContribution {
+function command(
+  id: 'lock' | 'ring' | 'ring-stop',
+  label: string,
+  icon: MenuItem['icon'],
+  order: number,
+): ListRowActionContribution {
   const template = ACTION_TEMPLATES.find((t) => t.key === id);
   return {
     slot: 'list.rowAction',
     list: 'devices',
     id,
-    order: ORDER.devicesRowAction[id],
+    order,
     requires: editDevices,
     item: (device, helpers) => {
       if (!template) return null;
@@ -79,6 +93,7 @@ function command(id: 'lock' | 'ring', label: string): ListRowActionContribution 
       return {
         key: id,
         label,
+        icon,
         disabled: device.wipedAt != null,
         onSelect: () => {
           if (openDialog) openDialog(device, template);
@@ -125,10 +140,16 @@ function bulk(id: 'run' | 'move' | 'delete', label: string, icon: ListBulkAction
   } satisfies ListBulkActionContribution;
 }
 
-/** Translatable labels for core's bulk actions; the public extension contract keeps `label: string`. */
+/** Translatable labels for core's row & bulk actions; the public extension contract keeps `label: string`. */
+export const CORE_ROW_ACTION_MESSAGES = defineMessages<Record<'ring-stop', NoMessageValues>>({
+  'ring-stop': { id: 'devices.row.stopRinging', defaultMessage: 'Stop ringing' },
+});
 export const CORE_BULK_ACTION_MESSAGES = defineMessages<Record<'sync' | 'export-csv', NoMessageValues>>({
   sync: { id: 'devices.bulk.sync', defaultMessage: 'Sync' },
   'export-csv': { id: 'devices.bulk.exportCsv', defaultMessage: 'Export CSV' },
+});
+export const CORE_BULK_ACTION_PENDING_MESSAGES = defineMessages<Record<'sync', NoMessageValues>>({
+  sync: { id: 'devices.bulk.syncing', defaultMessage: 'Syncing' },
 });
 
 /**
@@ -137,8 +158,14 @@ export const CORE_BULK_ACTION_MESSAGES = defineMessages<Record<'sync' | 'export-
  * app, as before.
  */
 export const CORE_LIST_ACTIONS: readonly (ListRowActionContribution | ListBulkActionContribution)[] = [
-  command('lock', 'Lock'),
-  command('ring', 'Ring'),
+  command('lock', 'Lock', <IconLock size={15} />, ORDER.devicesRowAction.lock),
+  command('ring', 'Ring', <IconRing size={15} />, ORDER.devicesRowAction.ring),
+  command(
+    'ring-stop',
+    CORE_ROW_ACTION_MESSAGES['ring-stop'].defaultMessage as string,
+    <IconStopRing size={15} />,
+    ORDER.devicesRowAction.ring + 50,
+  ),
   deviceRow('move'),
   deviceRow('delete'),
   appRow('checksum'),
@@ -151,6 +178,7 @@ export const CORE_LIST_ACTIONS: readonly (ListRowActionContribution | ListBulkAc
     order: ORDER.devicesBulkAction.sync,
     requires: editDevices,
     label: CORE_BULK_ACTION_MESSAGES.sync.defaultMessage as string,
+    pendingLabel: CORE_BULK_ACTION_PENDING_MESSAGES.sync.defaultMessage as string,
     icon: <IconSync />,
     run: (devices, helpers) => DEVICES.get(helpers)?.bulk.sync(devices),
   },

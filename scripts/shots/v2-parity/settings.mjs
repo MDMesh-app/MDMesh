@@ -56,12 +56,6 @@ try {
       return top >= 0 && (top < 60 || atEnd);
     });
     check(`#${id} deep link scrolls the section to the top (or the page end)`, scrolled, `top=${Math.round(top)} atEnd=${atEnd}`);
-    let cur;
-    const marked = await until(async () => {
-      cur = await p.$eval('nav[aria-label="Settings sections"] [aria-current="location"]', (a) => a.getAttribute('href')).catch(() => null);
-      return cur === `#${id}`;
-    });
-    check(`#${id} deep link marks the nav item current`, marked, `current=${cur}`);
     await ctx.close();
   }
 
@@ -236,13 +230,11 @@ try {
     await dlg.locator('button:has-text("Update now")').click();
     await p.waitForSelector('text=Updating to MDMesh');
     check('apply shows live progress (stepper at Back up)', applyCalls === 1 && (await p.locator('#updates [aria-current=step]').textContent()).includes('Back up'));
-    check('nav shows Updating', (await p.locator('nav[aria-label="Settings sections"] >> text=Updating').count()) === 1);
     status = { ...status, apply: { ...status.apply, phase: 'healthcheck' } };
     check('progress polls (stepper at Health check)', await until(async () => (await p.locator('#updates [aria-current=step]').textContent()).includes('Health check')));
     status = { ...status, apply: { ...status.apply, phase: 'rolled_back', finishedAt: Date.now(), error: 'healthcheck timed out' } };
     check('rolled back shows the alert with the error', await until(async () => (await p.locator('#updates >> text=was rolled back').count()) === 1 && (await p.locator('#updates >> text=healthcheck timed out').count()) === 1));
     check('recovery link goes to /recovery', (await p.getAttribute('#updates a:has-text("Open recovery")', 'href')) === '/recovery');
-    check('nav shows Failed', (await p.locator('nav[aria-label="Settings sections"] >> text=Failed').count()) === 1);
     await ctx.close();
   }
 
@@ -270,7 +262,6 @@ try {
     await p.goto(`${base}/settings`);
     await p.waitForSelector('text=is the latest release');
     check('up to date + just-updated notice with Reload', (await p.locator('#updates button:has-text("Reload")').count()) === 1);
-    check('nav has no Updates meta when up to date', (await p.locator('nav[aria-label="Settings sections"] >> text=1 ready').count()) === 0);
     await ctx.close();
   }
 
@@ -344,7 +335,6 @@ try {
     await p.waitForSelector('#agent-rollout >> text=Canary');
     check('rollout shows canary counts and note', (await p.locator('#agent-rollout >> text=2 updated · 1 installing · 1 waiting to check in').count()) === 1);
     check('Promote disabled while canary devices are still updating', await p.isDisabled('#agent-rollout button:has-text("Promote to everyone else")'));
-    check('nav shows Running', (await p.locator('nav[aria-label="Settings sections"] >> text=Running').count()) === 1);
     await p.click('#agent-rollout button:has-text("Cancel rollout")');
     const dlg = p.locator(DIALOG);
     await dlg.waitFor();
@@ -380,14 +370,11 @@ try {
     await ctx.close();
   }
 
-  // ---- a rollout newer than the server: stalled, in the section list and on its step ----
+  // ---- a rollout newer than the server: stalled on its step ----
   {
     const { ctx, p } = await page();
     await p.goto(`${base}/settings#agent-rollout`);
     await p.waitForSelector('#agent-rollout >> text=Stalled');
-    check('stalled rollout: nav shows Stalled, not Running',
-      (await p.locator('nav[aria-label="Settings sections"] >> text=Stalled').count()) === 1 &&
-      (await p.locator('nav[aria-label="Settings sections"] >> text=Running').count()) === 0);
     check('stalled rollout: nothing reads as installing', (await p.locator('#agent-rollout >> text=/installing/').count()) === 0);
     await ctx.close();
   }

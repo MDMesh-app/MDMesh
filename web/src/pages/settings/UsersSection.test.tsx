@@ -124,20 +124,16 @@ describe('Users & roles administration', () => {
     await settled();
   });
 
-  it('places administration on /users with a main navigation item and a Settings #users link', async () => {
+  it('places administration on /users with a main navigation item and a Settings #users anchor', async () => {
     open({ path: '/settings' });
     const settings = await screen.findByRole('heading', { name: 'Settings' });
     const section = await screen.findByRole('region', { name: 'Users & roles' });
     expect(settings).toBeTruthy();
+    expect(section.id).toBe('users');
     expect(within(section).getByRole('link', { name: 'Manage users' }).getAttribute('href')).toBe('/users');
     expect(
       within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Users & roles' }).getAttribute('href'),
     ).toBe('/users');
-    expect(
-      within(screen.getByRole('navigation', { name: 'Settings sections' }))
-        .getByRole('link', { name: 'Users & roles' })
-        .getAttribute('href'),
-    ).toBe('#users');
     await settled();
   });
 
@@ -147,11 +143,7 @@ describe('Users & roles administration', () => {
     await settled();
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Users & roles' })).toBeNull());
     expect(fetch.mock.calls.some(([p]) => String(p).endsWith('/users/all'))).toBe(false);
-    expect(
-      within(screen.getByRole('navigation', { name: 'Settings sections' })).queryByRole('link', {
-        name: 'Users & roles',
-      }),
-    ).toBeNull();
+    expect(document.getElementById('users')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Users & roles' })).toBeNull();
   });
 
@@ -503,8 +495,9 @@ describe('Users & roles administration', () => {
     open({ others: [account, wider] });
     const table = await screen.findByRole('table', { name: 'Users' });
     const row = (await within(table).findByText('fleet-lead')).closest('tr')!;
-    expect(within(row).getByText('Beyond your access')).toBeTruthy();
-    expect(within(row).queryByRole('button')).toBeNull();
+    const beyondBtn = within(row).getByRole('button', { name: 'Beyond your access' });
+    expect(beyondBtn).toBeTruthy();
+    expect(within(row).queryByRole('button', { name: /Edit|More actions/i })).toBeNull();
     const own = within(table).getByText('operator').closest('tr')!;
     expect(within(own).queryByText('Beyond your access')).toBeNull();
   });

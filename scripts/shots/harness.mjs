@@ -108,6 +108,11 @@ export function restData(method, p, page = '') {
   { const m = p.match(/^\/private\/devices\/number\/([^/]+)$/); if (method === 'GET' && m) return fx.devices.find((d) => d.number === decodeURIComponent(m[1])) ?? null; }
   // --- end v2 device-detail exact lookup ---
   if (p.endsWith('/devices/search')) return deviceListView;
+  if (method === 'GET' && p.endsWith('/devices/agentVersions')) {
+    return [...new Set(fx.devices.map((d) => d.agentVersion).filter(Boolean))];
+  }
+  if (method === 'POST' && p.endsWith('/agent/v1/bulk/sync')) return { woken: 2, notConnected: 0, skipped: 0 };
+  if (method === 'POST' && /\/agent\/v1\/devices\/[^/]+\/sync$/.test(p)) return { connected: !!fx.state.wsConnected, powerMode: fx.state.powerMode };
   if (p.endsWith('/configurations/search')) return fx.configList;
   if (p.endsWith('/applications/search') || /\/applications\/search\//.test(p)) return fx.applications;
   if (/\/devices\/[^/]+\/state$/.test(p)) return fx.state;

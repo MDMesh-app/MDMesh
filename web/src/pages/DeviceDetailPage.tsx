@@ -200,8 +200,8 @@ function DeviceName({
           }}
         />
         <div className="v2-device-rename__actions">
-          <Button type="submit" variant="primary" size="md" disabled={saving}>
-            {saving ? 'Saving' : 'Save'}
+          <Button type="submit" variant="primary" size="md" pending={saving} pendingLabel="Saving">
+            Save
           </Button>
           <Button size="md" disabled={saving} onClick={cancel}>
             Cancel
@@ -216,16 +216,17 @@ function DeviceName({
     <div className="v2-device-name">
       <h1 className="v2-device-name__h">{named ? device.description : device.number}</h1>
       {canRename ? (
-        <IconButton
-          ref={pencilRef}
-          size="xs"
-          className="v2-device-name__edit"
-          label={named ? 'Rename device' : 'Add a name'}
-          title={named ? 'Rename this device' : 'Add a name'}
-          onClick={() => setEditing(true)}
-        >
-          <IconPencil size={14} />
-        </IconButton>
+        <Tooltip content={named ? 'Rename this device' : 'Add a name'}>
+          <IconButton
+            ref={pencilRef}
+            size="xs"
+            className="v2-device-name__edit"
+            label={named ? 'Rename device' : 'Add a name'}
+            onClick={() => setEditing(true)}
+          >
+            <IconPencil size={14} />
+          </IconButton>
+        </Tooltip>
       ) : null}
     </div>
   );
@@ -793,8 +794,13 @@ export function DeviceDetailPage() {
     void send(t, {});
   }
 
+  const cancellingIdsRef = useRef(new Set<string | number>());
+  const [cancellingIds, setCancellingIds] = useState<ReadonlySet<string | number>>(() => new Set());
+
   async function cancelPending(cmd: CommandHistoryItem) {
-    if (!number) return;
+    if (!number || cancellingIdsRef.current.has(cmd.id)) return;
+    cancellingIdsRef.current.add(cmd.id);
+    setCancellingIds((s) => new Set(s).add(cmd.id));
     try {
       await cancelCommand(number, cmd.id);
       toast.push('ok', intl.formatMessage(commandCancelMessages.cancelled, { name: commandName(cmd.type) }), '');
@@ -803,6 +809,14 @@ export function DeviceDetailPage() {
       const tone = e instanceof ApiError && e.message === 'error.agent.command.notPending' ? 'warn' : 'err';
       toast.push(tone, intl.formatMessage(commandCancelMessages.cancelFailed), commandErrorText(e));
       refresh();
+    } finally {
+      cancellingIdsRef.current.delete(cmd.id);
+      setCancellingIds((s) => {
+        if (!s.has(cmd.id)) return s;
+        const next = new Set(s);
+        next.delete(cmd.id);
+        return next;
+      });
     }
   }
 
@@ -1034,16 +1048,22 @@ export function DeviceDetailPage() {
         {
           key: 'src',
           label: 'Source',
-          value: loc.provider ? <span title={loc.provider}>{providerLabel(loc.provider)}</span> : DASH,
+          value: loc.provider ? (
+            <Tooltip content={loc.provider}>
+              <span>{providerLabel(loc.provider)}</span>
+            </Tooltip>
+          ) : (
+            DASH
+          ),
         },
         {
           key: 'age',
           label: 'Fix age',
           value:
             loc.capturedAt && fixIso ? (
-              <time dateTime={fixIso} title={fmtDateTime(loc.capturedAt)}>
-                {fmtAge(loc.capturedAt, now)}
-              </time>
+              <Tooltip content={fmtDateTime(loc.capturedAt)}>
+                <time dateTime={fixIso}>{fmtAge(loc.capturedAt, now)}</time>
+              </Tooltip>
             ) : (
               DASH
             ),
@@ -1143,10 +1163,17 @@ export function DeviceDetailPage() {
                 configName={configName}
               />
             ) : null}
-            {canEdit ? (
+            {canEdit ? (() => {
+              const pendingRing = history.find(
+                (c) => c.type === 'device.ring' && (c.status === 'pending' || c.status === 'queued'),
+              );
+              return (
               <RemoteActions
                 busy={busy || wiped}
                 onAction={runAction}
+                pendingRing={pendingRing}
+                ringCancelling={pendingRing ? cancellingIds.has(pendingRing.id) : false}
+                onCancelRing={(cmd) => void cancelPending(cmd)}
                 onEnterKiosk={openKiosk}
                 kioskReturn={kioskReturn}
                 onInstallConfigApps={() => void installConfigApps()}
@@ -1160,7 +1187,8 @@ export function DeviceDetailPage() {
                 agentVersion={ds?.agentVersion}
                 settling={firstRound}
               />
-            ) : null}
+              );
+            })() : null}
           </>
         ),
         telemetry: <TelemetryTab telemetry={tele} loaded={teleLoaded} reportedAt={ds?.telemetryAt ?? ds?.updatedAt} waitsForSetup={waitsForSetup} />,
@@ -1244,9 +1272,9 @@ export function DeviceDetailPage() {
               <span>
                 checked in{' '}
                 {lastSeen && lastAge && lastIso ? (
-                  <time dateTime={lastIso} title={fmtDateTime(lastSeen)}>
-                    {lastAge === 'just now' ? lastAge : `${lastAge} ago`}
-                  </time>
+                  <Tooltip content={fmtDateTime(lastSeen)}>
+                    <time dateTime={lastIso}>{lastAge === 'just now' ? lastAge : `${lastAge} ago`}</time>
+                  </Tooltip>
                 ) : (
                   'never'
                 )}

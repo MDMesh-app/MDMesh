@@ -13,9 +13,9 @@ export interface ToggleProps
 }
 
 /**
- * Switch: 40×22 track (r11, 3px padding) with a 16px knob. `role="switch"` + `aria-checked`; name it with
- * `aria-labelledby` (the row label's id) or `aria-label`. The off track carries a 1px ring because the board's
- * #D6DAE1 track alone is 1.40:1 on white, under the 3:1 a control needs.
+ * Switch: 32×16 track (2px padding) with a 12px knob sliding 16px across (`--toggle-travel`). `role="switch"` +
+ * `aria-checked`; name it with `aria-labelledby` (the row label's id) or `aria-label`. The off track is its own 3:1
+ * filled boundary (`--switch-off`, decoupled from `--input-border`).
  */
 export const Toggle = forwardRef<HTMLButtonElement, ToggleProps>(function Toggle(
   { checked, onChange, showState = true, stateLabels = ['On', 'Off'], className, disabled, onClick, ...rest },

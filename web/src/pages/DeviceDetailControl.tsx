@@ -14,11 +14,9 @@ import { paths } from '../routes';
 import {
   Button,
   ButtonLink,
-  Callout,
   Card,
   CardHeader,
   EmptyState,
-  Field,
   IconAlert,
   IconCheckSmall,
   IconCrossSmall,
@@ -35,8 +33,6 @@ import {
   IconStopRing,
   IconSync,
   IconWarning,
-  Input,
-  Modal,
   Segmented,
   Skeleton,
   SkeletonRows,
@@ -47,8 +43,8 @@ import {
   LinkButton,
   type Column,
 } from '../ui';
+export { ActionDialog, DialogTarget } from '../ui/ActionDialog';
 import { capitalise, commandStatus, configNeedsPanel, fmtWhen, isoTime, shortRevision } from './deviceDetailFormat';
-import type { DeviceView } from '../api/devices';
 import { classifyOutcome, outcomeSummary, unsupportedOutcomeReason, type Outcome } from '../data/configOutcomes';
 import { commandBy, commandDetail, commandName, commandTime, type CommandBy } from '../data/deviceActivity';
 import { parseOutcomes } from '../api/configSync';
@@ -222,14 +218,14 @@ export function ConfigPanel({
   // W6: the revisions are detail, not the headline: folded under "Revision", 7-character short forms.
   const appliedWhen =
     status.appliedAt && isoTime(status.appliedAt) ? (
-      <time dateTime={isoTime(status.appliedAt)} title={fmtDateTime(status.appliedAt)}>
-        {fmtWhen(status.appliedAt, now)}
-      </time>
+      <Tooltip content={fmtDateTime(status.appliedAt)}>
+        <time dateTime={isoTime(status.appliedAt)}>{fmtWhen(status.appliedAt, now)}</time>
+      </Tooltip>
     ) : null;
   const rev = (r: string | null | undefined) => (
-    <span className="v2-mono" title={r ?? undefined}>
-      {shortRevision(r)}
-    </span>
+    <Tooltip content={r ?? undefined}>
+      <span className="v2-mono">{shortRevision(r)}</span>
+    </Tooltip>
   );
   const sameRevision = !!status.appliedRevision && status.appliedRevision === status.currentRevision;
   const revisionLine = (
@@ -479,6 +475,8 @@ interface Tile {
   variant?: 'primary' | 'subtle';
   /** Can't run on this device: left out, and the row's hint says why. */
   disabled?: boolean;
+  /** Per-tile in-flight state (shows spinner and ignores repeated clicks without hiding the tile). */
+  pending?: boolean;
   /** Whether it is available isn't known yet: a placeholder of its size stands in for it. */
   loading?: boolean;
 }
@@ -521,7 +519,7 @@ function ActionRow({
               <Button
                 variant={t.variant ?? 'subtle'}
                 icon={t.icon}
-                pending={busy}
+                pending={busy || t.pending}
                 onClick={t.run}
               >
                 {t.label}
@@ -550,9 +548,20 @@ export interface KioskReturnOffer {
   onReturn: () => void;
 }
 
+const remoteActionMessages = defineMessages<Record<'cancelRing' | 'cancelRingTip', NoMessageValues>>({
+  cancelRing: { id: 'device.actions.cancelRing', defaultMessage: 'Cancel ring' },
+  cancelRingTip: {
+    id: 'device.actions.cancelRingTip',
+    defaultMessage: 'Cancels the queued ring command before the device plays it.',
+  },
+});
+
 export function RemoteActions({
   busy,
   onAction,
+  pendingRing,
+  ringCancelling = false,
+  onCancelRing,
   onEnterKiosk,
   kioskReturn,
   onInstallConfigApps,
@@ -568,6 +577,10 @@ export function RemoteActions({
 }: {
   busy: boolean;
   onAction: ActionRunner;
+  /** When a ring command is still pending delivery, offer Cancel ring instead of queueing a second ringStop. */
+  pendingRing?: CommandHistoryItem;
+  ringCancelling?: boolean;
+  onCancelRing?: (cmd: CommandHistoryItem) => void;
   /** Opens the custom (one-time) kiosk dialog. */
   onEnterKiosk: () => void;
   kioskReturn: KioskReturnOffer;
@@ -589,6 +602,7 @@ export function RemoteActions({
   settling?: boolean;
 }) {
   const titleId = useId();
+  const intl = useIntl();
   // Unknown (not reported yet) stays available: the server holds the command from an agent that can't run it.
   const lockoutTooOld = versionAtLeast(agentVersion, CLEAR_PIN_LOCKOUT_AGENT) === false;
   const kioskHint =
@@ -607,6 +621,17 @@ export function RemoteActions({
     run: () => onAction(TEMPLATE[key]),
   });
   const send = (key: string) => onAction(TEMPLATE[key]);
+  const ringInverseTile: Tile =
+    pendingRing && onCancelRing
+      ? {
+          key: 'ring-cancel',
+          label: intl.formatMessage(remoteActionMessages.cancelRing),
+          icon: <IconStopRing />,
+          tip: intl.formatMessage(remoteActionMessages.cancelRingTip),
+          pending: ringCancelling,
+          run: () => onCancelRing(pendingRing),
+        }
+      : tile('ring-stop', 'Stop ringing', <IconStopRing />);
 
   return (
     <Card id={REMOTE_ACTIONS_ID} tabIndex={-1} aria-labelledby={titleId} className="v2-device-actions">
@@ -619,7 +644,7 @@ export function RemoteActions({
           tile('alert', 'Send alert', <IconAlert />),
           tile('lockscreen-message', 'Lock-screen message', <IconScreenMessage />),
           tile('ring', 'Ring', <IconRing />),
-          tile('ring-stop', 'Stop ringing', <IconStopRing />),
+          ringInverseTile,
         ]}
       />
       <ActionRow
@@ -733,131 +758,6 @@ export function RemoteActions({
         </div>
       </details>
     </Card>
-  );
-}
-
-/* ===============================================================================================================
-   Action dialog (parameters and confirmations)
-   =============================================================================================================== */
-
-/** "WH-SCAN-07 · Warehouse scanner": which device a dialog acts on. */
-export function DialogTarget({ device }: { device: Pick<DeviceView, 'number' | 'description'> }) {
-  return (
-    <p className="v2-device-target">
-      Device <strong>{device.number}</strong>
-      {device.description ? ` · ${device.description}` : null}
-    </p>
-  );
-}
-
-/**
- * Asks for a command's inputs or confirmation. The confirm button says the verb ("Reboot", "Factory reset"), never
- * "Confirm": solid red for what can't be undone (the destructive group), the normal primary otherwise. Keep it
- * mounted with `open` (and its template from useStickyValue) so it animates closed.
- */
-export function ActionDialog({
-  open = true,
-  template,
-  device,
-  busy,
-  onCancel,
-  onSend,
-}: {
-  open?: boolean;
-  template: CommandTemplateExt;
-  /** Named in the dialog, so a confirmation always says which device it goes to. */
-  device: Pick<DeviceView, 'number' | 'description'>;
-  busy: boolean;
-  onCancel: () => void;
-  onSend: (values: Record<string, string>) => void;
-}) {
-  const intl = useIntl();
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [confirmText, setConfirmText] = useState('');
-  const formId = useId();
-  const t = template;
-  const dialogTitle = t.titleMessage ? intl.formatMessage(t.titleMessage) : (t.title ?? t.label);
-  const typeToConfirm = t.confirm === 'type-to-confirm';
-  const canSend = typeToConfirm
-    ? confirmText === 'WIPE'
-    : !t.params?.some((p) => p.required && !values[p.key]);
-  const hasInputs = (t.params?.length ?? 0) > 0 || typeToConfirm;
-  const irreversible = t.group === 'destructive';
-  const submit = () => {
-    if (open && !busy && canSend) onSend(values);
-  };
-  // Escape asks before typed input is lost. While a send runs the dialog can't close: closing would hide its outcome.
-  const typed = confirmText !== '' || Object.values(values).some(Boolean);
-
-  return (
-    <Modal
-      open={open}
-      size="sm"
-      role={t.danger ? 'alertdialog' : 'dialog'}
-      title={dialogTitle}
-      description={t.description}
-      onClose={busy ? () => undefined : onCancel}
-      dismissOnBackdrop={!hasInputs}
-      dirty={typed && !busy}
-      footer={
-        <>
-          <Button size="lg" disabled={busy} onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button
-            size="lg"
-            variant={irreversible ? 'danger-primary' : 'primary'}
-            disabled={!canSend}
-            pending={busy}
-            onClick={hasInputs ? undefined : submit}
-            form={hasInputs ? formId : undefined}
-            type={hasInputs ? 'submit' : 'button'}
-          >
-            {t.danger ? t.label : 'Send'}
-          </Button>
-        </>
-      }
-    >
-      <DialogTarget device={device} />
-      {hasInputs ? (
-        <form
-          id={formId}
-          className="v2-device-actionform"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-        >
-          {t.params?.map((p) => (
-            <Field key={p.key} label={p.label}>
-              <Input
-                type={p.kind === 'password' ? 'password' : p.kind === 'number' ? 'number' : 'text'}
-                autoComplete={p.kind === 'password' ? 'new-password' : 'off'}
-                placeholder={p.placeholder}
-                required={p.required}
-                value={values[p.key] ?? ''}
-                onChange={(e) => setValues((v) => ({ ...v, [p.key]: e.target.value }))}
-              />
-            </Field>
-          ))}
-          {typeToConfirm ? (
-            <Field
-              label={
-                <>
-                  Type <strong>WIPE</strong> to confirm
-                </>
-              }
-            >
-              <Input value={confirmText} autoComplete="off" spellCheck={false} onChange={(e) => setConfirmText(e.target.value)} />
-            </Field>
-          ) : null}
-        </form>
-      ) : t.danger ? (
-        <Callout tone="warn" icon={<IconWarning size={16} />}>
-          This interrupts whoever is using the device.
-        </Callout>
-      ) : null}
-    </Modal>
   );
 }
 
@@ -1056,9 +956,9 @@ export function CommandsCard({
           <span className="v2-device-cmds__status">
             <StatusPill status={st.kind} label={st.label} dot={false} />
             {expiry && c.expiresAt != null ? (
-              <span className="v2-device-cmds__expiry" title={fmtDateTime(c.expiresAt)}>
-                {expiry}
-              </span>
+              <Tooltip content={fmtDateTime(c.expiresAt)}>
+                <span className="v2-device-cmds__expiry">{expiry}</span>
+              </Tooltip>
             ) : null}
           </span>
         );
@@ -1073,9 +973,9 @@ export function CommandsCard({
       cell: (c) => {
         const when = commandTime(c);
         return when && isoTime(when) ? (
-          <time dateTime={isoTime(when)} title={fmtDateTime(when)}>
-            {fmtWhen(when, now)}
-          </time>
+          <Tooltip content={fmtDateTime(when)}>
+            <time dateTime={isoTime(when)}>{fmtWhen(when, now)}</time>
+          </Tooltip>
         ) : (
           '—'
         );
@@ -1143,7 +1043,7 @@ export function CommandsCard({
       {!loaded && !items.length ? (
         <SkeletonRows compact count={4} label={`Loading ${title.toLowerCase()}`} />
       ) : items.length ? (
-        <Table<CommandHistoryItem> aria-label={title} rowPad={10} rows={items} rowKey={(c) => String(c.id)} columns={columns} />
+        <Table<CommandHistoryItem> aria-label={title} minWidth={560} rowPad={10} rows={items} rowKey={(c) => String(c.id)} columns={columns} />
       ) : (
         <div className="v2-device-cmds__empty">
           <EmptyState bare icon={<IconHistory />} title="No commands yet">

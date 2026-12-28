@@ -1,5 +1,5 @@
 /* Configuration editor: a single column of section cards (SectionLayout's --grid-gap between them), setting rows
-   (ui/Field FieldRow) inside, help on one line with "Learn more" for the rest. */
+   (ui/Field FieldRow) inside, help on one line with a quiet `?` Toggletip next to the label for longer notes. */
 .v2 .v2-cfged-h2 {
   margin: 0;
   font-size: var(--text-title);
@@ -121,6 +121,7 @@
 }
 .v2 .v2-cfged-secret {
   display: flex;
+  align-items: center;
   gap: var(--space-2);
   min-width: 0;
 }
@@ -134,24 +135,14 @@
   letter-spacing: var(--track-caps);
 }
 
-/* "Learn more": a quiet inline link-button after the one-line help, the rest of the explanation under it */
-.v2 .v2-cfged-more {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-2);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
+/* Quiet `?` Toggletip beside a field label for longer explanations */
+.v2 .v2-fieldhelp__btn {
+  color: var(--secondary);
+  transition: color var(--dur-micro) var(--ease);
 }
-.v2 .v2-cfged-more:hover {
+.v2 .v2-fieldhelp__btn:hover,
+.v2 .v2-fieldhelp__btn[data-state='open'] {
   color: var(--text);
-}
-.v2 .v2-cfged-moretext {
-  display: block;
-  margin-top: var(--space-1);
-  max-width: 80ch;
 }
 
 /* Apps: main app row and the app table */
@@ -245,12 +236,11 @@
   line-height: var(--lh-meta);
   color: var(--secondary);
 }
-.v2 .v2-cfged-apps__note > summary {
+.v2 .v2-cfged-apps__note .v2-disclosure__summary {
   width: fit-content;
-  cursor: pointer;
   color: var(--text-2);
 }
-.v2 .v2-cfged-apps__note > p {
+.v2 .v2-cfged-apps__note p {
   margin: var(--space-2) 0 0;
   max-width: 80ch;
 }

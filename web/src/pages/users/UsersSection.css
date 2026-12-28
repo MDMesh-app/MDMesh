@@ -163,7 +163,7 @@
   border: var(--hairline) solid var(--input-border);
   border-radius: var(--radius-control);
   background: var(--surface);
-  box-shadow: var(--elev-field);
+  box-shadow: var(--elev-select);
   color: var(--text);
   text-align: left;
   cursor: pointer;
@@ -174,13 +174,13 @@
 @media (hover: hover) {
   .v2 .v2-role-card:not(.is-active):hover {
     border-color: var(--input-border-hover);
-    box-shadow: var(--elev-field-hover);
+    box-shadow: var(--elev-select-hover);
   }
 }
 .v2 .v2-role-card.is-active {
   border-color: var(--ink);
   background: var(--surface-sunken);
-  box-shadow: var(--elev-1);
+  box-shadow: var(--elev-select-active);
 }
 .v2 .v2-role-card__top {
   display: flex;

@@ -88,8 +88,10 @@
   white-space: nowrap;
 }
 .v2 .v2-apps-lib__verbtn {
+  position: relative;
   padding: 0;
   border: 0;
+  border-radius: var(--radius-chip);
   background: none;
   color: inherit;
   font: inherit;
@@ -100,6 +102,13 @@
 }
 .v2 .v2-apps-lib__verbtn:hover {
   text-decoration-color: currentcolor;
+}
+@media (max-width: 860px) {
+  .v2 .v2-apps-lib__verbtn::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, (100% - var(--touch)) / 2);
+  }
 }
 
 /* library as cards (≤ 900px): the Devices cards' pattern */
@@ -125,8 +134,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--card-pad);
+  gap: var(--space-2);
+  padding: var(--space-3) var(--card-pad);
 }
 .v2 .v2-apps-libcard__facts {
   margin: 0;
@@ -139,12 +148,16 @@
 .v2 .v2-apps-libcard__facts > div {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 0;
   min-width: 0;
-  padding: var(--space-2) var(--card-pad);
+  padding: var(--space-2) var(--space-3);
+}
+.v2 .v2-apps-libcard__facts > div:nth-child(odd) {
+  padding-left: var(--card-pad);
 }
 .v2 .v2-apps-libcard__facts > div:nth-child(even) {
   border-left: var(--hairline) solid var(--line-soft);
+  padding-right: var(--card-pad);
 }
 .v2 .v2-apps-libcard__facts > div:nth-child(n + 3) {
   border-top: var(--hairline) solid var(--line-soft);
@@ -248,8 +261,8 @@
   flex: 1 1 auto;
   display: flex;
   align-items: flex-start;
-  gap: var(--space-3);
-  padding: var(--card-pad);
+  gap: var(--space-2);
+  padding: var(--space-3) var(--card-pad);
 }
 .v2 .v2-apps-fd__text {
   flex: 1 1 auto;
@@ -279,9 +292,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  min-height: var(--row);
+  min-height: var(--row-compact);
   box-sizing: border-box;
-  padding: var(--space-2) var(--card-pad);
+  padding: var(--space-1) var(--card-pad);
   border-top: var(--hairline) solid var(--line-soft);
   background: var(--surface-sunken);
 }
@@ -355,10 +368,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
 }
 .v2 .v2-apps-versions__ver {
   font-family: var(--font-mono);
   font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
 }
 .v2 .v2-apps-versions__meta {
   font-size: var(--text-meta);

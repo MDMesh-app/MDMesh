@@ -29,8 +29,8 @@ export const MIN: Record<PairKind, number> = { text: 4.5, ui: 3, exempt: 0 };
  * tonal fills (secondary buttons, segmented tracks, neutral chips), raised segments.
  */
 const NEUTRAL = [
-  'app', 'surface', 'surface-raised', 'field', 'surface-2', 'surface-sunken', 'row-selected', 'hover', 'fill',
-  'seg-selected',
+  'app', 'surface', 'surface-raised', 'field', 'select-bg', 'select-bg-hover', 'surface-2', 'surface-sunken',
+  'row-selected', 'hover', 'fill', 'seg-selected',
 ];
 
 const SWITCH_GROUNDS = ['app', 'surface', 'surface-raised', 'surface-2', 'hover', 'ok-soft', 'warn-soft', 'alert-soft'];
@@ -42,10 +42,11 @@ export const PAIRS: ContrastPair[] = [
   // ---- text on neutral grounds ----
   ...grid('Body, label and help text', ['text', 'text-2', 'secondary', 'ink'], NEUTRAL, 'text'),
   ...grid('Status text (Status.tsx stext, Field ok/error)', ['ok-ink', 'warn-ink', 'alert-ink', 'idle-ink'], NEUTRAL, 'text'),
-  { element: 'Placeholder text', fg: 'secondary', bg: 'field', kind: 'text' },
+  { element: 'Placeholder text', fg: 'placeholder', bg: 'field', kind: 'text' },
+  { element: 'Placeholder text on raised surface (Command Palette)', fg: 'placeholder', bg: 'surface-raised', kind: 'text' },
   ...grid('Secondary button label, hovered and pressed', ['ink', 'text-2'], ['fill-hover', 'fill-pressed'], 'text'),
-  { element: 'Placeholder in a read-only input', fg: 'secondary', bg: 'app', kind: 'text' },
-  { element: 'Placeholder in a disabled input', fg: 'secondary', bg: 'surface-sunken', kind: 'text' },
+  { element: 'Placeholder in a read-only input', fg: 'placeholder', bg: 'app', kind: 'text' },
+  { element: 'Placeholder in a disabled input', fg: 'placeholder', bg: 'surface-sunken', kind: 'text' },
   // ---- tone text on its own soft fill (Badge, StatusPill, Callout, Toast icon) ----
   { element: 'OK badge / pill / callout', fg: 'ok-ink', bg: 'ok-soft', kind: 'text' },
   { element: 'OK success panel', fg: 'ok-ink', bg: 'ok-wash', kind: 'text' },
@@ -65,13 +66,14 @@ export const PAIRS: ContrastPair[] = [
   { element: 'Destructive confirm button', fg: 'on-danger', bg: 'danger', kind: 'text' },
   { element: 'Destructive confirm button hover', fg: 'on-danger', bg: 'danger-hover', kind: 'text' },
   // ---- non-text: control boundaries ----
-  // A field's edge against the field inside it and the ground around it (a card, the page, a dialog, a track).
+  // A field's edge against the field/select inside it and the real host grounds around it (card, raised dialog/popover,
+  // page, sunken panel). Inputs never sit on --surface-2 (nav fill / letter tiles).
   ...grid('Text input / select / checkbox border, at rest and hovered', ['input-border', 'input-border-hover'],
-    ['field', 'surface', 'surface-raised', 'app', 'surface-2', 'surface-sunken'], 'ui'),
+    ['field', 'select-bg', 'select-bg-hover', 'surface', 'surface-raised', 'app', 'surface-sunken'], 'ui'),
   // Owner's rule, "inputs strong, buttons soft": the colour picker takes --control-border; icon-only buttons and the
   // password toggle are bare buttons whose icon carries the 3:1 ("Icon in a button" below); text buttons are filled
   // or bare, with no edge (exempt rows below).
-  ...grid('Colour picker edge', ['control-border'], ['surface', 'app', 'surface-2'], 'ui'),
+  ...grid('Colour picker edge', ['control-border'], ['surface', 'surface-raised', 'app', 'surface-sunken'], 'ui'),
   { element: 'Invalid input border', fg: 'alert', bg: 'surface', kind: 'ui' },
   { element: 'Warning input border', fg: 'warn', bg: 'surface', kind: 'ui' },
   // The selected tab's 2px indicator sits on the page or a card.

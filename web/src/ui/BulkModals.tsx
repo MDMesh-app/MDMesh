@@ -3,8 +3,8 @@
 // dialogs, on <Modal> (Escape, focus trap, focus return). Each takes `open`: keep it mounted while closed (its content
 // from useStickyValue, a fresh `key` per opening) so it animates out. Not in the barrel (API code): import from
 // '../ui/BulkModals'.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
 import { listApplications, type Application } from '../api/applications';
 import {
   ACTION_TEMPLATES,
@@ -39,11 +39,29 @@ import {
   type KioskChoice,
 } from '../data/kiosk';
 import { useToast } from './toast';
+import { useUndo } from './UndoBar';
 import { Button } from './Button';
 import { Callout } from './Card';
+import { cx } from './cx';
 import { EmptyState } from './EmptyState';
 import { ErrorState } from './ErrorState';
 import { Eyebrow, Field } from './Field';
+import {
+  IconAlert,
+  IconBattery,
+  IconDownload,
+  IconEnterKiosk,
+  IconExitKiosk,
+  IconKey,
+  IconLock,
+  IconNetwork,
+  IconPin,
+  IconPower,
+  IconRing,
+  IconScreenMessage,
+  IconStopRing,
+  IconWarning,
+} from './icons';
 import { Checkbox, Input, SearchInput, Select } from './Input';
 import { Modal } from './Modal';
 import { PasswordInput } from './Password';
@@ -60,18 +78,142 @@ const errText = apiErrorText;
 // Run action
 // ---------------------------------------------------------------------------------------------------------------
 
-// Only safe + disruptive actions run in bulk: the server refuses the destructive ones (isBulkForbidden) there,
-// and kiosk-enter has its own steps (Return to configured kiosk, and Custom kiosk's Library picker). Same rule as
-// the classic BulkActionModal.
-const BULK_GROUPS: Array<{ id: 'safe' | 'disruptive'; title: string }> = [
-  { id: 'safe', title: 'Actions' },
-  { id: 'disruptive', title: 'Disruptive' },
-];
+// Semantic command sections for the Run action picker: Notify & Locate, Kiosk, Apps & Connectivity,
+// and Power & Security (danger). Destructive commands (isBulkForbidden) stay on the device page only.
+const BULK_TEMPLATE_BY_KEY: Record<string, CommandTemplateExt> = Object.fromEntries(
+  ACTION_TEMPLATES.filter((t) => !isBulkForbidden(t.request.type) && !t.customDialog).map((t) => [t.key, t]),
+);
 
-function bulkable(t: CommandTemplateExt): boolean {
-  if (isBulkForbidden(t.request.type)) return false;
-  return !t.customDialog;
+function iconForTemplate(key: string): ReactNode {
+  switch (key) {
+    case 'alert':
+      return <IconAlert size={16} />;
+    case 'lockscreen-message':
+      return <IconScreenMessage size={16} />;
+    case 'ring':
+      return <IconRing size={16} />;
+    case 'ring-stop':
+      return <IconStopRing size={16} />;
+    case 'kiosk-exit':
+      return <IconExitKiosk size={16} />;
+    case 'kiosk-clear-lockout':
+      return <IconKey size={16} />;
+    case 'power-always':
+      return <IconNetwork size={16} />;
+    case 'power-adaptive':
+      return <IconBattery size={16} />;
+    case 'location-active':
+    case 'location-passive':
+      return <IconPin size={16} />;
+    case 'lock':
+      return <IconLock size={16} />;
+    case 'reboot':
+      return <IconPower size={16} />;
+    default:
+      return <IconAlert size={16} />;
+  }
 }
+
+const bulkActionPickerMessages = defineMessages<
+  Record<
+    | 'sectionNotify'
+    | 'sectionKiosk'
+    | 'sectionAppsConnectivity'
+    | 'sectionPowerSecurity'
+    | 'returnKioskLabel'
+    | 'returnKioskDesc'
+    | 'customKioskLabel'
+    | 'customKioskDesc'
+    | 'installAppLabel'
+    | 'installAppDesc'
+    | 'moveContinue'
+    | 'moveBack'
+    | 'movePending'
+    | 'moveUndoRestored'
+    | 'moveUndoFailed'
+    | 'moveUnassigned',
+    NoMessageValues
+  > & {
+    moveConfirmTitleVars: { count: number; name: string };
+    moveConfirmSummaryVars: { count: number; name: string };
+    moveConfirmButtonVars: { count: number };
+    moveBlastCountVars: { count: number };
+    moveUndoTitleVars: { count: number; name: string };
+    moveUndoDetailVars: { from: string };
+    moveUndoDetailWithUnassignedVars: { from: string; unassigned: number; name: string };
+    moveUndoRestoredVars: { count: number };
+    moveUndoPartialVars: { restored: number; total: number };
+    moveAlreadyOnTargetVars: { count: number };
+  }
+>({
+  sectionNotify: { id: 'devices.bulk.picker.notify', defaultMessage: 'Notify & Locate' },
+  sectionKiosk: { id: 'devices.bulk.picker.kiosk', defaultMessage: 'Kiosk' },
+  sectionAppsConnectivity: { id: 'devices.bulk.picker.appsConnectivity', defaultMessage: 'Apps & Connectivity' },
+  sectionPowerSecurity: { id: 'devices.bulk.picker.powerSecurity', defaultMessage: 'Power & Security' },
+  returnKioskLabel: { id: 'devices.bulk.picker.returnKiosk', defaultMessage: 'Return to configured kiosk' },
+  returnKioskDesc: {
+    id: 'devices.bulk.picker.returnKioskDesc',
+    defaultMessage: 'Puts each device back into the kiosk its configuration defines.',
+  },
+  customKioskLabel: { id: 'devices.bulk.picker.customKiosk', defaultMessage: 'Custom kiosk' },
+  customKioskDesc: {
+    id: 'devices.bulk.picker.customKioskDesc',
+    defaultMessage: 'Locks the devices to apps you pick now, as a one-time kiosk their configurations don’t define.',
+  },
+  installAppLabel: { id: 'devices.bulk.picker.installApp', defaultMessage: 'Install app' },
+  installAppDesc: {
+    id: 'devices.bulk.picker.installAppDesc',
+    defaultMessage: 'Deploy an APK or split bundle from the Library.',
+  },
+  moveContinue: { id: 'devices.bulk.move.continue', defaultMessage: 'Review move' },
+  moveBack: { id: 'devices.bulk.move.back', defaultMessage: 'Back' },
+  movePending: { id: 'devices.bulk.move.pending', defaultMessage: 'Moving' },
+  moveConfirmTitleVars: {
+    id: 'devices.bulk.move.confirmTitle',
+    defaultMessage: 'Move {count, plural, one {# device} other {# devices}} to {name}?',
+  },
+  moveConfirmSummaryVars: {
+    id: 'devices.bulk.move.confirmSummary',
+    defaultMessage:
+      '{count, plural, one {# device switches} other {# devices switch}} to {name} at the next check-in. Policies, apps and kiosk settings from the new configuration replace the current ones.',
+  },
+  moveConfirmButtonVars: {
+    id: 'devices.bulk.move.confirmButton',
+    defaultMessage: 'Move {count, plural, one {# device} other {# devices}}',
+  },
+  moveBlastCountVars: {
+    id: 'devices.bulk.move.blastCount',
+    defaultMessage: '{count, plural, one {# device} other {# devices}}',
+  },
+  moveUndoTitleVars: {
+    id: 'devices.bulk.move.undoTitle',
+    defaultMessage: 'Moved {count, plural, one {# device} other {# devices}} to {name}',
+  },
+  moveUndoDetailVars: {
+    id: 'devices.bulk.move.undoDetail',
+    defaultMessage: 'Previously on {from}',
+  },
+  moveUndoDetailWithUnassignedVars: {
+    id: 'devices.bulk.move.undoDetailUnassigned',
+    defaultMessage:
+      'Previously on {from}. {unassigned, plural, one {# unassigned device stays} other {# unassigned devices stay}} on {name}.',
+  },
+  moveUndoRestored: { id: 'devices.bulk.move.undoRestoredPlain', defaultMessage: 'Previous configurations restored' },
+  moveUndoRestoredVars: {
+    id: 'devices.bulk.move.undoRestored',
+    defaultMessage: 'Restored {count, plural, one {# device} other {# devices}} to previous configurations.',
+  },
+  moveUndoPartialVars: {
+    id: 'devices.bulk.move.undoPartial',
+    defaultMessage: 'Restored {restored} of {total} devices before an error occurred.',
+  },
+  moveUndoFailed: { id: 'devices.bulk.move.undoFailed', defaultMessage: 'Could not undo configuration move' },
+  moveUnassigned: { id: 'devices.bulk.move.unassigned', defaultMessage: 'Unassigned' },
+  moveAlreadyOnTargetVars: {
+    id: 'devices.bulk.move.alreadyOnTarget',
+    defaultMessage: '{count, plural, one {# device is} other {# devices are}} already on this configuration.',
+  },
+});
 
 /** A Library app as an install spec (single url or split bundle parts); null when nothing is hosted. */
 function specForApp(app: Application): AppInstallSpec | null {
@@ -388,47 +530,69 @@ export function RunActionModal({
   let footer: ReactNode;
 
   if (step.kind === 'catalog') {
+    const templateItem = (key: string) => {
+      const t = BULK_TEMPLATE_BY_KEY[key];
+      if (!t) return null;
+      return (
+        <ActionPickerTile
+          key={t.key}
+          label={t.label}
+          description={t.description}
+          icon={iconForTemplate(t.key)}
+          danger={t.danger}
+          disabled={busy}
+          onClick={() => pick(t)}
+        />
+      );
+    };
+
     body = (
-      <>
-        {BULK_GROUPS.map((g) => (
-          <ActionGroup key={g.id} title={g.title}>
-            {ACTION_TEMPLATES.filter(bulkable)
-              .filter((t) => t.group === g.id)
-              .map((t) => {
-                return (
-                  <Tooltip key={t.key} content={t.description}>
-                    <Button variant={t.danger ? 'danger' : 'secondary'} disabled={busy} onClick={() => pick(t)}>
-                      {t.label}
-                    </Button>
-                  </Tooltip>
-                );
-              })}
-          </ActionGroup>
-        ))}
-        <ActionGroup title="Apps">
-          <Button disabled={busy} onClick={() => setStep({ kind: 'apps' })}>
-            Install app
-          </Button>
+      <div className="v2-bulkmodal__catalog">
+        <ActionGroup title={intl.formatMessage(bulkActionPickerMessages.sectionNotify)}>
+          {templateItem('alert')}
+          {templateItem('lockscreen-message')}
+          {templateItem('ring')}
+          {templateItem('ring-stop')}
         </ActionGroup>
-        <ActionGroup title="Kiosk">
-          <Tooltip content="Puts each device back into the kiosk its configuration defines.">
-            <Button
-              disabled={busy}
-              onClick={() => {
-                setSendErr(null);
-                setStep({ kind: 'configured' });
-              }}
-            >
-              Return to configured kiosk
-            </Button>
-          </Tooltip>
-          <Tooltip content="Locks the devices to apps you pick now, as a one-time kiosk their configurations don’t define.">
-            <Button disabled={busy} onClick={() => setStep({ kind: 'kiosk' })}>
-              Custom kiosk
-            </Button>
-          </Tooltip>
+        <ActionGroup title={intl.formatMessage(bulkActionPickerMessages.sectionKiosk)}>
+          <ActionPickerTile
+            label={intl.formatMessage(bulkActionPickerMessages.returnKioskLabel)}
+            description={intl.formatMessage(bulkActionPickerMessages.returnKioskDesc)}
+            icon={<IconEnterKiosk size={16} />}
+            disabled={busy}
+            onClick={() => {
+              setSendErr(null);
+              setStep({ kind: 'configured' });
+            }}
+          />
+          <ActionPickerTile
+            label={intl.formatMessage(bulkActionPickerMessages.customKioskLabel)}
+            description={intl.formatMessage(bulkActionPickerMessages.customKioskDesc)}
+            icon={<IconEnterKiosk size={16} />}
+            disabled={busy}
+            onClick={() => setStep({ kind: 'kiosk' })}
+          />
+          {templateItem('kiosk-exit')}
+          {templateItem('kiosk-clear-lockout')}
         </ActionGroup>
-      </>
+        <ActionGroup title={intl.formatMessage(bulkActionPickerMessages.sectionAppsConnectivity)}>
+          <ActionPickerTile
+            label={intl.formatMessage(bulkActionPickerMessages.installAppLabel)}
+            description={intl.formatMessage(bulkActionPickerMessages.installAppDesc)}
+            icon={<IconDownload size={16} />}
+            disabled={busy}
+            onClick={() => setStep({ kind: 'apps' })}
+          />
+          {templateItem('power-always')}
+          {templateItem('power-adaptive')}
+          {templateItem('location-active')}
+          {templateItem('location-passive')}
+        </ActionGroup>
+        <ActionGroup title={intl.formatMessage(bulkActionPickerMessages.sectionPowerSecurity)} danger>
+          {templateItem('lock')}
+          {templateItem('reboot')}
+        </ActionGroup>
+      </div>
     );
     footer = (
       <Button size="lg" disabled={busy} onClick={onClose}>
@@ -679,6 +843,7 @@ export function RunActionModal({
       onClose={busy ? () => undefined : onClose}
       title={title}
       description={description}
+      size={step.kind === 'catalog' ? 'lg' : undefined}
       dismissOnBackdrop={step.kind === 'catalog'}
       // A kiosk's picks and PIN stay across Back (an action's inputs don't: picking it again clears them).
       dirty={!busy && ((step.kind === 'params' && Object.values(values).some(Boolean)) || pkgs.size > 0 || password !== '')}
@@ -689,12 +854,45 @@ export function RunActionModal({
   );
 }
 
-function ActionGroup({ title, children }: { title: string; children: ReactNode }) {
+function ActionGroup({ title, danger, children }: { title: string; danger?: boolean; children: ReactNode }) {
   return (
-    <section className="v2-bulkmodal__group" aria-label={title}>
+    <section className={cx('v2-bulkmodal__group', danger && 'is-danger')} aria-label={title}>
       <Eyebrow as="h3">{title}</Eyebrow>
-      <div className="v2-bulkmodal__grid">{children}</div>
+      <div className="v2-bulkmodal__picker">{children}</div>
     </section>
+  );
+}
+
+function ActionPickerTile({
+  label,
+  description,
+  icon,
+  danger,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  description: string;
+  icon: ReactNode;
+  danger?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={cx('v2-actioncard', danger && 'is-danger')}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <span className="v2-actioncard__icon" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="v2-actioncard__body">
+        <span className="v2-actioncard__title">{label}</span>{' '}
+        <span className="v2-actioncard__desc">{description}</span>
+      </span>
+    </button>
   );
 }
 
@@ -717,6 +915,7 @@ function LibraryState({ apps, err, empty }: { apps: Application[] | null; err: s
 export function ChangeConfigurationModal({
   open = true,
   ids,
+  devices,
   configurations,
   configurationsError,
   label,
@@ -725,6 +924,8 @@ export function ChangeConfigurationModal({
 }: {
   open?: boolean;
   ids: number[];
+  /** Optional device metadata (id + prior configurationId) for blast-radius summary and UndoBar revert. */
+  devices?: ReadonlyArray<{ id: number; configurationId?: number | null }>;
   /** Every configuration, sorted by name. */
   configurations: ConfigurationSummary[];
   /** Shown instead of the choices when the configurations could not be loaded (the list is then empty). */
@@ -735,24 +936,164 @@ export function ChangeConfigurationModal({
   onDone: () => void | Promise<void>;
 }) {
   const toast = useToast();
+  const undo = useUndo();
+  const intl = useIntl();
   const [target, setTarget] = useState('');
+  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const n = ids.length;
+  const targetId = target ? Number(target) : null;
+  const targetName = targetId != null ? (configurations.find((c) => c.id === targetId)?.name ?? 'configuration') : '';
+
+  const breakdown = useMemo(() => {
+    const byPrior = new Map<number | null, number[]>();
+    let alreadyOnTarget = 0;
+    if (devices && devices.length > 0) {
+      const lookup = new Map(devices.map((d) => [d.id, d.configurationId ?? null]));
+      for (const id of ids) {
+        if (!lookup.has(id)) continue;
+        const prev = lookup.get(id) ?? null;
+        if (targetId != null && prev === targetId) {
+          alreadyOnTarget += 1;
+          continue;
+        }
+        const list = byPrior.get(prev);
+        if (list) list.push(id);
+        else byPrior.set(prev, [id]);
+      }
+    }
+    const priorGroups = Array.from(byPrior.entries())
+      .map(([cid, groupIds]) => ({
+        cid,
+        ids: groupIds,
+        name:
+          cid == null
+            ? intl.formatMessage(bulkActionPickerMessages.moveUnassigned)
+            : (configurations.find((c) => c.id === cid)?.name ?? `#${cid}`),
+      }))
+      .sort((a, b) => b.ids.length - a.ids.length || a.name.localeCompare(b.name));
+    const revertible = priorGroups.filter((g): g is { cid: number; ids: number[]; name: string } => g.cid !== null);
+    const unassignedCount = byPrior.get(null)?.length ?? 0;
+    return { priorGroups, revertible, unassignedCount, alreadyOnTarget };
+  }, [devices, ids, targetId, configurations, intl]);
 
   async function apply() {
-    if (!target) return;
+    if (targetId == null || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
-      await bulkSetConfiguration(ids, Number(target));
-      const name = configurations.find((c) => c.id === Number(target))?.name ?? 'configuration';
-      toast.push('ok', 'Configuration changed', `${plural(n)} → ${name}.`);
+      await bulkSetConfiguration(ids, targetId);
+      const { revertible, unassignedCount } = breakdown;
+      const revertCount = revertible.reduce((sum, g) => sum + g.ids.length, 0);
       onClose();
       await onDone();
+      if (revertCount > 0) {
+        const fromSummary = revertible.map((g) => (revertible.length === 1 ? g.name : `${g.name} (${g.ids.length})`)).join(', ');
+        undo.show({
+          title: intl.formatMessage(bulkActionPickerMessages.moveUndoTitleVars, { count: n, name: targetName }),
+          detail:
+            unassignedCount > 0
+              ? intl.formatMessage(bulkActionPickerMessages.moveUndoDetailWithUnassignedVars, {
+                  from: fromSummary,
+                  unassigned: unassignedCount,
+                  name: targetName,
+                })
+              : intl.formatMessage(bulkActionPickerMessages.moveUndoDetailVars, { from: fromSummary }),
+          onUndo: async () => {
+            let restoredCount = 0;
+            try {
+              for (const g of revertible) {
+                await bulkSetConfiguration(g.ids, g.cid);
+                restoredCount += g.ids.length;
+              }
+              await onDone();
+              toast.push(
+                'ok',
+                intl.formatMessage(bulkActionPickerMessages.moveUndoRestored),
+                intl.formatMessage(bulkActionPickerMessages.moveUndoRestoredVars, { count: revertCount }),
+              );
+            } catch (err) {
+              if (restoredCount > 0) {
+                await onDone();
+                const detail = apiErrorText(err);
+                const partial = intl.formatMessage(bulkActionPickerMessages.moveUndoPartialVars, {
+                  restored: restoredCount,
+                  total: revertCount,
+                });
+                toast.push(
+                  'err',
+                  intl.formatMessage(bulkActionPickerMessages.moveUndoFailed),
+                  detail ? `${partial} ${detail}` : partial,
+                );
+              } else {
+                const detail = bulkErrorText(err, 'configuration');
+                toast.push('err', intl.formatMessage(bulkActionPickerMessages.moveUndoFailed), detail);
+              }
+            }
+          },
+        });
+      } else {
+        toast.push('ok', 'Configuration changed', `${plural(n)} → ${targetName}.`);
+      }
     } catch (e) {
       toast.push('err', 'Change failed', bulkErrorText(e, 'configuration') || 'The server didn’t accept the change.');
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
+  }
+
+  const needsBlastConfirm = n > 1;
+
+  if (confirming && needsBlastConfirm && targetId != null) {
+    return (
+      <Modal
+        open={open}
+        size="sm"
+        role="alertdialog"
+        onClose={busy ? () => undefined : onClose}
+        title={intl.formatMessage(bulkActionPickerMessages.moveConfirmTitleVars, { count: n, name: targetName })}
+        footer={
+          <>
+            <Button size="lg" disabled={busy} onClick={() => setConfirming(false)}>
+              {intl.formatMessage(bulkActionPickerMessages.moveBack)}
+            </Button>
+            <Button
+              size="lg"
+              variant="primary"
+              pending={busy}
+              pendingLabel={intl.formatMessage(bulkActionPickerMessages.movePending)}
+              onClick={() => {
+                void apply();
+              }}
+            >
+              {intl.formatMessage(bulkActionPickerMessages.moveConfirmButtonVars, { count: n })}
+            </Button>
+          </>
+        }
+      >
+        <Callout tone="warn" icon={<IconWarning size={16} />}>
+          {intl.formatMessage(bulkActionPickerMessages.moveConfirmSummaryVars, { count: n, name: targetName })}
+        </Callout>
+        {breakdown.priorGroups.length > 0 ? (
+          <ul className="v2-bulkmodal__blast">
+            {breakdown.priorGroups.map((g) => (
+              <li key={String(g.cid ?? 'none')}>
+                <strong>{g.name}</strong> ·{' '}
+                {intl.formatMessage(bulkActionPickerMessages.moveBlastCountVars, { count: g.ids.length })} →{' '}
+                <strong>{targetName}</strong>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {breakdown.alreadyOnTarget > 0 ? (
+          <p className="v2-bulkmodal__note">
+            {intl.formatMessage(bulkActionPickerMessages.moveAlreadyOnTargetVars, { count: breakdown.alreadyOnTarget })}
+          </p>
+        ) : null}
+      </Modal>
+    );
   }
 
   return (
@@ -775,12 +1116,13 @@ export function ChangeConfigurationModal({
               <FormattedMessage id="devices.bulk.blocked.configuration" defaultMessage="Pick a configuration." />
             }
             pending={busy}
-            pendingLabel="Moving"
+            pendingLabel={intl.formatMessage(bulkActionPickerMessages.movePending)}
             onClick={() => {
-              void apply();
+              if (needsBlastConfirm) setConfirming(true);
+              else void apply();
             }}
           >
-            Move
+            {needsBlastConfirm ? intl.formatMessage(bulkActionPickerMessages.moveContinue) : 'Move'}
           </Button>
         </>
       }
@@ -791,7 +1133,14 @@ export function ChangeConfigurationModal({
         </Callout>
       ) : null}
       <Field label="Configuration">
-        <Select value={target} disabled={!!configurationsError} onChange={(e) => setTarget(e.target.value)}>
+        <Select
+          value={target}
+          disabled={!!configurationsError}
+          onChange={(e) => {
+            setTarget(e.target.value);
+            setConfirming(false);
+          }}
+        >
           <option value="">Select a configuration</option>
           {configurations.map((c) => (
             <option key={c.id} value={String(c.id)}>

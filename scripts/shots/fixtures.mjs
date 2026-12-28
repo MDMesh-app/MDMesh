@@ -26,20 +26,20 @@ export function buildFixtures(now = Date.now()) {
   ];
 
   const devices = [
-    d(101, 'WH-SCAN-07', 4, 'Warehouse scanner', 'green', now - 2 * min, '13', false, ['Warehouse']),
-    d(102, 'KIOSK-FRONT', 5, 'Front-desk kiosk', 'green', now - 40 * 1000, '14', true, ['Retail']),
-    d(103, 'FIELD-1242', 6, 'Field tablet — North', 'yellow', now - 22 * min, '12', false, ['Field']),
-    d(104, 'KIOSK-CAFE', 5, 'Café menu board', 'green', now - 5 * min, '13', true, ['Retail']),
-    d(105, 'WH-SCAN-09', 4, 'Warehouse scanner', 'green', now - 3 * min, '13', false, ['Warehouse']),
-    d(106, 'FIELD-1247', 6, 'Field tablet — South', 'red', now - 3 * hour, '11', false, ['Field']),
-    d(107, 'LOBBY-PAD', 5, 'Lobby check-in', 'green', now - 90 * 1000, '14', true, ['Retail']),
-    d(108, 'WH-SCAN-11', 4, 'Warehouse scanner', 'grey', now - 6 * day, '12', false, ['Warehouse']),
+    d(101, 'WH-SCAN-07', 4, 'Warehouse scanner', 'green', now - 2 * min, '13', false, ['Warehouse'], '0.1.15'),
+    d(102, 'KIOSK-FRONT', 5, 'Front-desk kiosk', 'green', now - 40 * 1000, '14', true, ['Retail'], '0.1.15'),
+    d(103, 'FIELD-1242', 6, 'Field tablet — North', 'yellow', now - 22 * min, '12', false, ['Field'], '0.1.14'),
+    d(104, 'KIOSK-CAFE', 5, 'Café menu board', 'green', now - 5 * min, '13', true, ['Retail'], '0.1.15'),
+    d(105, 'WH-SCAN-09', 4, 'Warehouse scanner', 'green', now - 3 * min, '13', false, ['Warehouse'], '0.1.14'),
+    d(106, 'FIELD-1247', 6, 'Field tablet — South', 'red', now - 3 * hour, '11', false, ['Field'], '0.1.12'),
+    d(107, 'LOBBY-PAD', 5, 'Lobby check-in', 'green', now - 90 * 1000, '14', true, ['Retail'], '0.1.15'),
+    d(108, 'WH-SCAN-11', 4, 'Warehouse scanner', 'grey', now - 6 * day, '12', false, ['Warehouse'], '0.1.11'),
   ];
 
-  function d(id, number, configurationId, description, statusCode, lastUpdate, androidVersion, kioskMode, groupNames) {
+  function d(id, number, configurationId, description, statusCode, lastUpdate, androidVersion, kioskMode, groupNames, agentVersion) {
     return {
       id, number, configurationId, description, statusCode, lastUpdate, androidVersion, kioskMode,
-      enrollTime: now - 40 * day, mdmMode: true, launcherVersion: '0.1.15',
+      enrollTime: now - 40 * day, mdmMode: true, launcherVersion: '0.1.15', agentVersion,
       groups: groupNames.map((n, i) => ({ id: i + 1, name: n })),
     };
   }
@@ -60,7 +60,7 @@ export function buildFixtures(now = Date.now()) {
   const state = {
     battery: 84, charging: true, locked: false, kioskActive: false,
     androidRelease: '13', lastBootAt: now - 3 * hour, updatedAt: now - 30 * 1000,
-    agentVersion: '0.1.15', powerMode: 'adaptive',
+    agentVersion: '0.1.15', powerMode: 'adaptive', wsConnected: true,
   };
 
   const telemetry = {
@@ -207,6 +207,10 @@ export function buildDeviceDetailFixtures(base, now = Date.now()) {
       ...base.telemetry.dynamic,
       networkType: 'wifi', wifiSsid: 'WH-North', wifiBssid: '3c:84:6a:12:9e:41', ipAddress: '10.20.4.51',
       wifiRssi: -58, wifiLinkSpeedMbps: 144, roaming: false,
+      wifiRandomizedMac: 'da:a1:19:4e:88:b2', wifiMacRandomization: 'persistent',
+      wifiFrequencyMhz: 5180, wifiStandard: '11ax', wifiSecurityType: 'wpa3Sae',
+      ipv6Address: '2001:db8:85a3::8a2e:370:7334', gateway: '10.20.4.1',
+      dnsServers: ['10.20.0.53', '1.1.1.1'], vpnActive: true, cellularNetworkType: '5G NR',
       batteryPct: 84, batteryHealth: 'good', batteryTempC: 29.5, batteryVoltageMv: 4182, chargingSource: 'usb',
       freeStorageBytes: 13_800_000_000, freeRamBytes: 1_600_000_000,
       screenOn: true, locked: false, kioskActive: false, foregroundApp: 'com.acme.fieldops',
@@ -217,7 +221,15 @@ export function buildDeviceDetailFixtures(base, now = Date.now()) {
       storageEncrypted: true, deviceSecure: true, adbEnabled: false, devOptionsEnabled: false,
       unknownSourcesAllowed: false, patchAgeDays: 75,
     },
-    identity: { ...base.telemetry.identity, imei: ['359021084472016'], imsi: [], iccid: [], phoneNumber: [] },
+    identity: {
+      ...base.telemetry.identity,
+      imei: ['359021084472016'], imsi: [], iccid: [], phoneNumber: [],
+      wifiMac: '48:2c:a0:7f:19:e4',
+      simSubscriptions: [
+        { slotIndex: 0, carrierName: 'T-Mobile US', iccid: '8901260882314567890', embedded: false },
+        { slotIndex: 1, carrierName: 'AT&T Mobility', iccid: '8901410321111851072', embedded: true },
+      ],
+    },
   };
   const configStatus = {
     configurationId: 4, currentRevision: '8b04d7aa5c1e9f3b2d7a6c4e1f0b9a8d7c6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a',
@@ -236,6 +248,7 @@ export function buildDeviceDetailFixtures(base, now = Date.now()) {
     },
   };
   const commands = [
+    { id: 414, type: 'device.ring', status: 'pending', createdAt: now - 2 * min, expiresAt: now + 58 * min },
     { id: 412, type: 'config.apply', status: 'failed', createdAt: now - 4 * min, completedAt: now - 3 * min, detail: configStatus.lastCommand.detail },
     { id: 411, type: 'device.ring', status: 'done', createdAt: now - 5 * min, deliveredAt: now - 4 * min, completedAt: now - 3 * min },
     { id: 405, type: 'app.install', status: 'done', subject: 'com.acme.fieldops', createdAt: now - 2 * hour - 5 * min, completedAt: now - 2 * hour },
@@ -244,7 +257,7 @@ export function buildDeviceDetailFixtures(base, now = Date.now()) {
     { id: 381, type: 'device.lockscreenMessage', status: 'done', createdAt: now - 4 * day, completedAt: now - 4 * day },
   ];
   const configuration = { id: 4, name: 'Default', requestUpdates: 'WIFI', kioskMode: false, applications: [] };
-  return { telemetry, configStatus, commands, configuration };
+  return { now, telemetry, configStatus, commands, configuration };
 }
 
 /** REST answers for the v2 device-detail page, or undefined to fall through to the shared fixtures. */
@@ -254,6 +267,15 @@ export function deviceDetailRest(method, p, dd) {
   if (method === 'GET' && /\/agent\/v1\/devices\/[^/]+\/commands/.test(p)) return dd.commands;
   if (method === 'GET' && /\/private\/configurations\/4$/.test(p)) return dd.configuration; // device 101's configuration
   if (method === 'POST' && /\/devices\/[^/]+\/syncApps$/.test(p)) return { queued: 2 };
+  {
+    const m = p.match(/\/agent\/v1\/devices\/[^/]+\/commands\/(\d+)\/cancel$/);
+    if (method === 'POST' && m) {
+      const id = Number(m[1]);
+      const existing = dd.commands.find((c) => c.id === id);
+      const { expiresAt: _expiresAt, ...base } = existing ?? { id, type: 'device.ring', createdAt: dd.now - 120_000 };
+      return { ...base, status: 'failed', detail: 'Cancelled by operator', completedAt: dd.now };
+    }
+  }
   if (method === 'POST' && /\/agent\/v1\/devices\/[^/]+\/commands$/.test(p)) return { id: 413, status: 'pending' };
   return undefined;
 }
@@ -267,6 +289,7 @@ export function configurationsFixtures(fx) {
     type: 0, pushOptions: 'mqttWorker', appPermissions: 'GRANTALL', downloadUpdates: 'UNLIMITED',
     desktopHeader: 'NO_HEADER', defaultFilePath: '/', systemUpdateType: 0, useDefaultDesignSettings: true,
     kioskMode: false, password: '', defaultKioskPin: false, iconSize: 'SMALL', requestUpdates: 'DONOTTRACK',
+    autoUpdate: false,
     wifi: null, wifiRadio: null, bluetooth: null, camera: null, modifyAccounts: null, usbStorage: null, disableScreenshots: null,
     disableFactoryReset: null, disableSafeBoot: null, mainAppId: null, baseUrl: 'https://mdm.acme.example',
   };
@@ -286,7 +309,7 @@ export function configurationsFixtures(fx) {
       disableFactoryReset: true, disableSafeBoot: true,
       wifiSSID: 'acme-setup', wifiPassword: 'setup-2026', wifiSecurityType: 'WPA',
     },
-    6: { description: 'Field tablets on the road. GPS location reporting, screenshots blocked.', requestUpdates: 'GPS', disableScreenshots: true },
+    6: { description: 'Field tablets on the road. GPS location reporting, screenshots blocked.', requestUpdates: 'GPS', disableScreenshots: true, autoUpdate: true },
   };
   const configs = fx.configList.map((c) => ({ ...base, ...c, qrCodeKey: fx.configurations[c.id]?.qrCodeKey, ...full[c.id] }));
   // configId → { appId: [action, showIcon, usedVersionId] }
@@ -394,6 +417,11 @@ export function buildAppsFixtures(base) {
     id: a.latestVersion, applicationId: a.id, version: a.version, versionCode: a.versionCode, url: a.url,
     apkHash: a.hasApkHash ? 'ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0=' : undefined, parts: a.parts,
   }]]));
+  versions[2].push({
+    id: 21, applicationId: 2, version: '4.1.0', versionCode: 410,
+    url: `${host}/files/com.acme.fieldops-4.1.0.apk`,
+    apkHash: 'ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0=', parts: undefined,
+  });
   const fd = (name, pkg, summary, versionName, versionCode, sha = true) => ({
     packageName: pkg, name, summary, iconUrl: null, versionName, versionCode, apkUrl: fdroid(pkg, versionCode),
     sha256: sha ? `${(versionCode % 97).toString(16).padStart(2, '0')}${'c3'.repeat(31)}` : null, size: 8_400_000,
@@ -423,8 +451,10 @@ export function appsRest(method, p, ax) {
   if (method === 'GET' && (p.endsWith('/applications/search') || /\/applications\/search\//.test(p))) return ax.applications;
   if (method === 'GET' && (m = p.match(/\/applications\/configurations\/(\d+)$/))) return ax.links[m[1]] ?? [];
   if (method === 'GET' && (m = p.match(/\/applications\/(\d+)\/versions$/))) return ax.versions[m[1]] ?? [];
+  if (method === 'GET' && (m = p.match(/\/applications\/(\d+)$/))) return ax.applications.find((a) => a.id === Number(m[1])) ?? null;
   if (method === 'GET' && p.endsWith('/fdroid/search')) return ax.fdroidApps;
   if (method === 'PUT' && p.endsWith('/applications/android')) return { id: 900, name: 'Saved app', pkg: 'saved.app' };
+  if (method === 'PUT' && p.endsWith('/applications/versions')) return { id: 901, applicationId: 2, version: '4.3.0', versionCode: 430 };
   return undefined;
 }
 // --- end v2 apps fixtures ---

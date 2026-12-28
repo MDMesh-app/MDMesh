@@ -46,7 +46,9 @@ const selectedIs = async (page, n) =>
 // Type / Configuration / Android / Sort and "Only duplicates" live in the Filter popover.
 const filtersOf = (page) => page.getByRole('dialog', { name: 'Filters' });
 async function openFilters(page) {
-  if (!(await filtersOf(page).isVisible())) await page.getByRole('button', { name: /^Filter/ }).click();
+  if (!(await filtersOf(page).isVisible())) {
+    await page.locator('.v2-devices-toolbar').getByRole('button', { name: /^Filter/ }).click();
+  }
   await filtersOf(page).waitFor();
   return filtersOf(page);
 }
@@ -64,8 +66,10 @@ async function escapeDialog(page) {
     await page.locator(DIALOG).first().waitFor({ state: 'detached', timeout: 1500 }).catch(() => {});
   }
 }
-async function filterBy(page, label, value) {
-  await pickOption(await openFilters(page), label, { value });
+async function filterBy(page, fieldLabel, optionLabel) {
+  const fp = await openFilters(page);
+  await fp.getByRole('button', { name: new RegExp(`^${fieldLabel}`) }).click();
+  await fp.getByRole('listbox', { name: fieldLabel }).getByRole('button', { name: optionLabel, exact: true }).click();
   await page.waitForTimeout(200);
 }
 
@@ -78,7 +82,7 @@ async function filterBy(page, label, value) {
   const rows = () => page.locator('table[aria-label="Devices"] tbody tr').count();
   ok('table renders 8 rows', (await rows()) === 8);
   const sub = await page.locator('.v2-pagehead__sub').innerText();
-  ok('subtitle counts', /3 of 8 online now, 2 need attention, 3 offline\./.test(sub), sub);
+  ok('subtitle counts', /4 of 8 online now, 2 need attention, 2 offline\./.test(sub), sub);
   ok('attention strip chips', (await page.getByRole('button', { name: '1 configuration failed' }).count()) === 1 && (await page.getByRole('button', { name: '1 agent too old' }).count()) === 1);
 
   // status filter
@@ -87,28 +91,29 @@ async function filterBy(page, label, value) {
   const attnText = await page.locator('table[aria-label="Devices"] tbody').innerText();
   ok('attention reasons in the shared wording', attnText.includes('Configuration failed to apply') && attnText.includes('Agent too old for configuration sync'), attnText.replace(/\s+/g, ' ').slice(0, 200));
   await page.getByRole('radio', { name: /Offline/ }).click(); await page.waitForTimeout(150);
-  ok('Offline filter → 3', (await rows()) === 3);
+  ok('Offline filter → 2', (await rows()) === 2);
   await page.getByRole('radio', { name: /Online/ }).click(); await page.waitForTimeout(150);
-  ok('Online filter → 3', (await rows()) === 3);
+  ok('Online filter → 4', (await rows()) === 4);
   await page.getByRole('radio', { name: /^All/ }).click(); await page.waitForTimeout(150);
   await page.getByRole('button', { name: '1 configuration failed' }).click();
   ok('chip filter → 1 (KIOSK-CAFE)', (await rows()) === 1 && (await page.locator('tbody').innerText()).includes('KIOSK-CAFE'));
   await page.getByRole('button', { name: '1 configuration failed' }).click();
   await page.getByRole('radio', { name: /^All/ }).click(); await page.waitForTimeout(150);
 
-  // selects (in the Filter popover)
-  await filterBy(page, 'Configuration', '5');
+  // 2-step + Filter popover & visible removable chip strip
+  await filterBy(page, 'Configuration', 'Retail Kiosk');
   ok('config filter by id + URL', (await rows()) === 3 && page.url().includes('config=5'), `${await rows()} ${page.url()}`);
-  await filterBy(page, 'Configuration', 'all');
+  ok('active filter chip rendered', (await page.getByRole('region', { name: 'Active filters' }).innerText()).includes('Retail Kiosk'));
+  await filterBy(page, 'Configuration', 'All configurations');
   ok('config filter cleared from URL', !page.url().includes('config='));
   await filterBy(page, 'Android', '14');
   ok('android filter', (await rows()) === 2);
-  await filterBy(page, 'Android', 'all');
-  await filterBy(page, 'Type', 'kiosk');
+  await filterBy(page, 'Android', 'All versions');
+  await filterBy(page, 'Type', 'Kiosk');
   ok('type filter (kiosk from kioskMode)', (await rows()) === 3);
-  await filterBy(page, 'Type', 'all');
-  const fp = filtersOf(page);
-  ok('toolbar selects are named by their label alone', (await fp.getByRole('combobox', { name: 'Type', exact: true }).count()) === 1 && (await fp.getByRole('combobox', { name: 'Android', exact: true }).count()) === 1);
+  await filterBy(page, 'Type', 'All types');
+  const fp = await openFilters(page);
+  ok('filter popover shows fields and Sort picker', (await fp.getByRole('button', { name: /^Type/ }).count()) === 1 && (await fp.getByRole('combobox', { name: 'Sort', exact: true }).count()) === 1);
   await closeFilters(page);
 
   // search: instant client filter, then server
@@ -124,16 +129,20 @@ async function filterBy(page, label, value) {
   ok('clear search restores', (await rows()) === 8);
 
   // sort
-  const seenTh = page.locator('th', { hasText: 'Last seen' });
-  ok('default sort Last seen desc', (await seenTh.getAttribute('aria-sort')) === 'descending');
+  const statusTh = page.locator('th', { hasText: 'Status' });
+  ok('default sort Status (needs attention first)', (await statusTh.getAttribute('aria-sort')) === 'ascending');
   await page.getByRole('button', { name: 'Device', exact: true }).click();
   const firstName = await page.locator('tbody tr').first().locator('.v2-devid__name').innerText();
   ok('sort by name asc', firstName === 'Café menu board', firstName);
   await page.getByRole('button', { name: /Last seen/ }).click();
 
-  // row click → detail
+  // row click → inspector drawer; device name link → detail
   await page.locator('tbody tr').first().locator('td').nth(4).click();
-  ok('row click opens /devices/:number', /\/devices\/KIOSK-FRONT$/.test(page.url()), page.url());
+  await page.waitForSelector('.v2-inspector');
+  ok('row click opens inspector for KIOSK-FRONT', (await page.locator('.v2-inspector').innerText()).includes('KIOSK-FRONT'));
+  await page.locator('.v2-inspector').getByRole('button', { name: 'Close inspector' }).click();
+  await page.locator('tbody tr').first().locator('a').first().click();
+  ok('device link opens /devices/:number', /\/devices\/KIOSK-FRONT$/.test(page.url()), page.url());
   await page.goBack();
   await page.waitForSelector('table[aria-label="Devices"] tbody tr');
 
@@ -143,6 +152,7 @@ async function filterBy(page, label, value) {
   ok('row Sync → POST sync', !!last(calls, /\/devices\/KIOSK-FRONT\/sync$/));
   await page.getByRole('button', { name: 'More actions for KIOSK-FRONT' }).click();
   await page.getByRole('menuitem', { name: 'Lock', exact: true }).click();
+  await page.getByRole('alertdialog', { name: 'Lock device?' }).getByRole('button', { name: 'Lock', exact: true }).click();
   await page.waitForTimeout(300);
   const lock = last(calls, /\/devices\/KIOSK-FRONT\/commands$/);
   ok('menu Lock → device.lock', !!lock && lock.body.includes('device.lock'));
@@ -206,9 +216,9 @@ async function filterBy(page, label, value) {
   await page.getByRole('button', { name: 'Run action' }).click();
   const customBtn = page.getByRole('button', { name: 'Custom kiosk' });
   const returnBtn = page.getByRole('button', { name: 'Return to configured kiosk' });
-  // One primary per dialog now: the catalogue's buttons are all secondary (the footer has none either).
-  ok('kiosk group: Return to configured kiosk is secondary, not red', /v2-btn--secondary/.test((await returnBtn.getAttribute('class')) ?? ''), await returnBtn.getAttribute('class'));
-  ok('kiosk group: Custom kiosk is secondary, not red', /v2-btn--secondary/.test((await customBtn.getAttribute('class')) ?? ''), await customBtn.getAttribute('class'));
+  // Grouped icon-led command cards: kiosk commands are standard cards, not danger cards.
+  ok('kiosk group: Return to configured kiosk is neutral card, not danger', /v2-actioncard/.test((await returnBtn.getAttribute('class')) ?? '') && !/is-danger/.test((await returnBtn.getAttribute('class')) ?? ''), await returnBtn.getAttribute('class'));
+  ok('kiosk group: Custom kiosk is neutral card, not danger', /v2-actioncard/.test((await customBtn.getAttribute('class')) ?? '') && !/is-danger/.test((await customBtn.getAttribute('class')) ?? ''), await customBtn.getAttribute('class'));
   await customBtn.click();
   ok('custom kiosk: one-time, not the configurations’', (await page.getByRole('dialog', { name: 'Custom kiosk on 8 devices' }).textContent()).includes('A one-time kiosk with apps you pick now. The devices’ configurations don’t define it.'));
   const enter = page.getByRole('button', { name: 'Enter kiosk on 8 devices' });
@@ -244,7 +254,7 @@ async function filterBy(page, label, value) {
   ok('return: one kiosk.enter, for the kiosk configuration’s devices only', ret.length === 1 && JSON.parse(ret[0].body).deviceIds.slice().sort().join() === '102,104,107', ret.map((c) => c.body).join(' | '));
   const rp = ret[0] && JSON.parse(ret[0].body).command.payload;
   ok('return: the server builds each device’s kiosk', rp === '{"configured":true}', rp);
-  ok('return: toast', (await page.getByText('Return to configured kiosk queued').count()) > 0);
+  ok('return: toast', (await page.locator('.toast').filter({ hasText: /Return to configured kiosk/ }).count()) > 0);
   ok('return: selection cleared', (await page.locator(BAR).count()) === 0);
 
   // A selection with no kiosk configuration: nothing to return, the button stays disabled.
@@ -272,16 +282,18 @@ async function filterBy(page, label, value) {
     await page.locator(DIALOG).first().waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});
   }
 
-  // change configuration
+  // change configuration (blast-radius confirmation + UndoBar)
   await page.getByRole('button', { name: 'Change configuration' }).click();
-  const move = page.getByRole('button', { name: 'Move' });
-  ok('Move disabled until chosen', await move.isDisabled());
+  const review = page.getByRole('button', { name: 'Review move' });
+  ok('Review move disabled until chosen', await review.isDisabled());
   await pickOption(page.getByRole('dialog', { name: 'Change configuration' }), 'Configuration', { value: '6' });
-  await move.click();
+  await review.click();
+  await page.getByRole('button', { name: 'Move 8 devices' }).click();
   await page.waitForTimeout(400);
   const put = last(calls, /^\/private\/devices$/);
   ok('PUT devices {ids, configurationId}', put && put.m === 'PUT' && JSON.parse(put.body).configurationId === 6 && JSON.parse(put.body).ids.length === 8);
   ok('selection cleared after move', (await page.locator(BAR).count()) === 0);
+  ok('UndoBar shown after bulk move', (await page.getByRole('button', { name: 'Undo' }).count()) === 1);
 
   // bulk delete
   await page.getByLabel('Select WH-SCAN-11').check();
@@ -306,9 +318,13 @@ async function filterBy(page, label, value) {
   await page.getByRole('radio', { name: 'Cards' }).click();
   await page.waitForTimeout(300);
   ok('cards view + URL', page.url().includes('view=cards') && (await page.locator('.v2-devices-card').count()) === 8, `${await page.locator('.v2-devices-card').count()} ${page.url()}`);
-  ok('view remembered', (await page.evaluate(() => localStorage.getItem('mdmesh-v2-devices-view'))) === 'cards');
+  ok('view remembered', (await page.evaluate((id) => localStorage.getItem(`mdmesh-view:v1:${id}:devices`), fx.user.id))?.includes('"view":"cards"'));
   await page.locator('.v2-devices-card', { hasText: 'KIOSK-CAFE' }).locator('.v2-devices-card__facts').click();
-  ok('card click opens detail', /\/devices\/KIOSK-CAFE$/.test(page.url()));
+  await page.waitForSelector('.v2-inspector');
+  ok('card click opens inspector', (await page.locator('.v2-inspector').innerText()).includes('KIOSK-CAFE'));
+  await page.locator('.v2-inspector').getByRole('button', { name: 'Close inspector' }).click();
+  await page.locator('.v2-devices-card', { hasText: 'KIOSK-CAFE' }).locator('a').first().click();
+  ok('card link opens detail', /\/devices\/KIOSK-CAFE$/.test(page.url()));
   ok('no console errors (fleet 8)', errors.length === 0, errors.join(' | '));
   await context.close();
 }
@@ -330,7 +346,8 @@ async function filterBy(page, label, value) {
   };
   const offline = await offlineRows();
   const online = (await page.locator('table[aria-label="Devices"] tbody tr .v2-devid__num').allInnerTexts()).find((n) => !offline.includes(n));
-  ok('fixture: 3 offline rows', offline.length === 3, offline.join());
+  const offCount = offline.length;
+  ok('fixture: offline rows present', offCount >= 2, offline.join());
 
   // A selected row the filter hides is dropped, not kept out of sight.
   await page.getByLabel(`Select ${online}`).check();
@@ -341,21 +358,21 @@ async function filterBy(page, label, value) {
   await page.waitForTimeout(200);
   ok('…and it stays cleared when the filter is lifted', (await bar()) === 0);
 
-  // One visible + one hidden selected: the bar counts the visible one and still offers "Select all 3".
+  // One visible + one hidden selected: the bar counts the visible one and still offers "Select all N".
   await page.getByLabel(`Select ${online}`).check();
   await page.getByLabel(`Select ${offline[0]}`).check();
   ok('2 selected under All', await selectedIs(page, 2));
   await page.getByRole('radio', { name: /Offline/ }).click();
   await page.waitForTimeout(200);
-  ok('Offline filter: 1 selected, "Select all 3" offered', (await selectedIs(page, 1)) && (await page.getByRole('button', { name: 'Select all 3' }).count()) === 1);
+  ok(`Offline filter: 1 selected, "Select all ${offCount}" offered`, (await selectedIs(page, 1)) && (await page.getByRole('button', { name: `Select all ${offCount}` }).count()) === 1);
   await page.getByRole('button', { name: 'Run action' }).click();
   ok('bulk dialog acts on the visible selection only', (await page.getByRole('dialog', { name: 'Run action on 1 device' }).count()) === 1);
   await escapeDialog(page);
-  await page.getByRole('button', { name: 'Select all 3' }).click();
-  ok('Select all 3 → 3 selected, offer gone', (await selectedIs(page, 3)) && (await page.getByRole('button', { name: /^Select all \d/ }).count()) === 0);
+  await page.getByRole('button', { name: `Select all ${offCount}` }).click();
+  ok(`Select all ${offCount} → ${offCount} selected, offer gone`, (await selectedIs(page, offCount)) && (await page.getByRole('button', { name: /^Select all \d/ }).count()) === 0);
   await page.getByRole('radio', { name: /^All/ }).click();
   await page.waitForTimeout(200);
-  ok('back to All keeps the 3', (await selectedIs(page, 3)) && (await page.getByRole('button', { name: 'Select all 8' }).count()) === 1);
+  ok(`back to All keeps the ${offCount}`, (await selectedIs(page, offCount)) && (await page.getByRole('button', { name: 'Select all 8' }).count()) === 1);
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
 
   // A search reload drops rows it no longer returns (bulk kiosk then never meets an id it can't place in a configuration).
@@ -467,7 +484,7 @@ for (const width of [1440, 390]) {
   await page.waitForSelector('table[aria-label="Devices"] tbody tr');
   const rows = () => page.locator('table[aria-label="Devices"] tbody tr').count();
   ok('?config=none → unassigned only', (await rows()) === 5);
-  await filterBy(page, 'Configuration', 'all');
+  await filterBy(page, 'Configuration', 'All configurations');
   await closeFilters(page);
   const pc = await page.locator('.v2-pager__count').innerText();
   ok('page size 10', (await rows()) === 10 && pc.includes('1–10 of 25'), `${await rows()} ${JSON.stringify(pc)}`);
@@ -475,7 +492,7 @@ for (const width of [1440, 390]) {
   ok('next page', (await page.locator('.v2-pager__count').innerText()).includes('11–20'));
   await pickOption(page, 'Rows per page', { value: '50' });
   ok('rows per page 50', (await rows()) === 25);
-  await (await openFilters(page)).getByRole('checkbox', { name: /Only duplicates/ }).check();
+  await filterBy(page, 'Duplicates', 'Only duplicates');
   await closeFilters(page);
   ok('duplicates toggle', (await rows()) === 2 && (await page.getByText('2× hardware ID').count()) === 2);
   await page.goto(`${base}/devices?view=cards`);

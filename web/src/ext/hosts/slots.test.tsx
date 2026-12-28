@@ -82,47 +82,42 @@ const main = () => within(screen.getByRole('main'));
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
 
 describe('settings.section', () => {
-  const nav = () => within(screen.getByRole('navigation', { name: 'Settings sections' }));
-  const navLinks = () => nav().getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')]);
   const sectionIds = () => Array.from(document.querySelectorAll('.v2-card[id]')).map((c) => c.id);
 
-  it('shows core’s sections and nav as before without extensions', async () => {
+  it('shows core’s sections in a clean single-column stack without a left rail', async () => {
     open('/settings', { registry: registryOf() });
     await main().findByRole('heading', { name: 'Appearance' });
     await settled();
-    expect(navLinks()).toEqual([
-      ['Account', '#account'], ['Users & roles', '#users'], ['Server', '#server'], ['Updates', '#updates'],
-      ['Agent rollout', '#agent-rollout'], ['Enrollment', '#enrollment'], ['Appearance', '#appearance'],
-    ]);
+    expect(screen.queryByRole('navigation', { name: 'Settings sections' })).toBeNull();
     expect(sectionIds()).toEqual(['account', 'users', 'server', 'updates', 'agent-rollout', 'enrollment', 'appearance']);
     expect(document.getElementById('account')?.getAttribute('aria-labelledby')).toBe('account-title');
   });
 
-  it('places an extension’s section and nav entry among core’s, under its own anchor', async () => {
+  it('places an extension’s section among core’s, under its own anchor', async () => {
     open('/settings');
     const card = await main().findByRole('heading', { name: 'Demo settings' });
-    expect(navLinks()[4]).toEqual(['Demo', '#x-demo-demo']);
     expect(sectionIds().indexOf('x-demo-demo')).toBe(4);
     expect(card.id).toBe('x-demo-demo-title');
     expect(main().getByText('Anchored at #x-demo-demo')).toBeTruthy();
   });
 
-  it('drops a core section with its nav entry when it leaves the registry', async () => {
+  it('drops a core section when it leaves the registry', async () => {
     open('/settings', { registry: coreWithout('settings.section:enrollment') });
     await main().findByRole('heading', { name: 'Appearance' });
     await settled();
     expect(sectionIds()).not.toContain('enrollment');
-    expect(navLinks().map(([label]) => label)).not.toContain('Enrollment');
+    expect(main().queryByRole('heading', { name: 'Enrollment' })).toBeNull();
   });
 
-  it('hides a section the role may not use, with its nav entry', async () => {
+  it('hides a section the role may not use', async () => {
     const gated = ext('gated', [
       { slot: 'settings.section', id: 'audit', order: 50, title: 'Audit', requires: { permission: 'settings' }, component: throwing('never') },
     ]);
     open('/settings', { registry: registryOf(gated), user: ROLES.user });
     await main().findByRole('heading', { name: 'Appearance' });
     await settled();
-    expect(navLinks().map(([label]) => label)).not.toContain('Audit');
+    expect(sectionIds()).not.toContain('x-gated-audit');
+    expect(main().queryByRole('heading', { name: 'Audit' })).toBeNull();
   });
 
   it('shows a section that crashes as a callout in its own card, keeping its anchor and heading', async () => {
@@ -297,7 +292,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
   const bulkButtons = () =>
     within(screen.getByRole('region', { name: 'Selection' }))
       .getAllByRole('button')
-      .map((b) => b.textContent)
+      .map((b) => b.querySelector('.v2-btn__swap > span:not(.is-off)')?.textContent ?? b.textContent)
       .filter((t) => !/^(Select all|Clear)/.test(t ?? ''));
   const openMenu = async (number: string) => {
     fireEvent.click(main().getByRole('button', { name: `More actions for ${number}` }));
@@ -310,7 +305,13 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     await settled();
     expect(headers()).toEqual(['', 'Device', 'Status ↑', 'Configuration', 'Android', 'Agent', 'Last seen', 'Actions']);
     const menu = await openMenu('WH-1');
-    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock', 'Ring', 'Change configuration', 'Delete']);
+    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
+      'Lock',
+      'Ring',
+      'Stop ringing',
+      'Change configuration',
+      'Delete',
+    ]);
     expect(menu.getAllByRole('separator')).toHaveLength(1);
     fireEvent.keyDown(menu.getAllByRole('menuitem')[0], { key: 'Escape' });
     fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
@@ -383,7 +384,13 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     expect(headers()).toContain('Error');
     expect(firstColumn('Error')).toEqual(['ok', 'ok']);
     const menu = await openMenu('WH-1');
-    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock', 'Ring', 'Change configuration', 'Delete']);
+    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
+      'Lock',
+      'Ring',
+      'Stop ringing',
+      'Change configuration',
+      'Delete',
+    ]);
   });
 
   it('hands actions helpers they cannot change, so core’s Ring still sends its own command', async () => {
@@ -463,7 +470,14 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     await main().findByRole('link', { name: /Front desk/ });
     await settled();
     const menu = await openMenu('WH-1');
-    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Lock', 'Ring', 'Error', 'Change configuration', 'Delete']);
+    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
+      'Lock',
+      'Ring',
+      'Error',
+      'Stop ringing',
+      'Change configuration',
+      'Delete',
+    ]);
     fireEvent.click(menu.getByRole('menuitem', { name: 'Error' }));
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
@@ -492,10 +506,18 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 
-  it('keeps a bulk action focusable while its run is in flight (pending, not disabled)', async () => {
+  it('keeps a bulk action focusable while its run is in flight and swaps to pendingLabel', async () => {
     let finish = () => {};
     const slow = ext('slow', [
-      { slot: 'list.bulkAction', id: 'slow', list: 'devices', order: 1000, label: 'Slow', run: () => new Promise<void>((r) => (finish = r)) },
+      {
+        slot: 'list.bulkAction',
+        id: 'slow',
+        list: 'devices',
+        order: 1000,
+        label: 'Slow',
+        pendingLabel: 'Working',
+        run: () => new Promise<void>((r) => (finish = r)),
+      },
     ]);
     open('/devices', { registry: registryOf(slow) });
     await main().findByRole('link', { name: /Front desk/ });
@@ -506,10 +528,12 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     button.focus();
     fireEvent.click(button);
     await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
+    expect(button.querySelector('.v2-btn__swap > span:not(.is-off)')?.textContent).toBe('Working');
     expect(button.hasAttribute('disabled')).toBe(false);
     expect(document.activeElement).toBe(button);
     await act(async () => finish());
     await waitFor(() => expect(usable(button)).toBe(true));
+    expect(button.querySelector('.v2-btn__swap > span:not(.is-off)')?.textContent).toBe('Slow');
   });
 
   it('puts an extension row action among core’s, and hands it that row’s device', async () => {
@@ -517,7 +541,7 @@ describe('list.column, list.rowAction, list.bulkAction on Devices', () => {
     await main().findByRole('link', { name: /Back office/ });
     const menu = await openMenu('WH-2');
     expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
-      'Lock', 'Ring', 'Demo ping', 'Change configuration', 'Delete', 'Demo note',
+      'Lock', 'Ring', 'Stop ringing', 'Demo ping', 'Change configuration', 'Delete', 'Demo note',
     ]);
     fireEvent.click(menu.getByRole('menuitem', { name: 'Demo ping' }));
     expect(await screen.findByText('Demo ping queued')).toBeTruthy();

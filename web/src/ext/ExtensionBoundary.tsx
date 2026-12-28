@@ -5,6 +5,7 @@ import { LinkButton } from '../ui/Button';
 import { Callout } from '../ui/Card';
 import { IconWarning } from '../ui/icons';
 import { PageCrash } from '../ui/PageErrorBoundary';
+import { Tooltip } from '../ui/Tooltip';
 import type { SlotEntry } from './registry';
 
 /**
@@ -89,9 +90,11 @@ export class ExtensionBoundary extends Component<Props, State> {
     if (fallback === 'page') return <PageCrash error={error} onRetry={this.retry} />;
     const shown =
       fallback === 'inline' ? (
-        <Badge tone="alert" title={`${crashedWhat(entry)} ran into a problem.`}>
-          Error
-        </Badge>
+        <Tooltip content={`${crashedWhat(entry)} ran into a problem.`}>
+          <span>
+            <Badge tone="alert">Error</Badge>
+          </span>
+        </Tooltip>
       ) : (
         <CrashCallout entry={entry} error={error} note={this.props.crashNote} onRetry={this.retry} />
       );

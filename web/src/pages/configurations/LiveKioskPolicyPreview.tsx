@@ -22,10 +22,6 @@ const previewMessages = defineMessages<
     | 'subtitle'
     | 'hardwareLabel'
     | 'rotate'
-    | 'volumeLocked'
-    | 'volumeUnlocked'
-    | 'powerLocked'
-    | 'powerUnlocked'
     | 'wifi'
     | 'pinnedFallbackLetter'
     | 'pinnedSub'
@@ -81,10 +77,6 @@ const previewMessages = defineMessages<
   },
   hardwareLabel: { id: 'configs.livePreview.hardwareLabel', defaultMessage: 'Preview hardware' },
   rotate: { id: 'configs.livePreview.rotate', defaultMessage: 'Rotate' },
-  volumeLocked: { id: 'configs.livePreview.hw.volumeLocked', defaultMessage: 'Volume buttons locked' },
-  volumeUnlocked: { id: 'configs.livePreview.hw.volumeUnlocked', defaultMessage: 'Volume buttons unlocked' },
-  powerLocked: { id: 'configs.livePreview.hw.powerLocked', defaultMessage: 'Power menu locked' },
-  powerUnlocked: { id: 'configs.livePreview.hw.powerUnlocked', defaultMessage: 'Power menu unlocked' },
   wifi: { id: 'configs.livePreview.statusBar.wifi', defaultMessage: 'Wi-Fi' },
   pinnedFallbackLetter: { id: 'configs.livePreview.pinned.fallbackLetter', defaultMessage: 'A' },
   pinnedSub: { id: 'configs.livePreview.pinned.sub', defaultMessage: 'Pinned full-screen' },
@@ -216,9 +208,11 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
     return { x: p.x, y: p.y, w: p.w, h: p.h };
   }, [image, win]);
 
+  const screenW = win.w * scale;
+  const screenH = win.h * scale;
   const screenStyle = {
-    width: win.w * scale,
-    height: win.h * scale,
+    width: screenW,
+    height: screenH,
     '--kbg-bg': toHex(colours.background),
     '--kbg-text': toHex(colours.text),
   } as CSSProperties;
@@ -325,6 +319,32 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
 
   const statusH = Math.max(16, Math.round(24 * scale));
   const navH = Math.max(18, Math.round(32 * scale));
+  const topInset = systemInfo ? statusH : 0;
+  const bottomInset = homeAllowed || recentsAllowed ? navH : 0;
+  const headerFont = Math.max(9, Math.round(layout.header.size * scale * 10) / 10);
+  const headerLH = Math.max(Math.ceil(headerFont * 1.25), Math.round(layout.header.h * scale));
+  const headerLeft = Math.max(6, layout.header.x * scale);
+  const headerTop = Math.max(layout.header.y * scale, topInset + 4);
+  const labelFont = Math.max(7, layout.labelSize * scale);
+  const labelLH = Math.max(Math.ceil(labelFont * 1.3), Math.round(layout.labelLineHeight * scale));
+  const exitFont = layout.exit ? Math.max(8, Math.round(layout.exit.size * scale * 10) / 10) : 0;
+  const exitH = layout.exit ? Math.max(Math.ceil(exitFont + 10), Math.round(layout.exit.button.h * scale)) : 0;
+  const exitBottom = layout.exit
+    ? Math.max(Math.round((win.h - (layout.exit.button.y + layout.exit.button.h)) * scale), bottomInset + 8)
+    : 0;
+  // Reserve the app grid strictly between the header and the Exit button / navbar so shifted rows never collide.
+  const appsTop = headerTop + headerLH + 4;
+  const appsBottom = layout.exit ? exitBottom + exitH + 4 : bottomInset + 4;
+  const appsViewportH = Math.max(0, screenH - appsTop - appsBottom);
+  const gridOriginY = layout.cells.length > 0 ? Math.min(...layout.cells.map((c) => c.icon.y * scale)) : 0;
+  const visibleCells = layout.cells
+    .map((c) => {
+      const iconTop = c.icon.y * scale - gridOriginY;
+      const labelTop = c.label.y * scale - gridOriginY;
+      const labelH = Math.max(c.label.h * scale, labelLH);
+      return { cell: c, iconTop, labelTop, labelH };
+    })
+    .filter(({ labelTop, labelH }) => labelTop + labelH <= appsViewportH);
   const shapeLabel = intl.formatMessage(shape === 'phone' ? previewMessages.phone : previewMessages.tablet);
   const orientationLabel = intl.formatMessage(orientation === 'portrait' ? previewMessages.portrait : previewMessages.landscape);
   const fallbackLetter = intl.formatMessage(previewMessages.pinnedFallbackLetter);
@@ -365,12 +385,10 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
               {/* Side hardware buttons reacting to kioskLockVolume & kioskLockButtons */}
               <span
                 className={cx('v2-lk__hwbtn v2-lk__hwbtn--vol', volumeLocked && 'is-locked')}
-                title={intl.formatMessage(volumeLocked ? previewMessages.volumeLocked : previewMessages.volumeUnlocked)}
                 aria-hidden="true"
               />
               <span
                 className={cx('v2-lk__hwbtn v2-lk__hwbtn--pwr', powerLocked && 'is-locked')}
-                title={intl.formatMessage(powerLocked ? previewMessages.powerLocked : previewMessages.powerUnlocked)}
                 aria-hidden="true"
               />
 
@@ -393,7 +411,10 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
 
                 {/* Pinned single-app mode OR launcher grid */}
                 {isPinned ? (
-                  <div className="v2-lk__pinned">
+                  <div
+                    className="v2-lk__pinned"
+                    style={{ top: topInset + 12, bottom: bottomInset + 12 }}
+                  >
                     <span className="v2-lk__pinned-tile">{iconLetter(pinned ?? fallbackLetter) ?? fallbackLetter}</span>
                     <span className="v2-lk__pinned-title">{pinned}</span>
                     <span className="v2-lk__pinned-sub">{intl.formatMessage(previewMessages.pinnedSub)}</span>
@@ -403,9 +424,12 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
                     <span
                       className="v2-lk__header"
                       style={{
-                        ...px(layout.header, scale),
-                        fontSize: Math.max(9, layout.header.size * scale),
-                        lineHeight: `${layout.header.h * scale}px`,
+                        left: headerLeft,
+                        top: headerTop,
+                        maxWidth: Math.max(0, screenW - headerLeft * 2),
+                        height: headerLH,
+                        fontSize: headerFont,
+                        lineHeight: `${headerLH}px`,
                       }}
                     >
                       {layout.header.text}
@@ -413,38 +437,50 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
                     {layout.cells.length === 0 ? (
                       <span className="v2-lk__emptygrid">{intl.formatMessage(previewMessages.emptyGridHint)}</span>
                     ) : (
-                      layout.cells.map((c, idx) => (
-                        <span key={idx}>
-                          <span
-                            className="v2-lk__appicon"
-                            style={{
-                              ...px(c.icon, scale),
-                              borderRadius: Math.max(6, 14 * scale),
-                              fontSize: Math.max(9, c.icon.w * 0.42 * scale),
-                            }}
-                          >
-                            {iconLetter(c.name) ?? ''}
+                      <div className="v2-lk__apps" style={{ top: appsTop, bottom: appsBottom }}>
+                        {visibleCells.map(({ cell: c, iconTop, labelTop, labelH }, idx) => (
+                          <span key={idx}>
+                            <span
+                              className="v2-lk__appicon"
+                              style={{
+                                ...px(c.icon, scale),
+                                top: iconTop,
+                                borderRadius: Math.max(6, 14 * scale),
+                                fontSize: Math.max(9, c.icon.w * 0.42 * scale),
+                              }}
+                            >
+                              {iconLetter(c.name) ?? ''}
+                            </span>
+                            <span
+                              className="v2-lk__applabel"
+                              style={{
+                                ...px(c.label, scale),
+                                top: labelTop,
+                                height: labelH,
+                                fontSize: labelFont,
+                                lineHeight: `${labelLH}px`,
+                              }}
+                            >
+                              {c.name}
+                            </span>
                           </span>
-                          <span
-                            className="v2-lk__applabel"
-                            style={{
-                              ...px(c.label, scale),
-                              fontSize: Math.max(7, layout.labelSize * scale),
-                              lineHeight: `${Math.max(9, layout.labelLineHeight * scale)}px`,
-                            }}
-                          >
-                            {c.name}
-                          </span>
-                        </span>
-                      ))
+                        ))}
+                      </div>
                     )}
                     {layout.exit ? (
                       <span
                         className="v2-lk__exitbtn"
                         style={{
-                          ...px(layout.exit.button, scale),
-                          fontSize: Math.max(8, layout.exit.size * scale),
-                          borderRadius: Math.max(5, 10 * scale),
+                          left: '50%',
+                          bottom: exitBottom,
+                          transform: 'translateX(-50%)',
+                          minWidth: Math.round(layout.exit.button.w * scale),
+                          maxWidth: Math.max(0, screenW - 16),
+                          height: exitH,
+                          paddingInline: Math.max(6, Math.round(10 * scale)),
+                          fontSize: exitFont,
+                          lineHeight: 1,
+                          borderRadius: Math.max(5, Math.round(10 * scale)),
                         }}
                       >
                         {intl.formatMessage(previewMessages.exitKiosk)}

@@ -327,6 +327,8 @@ export interface ListBulkActionContribution extends Ordered {
   slot: 'list.bulkAction';
   list: 'devices';
   label: string;
+  /** Optional label shown while `run` returns an in-flight promise (holds width without jumping). */
+  pendingLabel?: string;
   icon?: ReactElement;
   danger?: boolean;
   run(rows: readonly DeviceView[], helpers: DeviceActionHelpers): void | Promise<void>;

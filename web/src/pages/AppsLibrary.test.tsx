@@ -336,4 +336,38 @@ describe('Library cells', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await settled();
   });
+
+  it('guards Remove from library against double-clicks with pending feedback and renders menu icons', async () => {
+    let deleteCount = 0;
+    let releaseDelete!: () => void;
+    const fetch = open();
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation((input, init) => {
+      if (init?.method === 'DELETE' && String(input).includes('/applications/1')) {
+        deleteCount += 1;
+        return new Promise<Response>((resolve) => {
+          releaseDelete = () => void base(input, init).then(resolve);
+        });
+      }
+      return base(input, init);
+    });
+    await loaded();
+
+    fireEvent.click(main().getByRole('button', { name: 'More for Scanner' }));
+    const item = within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Remove from library' });
+    expect(item.querySelector('svg')).toBeTruthy();
+    fireEvent.click(item);
+
+    const dialog = within(await screen.findByRole('alertdialog', { name: 'Remove Scanner from the library?' }, LOAD));
+    const confirmBtn = dialog.getByRole('button', { name: 'Remove from library' });
+    fireEvent.click(confirmBtn);
+    fireEvent.click(confirmBtn);
+    expect(deleteCount).toBe(1);
+    expect(confirmBtn.getAttribute('aria-disabled')).toBe('true');
+    expect(confirmBtn.querySelector('.v2-btn__swap > span:not(.is-off)')?.textContent).toBe('Removing');
+
+    releaseDelete();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), LOAD);
+    await settled();
+  });
 });

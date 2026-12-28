@@ -37,7 +37,9 @@ async function page(opts = {}, setup) {
   const text = await p.locator('#v2-main').innerText();
   check('title', (await p.title()).startsWith('Overview'));
   check('subtitle', /3 devices need attention, and 2 are offline\./.test(text), text.split('\n')[1]);
-  check('freshness pill', (await p.getByRole('button', { name: 'Live', exact: true }).count()) === 1);
+  check('no header freshness pill', (await p.getByRole('button', { name: 'Live', exact: true }).count()) === 0);
+  check('server card telemetry', /Updated/.test(text) && /Next refresh/.test(text) && /Configuration check/.test(text));
+  check('server card refresh button', (await p.getByRole('button', { name: 'Refresh overview' }).count()) === 1);
   check('fleet total', /FLEET\s*8\s*devices enrolled/i.test(text));
   check('legend', /Online\s*3\s*38%/.test(text) && /Needs attention\s*3\s*38%/.test(text) && /Offline\s*2\s*25%/.test(text));
   check('legend links', (await p.locator('a.v2-fleet__item').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).join() === '/devices?status=online,/devices?status=attention,/devices?status=offline');
@@ -127,7 +129,7 @@ async function page(opts = {}, setup) {
   const t = await p.locator('#v2-main').innerText();
   check('empty subtitle', /No devices enrolled yet/.test(t));
   check('empty states', (t.match(/No devices yet/g) ?? []).length === 2 && /No recent events/.test(t));
-  check('server card hidden', !/Running/.test(t));
+  check('server card fallback without supervisor', !/Running/.test(t) && /Supervisor status unavailable/.test(t));
   await ctx.close();
 }
 

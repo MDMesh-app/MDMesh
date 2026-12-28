@@ -6,7 +6,7 @@ import {
   listKioskBackgroundImages,
   type KioskGalleryItem,
 } from '../../api/configurations';
-import { Button, Modal, SkeletonRows } from '../../ui';
+import { Button, Modal, SkeletonRows, Tooltip } from '../../ui';
 import { fmtDateTime } from '../../ui/format';
 import { fmtBytes } from '../deviceDetailFormat';
 import { hostedPath, shortSha } from './KioskBackground';
@@ -144,9 +144,9 @@ export function KioskGallery({
                     {item.width} × {item.height} px · {fmtBytes(item.size)} · {fmtDateTime(item.uploadTime ?? undefined)}
                   </span>
                   <span className="v2-kgal__meta">
-                    <span className="v2-mono" title={item.sha256}>
-                      {shortSha(item.sha256)}
-                    </span>{' '}
+                    <Tooltip content={item.sha256}>
+                      <span className="v2-mono">{shortSha(item.sha256)}</span>
+                    </Tooltip>{' '}
                     · {uses}
                   </span>
                 </div>

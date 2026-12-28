@@ -202,4 +202,47 @@ describe('a remote action’s dialog', () => {
     expect(screen.getByRole('alertdialog', { name: '[Éxîţ kîöşk möđé?]' })).toBeTruthy();
     expect(screen.queryByRole('alertdialog', { name: 'Exit kiosk mode?' })).toBeNull();
   });
+
+  it('guards Cancel ring in Remote actions against duplicate cancel requests and marks it pending while in flight', async () => {
+    let cancelCalls = 0;
+    let releaseCancel!: () => void;
+    let ringCancelled = false;
+    const fetch = stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname;
+      if (p.endsWith('/commands') && (!init?.method || init.method === 'GET')) {
+        return ringCancelled
+          ? [{ id: 77, type: 'device.ring', status: 'cancelled', createdAt: Date.now() - 5_000 }]
+          : [{ id: 77, type: 'device.ring', status: 'pending', createdAt: Date.now() - 5_000 }];
+      }
+      return api(path, init);
+    });
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation((input, init) => {
+      if (String(input).includes('/commands/77/cancel') && init?.method === 'POST') {
+        cancelCalls += 1;
+        return new Promise<Response>((resolve) => {
+          releaseCancel = () => {
+            ringCancelled = true;
+            resolve(new Response(JSON.stringify({ status: 'OK', message: null, data: null }), { status: 200 }));
+          };
+        });
+      }
+      return base(input, init);
+    });
+
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1' });
+    const card = within(await screen.findByRole('region', { name: 'Remote actions' }, LOAD));
+    const cancelBtn = await card.findByRole('button', { name: 'Cancel ring' }, LOAD);
+    await waitFor(() => expect(usable(cancelBtn)).toBe(true), LOAD);
+
+    // Double-clicking sends only one cancel request and sets aria-disabled (pending) immediately.
+    fireEvent.click(cancelBtn);
+    fireEvent.click(cancelBtn);
+    expect(cancelCalls).toBe(1);
+    expect(cancelBtn.getAttribute('aria-disabled')).toBe('true');
+
+    releaseCancel();
+    await waitFor(() => expect(card.queryByRole('button', { name: 'Cancel ring' })).toBeNull(), LOAD);
+    await settled();
+  });
 });

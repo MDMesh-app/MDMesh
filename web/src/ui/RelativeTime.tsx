@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { cx } from './cx';
 import { DASH, fmtDateTime } from './format';
+import { Tooltip } from './Tooltip';
 
 export type RelativeStyle = 'short' | 'long';
 
@@ -52,7 +53,7 @@ export interface RelativeTimeProps {
   className?: string;
 }
 
-/** A ticking <time> with the absolute date in its title. Its digits are tabular, so a tick never shifts the line. */
+/** A ticking <time> with the absolute date in a smooth Tooltip. Its digits are tabular, so a tick never shifts the line. */
 export function RelativeTime({ value, style = 'short', seconds = false, prefix = '', className }: RelativeTimeProps) {
   const ms = typeof value === 'string' ? Date.parse(value) : value ?? NaN;
   // A finite number can still be out of Date's range (toISOString would throw).
@@ -65,9 +66,11 @@ export function RelativeTime({ value, style = 'short', seconds = false, prefix =
   }, [ms, now, seconds, valid]);
   if (!valid) return <span className={className}>{DASH}</span>;
   return (
-    <time dateTime={new Date(ms as number).toISOString()} title={fmtDateTime(ms as number)} className={cx('v2-num', className)}>
-      {prefix}
-      {formatRelative(ms as number, now, style, seconds)}
-    </time>
+    <Tooltip content={fmtDateTime(ms as number)}>
+      <time dateTime={new Date(ms as number).toISOString()} className={cx('v2-num', className)}>
+        {prefix}
+        {formatRelative(ms as number, now, style, seconds)}
+      </time>
+    </Tooltip>
   );
 }

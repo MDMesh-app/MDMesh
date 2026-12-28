@@ -3,7 +3,6 @@
 // UpdatePolicies.java, and Android SystemUpdateValidator.kt.
 import type {
   Configuration,
-  CorePoliciesMap,
   SystemUpdateFreezePeriod,
   SystemUpdatePolicyConfig,
   SystemUpdatePolicyMode,
@@ -240,7 +239,7 @@ export function writeSystemUpdatePolicy<T extends Pick<Configuration, 'policies'
   config: T,
   next: SystemUpdatePolicyConfig | null,
 ): T {
-  const policies: CorePoliciesMap = { ...(config.policies ?? {}) };
+  const policies: Record<string, unknown> = { ...(config.policies ?? {}) };
   if (next == null) {
     delete policies[SYSTEM_UPDATE_POLICY_KEY];
   } else {

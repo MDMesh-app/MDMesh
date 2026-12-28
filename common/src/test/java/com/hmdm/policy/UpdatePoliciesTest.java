@@ -15,6 +15,7 @@ import com.hmdm.testsupport.RepoRoot;
 import org.junit.Test;
 
 import java.io.File;
+import java.util.Locale;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -268,6 +269,33 @@ public class UpdatePoliciesTest {
         assertEquals(1, d.getFreezePeriods().size());
         assertEquals("11-20", d.getFreezePeriods().get(0).getStart());
         assertEquals("12-31", d.getFreezePeriods().get(0).getEnd());
+    }
+
+    @Test
+    public void formatsFreezePeriodsWithAsciiDigitsUnderNonLatinLocale() {
+        Locale previous = Locale.getDefault(Locale.Category.FORMAT);
+        try {
+            Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("ar-EG"));
+            ObjectNode raw = withFreeze("windowed", new String[][]{{"02-29", "03-15"}, {"11-01", "12-15"}});
+            raw.put("windowStart", 120).put("windowEnd", 300);
+
+            JsonNode normalized = UpdatePolicies.validateSystemUpdate(raw, new Configuration());
+            assertNotNull(normalized);
+            assertEquals("02-29", normalized.get("freezePeriods").get(0).get("start").asText());
+            assertEquals("03-15", normalized.get("freezePeriods").get(0).get("end").asText());
+            assertEquals("11-01", normalized.get("freezePeriods").get(1).get("start").asText());
+            assertEquals("12-15", normalized.get("freezePeriods").get(1).get("end").asText());
+
+            DesiredSystemUpdate desired = UpdatePolicies.toDesired(normalized);
+            assertNotNull(desired);
+            assertEquals(2, desired.getFreezePeriods().size());
+            assertEquals("02-29", desired.getFreezePeriods().get(0).getStart());
+            assertEquals("03-15", desired.getFreezePeriods().get(0).getEnd());
+            assertEquals("11-01", desired.getFreezePeriods().get(1).getStart());
+            assertEquals("12-15", desired.getFreezePeriods().get(1).getEnd());
+        } finally {
+            Locale.setDefault(Locale.Category.FORMAT, previous);
+        }
     }
 
     private static ObjectNode withFreeze(String policy, String[][] pairs) {

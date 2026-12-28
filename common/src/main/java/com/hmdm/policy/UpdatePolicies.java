@@ -21,6 +21,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -264,7 +265,7 @@ public final class UpdatePolicies {
     }
 
     private static String formatMonthDay(MonthDay md) {
-        return String.format("%02d-%02d", md.getMonthValue(), md.getDayOfMonth());
+        return String.format(Locale.ROOT, "%02d-%02d", md.getMonthValue(), md.getDayOfMonth());
     }
 
     private static int requireStrictInt(JsonNode node, String errorKey) {

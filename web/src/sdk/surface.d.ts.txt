@@ -177,21 +177,6 @@ export interface ConfigApp {
     bottom?: boolean | null;
     longTap?: boolean | null;
 }
-export type SystemUpdatePolicyMode = 'automatic' | 'windowed' | 'postpone';
-export interface SystemUpdateFreezePeriod {
-    start: string;
-    end: string;
-}
-export interface SystemUpdatePolicyConfig {
-    policy: SystemUpdatePolicyMode;
-    windowStart?: number;
-    windowEnd?: number;
-    freezePeriods?: SystemUpdateFreezePeriod[];
-}
-export interface CorePoliciesMap {
-    systemUpdate?: SystemUpdatePolicyConfig | null;
-    [key: string]: unknown;
-}
 export interface Configuration {
     id?: number;
     name: string;
@@ -199,7 +184,7 @@ export interface Configuration {
     qrCodeKey?: string;
     applications?: ConfigApp[] | null;
     extensions?: Record<string, unknown>;
-    policies?: CorePoliciesMap | null;
+    policies?: Record<string, unknown> | null;
     [key: string]: unknown;
 }
 
@@ -239,23 +224,11 @@ export interface DeviceView {
 }
 
 // ---- api/telemetry ----
-export interface SecurityTelemetry {
-    isDeviceOwner?: boolean;
-    storageEncrypted?: boolean;
-    deviceSecure?: boolean;
-    adbEnabled?: boolean;
-    devOptionsEnabled?: boolean;
-    unknownSourcesAllowed?: boolean;
-    patchAgeDays?: number | null;
-    pendingSystemUpdateAt?: number | null;
-    pendingSystemUpdateSecurityPatch?: boolean | null;
-    [key: string]: unknown;
-}
 export interface TelemetrySnapshot {
     dynamic?: Record<string, unknown>;
     hardware?: Record<string, unknown>;
     identity?: Record<string, unknown>;
-    security?: SecurityTelemetry;
+    security?: Record<string, unknown>;
 }
 
 // ---- ext/core/order ----

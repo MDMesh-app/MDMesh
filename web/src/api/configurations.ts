@@ -120,11 +120,6 @@ export interface SystemUpdatePolicyConfig {
   freezePeriods?: SystemUpdateFreezePeriod[];
 }
 
-export interface CorePoliciesMap {
-  systemUpdate?: SystemUpdatePolicyConfig | null;
-  [key: string]: unknown;
-}
-
 // Full configuration. Field access is by key (the editor is schema-driven), so we
 // keep a permissive index signature alongside the well-known fields. The whole object
 // is round-tripped on save (the server replaces all columns), so never send a partial.
@@ -145,7 +140,7 @@ export interface Configuration {
    * Core policies stored in `configurations.policies` (JSONB), keyed by wire policy key. Absent keys mean unmanaged;
    * omitting `policies` on update keeps what is stored.
    */
-  policies?: CorePoliciesMap | null;
+  policies?: Record<string, unknown> | null;
   [key: string]: unknown;
 }
 

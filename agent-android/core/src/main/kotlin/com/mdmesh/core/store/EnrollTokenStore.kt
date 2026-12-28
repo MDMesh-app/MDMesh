@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.mdmesh.core.BuildConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -15,11 +14,8 @@ import kotlinx.coroutines.flow.map
 /**
  * Supplies the single-use enrollment token presented on `/enroll`.
  *
- * Order of precedence:
- *  1. A token captured from the QR provisioning bundle (written by the DPC's
- *     `onProfileProvisioningComplete`) and stored here.
- *  2. [BuildConfig.DEV_ENROLL_TOKEN] — a dev/CI fallback for ADB enrollment, where
- *     there is no provisioning bundle. Empty in production builds.
+ * The token is captured during provisioning from the QR/NFC admin extras bundle or the ADB
+ * enrollment broadcast (`AdbEnrollReceiver`) and stored here.
  *
  * Per ADR 0002/0005 there is NO global shared secret baked into the APK; the token is
  * per-enrollment and server-minted.
@@ -59,11 +55,8 @@ interface EnrollTokenProvider {
 /** [store] is [AgentDataStores.enroll] (mirrored, recovered when corrupt). */
 class EnrollTokenStore(private val store: DataStore<Preferences>) : EnrollTokenProvider {
 
-    override suspend fun token(): String? {
-        val stored = store.data.first()[KEY_TOKEN]
-        return stored?.takeIf { it.isNotBlank() }
-            ?: BuildConfig.DEV_ENROLL_TOKEN.takeIf { it.isNotBlank() }
-    }
+    override suspend fun token(): String? =
+        store.data.first()[KEY_TOKEN]?.takeIf { it.isNotBlank() }
 
     suspend fun save(token: String) {
         store.edit { it[KEY_TOKEN] = token }

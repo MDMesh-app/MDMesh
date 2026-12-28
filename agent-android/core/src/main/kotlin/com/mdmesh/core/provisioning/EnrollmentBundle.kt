@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.BaseBundle
 import android.os.Bundle
 import android.os.PersistableBundle
+import androidx.core.content.IntentCompat
 import com.mdmesh.core.config.ServerConfigStore
 import com.mdmesh.core.store.AgentDataStores
 import com.mdmesh.core.store.EnrollTokenStore
@@ -74,9 +75,14 @@ data class EnrollmentBundle(
         fun from(bundle: Bundle?): EnrollmentBundle = fromBase(bundle)
 
         /** Extracts [DevicePolicyManager.EXTRA_PROVISIONING_ADMIN_EXTRAS_BUNDLE] from [intent]. */
-        @Suppress("DEPRECATION") // typed getParcelableExtra is API 33+; we support minSdk 24
         fun adminExtras(intent: Intent?): PersistableBundle? =
-            intent?.getParcelableExtra(DevicePolicyManager.EXTRA_PROVISIONING_ADMIN_EXTRAS_BUNDLE)
+            intent?.let {
+                IntentCompat.getParcelableExtra(
+                    it,
+                    DevicePolicyManager.EXTRA_PROVISIONING_ADMIN_EXTRAS_BUNDLE,
+                    PersistableBundle::class.java,
+                )
+            }
 
         /** Parses [DevicePolicyManager.EXTRA_PROVISIONING_ADMIN_EXTRAS_BUNDLE] from [intent]. */
         fun fromProvisioningIntent(intent: Intent?): EnrollmentBundle = from(adminExtras(intent))

@@ -1,6 +1,5 @@
 package com.mdmesh.core.sync
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -43,9 +42,9 @@ class EnrollmentLock(private val mutex: Mutex = Mutex()) {
                     mutex.lock()
                     locked = true
                 }
-            } catch (e: CancellationException) {
+            } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
                 if (locked) mutex.unlock()
-                throw e
+                throw t
             }
             locked
         }

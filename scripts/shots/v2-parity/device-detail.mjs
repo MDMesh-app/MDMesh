@@ -51,10 +51,19 @@ await p.keyboard.press('Enter');
 ok(await toast(p, 'Name saved'), 'rename toast');
 ok((await p.getByRole('heading', { level: 1 }).textContent()) === 'Scanner 7', 'renamed heading');
 ok(p.posts.some((x) => x.url.endsWith('/description') && x.body === 'Scanner 7'), 'rename POST body');
-// sync, lock
+// sync (connected device enters the followed Waiting stage instead of a toast), lock
 await p.getByRole('button', { name: 'Sync now' }).click();
-ok(await toast(p, 'Sync requested'), 'sync toast');
+ok(
+  await p.locator('.v2-device-id__sync[data-stage="waiting"]').waitFor({ timeout: 4000 }).then(() => true, () => false),
+  'sync enters Waiting stage',
+);
+ok(
+  p.posts.some((x) => x.url.includes('/devices/WH-SCAN-07/sync?mode=interactive')),
+  'sync interactive POST',
+);
 await p.getByRole('toolbar', { name: 'Quick actions' }).getByRole('button', { name: 'Lock' }).click();
+const lk = p.getByRole('alertdialog', { name: 'Lock device?' });
+await lk.getByRole('button', { name: 'Lock', exact: true }).click();
 ok(await toast(p, 'Lock queued'), 'lock toast');
 ok(await toast(p, 'Command 413'), 'command id in toast');
 ok(p.posts.some((x) => x.url.includes('/commands') && JSON.parse(x.body || '{}').type === 'device.lock'), 'lock POST');
@@ -109,10 +118,9 @@ ok(await toast(p, 'Location: Accurate queued'), 'location toast');
 // install config apps
 await p.getByRole('button', { name: 'Install configuration apps' }).click();
 ok(await toast(p, '2 install commands queued.'), 'config apps toast');
-// menu
-await p.getByRole('button', { name: 'More actions' }).click();
-await p.getByRole('menuitem', { name: 'Ring' }).click();
-ok(await toast(p, 'Ring queued'), 'menu ring');
+// ring (direct action tile on Control tab)
+await p.getByRole('button', { name: 'Ring', exact: true }).click();
+ok(await toast(p, 'Ring queued'), 'ring toast');
 // kiosk: the configuration (Default) has kiosk mode off, so only the custom kiosk is offered, with a hint
 ok(await p.getByText('Default doesn’t use kiosk mode, so there is no configured kiosk to return to.').isVisible(), 'kiosk off: hint says there is no configured kiosk');
 ok((await p.getByRole('button', { name: 'Return to configured kiosk' }).count()) === 0, 'kiosk off: no Return to configured kiosk');

@@ -111,7 +111,7 @@ export function restData(method, p, page = '') {
   if (method === 'GET' && p.endsWith('/devices/agentVersions')) {
     return [...new Set(fx.devices.map((d) => d.agentVersion).filter(Boolean))];
   }
-  if (method === 'POST' && p.endsWith('/agent/v1/devices/bulk/sync')) return { woken: 2, notConnected: 0, skipped: 0 };
+  if (method === 'POST' && p.endsWith('/agent/v1/bulk/sync')) return { woken: 2, notConnected: 0, skipped: 0 };
   if (method === 'POST' && /\/agent\/v1\/devices\/[^/]+\/sync$/.test(p)) return { connected: !!fx.state.wsConnected, powerMode: fx.state.powerMode };
   if (p.endsWith('/configurations/search')) return fx.configList;
   if (p.endsWith('/applications/search') || /\/applications\/search\//.test(p)) return fx.applications;

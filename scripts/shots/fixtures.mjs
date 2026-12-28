@@ -257,7 +257,7 @@ export function buildDeviceDetailFixtures(base, now = Date.now()) {
     { id: 381, type: 'device.lockscreenMessage', status: 'done', createdAt: now - 4 * day, completedAt: now - 4 * day },
   ];
   const configuration = { id: 4, name: 'Default', requestUpdates: 'WIFI', kioskMode: false, applications: [] };
-  return { telemetry, configStatus, commands, configuration };
+  return { now, telemetry, configStatus, commands, configuration };
 }
 
 /** REST answers for the v2 device-detail page, or undefined to fall through to the shared fixtures. */
@@ -267,7 +267,15 @@ export function deviceDetailRest(method, p, dd) {
   if (method === 'GET' && /\/agent\/v1\/devices\/[^/]+\/commands/.test(p)) return dd.commands;
   if (method === 'GET' && /\/private\/configurations\/4$/.test(p)) return dd.configuration; // device 101's configuration
   if (method === 'POST' && /\/devices\/[^/]+\/syncApps$/.test(p)) return { queued: 2 };
-  if (method === 'POST' && /\/agent\/v1\/devices\/[^/]+\/commands\/\d+\/cancel$/.test(p)) return { cancelled: true };
+  {
+    const m = p.match(/\/agent\/v1\/devices\/[^/]+\/commands\/(\d+)\/cancel$/);
+    if (method === 'POST' && m) {
+      const id = Number(m[1]);
+      const existing = dd.commands.find((c) => c.id === id);
+      const { expiresAt: _expiresAt, ...base } = existing ?? { id, type: 'device.ring', createdAt: dd.now - 120_000 };
+      return { ...base, status: 'failed', detail: 'Cancelled by operator', completedAt: dd.now };
+    }
+  }
   if (method === 'POST' && /\/agent\/v1\/devices\/[^/]+\/commands$/.test(p)) return { id: 413, status: 'pending' };
   return undefined;
 }
@@ -446,7 +454,7 @@ export function appsRest(method, p, ax) {
   if (method === 'GET' && (m = p.match(/\/applications\/(\d+)$/))) return ax.applications.find((a) => a.id === Number(m[1])) ?? null;
   if (method === 'GET' && p.endsWith('/fdroid/search')) return ax.fdroidApps;
   if (method === 'PUT' && p.endsWith('/applications/android')) return { id: 900, name: 'Saved app', pkg: 'saved.app' };
-  if (method === 'PUT' && p.endsWith('/applications/versions')) return { id: 901, version: '1.0.0' };
+  if (method === 'PUT' && p.endsWith('/applications/versions')) return { id: 901, applicationId: 2, version: '4.3.0', versionCode: 430 };
   return undefined;
 }
 // --- end v2 apps fixtures ---

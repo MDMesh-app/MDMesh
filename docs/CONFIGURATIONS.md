@@ -45,13 +45,14 @@ off pins each app to the version currently assigned to the configuration. Leavin
 API configuration update keeps the stored setting.
 
 When a configuration moves to a new version, its devices are woken as after a configuration save and install each app
-set to Install (within seconds with a live connection, otherwise at their next check-in). If you already had that
-configuration open in the editor when an auto-update happened, reload the page before saving so you don't save over
-the updated app versions. A device whose agent can't install silently is skipped. An APK without a SHA-256, or a
-version with no APK for the device's CPU, is recorded as a failed install and not tried again: once that is fixed, use
-**Install configuration apps** on the device page. A new version of a shared app from your provider moves every
-configuration that follows. Deleting a version is refused while a configuration uses it: remove it from every
-configuration first.
+set to Install (within seconds with a live connection, otherwise at their next check-in). While **Follow latest app
+versions** stays on, saving from an editor tab opened before an auto-update still keeps non-Remove apps on their latest
+versions. Before turning **Follow latest app versions** off in an editor tab opened before an auto-update, reload the
+page (and reapply any unsaved edits) before saving so you don't pin the older app versions from that tab. A device
+whose agent can't install silently is skipped. An APK without a SHA-256, or a version with no APK for the device's CPU,
+is recorded as a failed install and not tried again: once that is fixed, use **Install configuration apps** on the
+device page. A new version of a shared app from your provider moves every configuration that follows. Deleting a
+version is refused while a configuration uses it: remove it from every configuration first.
 
 The **Main app** and the **Show in kiosk** column (shown once Kiosk mode is on) are kiosk settings: see
 [Kiosk mode](KIOSK.md).

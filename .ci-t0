@@ -1,4 +1,9 @@
-# T0 commands run locally by the ci-kit pre-push hook. SKIP_T0=1 git push to bypass.
-{ test -f server/build.properties || cp server/build.properties.example server/build.properties; } && mvn -B -pl server -am test
-npm run build --prefix web
-./agent-android/gradlew --no-daemon -p agent-android detekt assembleDebug lintDebug testDebugUnitTest
+# T0 commands run locally by the ci-kit pre-push hook (one self-contained command per line). SKIP_T0=1 git push to bypass.
+scripts/licenses/headers.py check
+python3 scripts/docs-check.py
+python3 scripts/config-knobs-check.py
+mb=$(git merge-base origin/main HEAD 2>/dev/null || true); if [ -z "$mb" ] || { git diff --name-only "$mb"; git ls-files --others --exclude-standard; } | grep -E '^(changes/|CHANGELOG\.md$|release/changelog-section\.sh$|pyproject\.toml$|uv\.lock$)' >/dev/null; then release/changelog-section.sh --fragments; fi
+mb=$(git merge-base origin/main HEAD 2>/dev/null || true); if [ -z "$mb" ] || { git diff --name-only "$mb"; git ls-files --others --exclude-standard; } | grep -E '(^|/)src/main/resources/liquibase/|^release/liquibase-unchanged\.py$' >/dev/null; then release/liquibase-unchanged.py; fi
+mb=$(git merge-base origin/main HEAD 2>/dev/null || true); if [ -z "$mb" ] || { git diff --name-only "$mb"; git ls-files --others --exclude-standard; } | grep -E '^(pom\.xml$|\.mvn/|common/|jwt/|notification/|plugins/|server/|proto/(vectors/|VERSIONING\.md$)|docker/Caddyfile$|CHANGELOG\.md$)' >/dev/null; then { test -f server/build.properties || cp server/build.properties.example server/build.properties; } && mvn -B -pl server -am test; fi
+mb=$(git merge-base origin/main HEAD 2>/dev/null || true); if [ -z "$mb" ] || { git diff --name-only "$mb"; git ls-files --others --exclude-standard; } | grep -E '^(web/|proto/(vectors|payloads)/|CHANGELOG\.md$)' >/dev/null; then npm test --prefix web && npm run lint:css --prefix web && npm run build --prefix web; fi
+mb=$(git merge-base origin/main HEAD 2>/dev/null || true); if [ -z "$mb" ] || { git diff --name-only "$mb"; git ls-files --others --exclude-standard; } | grep -E '^agent-android/' >/dev/null; then ./agent-android/gradlew --no-daemon -p agent-android detekt detektDebug assembleDebug lintDebug testDebugUnitTest :proto:test; elif { git diff --name-only "$mb"; git ls-files --others --exclude-standard; } | grep -E '^proto/' >/dev/null; then ./agent-android/gradlew --no-daemon -p agent-android :proto:test; fi

@@ -4,6 +4,7 @@ import { getConfigurations, getNewDevicesSetting, type Configuration, type NewDe
 import { mintEnrollToken, revokeAllEnrollTokens } from '../api/enroll';
 import { getUpdateStatus, isPublic, type UpdateStatus } from '../api/updates';
 import { agentUnavailable } from '../data/updateStatus';
+import { getSwr, setSwr } from '../data/swrCache';
 import { useNow } from '../data/useNow';
 import { Link } from 'react-router';
 import { defineMessage, defineMessages, useIntl, type IntlShape } from 'react-intl';
@@ -25,18 +26,22 @@ import {
   Callout,
   Card,
   CardHeader,
+  Collapse,
   CopyField,
   Field,
   Grid,
   GridCell,
   IconAlert,
   IconSync,
+  IconLock,
   IconWarning,
   Input,
   KeyValueList,
   MOBILE_QUERY,
   NumberedSteps,
   PageHeader,
+  PasswordInput,
+  Reveal,
   Select,
   Skeleton,
   TabPanel,
@@ -47,9 +52,11 @@ import {
   type KeyValueItem,
   LinkButton,
   Modal,
+  cx,
 } from '../ui';
 import { paths } from '../routes';
 // Not from the barrel: QrPanel pulls in `qrcode`, which stays in this page's chunk.
+import { Disclosure } from '../ui/Disclosure';
 import { QrPanel } from '../ui/QrPanel';
 import './EnrollPage.css';
 import { apiErrorText } from '../api/errorText';
@@ -283,11 +290,27 @@ const setupUnreadable = defineMessage<{ summary: string }>({
 
 /** Enroll. Classic: pages/EnrollPage.tsx. */
 const wifiMessages = defineMessages({
-  securityHelp: {
-    id: 'enroll.wifi.securityHelp',
-    defaultMessage: 'WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone supports it.',
-    description: 'Help under the Wi-Fi Security field: a QR code has no WPA3 choice (Android setup has none)',
+  wpa: {
+    id: 'enroll.wifi.wpa',
+    defaultMessage: 'Also joins WPA2/WPA3 networks, with WPA3 where the phone supports it.',
+    description: 'Under WPA / WPA2 in the Wi-Fi Security menu: a QR code has no WPA3 choice (Android setup has none)',
   },
+  wep: { id: 'enroll.wifi.wep', defaultMessage: 'Older networks.', description: 'Under WEP in the Wi-Fi Security menu' },
+  open: { id: 'enroll.wifi.open', defaultMessage: 'No password.', description: 'Under Open in the Wi-Fi Security menu' },
+  inCode: {
+    id: 'enroll.wifi.inCode',
+    defaultMessage: 'The password is written into the QR code. Anyone who photographs the code can read it.',
+  },
+  thisCodeOnly: {
+    id: 'enroll.wifi.thisCodeOnly',
+    defaultMessage: 'Changes here only affect this code.',
+    description: 'Under the Choose card title while Wi-Fi is on: editing here does not change the configuration',
+  },
+});
+const wifiFilledFrom = defineMessage<{ from: string }>({
+  id: 'enroll.wifi.filledFrom',
+  defaultMessage: 'Wi-Fi filled in from {from}. Changes here only affect this code.',
+  description: 'Under the Choose card title while Wi-Fi is on and came from the chosen configuration',
 });
 
 export function EnrollPage() {
@@ -300,11 +323,13 @@ export function EnrollPage() {
   const [method, setMethod] = useState<Method>('qr');
   const [cfgId, setCfgId] = useState('');
   /** The configuration for new devices; undefined while loading, null when unknown (an older server, a failure). */
-  const [serverDefault, setServerDefault] = useState<NewDevicesSetting | null | undefined>(undefined);
+  const [serverDefault, setServerDefault] = useState<NewDevicesSetting | null | undefined>(() =>
+    getSwr<NewDevicesSetting | null>('enroll:serverDefault'),
+  );
   const [uses, setUses] = useState(1);
   const [validHours, setValidHours] = useState(24);
   /** null while loading. */
-  const [configs, setConfigs] = useState<Configuration[] | null>(null);
+  const [configs, setConfigs] = useState<Configuration[] | null>(() => getSwr<Configuration[]>('enroll:configs') ?? null);
   const [configsFailed, setConfigsFailed] = useState(false);
 
   const [wifiOn, setWifiOn] = useState(false);
@@ -345,11 +370,15 @@ export function EnrollPage() {
 
   const loadConfigs = useCallback(() => {
     setConfigsFailed(false);
-    setConfigs(null);
+    if (!getSwr<Configuration[]>('enroll:configs')) setConfigs(null);
     getConfigurations()
-      .then((list) => setConfigs([...list].sort((a, b) => a.name.localeCompare(b.name))))
+      .then((list) => {
+        const sorted = [...list].sort((a, b) => a.name.localeCompare(b.name));
+        setSwr('enroll:configs', sorted);
+        setConfigs(sorted);
+      })
       .catch(() => {
-        setConfigs([]);
+        setConfigs((prev) => prev ?? []);
         setConfigsFailed(true);
       });
   }, []);
@@ -375,8 +404,12 @@ export function EnrollPage() {
   useEffect(() => {
     const ctl = new AbortController();
     getNewDevicesSetting(ctl.signal).then(
-      (d) => setServerDefault(d ?? null),
-      () => !ctl.signal.aborted && setServerDefault(null),
+      (d) => {
+        const val = d ?? null;
+        setSwr('enroll:serverDefault', val);
+        setServerDefault(val);
+      },
+      () => !ctl.signal.aborted && setServerDefault((prev) => (prev === undefined ? null : prev)),
     );
     return () => ctl.abort();
   }, []);
@@ -618,7 +651,12 @@ export function EnrollPage() {
 
   const chooseCard = (
     <Card gap={16} aria-labelledby="v2-enroll-choose" className="v2-enroll__choose">
-      <CardHeader number={step(1)} title="Choose what the device gets" titleId="v2-enroll-choose" />
+      <CardHeader
+        number={step(1)}
+        of={2}
+        title="Choose what the device gets"
+        titleId="v2-enroll-choose"
+      />
       <Field label="Configuration" help={configHelp}>
         <Select value={cfgId} onChange={(e) => setCfgId(e.target.value)} disabled={configs === null}>
           {configs === null ? (
@@ -676,14 +714,16 @@ export function EnrollPage() {
             checked={wifiOn}
             onChange={setWifiOn}
             showState={false}
+            aria-controls="v2-enroll-wifi-fields"
             aria-labelledby="v2-enroll-wifi"
             aria-describedby="v2-enroll-wifi-help"
           />
         </div>
-        {wifiOn ? (
-          <>
+        {/* Opens in place, and keeps what was typed while it is off (the code leaves it out then: wifiInCode). */}
+        <Reveal open={wifiOn} id="v2-enroll-wifi-fields">
+          <div className="v2-enroll__wififields">
             <div className="v2-enroll__wifigrid">
-              <Field label="Network name">
+              <Field label="Network name" className="v2-enroll__wide">
                 <Input
                   value={wifiSsid}
                   onChange={(e) => setWifiSsid(e.target.value)}
@@ -692,25 +732,28 @@ export function EnrollPage() {
                   spellCheck={false}
                 />
               </Field>
-              <Field
-                label="Security"
-                help={intl.formatMessage(wifiMessages.securityHelp)}
-              >
+              <Field label="Security">
                 <Select
                   value={wifiSec}
                   aria-describedby={wifiIssue ? 'v2-enroll-wifi-issue' : undefined}
                   onChange={(e) => setWifiSec(e.target.value as WifiSecurity)}
                 >
-                  <option value="WPA">WPA / WPA2</option>
-                  <option value="WEP">WEP</option>
-                  <option value="NONE">Open</option>
+                  <option value="WPA" data-description={intl.formatMessage(wifiMessages.wpa)}>
+                    WPA / WPA2
+                  </option>
+                  <option value="WEP" data-description={intl.formatMessage(wifiMessages.wep)}>
+                    WEP
+                  </option>
+                  <option value="NONE" data-description={intl.formatMessage(wifiMessages.open)}>
+                    Open
+                  </option>
                   {wifiSec === 'EAP' ? <option value="EAP">EAP (from the configuration)</option> : null}
                 </Select>
               </Field>
               {wifiSec !== 'NONE' ? (
-                <Field label="Wi-Fi password" className="v2-enroll__wide">
-                  <Input
-                    type="password"
+                <Field label="Wi-Fi password">
+                  <PasswordInput
+                    size="md"
                     value={wifiPass}
                     onChange={(e) => setWifiPass(e.target.value)}
                     autoComplete="new-password"
@@ -719,24 +762,32 @@ export function EnrollPage() {
                 </Field>
               ) : null}
             </div>
-            {/* One live region for both notes, there while Wi-Fi is on: a note that appears or changes as the admin
-                types is read out, which a region created with its text often is not. */}
-            <div role="status" id={wifiIssue ? 'v2-enroll-wifi-issue' : undefined} className="v2-enroll__wifinote">
+            {/* One quiet line inside the Wi-Fi reveal (never shifts fields above the toggle). */}
+            <p
+              role="status"
+              id={wifiIssue ? 'v2-enroll-wifi-issue' : undefined}
+              className={cx('v2-enroll__wifinote', wifiIssue && 'is-warn')}
+            >
               {wifiIssue ? (
-                <Callout tone="warn" icon={<IconWarning size={16} />}>
+                <>
+                  <IconWarning size={14} />
                   {wifiIssue}
-                </Callout>
+                </>
               ) : wifiSec !== 'NONE' ? (
-                <Callout tone="warn" icon={<IconWarning size={16} />}>
-                  The Wi-Fi password is written into the QR code. Anyone who photographs the code can read it.
-                </Callout>
-              ) : null}
-            </div>
-            <span className="v2-enroll__help">
-              {wifiFrom ? `Filled in from ${wifiFrom}. ` : ''}Changes here only affect this code.
-            </span>
-          </>
-        ) : null}
+                <>
+                  <IconLock size={14} />
+                  {wifiFrom
+                    ? `${intl.formatMessage(wifiFilledFrom, { from: wifiFrom })} ${intl.formatMessage(wifiMessages.inCode)}`
+                    : `${intl.formatMessage(wifiMessages.inCode)} ${intl.formatMessage(wifiMessages.thisCodeOnly)}`}
+                </>
+              ) : (
+                wifiFrom
+                  ? intl.formatMessage(wifiFilledFrom, { from: wifiFrom })
+                  : intl.formatMessage(wifiMessages.thisCodeOnly)
+              )}
+            </p>
+          </div>
+        </Reveal>
       </div>
     </Card>
   );
@@ -784,6 +835,7 @@ export function EnrollPage() {
     <Card gap={16} aria-labelledby="v2-enroll-device" className="v2-enroll__device">
       <CardHeader
         number={step(2)}
+        of={2}
         title="Enroll the device"
         titleId="v2-enroll-device"
         actions={
@@ -801,7 +853,7 @@ export function EnrollPage() {
         }
       />
       {noAgent ? (
-        <Callout tone="alert" icon={<IconAlert />} role="status">
+        <Callout tone="alert" icon={<IconAlert />}>
           This server has no agent app to give new devices, so a device that scans a code can&rsquo;t install it. The
           updater hasn&rsquo;t verified an agent for this server: GitHub didn&rsquo;t answer (it tries again every few
           minutes), the release this server runs has a signed manifest that doesn&rsquo;t check out, or no release with
@@ -809,33 +861,40 @@ export function EnrollPage() {
           updater&rsquo;s log. Devices that already run the agent can still use a token.
         </Callout>
       ) : null}
-      {/* Pre-flight problems, not failures: amber (nothing has gone wrong yet; the admin can still fix it here). */}
+      {/* Pre-flight problems, not failures: amber (nothing has gone wrong yet; the admin can still fix it here). This
+          and the no-agent warning are facts of the page as it loads, not news, so no live region reads them out. */}
       {address ? (
-        <Callout tone="warn" icon={<IconWarning size={16} />} role="status">
+        <Callout tone="warn" icon={<IconWarning size={16} />}>
           {address.text}
         </Callout>
       ) : null}
-      {tokError ? (
-        <Callout tone="alert" role="alert" icon={<IconAlert />} className="v2-errorstate">
-          <span className="v2-errorstate__text">{tokError}</span>
-          <Button size="sm" onClick={newCode} disabled={busy}>
-            Retry
-          </Button>
-        </Callout>
-      ) : null}
-      {expired && !busy ? (
-        <Callout tone="warn" icon={<IconWarning size={16} />} role="status">
-          This code has expired. Make a new one before you enroll a device.
-        </Callout>
-      ) : null}
-      {replaced && !(replaced.until && replaced.until <= now) ? (
-        <Callout tone="warn" icon={<IconWarning size={16} />} role="status">
-          {replacedText(replaced)}{' '}
-          <LinkButton tone="inline" onClick={openStop}>
-            Stop all codes
-          </LinkButton>
-        </Callout>
-      ) : null}
+      <Collapse show={!!tokError}>
+        {tokError ? (
+          <Callout tone="alert" role="alert" icon={<IconAlert />} className="v2-errorstate">
+            <span className="v2-errorstate__text">{tokError}</span>
+            <Button size="sm" onClick={newCode} disabled={busy}>
+              Retry
+            </Button>
+          </Callout>
+        ) : null}
+      </Collapse>
+      <Collapse show={!!(expired && !busy)}>
+        {expired && !busy ? (
+          <Callout tone="warn" icon={<IconWarning size={16} />} role="status">
+            This code has expired. Make a new one before you enroll a device.
+          </Callout>
+        ) : null}
+      </Collapse>
+      <Collapse show={!!(replaced && !(replaced.until && replaced.until <= now))}>
+        {replaced && !(replaced.until && replaced.until <= now) ? (
+          <Callout tone="warn" icon={<IconWarning size={16} />} role="status">
+            {replacedText(replaced)}{' '}
+            <LinkButton tone="inline" onClick={openStop}>
+              Stop all codes
+            </LinkButton>
+          </Callout>
+        ) : null}
+      </Collapse>
       <TabPanel idBase={METHOD_TABS} tabKey={method} className="v2-enroll__panel">
         {method === 'qr' ? (
           <div className="v2-enroll__qrtab">
@@ -843,10 +902,9 @@ export function EnrollPage() {
               {qrPanel}
               <KeyValueList variant="facts" items={facts(true)} className="v2-enroll__facts" />
             </div>
-            <details className="v2-enroll__how">
-              <summary>How to scan the code</summary>
+            <Disclosure className="v2-enroll__how" summary="How to scan the code">
               <NumberedSteps steps={qrSteps(wifiInCode)} />
-            </details>
+            </Disclosure>
           </div>
         ) : (
           <div className="v2-enroll__token">
@@ -967,23 +1025,33 @@ export function EnrollPage() {
 
   // Devices enrolled with a code from this page show once there is a code, on a server that can list them.
   const showArrivals = since != null && !arrivalsUnsupported;
-  const setupCells = [
-    <GridCell key="choose" span={6}>
-      {chooseCard}
-    </GridCell>,
-    <GridCell key="enroll" span={6}>
-      {enrollCard}
-    </GridCell>,
-  ];
+  const arrivalsShown = showArrivals ? arrivalsCard : null;
 
   return (
     <>
       <PageHeader title="Enroll a device" subtitle="Set up a new or factory-reset Android device so MDMesh manages it." />
+      {/* Two stacks, so the arrivals sit right under the choices however tall the QR code's card is. On phones one
+          column, QR first: the person is usually holding the device to scan. */}
       <Grid className="v2-enroll">
-        {/* QR first on phones: the person is usually holding the device to scan. */}
-        {mobile ? setupCells.reverse() : setupCells}
-        {showArrivals ? <GridCell span={6}>{arrivalsCard}</GridCell> : null}
-        <GridCell span={showArrivals ? 6 : 12}>{codesCard}</GridCell>
+        {mobile ? (
+          <GridCell className="v2-enroll__stack">
+            {enrollCard}
+            {chooseCard}
+            {arrivalsShown}
+            {codesCard}
+          </GridCell>
+        ) : (
+          <>
+            <GridCell span={6} className="v2-enroll__stack">
+              {chooseCard}
+              {arrivalsShown}
+            </GridCell>
+            <GridCell span={6} className="v2-enroll__stack">
+              {enrollCard}
+              {codesCard}
+            </GridCell>
+          </>
+        )}
       </Grid>
       <Modal
         open={stopOpen}
@@ -1011,11 +1079,13 @@ export function EnrollPage() {
           </>
         }
       >
-        {stopError ? (
-          <Callout tone="alert" role="alert">
-            {stopError}
-          </Callout>
-        ) : null}
+        <Collapse show={!!stopError}>
+          {stopError ? (
+            <Callout tone="alert" role="alert">
+              {stopError}
+            </Callout>
+          ) : null}
+        </Collapse>
       </Modal>
     </>
   );

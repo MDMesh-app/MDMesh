@@ -11,6 +11,7 @@ import {
 import { getTelemetry, type TelemetrySnapshot } from '../api/telemetry';
 import { getConfigStatus, summarizeStatus, type ConfigStatus } from '../api/configSync';
 import {
+  cancelCommand,
   commandErrorText,
   forceSync,
   retryConfigApply,
@@ -18,6 +19,7 @@ import {
   capabilityWaitText,
   listCommandHistory,
   queueCommand,
+  requiresActionDialog,
   syncConfigApps,
   type CommandHistoryItem,
   type CommandTemplateExt,
@@ -28,10 +30,9 @@ import { getEvents, type DeviceEvent } from '../api/events';
 import { listLocations, type LocationFix } from '../api/deviceLocations';
 import { getConfiguration, getConfigurationApps, type ConfigApp, type Configuration } from '../api/configurations';
 import { listApplications, type Application } from '../api/applications';
-import { isUnreachable } from '../api/client';
+import { ApiError, isUnreachable } from '../api/client';
 import { fmtCoords, fmtDateTime } from '../ui/format';
 import { cx } from '../ui/cx';
-import { revealAndFocus } from '../ui/scrollToProblem';
 import { paths } from '../routes';
 import {
   Breadcrumb,
@@ -43,12 +44,9 @@ import {
   Skeleton,
   SkeletonFacts,
   Tooltip,
-  IconControl,
   IconLock,
   IconPencil,
   IconCheck,
-  IconPower,
-  IconRing,
   IconSync,
   ButtonLink,
   EmptyState,
@@ -56,7 +54,7 @@ import {
   IconButton,
   Input,
   LinkButton,
-  Menu,
+  LiveChannelBadge,
   StatusText,
   deriveDeviceKind,
   kindInputFromTelemetry,
@@ -67,8 +65,9 @@ import {
 import {
   ActionDialog,
   ConfigPanel,
-  REMOTE_ACTIONS_ID,
   RemoteActions,
+  RESEND_TEMPLATE_KEY,
+  RESENDABLE_TYPES,
   TEMPLATE,
   type KioskReturnOffer,
 } from './DeviceDetailControl';
@@ -89,6 +88,7 @@ import {
   kioskWaitsForSetup,
   setupWaitMessages,
 } from '../data/kiosk';
+import { commandName } from '../data/deviceActivity';
 import { ISSUE_REASON, issueKind, presenceOf } from '../data/fleetHealth';
 import { notConnected } from '../data/presence';
 import { useNow } from '../data/useNow';
@@ -218,13 +218,13 @@ function DeviceName({
       {canRename ? (
         <IconButton
           ref={pencilRef}
-          size="md"
+          size="xs"
           className="v2-device-name__edit"
           label={named ? 'Rename device' : 'Add a name'}
           title={named ? 'Rename this device' : 'Add a name'}
           onClick={() => setEditing(true)}
         >
-          <IconPencil size={15} />
+          <IconPencil size={14} />
         </IconButton>
       ) : null}
     </div>
@@ -256,6 +256,11 @@ const configAppsMessages = defineMessages<{ someNotQueued: NoMessageValues; notQ
       '{failed, plural, one {# app wasn’t queued} other {# apps weren’t queued}}: the device’s Activity tab or the server log says why.',
     description: 'Install configuration apps: apps that got no install command (no SHA-256, or a server error)',
   },
+});
+
+const commandCancelMessages = defineMessages<{ cancelled: { name: string }; cancelFailed: NoMessageValues }>({
+  cancelled: { id: 'device.commands.cancelled', defaultMessage: '{name} cancelled' },
+  cancelFailed: { id: 'device.commands.cancelFailed', defaultMessage: 'Couldn’t cancel command' },
 });
 
 /**
@@ -309,33 +314,6 @@ export function DeviceDetailPage() {
   const [library, setLibrary] = useState<Application[] | null>(null);
 
   const deviceTabs = useDeviceTabs();
-  // "All actions" in the header menu: the Control tab, scrolled to Remote actions, which takes focus. Once the tab is
-  // open (now, or after the tab change lands), and only for that request. Focus never drops to the page: without the
-  // card it goes to the Control tab, and without the tab (a role that can't see it) back to the menu's trigger.
-  const quickActionsRef = useRef<HTMLDivElement>(null);
-  const allActionsAsked = useRef(false);
-  const [allActionsAsk, setAllActionsAsk] = useState(0);
-  const menuTrigger = () => quickActionsRef.current?.querySelector<HTMLElement>('[aria-haspopup="menu"]');
-  const showAllActions = () => {
-    if (!deviceTabs.tabs.some((e) => e.contribution.id === 'control')) {
-      menuTrigger()?.focus();
-      return;
-    }
-    allActionsAsked.current = true;
-    deviceTabs.select('control');
-    setAllActionsAsk((n) => n + 1);
-  };
-  useEffect(() => {
-    if (!allActionsAsked.current || deviceTabs.active !== 'control') return;
-    allActionsAsked.current = false;
-    const card = document.getElementById(REMOTE_ACTIONS_ID);
-    if (card) {
-      revealAndFocus(card, 'start');
-      return;
-    }
-    const tab = document.querySelector<HTMLElement>('.v2-device-main [role="tab"][aria-selected="true"]');
-    (tab ?? menuTrigger())?.focus();
-  }, [allActionsAsk, deviceTabs.active]);
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<CommandTemplateExt | null>(null);
   const [kioskOpen, setKioskOpen] = useState(false);
@@ -666,12 +644,16 @@ export function DeviceDetailPage() {
   /* ---- actions ---- */
   // Sync now walks what really happens: the request, the device's check-in, then the configuration it was sent.
   const sync = useSyncProgress(number, { updatedAt: ds?.updatedAt, config: cfgStatus }, refresh);
+  const busyRef = useRef(false);
   async function syncNow() {
+    if (busyRef.current || sync.spinning) return;
     // Commands wait while the request is out (it wakes the device for them too); the wait after it is Sync now's own.
+    busyRef.current = true;
     setBusy(true);
     try {
       await sync.start();
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -797,12 +779,36 @@ export function DeviceDetailPage() {
       openKiosk();
       return;
     }
-    if ((t.params && t.params.length > 0) || t.confirm) {
+    if (requiresActionDialog(t)) {
       setDialogSeq((n) => n + 1);
       setDialog(t);
       return;
     }
     void send(t, {});
+  }
+
+  async function cancelPending(cmd: CommandHistoryItem) {
+    if (!number) return;
+    try {
+      await cancelCommand(number, cmd.id);
+      toast.push('ok', intl.formatMessage(commandCancelMessages.cancelled, { name: commandName(cmd.type) }), '');
+      refresh();
+    } catch (e) {
+      const tone = e instanceof ApiError && e.message === 'error.agent.command.notPending' ? 'warn' : 'err';
+      toast.push(tone, intl.formatMessage(commandCancelMessages.cancelFailed), commandErrorText(e));
+      refresh();
+    }
+  }
+
+  function resendCommand(cmd: CommandHistoryItem) {
+    if (!RESENDABLE_TYPES.has(cmd.type)) return;
+    if (cmd.type === 'apps.scan') {
+      appScan.start();
+      return;
+    }
+    const key = RESEND_TEMPLATE_KEY[cmd.type];
+    const template = key ? TEMPLATE[key] : undefined;
+    if (template) runAction(template);
   }
 
   /* ---- derived ---- */
@@ -996,7 +1002,19 @@ export function DeviceDetailPage() {
     // The telemetry's screenOn, as of the last check-in: the compact state's `locked` is always false (#373).
     { key: 'screen', label: 'Screen', value: dyn.screenOn === true ? 'On' : dyn.screenOn === false ? 'Off' : DASH },
     { key: 'kiosk', label: 'Kiosk', value: kioskText },
-    { key: 'conn', label: 'Connection', value: connection },
+    {
+      key: 'conn',
+      label: 'Connection',
+      value:
+        !wiped && typeof ds?.wsConnected === 'boolean' ? (
+          <span className="v2-device-conn">
+            <LiveChannelBadge wsConnected={ds.wsConnected} powerMode={ds.powerMode} variant="inline" />
+            {connection !== DASH ? <span className="v2-device-conn__meta">{connection}</span> : null}
+          </span>
+        ) : (
+          connection
+        ),
+    },
   ];
 
   const loc = latestFix
@@ -1150,7 +1168,18 @@ export function DeviceDetailPage() {
           />
         ),
         activity: (
-          <ActivityTab events={events} eventsLoaded={eventsLoaded} commands={history} commandsLoaded={historyLoaded} now={now} />
+          <ActivityTab
+            events={events}
+            eventsLoaded={eventsLoaded}
+            commands={history}
+            commandsLoaded={historyLoaded}
+            now={now}
+            busy={busy}
+            scanning={appScan.scanning}
+            onCancel={canEdit && !wiped ? cancelPending : undefined}
+            onResend={canEdit && !wiped ? resendCommand : undefined}
+            onRetry={canEdit && !wiped ? () => void retryApply() : undefined}
+          />
         ),
         location: (
           <LocationTab
@@ -1237,14 +1266,15 @@ export function DeviceDetailPage() {
             </span>
           </div>
           {canEdit ? (
-            <div ref={quickActionsRef} role="toolbar" aria-label="Quick actions" className="v2-device-id__actions">
+            <div role="toolbar" aria-label="Quick actions" className="v2-device-id__actions">
               <Button
                 variant="primary"
                 icon={sync.stage === 'checkedIn' ? <IconCheck /> : <IconSync />}
                 className="v2-device-id__sync"
                 data-stage={sync.stage ?? undefined}
+                data-spinning={sync.spinning ? 'true' : 'false'}
                 disabled={wiped}
-                pending={busy || !!sync.stage}
+                pending={busy || !!sync.stage || sync.spinning}
                 pendingLabel={
                   // Every stage in one cell, so the button keeps one width as the words change.
                   <span className="v2-btn__swap">
@@ -1269,43 +1299,6 @@ export function DeviceDetailPage() {
                     Lock
                   </Button>
                 </Tooltip>
-                {/* A shortcut to the Control tab, not a copy of it: the most used actions, then the way to the rest. */}
-                <Menu
-                  label="More actions"
-                  iconSize="md"
-                  iconFilled
-                  disabled={wiped}
-                  items={[
-                    // While a command is sending, only the commands wait: All actions is navigation.
-                    {
-                      key: 'ring',
-                      label: 'Ring',
-                      icon: <IconRing />,
-                      disabled: busy,
-                      onSelect: () => runAction(TEMPLATE.ring),
-                    },
-                    {
-                      key: 'reboot',
-                      label: 'Reboot',
-                      icon: <IconPower />,
-                      disabled: busy,
-                      onSelect: () => runAction(TEMPLATE.reboot),
-                    },
-                    'separator',
-                    {
-                      key: 'all',
-                      label: (
-                        <>
-                          All actions <span aria-hidden="true">→</span>
-                        </>
-                      ),
-                      textValue: 'All actions',
-                      icon: <IconControl />,
-                      movesFocus: true,
-                      onSelect: showAllActions,
-                    },
-                  ]}
-                />
               </div>
             </div>
           ) : null}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useIntl } from 'react-intl';
+import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import { Link, useLocation, useNavigate } from 'react-router';
 import {
   configReachMessages,
@@ -25,6 +25,7 @@ import {
   IconPencil,
   IconPlus,
   IconSearch,
+  IconSync,
   IconTrash,
   Menu,
   PageHeader,
@@ -41,6 +42,8 @@ import {
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
+import { useBulkSync } from '../data/useBulkSync';
+import { getSwr, setSwr } from '../data/swrCache';
 import { cx } from '../ui/cx';
 import { DASH } from '../ui/format';
 import { useRefocusAfterRemove } from '../ui/useRefocusAfterRemove';
@@ -57,20 +60,34 @@ const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base'
 /** Concurrent /configurations/applications/{id} requests: each answer carries the whole app library. */
 const APPS_IN_FLIGHT = 4;
 
+interface ConfigsCache {
+  configs: Configuration[];
+  apps: Application[];
+  sync: Record<number, ConfigSyncSummary>;
+  assigned: Record<number, ConfigApp[] | null>;
+}
+
+const CONFIGS_CACHE_KEY = 'configs:page';
+
+const cardMenuMessages = defineMessages<Record<'syncDevices', NoMessageValues>>({
+  syncDevices: { id: 'configs.card.syncDevices', defaultMessage: 'Sync devices' },
+});
+
 /** Configurations list. Classic: pages/ConfigurationsPage.tsx. */
 export function ConfigurationsPage() {
   const intl = useIntl();
   const navigate = useNavigate();
   const location = useLocation();
-  const [configs, setConfigs] = useState<Configuration[] | null>(null);
+  const warm = getSwr<ConfigsCache>(CONFIGS_CACHE_KEY);
+  const [configs, setConfigs] = useState<Configuration[] | null>(() => warm?.configs ?? null);
   /** Why the list didn't load ('' without a reason); null when it did. */
   const [error, setError] = useState<string | null>(null);
-  const [apps, setApps] = useState<Application[]>([]);
+  const [apps, setApps] = useState<Application[]>(() => warm?.apps ?? []);
   const [libraryFailed, setLibraryFailed] = useState(false);
-  const [sync, setSync] = useState<Record<number, ConfigSyncSummary>>({});
+  const [sync, setSync] = useState<Record<number, ConfigSyncSummary>>(() => warm?.sync ?? {});
   const [syncFailed, setSyncFailed] = useState(false);
-  const [syncLoaded, setSyncLoaded] = useState(false);
-  const [assigned, setAssigned] = useState<Record<number, ConfigApp[] | null>>({});
+  const [syncLoaded, setSyncLoaded] = useState(() => !!warm);
+  const [assigned, setAssigned] = useState<Record<number, ConfigApp[] | null>>(() => warm?.assigned ?? {});
   const [unassigned, setUnassigned] = useState<number | null>(null);
   const [q, setQ] = useState('');
   const [show, setShow] = useState<Show>('all');
@@ -79,9 +96,11 @@ export function ConfigurationsPage() {
   const [deleting, setDeleting] = useState<Configuration | null>(null);
   // After a delete, focus goes to the next card rather than falling to the page with the deleted card's "…".
   const deleteFocus = useRefocusAfterRemove();
-  // Creating needs add_config; duplicating and deleting copy_config (ext/core/access.ts). Opening one needs neither.
+  // Creating needs add_config; duplicating and deleting copy_config; waking devices edit_devices (ext/core/access.ts).
   const canAdd = usePermission(CORE_ACTION_ACCESS.addConfig);
   const canCopy = usePermission(CORE_ACTION_ACCESS.copyConfig);
+  const canEditDevices = usePermission(CORE_ACTION_ACCESS.editDevices);
+  const { syncing: isBulkSyncing, run: runBulkSync } = useBulkSync();
   // Set by the editor after a save (location state), so the list follows that configuration's devices catching up.
   const [watch, setWatch] = useState<ConfigWatch | null>(() => {
     const w = (location.state as { watch?: ConfigWatch } | null)?.watch;
@@ -95,8 +114,13 @@ export function ConfigurationsPage() {
   const applySync = (rows: ConfigSyncSummary[]) => setSync(Object.fromEntries(rows.map((r) => [r.configurationId, r])));
 
   // The assigned apps already fetched, by configuration id (kept across a reload after a delete).
-  const assignedRef = useRef<Record<number, ConfigApp[] | null>>({});
+  const assignedRef = useRef<Record<number, ConfigApp[] | null>>(warm?.assigned ?? {});
   const loadGen = useRef(0);
+
+  useEffect(() => {
+    if (!configs) return;
+    setSwr<ConfigsCache>(CONFIGS_CACHE_KEY, { configs, apps, sync, assigned });
+  }, [configs, apps, sync, assigned]);
 
   /** Loads the list. `refetchApps` false keeps the assigned apps already fetched (after a delete nothing changed). */
   const load = useCallback(async (refetchApps = true) => {
@@ -304,6 +328,12 @@ export function ConfigurationsPage() {
                 watched={c.id != null && c.id === savedId}
                 settle={c.id != null && c.id === savedId && !settled}
                 onSettled={() => setSettled(true)}
+                onSync={
+                  canEditDevices && c.id != null && (sync[c.id]?.total ?? 0) > 0
+                    ? () => void runBulkSync(`config:${c.id}`, { configurationId: c.id })
+                    : undefined
+                }
+                syncing={c.id != null && isBulkSyncing(`config:${c.id}`)}
                 onCopy={canCopy ? () => setCopyOf(c) : undefined}
                 onDelete={
                   canCopy
@@ -473,15 +503,39 @@ function SyncCell({ row, failed, loaded, grow }: { row?: ConfigSyncSummary; fail
 }
 
 /**
- * The card's "…" menu: only what its footer doesn't show (one place per surface), so for now Delete, kept out of
- * reach of a stray click and the home for the card's later actions. None for a built-in or a role without
- * copy_config.
+ * The card's "…" menu: actions not shown in its footer ("Sync devices" when the user can wake devices and the
+ * configuration has active devices, and Delete for custom configurations when the user has copy_config).
  */
-function RowMenu({ c, onDelete }: { c: Configuration; onDelete?: () => void }) {
-  if (isLocked(c) || !onDelete) return null;
-  const menu: MenuEntry[] = [
-    { key: 'delete', label: 'Delete', textValue: 'Delete', icon: <IconTrash />, danger: true, onSelect: onDelete },
-  ];
+function RowMenu({
+  c,
+  onSync,
+  syncing,
+  onDelete,
+}: {
+  c: Configuration;
+  onSync?: () => void;
+  syncing?: boolean;
+  onDelete?: () => void;
+}) {
+  const intl = useIntl();
+  const canDelete = !isLocked(c) && !!onDelete;
+  const menu: MenuEntry[] = [];
+  if (onSync) {
+    const syncLabel = intl.formatMessage(cardMenuMessages.syncDevices);
+    menu.push({
+      key: 'sync-devices',
+      label: syncLabel,
+      textValue: syncLabel,
+      icon: <IconSync />,
+      disabled: syncing,
+      onSelect: onSync,
+    });
+  }
+  if (canDelete) {
+    if (menu.length > 0) menu.push('separator');
+    menu.push({ key: 'delete', label: 'Delete', textValue: 'Delete', icon: <IconTrash />, danger: true, onSelect: onDelete });
+  }
+  if (menu.length === 0) return null;
   return <Menu items={menu} label={`More for ${c.name}`} iconSize="xs" align="end" />;
 }
 
@@ -526,6 +580,8 @@ function ConfigCard({
   sync,
   syncFailed,
   syncLoaded,
+  onSync,
+  syncing,
   onCopy,
   onDelete,
   watched,
@@ -539,6 +595,9 @@ function ConfigCard({
   sync?: ConfigSyncSummary;
   syncFailed: boolean;
   syncLoaded: boolean;
+  /** Wake devices on this configuration; left out without edit_devices or when zero active devices use it. */
+  onSync?: () => void;
+  syncing?: boolean;
   /** Duplicate and Delete, left out for a role without copy_config. */
   onCopy?: () => void;
   onDelete?: () => void;
@@ -560,7 +619,7 @@ function ConfigCard({
     >
       <div className="v2-configs-card__top">
         <ConfigIdentity c={c} />
-        <RowMenu c={c} onDelete={onDelete} />
+        <RowMenu c={c} onSync={onSync} syncing={syncing} onDelete={onDelete} />
       </div>
       <MetaGrid
         boxed

@@ -231,7 +231,7 @@ public class PushResource {
         } catch (Exception e) {
             e.printStackTrace();
             logger.error("Unexpected error when sending a Push message", e);
-            return Response.ERROR();
+            return Response.INTERNAL_ERROR();
         }
     }
 
@@ -302,7 +302,7 @@ public class PushResource {
         } catch (Exception e) {
             e.printStackTrace();
             logger.error("Unexpected error when purging old Push messages", e);
-            return Response.ERROR();
+            return Response.INTERNAL_ERROR();
         }
     }
 

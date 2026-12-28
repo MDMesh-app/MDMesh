@@ -26,6 +26,7 @@ import com.hmdm.persistence.mapper.DeviceMapper;
 import com.hmdm.rest.json.AgentBulkCommandRequest;
 import com.hmdm.rest.json.Response;
 import com.hmdm.rest.json.agent.ConfigSyncSummary;
+import com.hmdm.rest.json.agent.DeviceStateView;
 import com.hmdm.rest.resource.support.ConfigAppInstaller;
 import com.hmdm.rest.resource.support.ConfigReconciler;
 import com.hmdm.rest.resource.support.InstallHashes;
@@ -67,6 +68,7 @@ public class AgentDeviceAccessTest {
 
     private final Map<String, Device> devices = new HashMap<>();
     private final List<String> sideEffects = new ArrayList<>();
+    private final List<String> wakeKinds = new ArrayList<>();
     private boolean allDevices;
     private boolean active;
     private boolean activeCanary;
@@ -88,6 +90,10 @@ public class AgentDeviceAccessTest {
     private boolean installQueuedMeanwhile;
     private final Set<String> wiped = new HashSet<>();
     private String appliedRevision = "rev";
+    private String syncRowStatus = "done";
+    private String syncRowDetail = "{\"revision\":\"rev\",\"outcomes\":{\"policies.wifi\":\"deferred: only network\"}}";
+    private String syncRowPayload = "{\"revision\":\"rev\"}";
+    private AgentCommand latestConfigCommand;
     /** What Sync apps' installer answers, or throws when set. */
     private ConfigAppInstaller.Queued installerResult = new ConfigAppInstaller.Queued(1, 0);
     private RuntimeException installerFails;
@@ -167,8 +173,23 @@ public class AgentDeviceAccessTest {
             @Override public List listEvents(String n, long s, int l) { return new ArrayList<>(); }
             @Override public List<AgentCommand> listHistory(String n, long s, int l) { return history; }
             @Override public List listLocations(String n, long s, int l) { return new ArrayList<>(); }
+            @Override public AgentCommand findByDeviceAndId(String n, Integer id) {
+                for (AgentCommand c : history) {
+                    if (n.equals(c.getDeviceNumber()) && id != null && id.equals(c.getId())) return c;
+                }
+                return null;
+            }
+            @Override public boolean failPending(String n, Integer id, String reason, Long completedAt) {
+                AgentCommand c = findByDeviceAndId(n, id);
+                if (c == null || !"pending".equals(c.getStatus())) return false;
+                c.setStatus("failed");
+                c.setDetail(reason);
+                c.setCompletedAt(completedAt);
+                sideEffects.add("cancel " + n + " " + id);
+                return true;
+            }
             @Override public String getDeviceCapabilities(String n) { return deviceCapabilities; }
-            @Override public AgentCommand findLatestOfType(String n, String t) { return null; }
+            @Override public AgentCommand findLatestOfType(String n, String t) { return latestConfigCommand; }
             @Override public List<Device> listEnrolledSince(int customerId, int userId, boolean superAdmin, long since,
                                                             int limit) {
                 enrolledQuery.add(customerId + ":" + userId + ":" + since + ":" + limit);
@@ -190,7 +211,9 @@ public class AgentDeviceAccessTest {
                     r.setConfigurationId(5);
                     r.setCapabilitiesJson("{\"device\":[\"configApply\"]}");
                     r.setAppliedConfigRevision(appliedRevision);
-                    r.setLastApplyDeferred(true);
+                    r.setLastApplyStatus(syncRowStatus);
+                    r.setLastApplyDetail(syncRowDetail);
+                    r.setLastApplyPayload(syncRowPayload);
                     r.setWiped(wiped.contains(n));
                     rows.add(r);
                 }
@@ -198,7 +221,11 @@ public class AgentDeviceAccessTest {
             }
         };
         AgentWakeHub wakeHub = new AgentWakeHub(commandDAO) {
-            @Override public void wake(String n, String kind) { sideEffects.add("wake " + n); }
+            @Override public boolean wake(String n, String kind) {
+                sideEffects.add("wake " + n);
+                wakeKinds.add(n + ":" + kind);
+                return socketOpen;
+            }
             @Override public boolean isOnline(String n) { return socketOpen; }
         };
         ConfigAppInstaller installer = new ConfigAppInstaller(unsecureDAO, commandDAO, wakeHub, null) {
@@ -414,20 +441,80 @@ public class AgentDeviceAccessTest {
         routes.put("events", () -> resource.listEvents(number, null, null));
         routes.put("commands", () -> resource.listCommands(number, null));
         routes.put("locations", () -> resource.listLocations(number, null));
-        routes.put("forceSync", () -> resource.forceSync(number));
+        routes.put("forceSync", () -> resource.forceSync(number, null));
         routes.put("retryConfig", () -> resource.retryConfig(number));
         return routes;
+    }
+
+    @Test
+    public void getStateExposesFlatWsConnectedAndPreservesNullWhenNeverCheckedIn() {
+        statePowerMode = "alwaysOn";
+        stateApplied = "rev-1";
+        socketOpen = true;
+        Response online = resource.getState(VISIBLE);
+        assertEquals(Response.ResponseStatus.OK, online.getStatus());
+        assertTrue(online.getData() instanceof DeviceStateView);
+        DeviceStateView onlineView = (DeviceStateView) online.getData();
+        assertTrue(onlineView.isWsConnected());
+        assertEquals("alwaysOn", onlineView.getPowerMode());
+        assertEquals("rev-1", onlineView.getAppliedConfigRevision());
+
+        JsonNode json = new ObjectMapper().valueToTree(onlineView);
+        assertTrue(json.get("wsConnected").asBoolean());
+        assertEquals("alwaysOn", json.get("powerMode").asText());
+
+        socketOpen = false;
+        DeviceStateView offlineView = (DeviceStateView) resource.getState(VISIBLE).getData();
+        assertFalse(offlineView.isWsConnected());
+
+        // Never-checked-in device still returns null even if a wake socket is open.
+        noState = true;
+        socketOpen = true;
+        Response empty = resource.getState(VISIBLE);
+        assertEquals(Response.ResponseStatus.OK, empty.getStatus());
+        assertNull(empty.getData());
     }
 
     @Test
     public void forceSyncSaysWhetherTheWakeCanReachTheDevice() {
         for (boolean open : new boolean[]{true, false}) {
             socketOpen = open;
-            Response r = resource.forceSync(VISIBLE);
+            Response r = resource.forceSync(VISIBLE, null);
             assertEquals(Response.ResponseStatus.OK, r.getStatus());
             assertEquals(Collections.singletonMap("connected", open), r.getData());
         }
         assertEquals("the wake goes out either way", Arrays.asList("wake " + VISIBLE, "wake " + VISIBLE), sideEffects);
+        assertEquals(Arrays.asList(VISIBLE + ":commands", VISIBLE + ":commands"), wakeKinds);
+    }
+
+    @Test
+    public void forceSyncSupportsInteractiveModeAndRejectsInvalidModes() {
+        socketOpen = true;
+        statePowerMode = "alwaysOn";
+        Response interactive = resource.forceSync(VISIBLE, "interactive");
+        assertEquals(Response.ResponseStatus.OK, interactive.getStatus());
+        Map<String, Object> expected = new java.util.LinkedHashMap<>();
+        expected.put("connected", true);
+        expected.put("powerMode", "alwaysOn");
+        assertEquals(expected, interactive.getData());
+
+        Response commands = resource.forceSync(VISIBLE, "commands");
+        assertEquals(Response.ResponseStatus.OK, commands.getStatus());
+        assertEquals(Arrays.asList(VISIBLE + ":interactive", VISIBLE + ":commands"), wakeKinds);
+
+        for (String bad : new String[]{"", "bogus", "INTERACTIVE", "fast"}) {
+            try {
+                resource.forceSync(VISIBLE, bad);
+                org.junit.Assert.fail("Expected BadRequestException for mode=" + bad);
+            } catch (javax.ws.rs.BadRequestException ex) {
+                assertEquals(400, ex.getResponse().getStatus());
+                Response body = (Response) ex.getResponse().getEntity();
+                assertEquals(Response.ResponseStatus.ERROR, body.getStatus());
+                assertEquals("error.agent.sync.invalidMode", body.getMessage());
+            }
+        }
+        assertEquals("invalid mode never wakes the device",
+                Arrays.asList(VISIBLE + ":interactive", VISIBLE + ":commands"), wakeKinds);
     }
 
     @Test
@@ -438,7 +525,7 @@ public class AgentDeviceAccessTest {
         Map<String, Object> expected = new java.util.LinkedHashMap<>();
         expected.put("connected", false);
         expected.put("powerMode", "adaptive");
-        assertEquals(expected, resource.forceSync(VISIBLE).getData());
+        assertEquals(expected, resource.forceSync(VISIBLE, null).getData());
 
         Map<String, Object> retried = new java.util.LinkedHashMap<>();
         retried.put("result", "unsupported");
@@ -447,7 +534,7 @@ public class AgentDeviceAccessTest {
 
         // No state row yet (a device that never reported): no mode, as before.
         noState = true;
-        assertEquals(Collections.singletonMap("connected", false), resource.forceSync(VISIBLE).getData());
+        assertEquals(Collections.singletonMap("connected", false), resource.forceSync(VISIBLE, null).getData());
     }
 
     private final List<AgentCommand> inserted = new ArrayList<>();
@@ -1186,9 +1273,180 @@ public class AgentDeviceAccessTest {
                 AgentAdminResource.retryResultName(com.hmdm.rest.resource.support.ConfigReconciler.Retry.APP_PERMISSIONS_UNSUPPORTED));
     }
 
+    @Test
+    public void listDevicesForSyncUsesLateralIndexLookup() {
+        String sql = Fakes.sqlOf(com.hmdm.persistence.mapper.AgentDeviceMapper.class, "listDevicesForSync")
+                .replaceAll("\\s+", " ").toLowerCase();
+        assertTrue(sql, sql.contains("left join lateral"));
+        assertTrue(sql, sql.contains("c.devicenumber = d.number and c.type = 'config.apply' order by c.id desc limit 1"));
+        assertTrue(sql, sql.contains("lc.status as lastapplystatus"));
+        assertTrue(sql, sql.contains("lc.detail as lastapplydetail"));
+        assertTrue(sql, sql.contains("lc.payload as lastapplypayload"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void syncSummaryAndConfigStatusAgreeOnFirstApplyFailure() {
+        // M2: newly enrolled device (appliedRevision == null) whose first config.apply failed.
+        appliedRevision = null;
+        syncRowStatus = "failed";
+        syncRowDetail = "Failed to apply kiosk pin policy";
+        syncRowPayload = "{\"revision\":\"rev\"}";
+
+        ConfigSyncSummary s = ((List<ConfigSyncSummary>) resource.getSyncSummary().getData()).get(0);
+        assertEquals(1, s.getTotal());
+        assertEquals(0, s.getNeverSeen());
+        assertEquals(1, s.getOutOfSync());
+        assertEquals(1, s.getFailed());
+
+        deviceCapabilities = "{\"device\":[\"configApply\"]}";
+        stateApplied = null;
+        latestConfigCommand = new AgentCommand();
+        latestConfigCommand.setId(42);
+        latestConfigCommand.setStatus("failed");
+        latestConfigCommand.setDetail("Failed to apply kiosk pin policy");
+        latestConfigCommand.setPayload("{\"revision\":\"rev\"}");
+
+        com.hmdm.rest.json.agent.ConfigStatusView status = configStatus();
+        assertEquals("apply_failed", status.getState());
+        assertFalse(status.isInSync());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void configStatusNeverReportsInSyncTrueWithApplyFailedAndIgnoresStaleFailures() {
+        deviceCapabilities = "{\"device\":[\"configApply\"]}";
+        stateApplied = "rev";
+
+        // Partial failure on the current revision -> apply_failed AND inSync == false.
+        latestConfigCommand = new AgentCommand();
+        latestConfigCommand.setId(43);
+        latestConfigCommand.setStatus("done");
+        latestConfigCommand.setDetail("{\"revision\":\"rev\",\"outcomes\":{\"policies.usb\":\"failed: denied\"}}");
+        latestConfigCommand.setPayload("{\"revision\":\"rev\"}");
+        com.hmdm.rest.json.agent.ConfigStatusView partial = configStatus();
+        assertEquals("apply_failed", partial.getState());
+        assertFalse(partial.isInSync());
+
+        // Stale failure from an earlier revision -> in_sync AND inSync == true.
+        latestConfigCommand.setDetail("{\"revision\":\"old-rev\",\"outcomes\":{\"policies.usb\":\"failed: denied\"}}");
+        latestConfigCommand.setPayload("{\"revision\":\"old-rev\"}");
+        com.hmdm.rest.json.agent.ConfigStatusView stale = configStatus();
+        assertEquals("in_sync", stale.getState());
+        assertTrue(stale.isInSync());
+
+        // Active pending retry when out of sync -> applying (not apply_failed), summary failed == 0.
+        stateApplied = null;
+        latestConfigCommand.setStatus("pending");
+        latestConfigCommand.setDetail(null);
+        latestConfigCommand.setPayload("{\"revision\":\"rev\"}");
+        com.hmdm.rest.json.agent.ConfigStatusView retrying = configStatus();
+        assertEquals("applying", retrying.getState());
+        assertFalse(retrying.isInSync());
+
+        appliedRevision = null;
+        syncRowStatus = "pending";
+        syncRowDetail = null;
+        syncRowPayload = "{\"revision\":\"rev\"}";
+        ConfigSyncSummary s = ((List<ConfigSyncSummary>) resource.getSyncSummary().getData()).get(0);
+        assertEquals(1, s.getOutOfSync());
+        assertEquals(0, s.getFailed());
+    }
+
     private com.hmdm.rest.json.agent.ConfigStatusView configStatus() {
         Response r = resource.getConfigStatus(VISIBLE);
         assertEquals(Response.ResponseStatus.OK, r.getStatus());
         return (com.hmdm.rest.json.agent.ConfigStatusView) r.getData();
+    }
+
+    private AgentCommand storedCommand(String deviceNumber, int id, String type, String status) {
+        AgentCommand c = new AgentCommand();
+        c.setId(id);
+        c.setDeviceNumber(deviceNumber);
+        c.setType(type);
+        c.setStatus(status);
+        c.setCreatedAt(1_700_000_000_000L);
+        return c;
+    }
+
+    @Test
+    public void cancelCommandCancelsPendingWithoutEmbeddingActorLoginInDetail() {
+        User u = Fakes.user(9, CUSTOMER, "edit_devices", "devices");
+        u.setLogin("ops-alice");
+        login(u);
+        AgentCommand cmd = storedCommand(VISIBLE, 101, "device.reboot", "pending");
+        history.add(cmd);
+
+        Response r = resource.cancelCommand(VISIBLE, 101);
+        assertEquals(Response.ResponseStatus.OK, r.getStatus());
+        com.hmdm.rest.json.agent.CommandHistoryView view =
+                (com.hmdm.rest.json.agent.CommandHistoryView) r.getData();
+        assertEquals(Integer.valueOf(101), view.getId());
+        assertEquals("failed", view.getStatus());
+        assertEquals(AgentAdminResource.CANCELLED_BY_OPERATOR, view.getDetail());
+        assertFalse(view.getDetail(), view.getDetail().contains("ops-alice"));
+        assertNull(view.getExpiresAt());
+        assertEquals(Collections.singletonList("cancel " + VISIBLE + " 101"), sideEffects);
+    }
+
+    @Test
+    public void cancelCommandReturnsNotFoundForMissingOrInvalidCommand() {
+        Response missing = resource.cancelCommand(VISIBLE, 999);
+        assertEquals(Response.ResponseStatus.ERROR, missing.getStatus());
+        assertEquals("error.agent.command.notFound", missing.getMessage());
+
+        Response nonPositive = resource.cancelCommand(VISIBLE, 0);
+        assertEquals(Response.ResponseStatus.ERROR, nonPositive.getStatus());
+        assertEquals("error.agent.command.notFound", nonPositive.getMessage());
+
+        Response nullId = resource.cancelCommand(VISIBLE, null);
+        assertEquals(Response.ResponseStatus.ERROR, nullId.getStatus());
+        assertEquals("error.agent.command.notFound", nullId.getMessage());
+        assertTrue(sideEffects.isEmpty());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void cancelCommandReturnsNotPendingWithCurrentStatus() {
+        for (String status : Arrays.asList("delivered", "accepted", "done", "failed", "expired")) {
+            history.clear();
+            history.add(storedCommand(VISIBLE, 202, "device.lock", status));
+            Response r = resource.cancelCommand(VISIBLE, 202);
+            assertEquals("status " + status, Response.ResponseStatus.ERROR, r.getStatus());
+            assertEquals("status " + status, "error.agent.command.notPending", r.getMessage());
+            Map<String, Object> data = (Map<String, Object>) r.getData();
+            assertEquals(status, data.get("status"));
+        }
+        assertTrue(sideEffects.isEmpty());
+    }
+
+    @Test
+    public void cancelCommandEnforcesEditPermissionDeviceAccessAndExistence() {
+        history.add(storedCommand(VISIBLE, 301, "device.lock", "pending"));
+        history.add(storedCommand(HIDDEN, 302, "device.lock", "pending"));
+
+        // Missing edit_devices permission.
+        login(Fakes.user(9, CUSTOMER, "devices"));
+        Response deniedPerm = resource.cancelCommand(VISIBLE, 301);
+        assertEquals(Response.ResponseStatus.ERROR, deniedPerm.getStatus());
+        assertEquals("error.permission.denied", deniedPerm.getMessage());
+
+        // User with edit_devices but device is outside their group.
+        login(false);
+        Response deniedGroup = resource.cancelCommand(HIDDEN, 302);
+        assertEquals(Response.ResponseStatus.ERROR, deniedGroup.getStatus());
+        assertEquals("error.permission.denied", deniedGroup.getMessage());
+
+        // Unknown device.
+        Response unknown = resource.cancelCommand("NO-SUCH-DEVICE", 301);
+        assertEquals(Response.ResponseStatus.ERROR, unknown.getStatus());
+        assertEquals("error.agent.device.unknown", unknown.getMessage());
+        assertTrue(sideEffects.isEmpty());
+
+        // Accessible wiped device still allows cancelling a leftover pending command.
+        devices.get(VISIBLE).setWipedAt(1_700_000_000_000L);
+        Response wipedCancel = resource.cancelCommand(VISIBLE, 301);
+        assertEquals(Response.ResponseStatus.OK, wipedCancel.getStatus());
+        assertEquals("failed", ((com.hmdm.rest.json.agent.CommandHistoryView) wipedCancel.getData()).getStatus());
     }
 }

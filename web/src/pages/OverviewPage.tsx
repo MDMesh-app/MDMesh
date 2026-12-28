@@ -26,14 +26,17 @@ import {
   CardHeader,
   CountMeta,
   DeviceIdentity,
+  DeviceInspectorDrawer,
   EmptyState,
   ErrorState,
   FleetSummary,
+  InspectorStage,
   NumberedSteps,
   Grid,
   GridCell,
   IconCheck,
   IconPlus,
+  IconSync,
   PageHeader,
   RelativeTime,
   Segmented,
@@ -43,6 +46,7 @@ import {
   Skeleton,
   SkeletonRows,
   deriveDeviceKind,
+  useStickyValue,
   type AttentionItem,
   type BarSegment,
   type StatNote,
@@ -78,6 +82,7 @@ const messages = defineMessages<{
   show: NoMessageValues;
   checking: NoMessageValues;
   allInSync: NoMessageValues;
+  applyFailed: { count: number };
   fromLast: NoMessageValues;
   atLast: { state: string };
 }>({
@@ -102,6 +107,7 @@ const messages = defineMessages<{
   show: { id: 'overview.attention.show', defaultMessage: 'Show' },
   checking: { id: 'overview.byConfiguration.checking', defaultMessage: 'Checking sync' },
   allInSync: { id: 'overview.sync.all', defaultMessage: 'All in sync' },
+  applyFailed: { id: 'overview.sync.applyFailed', defaultMessage: '{count} apply failed' },
   fromLast: { id: 'overview.sync.fromLast', defaultMessage: 'From the last check' },
   atLast: { id: 'overview.byConfiguration.atLast', defaultMessage: '{state} at the last check' },
 });
@@ -113,6 +119,19 @@ export function OverviewPage() {
   // Enrolling writes to devices (ext/core/access.ts).
   const canEnroll = usePermission(CORE_ACTION_ACCESS.editDevices);
   const { devices, issues, isChecked } = data;
+  const [inspectedId, setInspectedId] = useState<number | null>(null);
+  const inspectedDevice = useMemo(
+    () => (inspectedId == null ? null : devices.find((d) => d.id === inspectedId) ?? null),
+    [inspectedId, devices],
+  );
+  const shownInspected = useStickyValue(inspectedDevice);
+  const configList = useMemo(
+    () =>
+      Object.values(data.configurations).sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
+      ),
+    [data.configurations],
+  );
 
   const counts = useMemo(() => countFleet(devices, (d) => bucketOf(d, issues, now), isChecked), [devices, issues, isChecked, now]);
   // What the counts can claim: with no device online there is nothing to check, and one that has come online or moved
@@ -138,6 +157,11 @@ export function OverviewPage() {
         })
         .sort((a, b) => Number(!!issues[b.id]) - Number(!!issues[a.id]) || (a.lastUpdate ?? 0) - (b.lastUpdate ?? 0)),
     [devices, issues, now],
+  );
+
+  const inspectedIndex = useMemo(
+    () => (inspectedId == null ? -1 : needsAttention.findIndex((d) => d.id === inspectedId)),
+    [inspectedId, needsAttention],
   );
 
   // The first load failed: nothing is known, so the cards say so instead of showing an empty fleet.
@@ -182,6 +206,8 @@ export function OverviewPage() {
         onShow={release}
         hasDevices={devices.length > 0}
         allWiped={devices.length > 0 && counts.wiped === devices.length}
+        activeId={inspectedId}
+        onInspect={(d) => setInspectedId(d.id)}
       />
     ),
     byConfiguration: (
@@ -266,59 +292,100 @@ export function OverviewPage() {
         </Card>
       ) : null}
 
-      {/* The 12-column page grid: the fleet and its stats as one even row, then the cards in two columns (8 and 4,
-          ext/hosts/OverviewCards), so card edges line up down the page. */}
-      {firstRun ? null : (
-        <Grid stretch>
-          <GridCell span={8}>
-            <FleetSummary
-              headingId="v2-ov-fleet"
-              loading={firstLoad}
-              total={unknown ? null : data.total}
-              caption={
-                <>
-                  {plural(data.total, 'device enrolled', 'devices enrolled')}
-                  {data.total > devices.length && devices.length > 0 ? (
-                    <>
-                      {' '}
-                      · status of the first <Num>{devices.length}</Num>
-                    </>
-                  ) : null}
-                  {/* Beside the total, not in the bar and legend: a wiped device is enrolled but no longer reports. */}
-                  {counts.wiped > 0 ? (
-                    <>
-                      {' · '}
-                      <Link to={`${paths.devices}?status=wiped`}>
-                        <Num>{counts.wiped}</Num> wiped
-                      </Link>
-                    </>
-                  ) : null}
-                </>
-              }
-              legend={[
-                { key: 'online', label: 'Online', count: claimed(counts.online), atLeast, tone: 'ok', to: `${paths.devices}?status=online` },
-                {
-                  key: 'attention',
-                  label: 'Needs attention',
-                  count: claimed(counts.attention),
-                  atLeast,
-                  tone: 'warn',
-                  to: `${paths.devices}?status=attention`,
-                },
-                { key: 'offline', label: 'Offline', count: counts.offline, tone: 'idle', to: `${paths.devices}?status=offline` },
-              ]}
-            />
-          </GridCell>
-          <GridCell span={4}>
-            <Card aria-label="Fleet status" className="v2-ov-stats">
-              <StatGrid>
-                <OverviewStats />
-              </StatGrid>
-            </Card>
-          </GridCell>
-        </Grid>
-      )}
-      <OverviewRows />
+      {/* The 12-column page grid + docked push-in inspector aligned with the top Fleet / Configuration-in-sync row. */}
+      <InspectorStage
+        open={inspectedDevice !== null}
+        inspector={
+          <DeviceInspectorDrawer
+            placement="docked"
+            open={inspectedDevice !== null}
+            device={shownInspected}
+            configurations={configList}
+            configName={
+              shownInspected?.configurationId != null
+                ? data.configurations[String(shownInspected.configurationId)]?.name
+                : undefined
+            }
+            presence={shownInspected ? bucketOf(shownInspected, issues, now) : undefined}
+            syncReason={
+              shownInspected && isOnline(shownInspected.lastUpdate, now) && issues[shownInspected.id]
+                ? reasonFor(issues[shownInspected.id]).text
+                : undefined
+            }
+            canEdit={canEnroll}
+            position={
+              inspectedIndex >= 0
+                ? {
+                    index: inspectedIndex,
+                    total: needsAttention.length,
+                    onPrev: () => {
+                      const prev = needsAttention[Math.max(0, inspectedIndex - 1)];
+                      if (prev) setInspectedId(prev.id);
+                    },
+                    onNext: () => {
+                      const next = needsAttention[Math.min(needsAttention.length - 1, inspectedIndex + 1)];
+                      if (next) setInspectedId(next.id);
+                    },
+                  }
+                : undefined
+            }
+            onClose={() => setInspectedId(null)}
+            onMutated={data.refresh}
+          />
+        }
+      >
+        {firstRun ? null : (
+          <Grid stretch>
+            <GridCell span={8}>
+              <FleetSummary
+                headingId="v2-ov-fleet"
+                loading={firstLoad}
+                total={unknown ? null : data.total}
+                caption={
+                  <>
+                    {plural(data.total, 'device enrolled', 'devices enrolled')}
+                    {data.total > devices.length && devices.length > 0 ? (
+                      <>
+                        {' '}
+                        · status of the first <Num>{devices.length}</Num>
+                      </>
+                    ) : null}
+                    {/* Beside the total, not in the bar and legend: a wiped device is enrolled but no longer reports. */}
+                    {counts.wiped > 0 ? (
+                      <>
+                        {' · '}
+                        <Link to={`${paths.devices}?status=wiped`}>
+                          <Num>{counts.wiped}</Num> wiped
+                        </Link>
+                      </>
+                    ) : null}
+                  </>
+                }
+                legend={[
+                  { key: 'online', label: 'Online', count: claimed(counts.online), atLeast, tone: 'ok', to: `${paths.devices}?status=online` },
+                  {
+                    key: 'attention',
+                    label: 'Needs attention',
+                    count: claimed(counts.attention),
+                    atLeast,
+                    tone: 'warn',
+                    to: `${paths.devices}?status=attention`,
+                  },
+                  { key: 'offline', label: 'Offline', count: counts.offline, tone: 'idle', to: `${paths.devices}?status=offline` },
+                ]}
+              />
+            </GridCell>
+            <GridCell span={4}>
+              <Card aria-label="Fleet status" className="v2-ov-stats">
+                <StatGrid>
+                  <OverviewStats />
+                </StatGrid>
+              </Card>
+            </GridCell>
+          </Grid>
+        )}
+        <OverviewRows />
+      </InspectorStage>
     </CoreOverviewProvider>
   );
 }
@@ -393,15 +460,18 @@ function SyncStat({ summary, failed }: { summary: ConfigSyncSummary[] | null; fa
       total: a.total + s.total,
       inSync: a.inSync + s.inSync,
       outOfSync: a.outOfSync + s.outOfSync,
+      failed: a.failed + Math.min(s.failed ?? 0, s.outOfSync),
       unsupported: a.unsupported + s.unsupported,
       neverSeen: a.neverSeen + s.neverSeen,
     }),
-    { total: 0, inSync: 0, outOfSync: 0, unsupported: 0, neverSeen: 0 },
+    { total: 0, inSync: 0, outOfSync: 0, failed: 0, unsupported: 0, neverSeen: 0 },
   );
+  const otherOutOfSync = t.outOfSync - t.failed;
   const notes: StatNote[] = [];
   // The last check failed: these are an earlier one's numbers, so nothing here says the fleet is in sync now.
   if (failed) notes.push({ text: intl.formatMessage(messages.fromLast) });
-  if (t.outOfSync > 0) notes.push({ text: `${t.outOfSync} out of sync`, tone: 'warn' });
+  if (t.failed > 0) notes.push({ text: intl.formatMessage(messages.applyFailed, { count: t.failed }), tone: 'alert' });
+  if (otherOutOfSync > 0) notes.push({ text: `${otherOutOfSync} out of sync`, tone: 'warn' });
   if (t.unsupported > 0) notes.push({ text: `${t.unsupported} agent too old`, tone: 'warn' });
   if (t.neverSeen > 0) notes.push({ text: `${t.neverSeen} not reported` });
   if (t.total === 0) notes.push({ text: 'No device has a configuration' });
@@ -459,6 +529,8 @@ function NeedsAttention({
   onShow,
   hasDevices,
   allWiped,
+  activeId,
+  onInspect,
 }: {
   loading: boolean;
   unknown?: boolean;
@@ -476,14 +548,17 @@ function NeedsAttention({
   hasDevices: boolean;
   /** Every enrolled device was wiped: none is online, so "All clear" would say the opposite. */
   allWiped: boolean;
+  activeId: number | null;
+  onInspect: (d: DeviceView) => void;
 }) {
   const intl = useIntl();
-  const { sending, sync } = useSyncNow();
+  const { spinning, sync } = useSyncNow();
   // Syncing and rolling out write to devices (ext/core/access.ts): a role without edit_devices opens the device.
   const canEdit = usePermission(CORE_ACTION_ACCESS.editDevices);
 
   const listed = late ? rows.filter((d) => !isOnline(d.lastUpdate, now)) : rows;
   const shown = listed.slice(0, ATTENTION_ROWS);
+  const byId = new Map(shown.map((d) => [d.id, d]));
   const items: AttentionItem[] = shown.map((d) => {
     const issue = isOnline(d.lastUpdate, now) ? issues[d.id] : undefined;
     const r = reasonFor(issue);
@@ -494,7 +569,8 @@ function NeedsAttention({
       action = (
         <Button
           size="sm"
-          pending={sending(d.number)}
+          icon={<IconSync size={14} />}
+          pending={spinning(d.number)}
           pendingLabel="Syncing"
           aria-label={`Sync now: ${name}`}
           onClick={() => void sync(d.number)}
@@ -567,7 +643,18 @@ function NeedsAttention({
               : 'Every device is online. Configuration sync was only partly checked.'}
       </EmptyState>
     );
-  else body = <AttentionList aria-label="Devices that need attention" items={items} />;
+  else
+    body = (
+      <AttentionList
+        aria-label="Devices that need attention"
+        items={items}
+        activeKey={activeId}
+        onRowClick={(it) => {
+          const d = byId.get(Number(it.key));
+          if (d) onInspect(d);
+        }}
+      />
+    );
 
   // What the list leaves out, on a line of its own: where the check's answer is offered when it comes late.
   let more: ReactNode = null;
@@ -624,7 +711,7 @@ interface ConfigRow {
   count: number;
   segments: BarSegment[];
   note: string;
-  tone: 'ok' | 'warn' | 'muted';
+  tone: 'ok' | 'warn' | 'alert' | 'muted';
 }
 
 function ByConfiguration({
@@ -671,8 +758,11 @@ function ByConfiguration({
           tone: 'muted',
         };
       }
+      const failedCount = Math.min(s.failed ?? 0, s.outOfSync);
+      const otherOutOfSync = s.outOfSync - failedCount;
       const parts = [s.inSync === s.total ? intl.formatMessage(messages.allInSync) : `${s.inSync} in sync`];
-      if (s.outOfSync) parts.push(`${s.outOfSync} out of sync`);
+      if (failedCount) parts.push(intl.formatMessage(messages.applyFailed, { count: failedCount }));
+      if (otherOutOfSync) parts.push(`${otherOutOfSync} out of sync`);
       if (s.unsupported) parts.push(`${s.unsupported} agent too old`);
       if (s.neverSeen) parts.push(`${s.neverSeen} not reported`);
       if (s.deferred) parts.push(`${s.deferred} deferred settings`);
@@ -684,11 +774,18 @@ function ByConfiguration({
         segments: [
           // The last check failed: what an earlier one said isn't shown as healthy now.
           { value: s.inSync, tone: summaryFailed ? 'idle' : 'ok' },
-          { value: s.outOfSync + s.unsupported, tone: 'warn' },
+          ...(failedCount > 0 ? [{ value: failedCount, tone: 'alert' as const }] : []),
+          { value: otherOutOfSync + s.unsupported, tone: 'warn' },
           { value: s.neverSeen, tone: 'pending' },
         ],
         note: summaryFailed ? intl.formatMessage(messages.atLast, { state: parts.join(' · ') }) : parts.join(' · '),
-        tone: s.outOfSync || s.unsupported || s.deferred ? 'warn' : s.inSync === s.total && !summaryFailed ? 'ok' : 'muted',
+        tone: failedCount
+          ? 'alert'
+          : s.outOfSync || s.unsupported || s.deferred
+            ? 'warn'
+            : s.inSync === s.total && !summaryFailed
+              ? 'ok'
+              : 'muted',
       };
     });
     out.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));

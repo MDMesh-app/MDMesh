@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { cx } from './cx';
 import { revealAndFocus } from './scrollToProblem';
@@ -127,6 +127,39 @@ export function SectionNav({ items, activeId, spyOffset, className, ...aria }: S
   const navRef = useRef<HTMLElement>(null);
   useOverflowFade(navRef);
   useKeepCurrentInView(navRef, '.is-current');
+
+  // Gliding ink indicator: vertical bar on the desktop rail, horizontal underline on narrow screens.
+  const placeIndicator = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    const el = navRef.current;
+    if (!el) return;
+    let frame = 0;
+    placeIndicator.current = () => {
+      const on = el.querySelector<HTMLElement>('.v2-secnav__item.is-current');
+      if (!on) {
+        el.removeAttribute('data-indicator');
+        return;
+      }
+      const style = getComputedStyle(on);
+      const padL = parseFloat(style.paddingLeft) || 0;
+      const padR = parseFloat(style.paddingRight) || 0;
+      el.style.setProperty('--sec-y', `${on.offsetTop}px`);
+      el.style.setProperty('--sec-h', `${on.offsetHeight}px`);
+      el.style.setProperty('--sec-x', `${on.offsetLeft + padL}px`);
+      el.style.setProperty('--sec-w', `${Math.max(0, on.offsetWidth - padL - padR)}px`);
+      if (!el.hasAttribute('data-indicator')) {
+        el.setAttribute('data-indicator', 'placed');
+        frame = requestAnimationFrame(() => el.setAttribute('data-indicator', 'ready'));
+      }
+    };
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => placeIndicator.current());
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  useLayoutEffect(() => placeIndicator.current());
 
   return (
     <nav ref={navRef} className={cx('v2-secnav', className)} {...aria}>

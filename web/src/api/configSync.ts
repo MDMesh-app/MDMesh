@@ -1,6 +1,20 @@
 import { apiClient } from './client';
 import type { DeviceEvent } from './events';
 
+/** Canonical configuration sync state classified by the server ({@code ConfigSyncState.State}). */
+export type ConfigSyncState =
+  | 'no_configuration'
+  | 'wiped'
+  | 'unsupported'
+  | 'in_sync'
+  | 'in_sync_deferred'
+  | 'applying'
+  | 'apply_failed'
+  | 'app_permissions_unsupported'
+  | 'device_reset'
+  | 'out_of_sync'
+  | 'never_seen';
+
 export interface ConfigStatus {
   configurationId?: number | null;
   currentRevision?: string | null;
@@ -8,6 +22,8 @@ export interface ConfigStatus {
   appliedAt?: number | null;
   inSync: boolean;
   supported: boolean;
+  /** Canonical sync state classified by the server (absent on older servers). */
+  state?: ConfigSyncState;
   /**
    * The device applied all of its configuration but the app permission rules, which its agent can't apply (absent on
    * older servers). It stays out of sync, and sending the configuration again changes nothing.
@@ -32,6 +48,8 @@ export interface ConfigSyncSummary {
   configurationId: number; total: number; inSync: number; outOfSync: number; unsupported: number; neverSeen: number;
   /** Of inSync: devices whose latest config.apply deferred some settings (absent on older servers). */
   deferred?: number;
+  /** Of outOfSync: devices whose latest config.apply failed (absent on older servers). */
+  failed?: number;
   /** Wiped devices still on this configuration: outside total, but they block deleting it (absent on older servers). */
   wiped?: number;
 }
@@ -51,7 +69,9 @@ export function parseOutcomes(detail: string | null | undefined): ConfigOutcomes
   if (!detail) return null;
   try {
     const v = JSON.parse(detail) as Partial<ConfigOutcomes>;
-    return v && typeof v === 'object' && v.outcomes && typeof v.outcomes === 'object' ? { revision: v.revision, outcomes: v.outcomes } : null;
+    return v && typeof v === 'object' && v.outcomes && typeof v.outcomes === 'object' && !Array.isArray(v.outcomes)
+      ? { revision: typeof v.revision === 'string' ? v.revision : undefined, outcomes: v.outcomes }
+      : null;
   } catch { return null; }
 }
 
@@ -106,25 +126,59 @@ export function staleCause(
 /** In sync, but the agent skipped some settings on purpose (e.g. Wi-Fi radio Off while Wi-Fi is the only network). */
 export const SOME_DEFERRED_LABEL = 'In sync (some settings deferred)';
 
+/** Canonical sync state: uses the server-classified `state` when present, falling back for older servers. */
+export function effectiveState(s: ConfigStatus | null): ConfigSyncState {
+  if (!s || s.configurationId == null) return 'no_configuration';
+  if (s.state) return s.state;
+  if (!s.supported) return 'unsupported';
+  const st = s.lastCommand?.status;
+  if (!s.inSync && (st === 'pending' || st === 'delivered')) return 'applying';
+  const parsed = parseOutcomes(s.lastCommand?.detail);
+  const matchesCurrent = !parsed?.revision || !s.currentRevision || parsed.revision === s.currentRevision;
+  const outcomes = matchesCurrent ? (parsed?.outcomes ?? {}) : {};
+  const hasFailed = Object.values(outcomes).some((o) => typeof o === 'string' && o.startsWith('failed'));
+  const hasDeferred = Object.values(outcomes).some((o) => typeof o === 'string' && o.startsWith('deferred'));
+  if (matchesCurrent && (st === 'failed' || st === 'unsupported' || (st === 'done' && hasFailed))) {
+    return 'apply_failed';
+  }
+  if (s.inSync) {
+    return hasDeferred ? 'in_sync_deferred' : 'in_sync';
+  }
+  if (s.appPermissionsUnsupported) return 'app_permissions_unsupported';
+  if (s.appliedRevision === DEVICE_RESET_REVISION) return 'device_reset';
+  if (s.appliedRevision || st === 'expired') return 'out_of_sync';
+  return 'never_seen';
+}
+
 /** A configuration is on its way to the device or being applied: its latest config.apply hasn't finished. */
 export function isApplying(s: ConfigStatus | null): boolean {
-  const st = s?.lastCommand?.status;
-  return !!s && s.configurationId != null && s.supported && !s.inSync && (st === 'pending' || st === 'delivered');
+  return effectiveState(s) === 'applying';
 }
 
 /** One-line verdict for badges. Pure, so it can be unit-tested. */
-export function summarizeStatus(s: ConfigStatus | null): { tone: 'ok' | 'warn' | 'alert' | 'idle'; label: string } {
-  if (!s || s.configurationId == null) return { tone: 'idle', label: 'No configuration' };
-  if (!s.supported) return { tone: 'warn', label: 'Agent too old' };
-  if (s.inSync) {
-    const outcomes = parseOutcomes(s.lastCommand?.detail)?.outcomes ?? {};
-    const deferred = Object.values(outcomes).some((o) => o.startsWith('deferred'));
-    return deferred ? { tone: 'warn', label: SOME_DEFERRED_LABEL } : { tone: 'ok', label: 'In sync' };
+export function summarizeStatus(s: ConfigStatus | null): { tone: 'ok' | 'warn' | 'alert' | 'idle'; label: string; state?: ConfigSyncState } {
+  const canonical = effectiveState(s);
+  const withState = (v: { tone: 'ok' | 'warn' | 'alert' | 'idle'; label: string }) => (s?.state ? { ...v, state: s.state } : v);
+  switch (canonical) {
+    case 'no_configuration':
+    case 'wiped':
+      return withState({ tone: 'idle', label: 'No configuration' });
+    case 'unsupported':
+      return withState({ tone: 'warn', label: 'Agent too old' });
+    case 'in_sync':
+      return withState({ tone: 'ok', label: 'In sync' });
+    case 'in_sync_deferred':
+      return withState({ tone: 'warn', label: SOME_DEFERRED_LABEL });
+    case 'applying':
+      return withState({ tone: 'warn', label: 'Applying' });
+    case 'apply_failed':
+      return withState({ tone: 'alert', label: 'Apply failed' });
+    case 'device_reset':
+      return withState({ tone: 'warn', label: DEVICE_RESET_LABEL });
+    case 'app_permissions_unsupported':
+    case 'out_of_sync':
+      return withState({ tone: 'warn', label: 'Out of sync' });
+    case 'never_seen':
+      return withState({ tone: 'idle', label: 'Not reported yet' });
   }
-  if (isApplying(s)) return { tone: 'warn', label: 'Applying' };
-  const st = s.lastCommand?.status;
-  if (st === 'failed') return { tone: 'alert', label: 'Apply failed' };
-  if (!s.appliedRevision) return { tone: 'idle', label: 'Not reported yet' };
-  if (s.appliedRevision === DEVICE_RESET_REVISION) return { tone: 'warn', label: DEVICE_RESET_LABEL };
-  return { tone: 'warn', label: 'Out of sync' };
 }

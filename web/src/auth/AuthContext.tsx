@@ -15,6 +15,7 @@ import {
   type AuthUser,
 } from '../api/auth';
 import { ApiError, onSessionExpired } from '../api/client';
+import { clearSwr } from '../data/swrCache';
 
 // Auth is session based on the server, but the SPA still needs to remember
 // "am I logged in" across reloads. The session cookie is HttpOnly and not
@@ -202,6 +203,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => onSessionExpired(() => {
     if (!userRef.current) return; // e.g. polls still in flight after an explicit sign-out
+    clearSwr();
     replaceUser(null);
     setSignOutReason((reason) => reason === 'explicit' ? reason : 'expired');
     setSessionNotKept(signInUnconfirmed.current);
@@ -215,6 +217,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }), [replaceUser]);
 
   const signIn = useCallback(async (username: string, password: string) => {
+    clearSwr();
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { authToken, ...u } = (await apiLogin(username, password)) as AuthUser & { authToken?: unknown };
     replaceUser(u);
@@ -229,6 +232,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     setSignOutReason('explicit');
+    clearSwr();
     await apiLogout();
     replaceUser(null);
     setSessionConfirmed(false);

@@ -57,6 +57,7 @@ import com.hmdm.util.InstallIntegrity;
 
 import java.io.File;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -224,10 +225,6 @@ public class ApplicationResource {
                     SecurityContext.get().getCurrentUserName());
             return Response.PERMISSION_DENIED();
         }
-        if (application.getSha256() != null && !application.getSha256().trim().isEmpty()
-                && InstallIntegrity.hexOnly(application.getSha256()) == null) {
-            return Response.ERROR("The APK's SHA-256 must be 64 hex characters");
-        }
         try {
             if (application.getId() == null) {
                 final int appId = this.applicationDAO.insertApplication(application);
@@ -241,17 +238,20 @@ public class ApplicationResource {
                     ApplicationVersion version = latestVersionId == null ? null : applicationDAO.findApplicationVersionById(latestVersionId);
                     if (version != null) {
                         version.setUrl(application.getUrl());
-                        applicationDAO.updateApplicationVersion(version);
+                        Set<Integer> moved = applicationDAO.updateApplicationVersion(version);
                         String apkHash = InstallIntegrity.toApkHash(application.getSha256());
                         if (apkHash != null) {
                             applicationDAO.saveApkHash(version.getId(), apkHash);
                         }
+                        notifyAutoUpdatedConfigurations(moved);
                         logger.info("Application " + application.getPkg() + " updated to version " + version.getVersion() +
                                 ", user " + SecurityContext.get().getCurrentUserName());
                     }
                 }
                 return Response.OK();
             }
+        } catch (ValidationException e) {
+            return Response.ERROR(e.getErrorKey());
         } catch (DuplicateApplicationException e) {
             logger.error("Failed to create or update application", e);
             return Response.DUPLICATE_APPLICATION();
@@ -299,12 +299,14 @@ public class ApplicationResource {
                     ApplicationVersion version = latestVersionId == null ? null : applicationDAO.findApplicationVersionById(latestVersionId);
                     if (version != null) {
                         version.setUrl(application.getUrl());
-                        applicationDAO.updateApplicationVersion(version);
+                        notifyAutoUpdatedConfigurations(applicationDAO.updateApplicationVersion(version));
                     }
                 }
 
                 return Response.OK();
             }
+        } catch (ValidationException e) {
+            return Response.ERROR(e.getErrorKey());
         } catch (DuplicateApplicationException e) {
             logger.error("Failed to create or update application", e);
             return Response.DUPLICATE_APPLICATION();
@@ -338,18 +340,26 @@ public class ApplicationResource {
                     SecurityContext.get().getCurrentUserName());
             return Response.PERMISSION_DENIED();
         }
+        if (applicationVersion == null) {
+            return Response.ERROR("error.params.invalid");
+        }
         try {
             if (applicationVersion.getId() == null) {
                 // Here only "url" is coming, we may need to change it to urlArmeabi or urlArm64 if arch is set
-                this.applicationDAO.insertApplicationVersion(applicationVersion);
+                Set<Integer> moved = new LinkedHashSet<>();
+                this.applicationDAO.insertApplicationVersion(applicationVersion, moved);
+                notifyAutoUpdatedConfigurations(moved);
                 applicationVersion = this.applicationDAO.findApplicationVersionById(applicationVersion.getId());
                 return Response.OK(applicationVersion);
             } else {
                 logger.info("Application " + applicationVersion.getApplicationId() + " version updated: " + applicationVersion.getVersion() +
                         ", user " + SecurityContext.get().getCurrentUserName());
-                this.applicationDAO.updateApplicationVersion(applicationVersion);
+                Set<Integer> moved = this.applicationDAO.updateApplicationVersion(applicationVersion);
+                notifyAutoUpdatedConfigurations(moved);
                 return Response.OK();
             }
+        } catch (ValidationException e) {
+            return Response.ERROR(e.getErrorKey());
         } catch (DuplicateApplicationException e) {
             logger.error("Failed to create or update application version", e);
             return Response.DUPLICATE_APPLICATION();
@@ -370,6 +380,9 @@ public class ApplicationResource {
         } catch (FileExistsException e) {
             logger.error("Failed to create or update application version", e);
             return Response.FILE_EXISTS();
+        } catch (SecurityException e) {
+            logger.error("Prohibited to update application version by current user", e);
+            return Response.PERMISSION_DENIED();
         } catch (Exception e) {
             logger.error("Failed to create or update application version", e);
             return Response.INTERNAL_ERROR();
@@ -399,7 +412,7 @@ public class ApplicationResource {
                 return Response.OK();
             } else {
                 logger.error("Cannot find application by id #{}", id);
-                return Response.INTERNAL_ERROR();
+                return Response.APPLICATION_NOT_FOUND_ERROR();
             }
         } catch (SecurityException e) {
             logger.error("Prohibited to delete application #{} by current user", id, e);
@@ -431,11 +444,11 @@ public class ApplicationResource {
         }
         String sha = body == null ? null : body.get("sha256");
         if (InstallIntegrity.hexOnly(sha) == null) {
-            return Response.ERROR("The APK's SHA-256 must be 64 hex characters");
+            return Response.ERROR("error.application.sha256.invalid");
         }
         try {
             if (!this.applicationDAO.saveApkHash(id, InstallIntegrity.toApkHash(sha))) {
-                return Response.ERROR("No such application version");
+                return Response.ERROR("error.application.version.not.found");
             }
             logger.info("APK SHA-256 of application version #{} set by user {}", id,
                     SecurityContext.get().getCurrentUserName());
@@ -474,11 +487,12 @@ public class ApplicationResource {
                     logger.info("Version {} of unexisting application {} is removed by user {}",
                             version.getVersion(), version.getApplicationId(), SecurityContext.get().getCurrentUserName());
                 }
-                this.applicationDAO.removeApplicationVersionByIdWithAPKFile(id);
+                Set<Integer> moved = this.applicationDAO.removeApplicationVersionByIdWithAPKFile(id);
+                notifyAutoUpdatedConfigurations(moved);
                 return Response.OK();
             } else {
                 logger.error("Cannot find application version by id #{}", id);
-                return Response.INTERNAL_ERROR();
+                return Response.ERROR("error.application.version.not.found");
             }
         } catch (SecurityException e) {
             logger.error("Prohibited to delete application version #{} by current user", id, e);
@@ -486,6 +500,9 @@ public class ApplicationResource {
         } catch (ApplicationReferenceExistsException e) {
             logger.error("Prohibited to delete application version #{} as it is still referenced in configurations", id, e);
             return Response.APPLICATION_CONFIG_REFERENCE_EXISTS();
+        } catch (ApplicationDAO.LastApplicationVersionException e) {
+            logger.warn("Prohibited to delete sole remaining application version #{}", id);
+            return Response.ERROR(ApplicationDAO.LastApplicationVersionException.ERROR_KEY);
         } catch (Exception e) {
             logger.error("Failed to delete application version #{} due to unexpected error", id, e);
             return Response.INTERNAL_ERROR();
@@ -632,6 +649,31 @@ public class ApplicationResource {
     private void configurationsUpdated(Set<Integer> configurationIds) {
         for (Integer id : configurationIds) {
             this.eventService.fireEvent(new ConfigurationUpdatedEvent(id));
+        }
+    }
+
+    /**
+     * Following configurations moved to a new latest version: wake their MDMesh agents (via ConfigurationUpdatedEvent)
+     * and notify legacy Headwind devices when legacy push is on. Fired after the DAO transaction commits.
+     */
+    private void notifyAutoUpdatedConfigurations(Set<Integer> configurationIds) {
+        if (configurationIds == null || configurationIds.isEmpty()) {
+            return;
+        }
+        for (Integer id : configurationIds) {
+            if (this.eventService != null) {
+                this.eventService.fireEvent(new ConfigurationUpdatedEvent(id));
+            }
+            if (this.pushService != null) {
+                try {
+                    this.pushService.notifyDevicesOnUpdate(id);
+                } catch (SecurityException e) {
+                    // A common app can move another tenant's configuration; legacy PushService checks customer ownership.
+                    logger.debug("Skipping legacy push for cross-customer configuration #{}", id);
+                } catch (Exception e) {
+                    logger.warn("Legacy push notification failed for auto-updated configuration #{}", id, e);
+                }
+            }
         }
     }
 

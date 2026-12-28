@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: 💬 Questions & discussion
+  - name: Questions and discussion
     url: https://github.com/MDMesh-app/MDMesh/discussions
-    about: Usage questions, ideas, and general discussion — please use Discussions, not issues.
-  - name: 📖 Setup & deployment guide
-    url: https://github.com/MDMesh-app/MDMesh/blob/main/DEPLOY.md
-    about: Most install, upgrade and configuration questions are answered in DEPLOY.md and the docs it links.
-  - name: 🔐 Security disclosure
+    about: Usage questions, setup help, and open-ended ideas — use Discussions instead of issues.
+  - name: Setup and install guide
+    url: https://github.com/MDMesh-app/MDMesh/blob/main/docs/INSTALL.md
+    about: Most install, hosting, enrollment, and upgrade questions are answered in docs/INSTALL.md and the linked guides.
+  - name: Security disclosure
     url: https://github.com/MDMesh-app/MDMesh/security/advisories/new
     about: Report security vulnerabilities privately — never in a public issue.

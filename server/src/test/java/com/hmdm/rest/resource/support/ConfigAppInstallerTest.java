@@ -101,7 +101,7 @@ public class ConfigAppInstallerTest {
     private static final class FakeWakeHub extends AgentWakeHub {
         int wakes;
         FakeWakeHub() { super(null); }
-        @Override public void wake(String deviceNumber, String wakeKind) { wakes++; }
+        @Override public boolean wake(String deviceNumber, String wakeKind) { wakes++; return true; }
     }
 
     /** Like the real resolver, hashes only this server's files (to HEX) and refuses anything else; records calls. */

@@ -1,11 +1,11 @@
-name: 💡 Feature request
+name: Feature request
 description: Suggest a capability or improvement.
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the idea! Tell us the problem first — the best features start from a real need.
+        Start with the problem you are trying to solve — the best changes begin with a real operational need.
   - type: dropdown
     id: component
     attributes:
@@ -23,22 +23,22 @@ body:
     id: problem
     attributes:
       label: The problem
-      description: What are you trying to do, and what's getting in the way today?
-      placeholder: I'm trying to… but I can't because…
+      description: What are you trying to do, and what gets in the way today?
+      placeholder: I am trying to..., but today...
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
       label: Proposed solution
-      description: What would you like MDMesh to do? Rough is fine.
+      description: What would you like MDMesh to do? Rough sketches are welcome.
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
       label: Alternatives considered
-      description: Workarounds you've tried or other approaches you weighed.
+      description: Workarounds you have tried or other approaches you weighed.
   - type: checkboxes
     id: checks
     attributes:

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   DEVICE_RESET_LABEL,
   DEVICE_RESET_REVISION,
+  SOME_DEFERRED_LABEL,
   STALE_CAUSE_WINDOW_MS,
+  effectiveState,
+  isApplying,
   staleCause,
   summarizeStatus,
   type ConfigStatus,
@@ -84,5 +87,131 @@ describe('a configuration out of date on the device', () => {
     expect(staleCause([], { appliedAt })).toBeNull();
     expect(staleCause([{ id: 1, type: 'boot', ts: appliedAt }], { appliedAt })).toBeNull();
     expect(staleCause(undefined, { appliedAt })).toBeNull();
+  });
+});
+
+describe('canonical config sync state classification', () => {
+  const base: ConfigStatus = {
+    configurationId: 3,
+    currentRevision: 'a'.repeat(64),
+    appliedRevision: null,
+    inSync: false,
+    supported: true,
+  };
+
+  it('uses server-classified state directly when provided', () => {
+    expect(summarizeStatus({ ...base, state: 'apply_failed' })).toEqual({
+      tone: 'alert',
+      label: 'Apply failed',
+      state: 'apply_failed',
+    });
+    expect(summarizeStatus({ ...base, inSync: true, state: 'in_sync_deferred' })).toEqual({
+      tone: 'warn',
+      label: SOME_DEFERRED_LABEL,
+      state: 'in_sync_deferred',
+    });
+    expect(summarizeStatus({ ...base, state: 'applying' })).toEqual({
+      tone: 'warn',
+      label: 'Applying',
+      state: 'applying',
+    });
+    expect(isApplying({ ...base, state: 'applying' })).toBe(true);
+    expect(summarizeStatus({ ...base, state: 'app_permissions_unsupported' })).toEqual({
+      tone: 'warn',
+      label: 'Out of sync',
+      state: 'app_permissions_unsupported',
+    });
+    expect(summarizeStatus({ ...base, state: 'never_seen' })).toEqual({
+      tone: 'idle',
+      label: 'Not reported yet',
+      state: 'never_seen',
+    });
+  });
+
+  it('classifies legacy server payloads without state consistently with ConfigSyncState', () => {
+    // M2: first apply failed/unsupported with no appliedRevision -> apply_failed (not never_seen).
+    expect(effectiveState({ ...base, lastCommand: { id: 1, status: 'failed', detail: 'bad pin' } })).toBe('apply_failed');
+    expect(effectiveState({ ...base, lastCommand: { id: 1, status: 'unsupported' } })).toBe('apply_failed');
+    // Expired command with no appliedRevision -> out_of_sync (not never_seen).
+    expect(effectiveState({ ...base, lastCommand: { id: 1, status: 'expired' } })).toBe('out_of_sync');
+    // Active pending/delivered retry -> applying.
+    expect(effectiveState({ ...base, lastCommand: { id: 2, status: 'pending' } })).toBe('applying');
+    expect(isApplying({ ...base, lastCommand: { id: 2, status: 'delivered' } })).toBe(true);
+    // Partial failure when inSync -> apply_failed.
+    expect(
+      effectiveState({
+        ...base,
+        inSync: true,
+        appliedRevision: base.currentRevision,
+        lastCommand: { id: 3, status: 'done', detail: JSON.stringify({ outcomes: { 'policies.usb': 'failed: denied' } }) },
+      }),
+    ).toBe('apply_failed');
+    // No command and no appliedRevision -> never_seen.
+    expect(effectiveState(base)).toBe('never_seen');
+  });
+
+  it('handles non-string outcome values in legacy payloads without throwing', () => {
+    const nullOutcome: ConfigStatus = {
+      ...base,
+      lastCommand: { id: 4, status: 'failed', detail: JSON.stringify({ outcomes: { 'policies.usb': null } }) },
+    };
+    expect(summarizeStatus(nullOutcome)).toEqual({ tone: 'alert', label: 'Apply failed' });
+
+    const numericOutcome: ConfigStatus = {
+      ...base,
+      lastCommand: { id: 5, status: 'failed', detail: JSON.stringify({ outcomes: { 'policies.usb': 42 } }) },
+    };
+    expect(summarizeStatus(numericOutcome)).toEqual({ tone: 'alert', label: 'Apply failed' });
+
+    const inSyncNonString: ConfigStatus = {
+      ...base,
+      inSync: true,
+      appliedRevision: base.currentRevision,
+      lastCommand: { id: 6, status: 'done', detail: JSON.stringify({ outcomes: { 'policies.usb': null, kiosk: 1 } }) },
+    };
+    expect(effectiveState(inSyncNonString)).toBe('in_sync');
+  });
+
+  it('matches server revision-guard rules in legacy fallback', () => {
+    const revOther = 'b'.repeat(64);
+    // Same-revision resend failed -> apply_failed even when inSync is true.
+    expect(
+      effectiveState({
+        ...base,
+        inSync: true,
+        appliedRevision: base.currentRevision,
+        lastCommand: {
+          id: 7,
+          status: 'failed',
+          detail: JSON.stringify({ revision: base.currentRevision, outcomes: { 'policies.usb': 'failed: denied' } }),
+        },
+      }),
+    ).toBe('apply_failed');
+
+    // Stale failure for another revision -> ignored (in_sync when revisions match, out_of_sync when behind).
+    expect(
+      effectiveState({
+        ...base,
+        inSync: true,
+        appliedRevision: base.currentRevision,
+        lastCommand: {
+          id: 8,
+          status: 'failed',
+          detail: JSON.stringify({ revision: revOther, outcomes: { 'policies.usb': 'failed: denied' } }),
+        },
+      }),
+    ).toBe('in_sync');
+    expect(
+      effectiveState({
+        ...base,
+        inSync: false,
+        appliedRevision: 'c'.repeat(64),
+        lastCommand: {
+          id: 9,
+          status: 'failed',
+          detail: JSON.stringify({ revision: revOther, outcomes: { 'policies.usb': 'failed: denied' } }),
+        },
+      }),
+    ).toBe('out_of_sync');
   });
 });

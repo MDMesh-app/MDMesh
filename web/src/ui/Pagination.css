@@ -6,9 +6,12 @@
   color: var(--secondary);
 }
 .v2 .v2-pager--inset {
-  min-height: var(--row);
+  min-height: var(--control-lg);
   padding: var(--space-2) var(--card-pad);
   border-top: var(--hairline) solid var(--line-soft);
+  background: var(--surface-sunken);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
 }
 .v2 .v2-pager__count {
   flex: 1 1 auto;

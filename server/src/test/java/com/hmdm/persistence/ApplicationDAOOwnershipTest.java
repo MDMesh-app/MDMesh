@@ -354,6 +354,8 @@ public class ApplicationDAOOwnershipTest {
 
     @Test
     public void deletingAnotherCustomersVersionIsRejected() {
+        fake.answer("isApplicationVersionUsedInConfigurations", a -> true)
+                .answer("getApplicationVersions", a -> Fakes.list(dbVersion(OTHER_VERSION)));
         expectDenied(() -> dao.removeApplicationVersionById(OTHER_VERSION));
         assertNoMutation();
         assertTrue(fake.calls.toString(), fake.callsTo("recalculateLatestVersion").isEmpty());
@@ -362,9 +364,85 @@ public class ApplicationDAOOwnershipTest {
     }
 
     @Test
-    public void ownVersionCanBeDeleted() {
+    public void deletingCommonVersionRequiresSuperAdminEvenWhenReferencedOrSole() {
+        fake.answer("isApplicationVersionUsedInConfigurations", a -> true)
+                .answer("getApplicationVersions", a -> Fakes.list(dbVersion(COMMON_VERSION)));
+        expectDenied(() -> dao.removeApplicationVersionById(COMMON_VERSION));
+        assertNoMutation();
+    }
+
+    @Test
+    public void deletingReferencedSoleVersionReportsReferenceExistsBeforeLastVersion() {
+        fake.answer("isApplicationVersionUsedInConfigurations", a -> true)
+                .answer("getApplicationVersions", a -> Fakes.list(dbVersion(OWN_VERSION)));
+        try {
+            dao.removeApplicationVersionById(OWN_VERSION);
+            fail("expected ApplicationReferenceExistsException");
+        } catch (ApplicationReferenceExistsException expected) {
+            assertNoMutation();
+        }
+    }
+
+    @Test
+    public void deletingUnreferencedSoleVersionIsRefusedWithLastVersionKey() {
+        fake.answer("isApplicationVersionUsedInConfigurations", a -> false)
+                .answer("getApplicationVersions", a -> Fakes.list(dbVersion(OWN_VERSION)));
+        try {
+            dao.removeApplicationVersionById(OWN_VERSION);
+            fail("expected LastApplicationVersionException");
+        } catch (ApplicationDAO.LastApplicationVersionException expected) {
+            assertEquals("error.application.version.last", expected.getMessage());
+            assertNoMutation();
+        }
+    }
+
+    @Test
+    public void ownLatestVersionCanBeDeletedWhenAnotherVersionExists() {
+        ApplicationVersion sibling = dbVersion(OWN_VERSION);
+        sibling.setId(OWN_VERSION + 1);
+        sibling.setVersion("0.9");
+        fake.answer("isApplicationVersionUsedInConfigurations", a -> false)
+                .answer("getApplicationVersions", a -> Fakes.list(dbVersion(OWN_VERSION), sibling));
+
         dao.removeApplicationVersionById(OWN_VERSION);
+
         assertEquals(fake.calls.toString(), 1, fake.callsTo("removeApplicationVersionById").size());
+        assertEquals(fake.calls.toString(), 1, fake.callsTo("recalculateLatestVersion").size());
+    }
+
+    @Test
+    public void applicationResourceReturnsNamedNotFoundAndLastVersionKeys() {
+        com.hmdm.rest.resource.ApplicationResource resource =
+                new com.hmdm.rest.resource.ApplicationResource(dao, null, null, null, "target");
+
+        com.hmdm.rest.json.Response missingApp = resource.removeApplication(9999);
+        assertEquals(com.hmdm.rest.json.Response.ResponseStatus.ERROR, missingApp.getStatus());
+        assertEquals("error.application.not.found", missingApp.getMessage());
+
+        com.hmdm.rest.json.Response missingVersion = resource.removeApplicationVersion(9999);
+        assertEquals(com.hmdm.rest.json.Response.ResponseStatus.ERROR, missingVersion.getStatus());
+        assertEquals("error.application.version.not.found", missingVersion.getMessage());
+
+        ApplicationDAO throwingDao = new ApplicationDAO(fake.mapper, null, "files", "https://mdm.example.com", "", null) {
+            @Override
+            public java.util.Set<Integer> removeApplicationVersionByIdWithAPKFile(Integer id) {
+                removeApplicationVersionById(id);
+                return java.util.Collections.emptySet();
+            }
+        };
+        com.hmdm.rest.resource.ApplicationResource versionResource =
+                new com.hmdm.rest.resource.ApplicationResource(throwingDao, null, null, null, "target");
+
+        fake.answer("isApplicationVersionUsedInConfigurations", a -> false)
+                .answer("getApplicationVersions", a -> Fakes.list(dbVersion(OWN_VERSION)));
+        com.hmdm.rest.json.Response lastVersion = versionResource.removeApplicationVersion(OWN_VERSION);
+        assertEquals(com.hmdm.rest.json.Response.ResponseStatus.ERROR, lastVersion.getStatus());
+        assertEquals("error.application.version.last", lastVersion.getMessage());
+
+        fake.answer("isApplicationVersionUsedInConfigurations", a -> true);
+        com.hmdm.rest.json.Response referenced = versionResource.removeApplicationVersion(OWN_VERSION);
+        assertEquals(com.hmdm.rest.json.Response.ResponseStatus.ERROR, referenced.getStatus());
+        assertEquals("error.application.config.reference.exists", referenced.getMessage());
     }
 
     @Test

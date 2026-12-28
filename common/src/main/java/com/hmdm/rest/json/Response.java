@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -108,11 +109,10 @@ public class Response implements Serializable {
     }
 
     public static Response ERROR(String message, Object data) {
+        if (message == null || message.trim().isEmpty()) {
+            throw new IllegalArgumentException("Error response message key must not be null or blank");
+        }
         return new Response(Response.ResponseStatus.ERROR, message, data);
-    }
-
-    public static Response ERROR(Object data) {
-        return ERROR(null, data);
     }
 
     public static Response ERROR(String message) {
@@ -177,10 +177,6 @@ public class Response implements Serializable {
 
     public static Response FILE_USED() {
         return ERROR("error.used.file", null);
-    }
-
-    public static Response ERROR() {
-        return ERROR(null, null);
     }
 
     public enum ResponseStatus {

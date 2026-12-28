@@ -4,12 +4,18 @@ import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import {
   bundleErrorText,
   commitUpload,
+  findCustomerAppByPkg,
+  getVersions,
   listApplications,
   saveAndroidApplication,
+  saveApplicationVersion,
   uploadApk,
   uploadBundle,
+  type Application,
   type BundleUploadResult,
 } from '../api/applications';
+import { ApiError } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 import {
   Badge,
   Button,
@@ -36,7 +42,6 @@ import { EXT_SOURCES, SHA256_HEX, isBundleName, isHostedHere, type DeploySubject
 import { CORE_ACTION_ACCESS } from '../ext/core/access';
 import { usePermission } from '../ext/permissions';
 import { FILE_ACCEPT, FILE_EXTS, errorText, formatBytes } from './appsModel';
-import { apiErrorText } from '../api/errorText';
 
 type Mode = 'upload' | 'link';
 /** What stops a save, in the form's order: no file read, a read file MDMesh couldn't host, no link, and so on. */
@@ -48,13 +53,129 @@ const messages = defineMessages<{
   needFile: NoMessageValues;
   needLink: NoMessageValues;
   needPackage: NoMessageValues;
+  apkReadyTitle: NoMessageValues;
+  apkReadyAdded: NoMessageValues;
+  apkReadyHosted: NoMessageValues;
+  apkReadyNotAdded: { reason: string };
+  bundleReadyTitle: NoMessageValues;
+  bundleReadyAdded: { count: number };
+  bundleReadyHosted: { count: number };
+  bundleReadyNotAdded: { count: number; reason: string };
+  addedTitle: NoMessageValues;
+  addedBody: { name: string };
+  addFailedTitle: NoMessageValues;
+  saveRejected: NoMessageValues;
+  noAddPermissionTitle: NoMessageValues;
+  noAddPermissionBody: NoMessageValues;
+  versionAddedTitle: NoMessageValues;
+  versionAddedBody: { version: string; name: string };
+  versionUpdatedTitle: NoMessageValues;
+  versionUpdatedBody: { version: string; name: string };
+  versionSavedTitle: NoMessageValues;
+  versionSavedBody: { version: string; name: string };
+  versionSaveFailedTitle: NoMessageValues;
+  versionNoPermissionHostedTitle: NoMessageValues;
+  versionNoPermissionLinkTitle: NoMessageValues;
+  versionNoPermissionBody: NoMessageValues;
+  hintSaved: NoMessageValues;
+  hintUnsaved: NoMessageValues;
 }>({
   uploading: { id: 'apps.custom.upload.sending', defaultMessage: 'Uploading {name}' },
   reading: { id: 'apps.custom.upload.reading', defaultMessage: 'Reading {name}' },
   needFile: { id: 'apps.custom.error.file', defaultMessage: 'Choose an APK or a split bundle first.' },
   needLink: { id: 'apps.custom.error.link', defaultMessage: 'Enter the link to the APK.' },
   needPackage: { id: 'apps.custom.error.package', defaultMessage: 'Enter the package name.' },
+  apkReadyTitle: { id: 'apps.custom.apk.ready', defaultMessage: 'APK ready' },
+  apkReadyAdded: {
+    id: 'apps.custom.apk.readyAdded',
+    defaultMessage: 'Hosted, added to your Library — review and deploy.',
+  },
+  apkReadyHosted: {
+    id: 'apps.custom.apk.readyHosted',
+    defaultMessage: 'Details filled in — review and deploy.',
+  },
+  apkReadyNotAdded: {
+    id: 'apps.custom.apk.readyNotAdded',
+    defaultMessage: 'Hosted — review and deploy. Could not add to Library: {reason}',
+  },
+  bundleReadyTitle: { id: 'apps.custom.bundle.ready', defaultMessage: 'Bundle ready' },
+  bundleReadyAdded: {
+    id: 'apps.custom.bundle.readyAdded',
+    defaultMessage:
+      '{count, plural, one {# split hosted — added to your Library.} other {# splits hosted — added to your Library.}}',
+  },
+  bundleReadyHosted: {
+    id: 'apps.custom.bundle.readyHosted',
+    defaultMessage: '{count, plural, one {# split hosted.} other {# splits hosted.}}',
+  },
+  bundleReadyNotAdded: {
+    id: 'apps.custom.bundle.readyNotAdded',
+    defaultMessage:
+      '{count, plural, one {# split hosted. Could not add to Library: {reason}} other {# splits hosted. Could not add to Library: {reason}}}',
+  },
+  addedTitle: { id: 'apps.custom.library.added', defaultMessage: 'Added to Library' },
+  addedBody: {
+    id: 'apps.custom.library.addedBody',
+    defaultMessage: '{name} is in your Library — now assignable to a configuration.',
+  },
+  addFailedTitle: { id: 'apps.custom.library.addFailed', defaultMessage: 'Could not add to Library' },
+  saveRejected: { id: 'apps.custom.library.saveRejected', defaultMessage: 'The server rejected the save.' },
+  noAddPermissionTitle: { id: 'apps.custom.library.noPermission', defaultMessage: 'Cannot add to Library' },
+  noAddPermissionBody: {
+    id: 'apps.custom.library.noPermissionBody',
+    defaultMessage: 'Your role cannot add new apps to the Library.',
+  },
+  versionAddedTitle: { id: 'apps.custom.version.added', defaultMessage: 'New version added' },
+  versionAddedBody: {
+    id: 'apps.custom.version.addedBody',
+    defaultMessage: 'Added v{version} to {name}. Configurations following latest versions will update.',
+  },
+  versionUpdatedTitle: { id: 'apps.custom.version.updated', defaultMessage: 'Version updated' },
+  versionUpdatedBody: {
+    id: 'apps.custom.version.updatedBody',
+    defaultMessage: 'Updated v{version} of {name}.',
+  },
+  versionSavedTitle: { id: 'apps.custom.version.saved', defaultMessage: 'Version saved' },
+  versionSavedBody: {
+    id: 'apps.custom.version.savedBody',
+    defaultMessage: 'Saved v{version} for {name}.',
+  },
+  versionSaveFailedTitle: { id: 'apps.custom.version.saveFailed', defaultMessage: 'Could not save version' },
+  versionNoPermissionHostedTitle: {
+    id: 'apps.custom.version.noPermissionHosted',
+    defaultMessage: 'Hosted for one-off deploy',
+  },
+  versionNoPermissionLinkTitle: {
+    id: 'apps.custom.version.noPermissionLink',
+    defaultMessage: 'One-off deploy only',
+  },
+  versionNoPermissionBody: {
+    id: 'apps.custom.version.noPermissionBody',
+    defaultMessage: 'Your role cannot add versions to existing Library apps.',
+  },
+  hintSaved: {
+    id: 'apps.custom.hint.saved',
+    defaultMessage:
+      'In your Library. New apps reach devices only when deployed or added to a configuration; configurations set to follow latest versions update automatically when a new version is registered.',
+  },
+  hintUnsaved: {
+    id: 'apps.custom.hint.unsaved',
+    defaultMessage:
+      'New apps reach devices only when deployed or added to a configuration. Registering a new version of an existing app automatically updates configurations set to follow latest versions.',
+  },
 });
+
+interface LibraryEntryInput {
+  name: string;
+  pkg: string;
+  version?: string;
+  versionCode?: number;
+  url?: string;
+  parts?: string;
+  sha256?: string;
+}
+
+type RegisterSource = 'apk' | 'bundle' | 'manual';
 
 interface FileInfo {
   name: string;
@@ -83,15 +204,19 @@ export function AppsCustom({
   /** A library entry was created or found (refresh the list and the tab count). */
   onLibraryChanged: () => void;
 }) {
+  const { user } = useAuth();
   const toast = useToast();
   const uploads = useAttempt('app-upload');
   const intl = useIntl();
   const headId = useId();
   const fileErrorId = useId();
-  // Uploading needs edit_files and adding to the library edit_applications (ext/core/access.ts). Without edit_files
-  // only the link is offered; without edit_applications, an upload is hosted but not added.
+  // Uploading needs edit_files, adding new apps needs edit_applications, and adding versions to existing apps needs
+  // edit_application_versions (ext/core/access.ts). Without edit_files only the link is offered; without
+  // edit_applications or edit_application_versions, an upload is hosted for one-off deploy only.
   const canUpload = usePermission(CORE_ACTION_ACCESS.uploadFile);
   const canAdd = usePermission(CORE_ACTION_ACCESS.addApp);
+  const canEditVersions = usePermission(CORE_ACTION_ACCESS.editAppVersions);
+  const canRegister = canAdd || canEditVersions;
   const [mode, setMode] = useState<Mode>(canUpload ? 'upload' : 'link');
   const [query, setQuery] = useState('');
   const [name, setName] = useState('');
@@ -113,9 +238,16 @@ export function AppsCustom({
   /** The fraction of the file sent, while uploading. */
   const [progress, setProgress] = useState<number | undefined>(undefined);
   const upload = useRef<AbortController | null>(null);
+  const manualSave = useRef<AbortController | null>(null);
   // Leaving the page stops an upload and every step after it (hosting the file, adding it to the library), so none
   // runs after the admin has gone. A step already sent to the server still completes there.
-  useEffect(() => () => upload.current?.abort(), []);
+  useEffect(
+    () => () => {
+      manualSave.current?.abort();
+      upload.current?.abort();
+    },
+    [],
+  );
   /** Set by a click on Add or Deploy: from then on, each field says what it is missing. */
   const [tried, setTried] = useState(false);
   const fileButton = useRef<HTMLButtonElement>(null);
@@ -172,6 +304,7 @@ export function AppsCustom({
 
   function switchMode(next: Mode) {
     if (next === mode) return;
+    manualSave.current?.abort();
     if (next === 'link') {
       // Keep what the file told us; a hosted single APK keeps its link (and its library entry).
       // A file MDMesh read but couldn't host also keeps its details: the admin links to the same APK instead.
@@ -206,6 +339,7 @@ export function AppsCustom({
   /** Starts an upload: its signal, and progress shown from 0. */
   function startUpload(f: File) {
     uploads.retry();
+    manualSave.current?.abort();
     upload.current?.abort();
     upload.current = new AbortController();
     setTried(false);
@@ -221,6 +355,180 @@ export function AppsCustom({
     upload.current = null;
     setUploading(false);
     setProgress(undefined);
+  }
+
+  /**
+   * Look up an existing Library entry after a concurrent `error.duplicate.application` refusal.
+   * Non-master tenants only match tenant-owned entries; a super-admin on the master customer may also match a
+   * master `commonApplication` entry.
+   */
+  async function findExistingAfterDuplicate(targetPkg: string): Promise<Application | undefined> {
+    const tenantApp = await findCustomerAppByPkg(targetPkg).catch(() => undefined);
+    if (tenantApp?.id) return tenantApp;
+    if (!user?.superAdmin) return undefined;
+    const all = await listApplications(targetPkg).catch(() => []);
+    if (!Array.isArray(all)) return undefined;
+    const trimmed = targetPkg.trim();
+    return all.find(
+      (a) => a.pkg === trimmed && a.commonApplication && !a.system && (a.type ?? 'app') === 'app',
+    );
+  }
+
+  /**
+   * Register an uploaded APK, split bundle, or link in the Library. If the tenant already has a Library entry for
+   * `entry.pkg`, adds or updates a version via `PUT /private/applications/versions` instead of failing with a
+   * duplicate-application error; otherwise creates a new Library app via `PUT /private/applications/android`.
+   */
+  async function registerInLibrary(
+    entry: LibraryEntryInput,
+    { source, splitCount, signal }: { source: RegisterSource; splitCount?: number; signal?: AbortSignal },
+  ): Promise<number | undefined> {
+    const addVersionToExisting = async (existing: Application): Promise<number | undefined> => {
+      if (!canEditVersions) {
+        toast.push(
+          'warn',
+          intl.formatMessage(
+            source === 'manual' && mode === 'link'
+              ? messages.versionNoPermissionLinkTitle
+              : messages.versionNoPermissionHostedTitle,
+          ),
+          intl.formatMessage(messages.versionNoPermissionBody),
+        );
+        return undefined;
+      }
+
+      const resolvedVersion =
+        entry.version?.trim() ||
+        (entry.versionCode !== undefined && Number.isFinite(entry.versionCode) ? String(entry.versionCode) : '1');
+      const priorVersions = await getVersions(existing.id).catch(() => null);
+      if (signal?.aborted) return undefined;
+      const versionExisted: boolean | null = Array.isArray(priorVersions)
+        ? priorVersions.some((v) => v.version === resolvedVersion)
+        : null;
+
+      try {
+        await saveApplicationVersion({
+          applicationId: existing.id,
+          version: resolvedVersion,
+          versionCode: entry.versionCode,
+          url: entry.url,
+          parts: entry.parts ?? null,
+          sha256: entry.sha256,
+        });
+        if (signal?.aborted) return undefined;
+        setSavedAppId(existing.id);
+        onLibraryChanged();
+        const appName = existing.name || entry.name || entry.pkg;
+        const titleMsg =
+          versionExisted === true
+            ? messages.versionUpdatedTitle
+            : versionExisted === false
+              ? messages.versionAddedTitle
+              : messages.versionSavedTitle;
+        const bodyMsg =
+          versionExisted === true
+            ? messages.versionUpdatedBody
+            : versionExisted === false
+              ? messages.versionAddedBody
+              : messages.versionSavedBody;
+        toast.push(
+          'ok',
+          intl.formatMessage(titleMsg),
+          intl.formatMessage(bodyMsg, {
+            version: resolvedVersion,
+            name: appName,
+          }),
+        );
+        return existing.id;
+      } catch (e) {
+        if (signal?.aborted) return undefined;
+        toast.push(
+          'err',
+          intl.formatMessage(messages.versionSaveFailedTitle),
+          errorText(e) || intl.formatMessage(messages.saveRejected),
+        );
+        return undefined;
+      }
+    };
+
+    const existing = await findCustomerAppByPkg(entry.pkg).catch(() => undefined);
+    if (signal?.aborted) return undefined;
+    if (existing?.id) {
+      return addVersionToExisting(existing);
+    }
+
+    if (!canAdd) {
+      if (source === 'apk') {
+        toast.push('ok', intl.formatMessage(messages.apkReadyTitle), intl.formatMessage(messages.apkReadyHosted));
+      } else if (source === 'bundle') {
+        toast.push(
+          'ok',
+          intl.formatMessage(messages.bundleReadyTitle),
+          intl.formatMessage(messages.bundleReadyHosted, { count: splitCount ?? 1 }),
+        );
+      } else {
+        toast.push(
+          'warn',
+          intl.formatMessage(messages.noAddPermissionTitle),
+          intl.formatMessage(messages.noAddPermissionBody),
+        );
+      }
+      return undefined;
+    }
+
+    try {
+      const saved = await saveAndroidApplication({
+        name: entry.name || entry.pkg,
+        pkg: entry.pkg,
+        url: entry.url,
+        sha256: entry.sha256,
+        version: entry.version,
+        versionCode: entry.versionCode,
+        type: 'app', // applications.type is NOT NULL: send it explicitly so the save can't fail
+        parts: entry.parts,
+      });
+      if (signal?.aborted) return undefined;
+      setSavedAppId(saved?.id);
+      onLibraryChanged();
+      if (source === 'apk') {
+        toast.push('ok', intl.formatMessage(messages.apkReadyTitle), intl.formatMessage(messages.apkReadyAdded));
+      } else if (source === 'bundle') {
+        toast.push(
+          'ok',
+          intl.formatMessage(messages.bundleReadyTitle),
+          intl.formatMessage(messages.bundleReadyAdded, { count: splitCount ?? 1 }),
+        );
+      } else {
+        toast.push(
+          'ok',
+          intl.formatMessage(messages.addedTitle),
+          intl.formatMessage(messages.addedBody, { name: entry.name || entry.pkg }),
+        );
+      }
+      return saved?.id;
+    } catch (e) {
+      if (signal?.aborted) return undefined;
+      if (e instanceof ApiError && e.message === 'error.duplicate.application') {
+        const raced = await findExistingAfterDuplicate(entry.pkg);
+        if (signal?.aborted) return undefined;
+        if (raced?.id) {
+          return addVersionToExisting(raced);
+        }
+      }
+      const reason = errorText(e) || intl.formatMessage(messages.saveRejected);
+      if (source === 'apk') {
+        toast.push('warn', intl.formatMessage(messages.apkReadyTitle), intl.formatMessage(messages.apkReadyNotAdded, { reason }));
+      } else if (source === 'bundle') {
+        toast.push(
+          'warn',
+          intl.formatMessage(messages.bundleReadyTitle),
+          intl.formatMessage(messages.bundleReadyNotAdded, { count: splitCount ?? 1, reason }),
+        );
+      } else {
+        toast.push('err', intl.formatMessage(messages.addFailedTitle), reason);
+      }
+      return undefined;
+    }
   }
 
   async function onFile(f: File) {
@@ -258,37 +566,21 @@ export function AppsCustom({
         if (committed.url) {
           setUrl(committed.url);
           setHostedUrl(committed.url);
-          // Add to the Library at once so it shows up everywhere (incl. the kiosk app picker), not just this one-off
-          // deploy. Non-fatal if it fails.
-          if (fd?.pkg && canAdd) {
-            try {
-              const saved = await saveAndroidApplication({
+          // Add to the Library (or add a new version to an existing entry) at once so it shows up everywhere
+          // (incl. the kiosk app picker), not just this one-off deploy. Non-fatal if it fails.
+          if (fd?.pkg && canRegister) {
+            await registerInLibrary(
+              {
                 name: fd.name || fd.pkg,
                 pkg: fd.pkg,
                 url: committed.url,
-                version: fd.version,
+                version: fd.version?.trim() || undefined,
                 versionCode: fd.versionCode,
-                type: 'app', // applications.type is NOT NULL: send it explicitly so the save can't fail
-              });
-              if (options.signal.aborted) return;
-              setSavedAppId(saved.id); // enables the deploy dialog's "Add to a configuration"
-              onLibraryChanged();
-              toast.push('ok', 'APK ready', 'Hosted, added to your Library — review and deploy.');
-            } catch {
-              if (options.signal.aborted) return;
-              // Most likely it's already in the Library (same package+version). Reuse that entry so it stays
-              // assignable to a configuration instead of silently dropping it (#60: never a second row).
-              const existing = (await listApplications(fd.pkg).catch(() => [])).find((a) => a.pkg === fd.pkg);
-              if (options.signal.aborted) return;
-              if (existing?.id) {
-                setSavedAppId(existing.id);
-                toast.push('ok', 'APK ready', 'Already in your Library — review and deploy.');
-              } else {
-                toast.push('ok', 'APK ready', 'Hosted — review and deploy. (Could not add to Library.)');
-              }
-            }
+              },
+              { source: 'apk', signal: options.signal },
+            );
           } else {
-            toast.push('ok', 'APK ready', 'Details filled in — review and deploy.');
+            toast.push('ok', intl.formatMessage(messages.apkReadyTitle), intl.formatMessage(messages.apkReadyHosted));
           }
         } else {
           toast.push('warn', 'Details extracted', 'Couldn’t host the file — paste a URL to deploy.');
@@ -324,33 +616,32 @@ export function AppsCustom({
       setVersion(ver);
       setVc(b.versionCode ? String(b.versionCode) : '');
       setFile({ name: f.name, size: f.size, read: true });
-      // Register in the Library so it shows in the config picker and is assignable to a configuration. A
-      // single-part bundle (a universal.apk .apks) is an ordinary single-URL app; a multi-part bundle stores its
-      // parts as a JSON string on the version.
-      if (canAdd) {
-        try {
-          const saved = await saveAndroidApplication(
-            b.parts.length === 1
-              ? { name: b.name || b.packageName, pkg: b.packageName, url: b.parts[0].url, version: ver, versionCode: b.versionCode, type: 'app' }
-              : {
-                  name: b.name || b.packageName,
-                  pkg: b.packageName,
-                  version: ver,
-                  versionCode: b.versionCode,
-                  type: 'app',
-                  parts: JSON.stringify(b.parts.map((p) => ({ url: p.url, sha256: p.sha256, name: p.name }))),
-                },
-          );
-          if (options.signal.aborted) return;
-          setSavedAppId(saved.id);
-          onLibraryChanged();
-        } catch {
-          if (options.signal.aborted) return;
-          // Non-fatal: still deployable via push-now; may already be in the Library.
-        }
+      // Register in the Library (or add a new version to an existing entry) so it shows in the config picker and is
+      // assignable to a configuration. A single-part bundle (a universal.apk .apks) is an ordinary single-URL app;
+      // a multi-part bundle stores its parts as a JSON string on the version.
+      if (b.packageName && canRegister) {
+        const single = b.parts.length === 1;
+        await registerInLibrary(
+          {
+            name: b.name || b.packageName,
+            pkg: b.packageName,
+            version: ver,
+            versionCode: b.versionCode,
+            url: single ? b.parts[0].url : undefined,
+            sha256: single && b.parts[0].sha256 ? b.parts[0].sha256 : undefined,
+            parts: single
+              ? undefined
+              : JSON.stringify(b.parts.map((p) => ({ url: p.url, sha256: p.sha256, name: p.name }))),
+          },
+          { source: 'bundle', splitCount: b.parts.length, signal: options.signal },
+        );
+      } else {
+        toast.push(
+          'ok',
+          intl.formatMessage(messages.bundleReadyTitle),
+          intl.formatMessage(messages.bundleReadyHosted, { count: b.parts.length }),
+        );
       }
-      const splits = `${b.parts.length} split${b.parts.length === 1 ? '' : 's'} hosted`;
-      toast.push('ok', 'Bundle ready', canAdd ? `${splits} — added to your Library.` : `${splits}.`);
     } catch (e) {
       if (upload.current?.signal !== options.signal) return;
       if (!options.signal.aborted) uploads.fail('Bundle upload failed', bundleErrorText(e));
@@ -388,48 +679,61 @@ export function AppsCustom({
   }
 
   // The manual path for links, and the retry for a failed automatic registration. Never creates a second Library
-  // row after the upload has already supplied an id. Returns the library id, or undefined.
-  async function saveToLibrary(): Promise<number | undefined> {
-    if (savedAppId) return savedAppId;
-    if (!check()) return undefined;
+  // row after the upload has already supplied an id. Distinguishes an aborted save from a completed one so callers
+  // (like addAndDeploy) never proceed after navigation or a mode/file switch.
+  async function saveToLibrary(): Promise<{ status: 'aborted' } | { status: 'done'; id?: number }> {
+    if (savedAppId) return { status: 'done', id: savedAppId };
+    if (!check()) return { status: 'done', id: undefined };
+    manualSave.current?.abort();
+    const controller = new AbortController();
+    manualSave.current = controller;
     setSavingToLibrary(true);
     try {
-      const saved = await saveAndroidApplication({
-        name: name.trim() || pkg.trim(),
-        pkg: pkg.trim(),
-        url: isMultiPart ? undefined : effectiveUrl,
-        sha256: checkedSha,
-        version: version.trim() || undefined,
-        versionCode: vc ? Number(vc) : undefined,
-        type: 'app',
-        parts:
-          isMultiPart && bundle
-            ? JSON.stringify(bundle.parts.map((p) => ({ url: p.url, sha256: p.sha256, name: p.name })))
-            : undefined,
-      });
-      setSavedAppId(saved.id);
-      onLibraryChanged();
-      toast.push('ok', 'Added to Library', `${name.trim() || pkg.trim()} is in your Library — now assignable to a configuration.`);
-      return saved.id;
-    } catch (e) {
-      const existing = (await listApplications(pkg.trim()).catch(() => [])).find((a) => a.pkg === pkg.trim());
-      if (existing?.id) {
-        setSavedAppId(existing.id);
-        toast.push('ok', 'Already in Library', 'This app is already in your Library — you can assign it to a configuration.');
-        return existing.id;
-      }
-      toast.push('err', 'Could not add to Library', apiErrorText(e) || 'The server rejected the save.');
-      return undefined;
+      const parsedVc = vc.trim() ? Number(vc) : undefined;
+      const versionCode = parsedVc !== undefined && Number.isFinite(parsedVc) ? parsedVc : undefined;
+      const singleBundleSha =
+        mode === 'upload' && bundle && bundle.parts.length === 1 && bundle.parts[0].sha256
+          ? bundle.parts[0].sha256
+          : undefined;
+      const id = await registerInLibrary(
+        {
+          name: name.trim() || pkg.trim(),
+          pkg: pkg.trim(),
+          url: isMultiPart ? undefined : effectiveUrl,
+          sha256: checkedSha ?? singleBundleSha,
+          version: version.trim() || undefined,
+          versionCode,
+          parts:
+            isMultiPart && bundle
+              ? JSON.stringify(bundle.parts.map((p) => ({ url: p.url, sha256: p.sha256, name: p.name })))
+              : undefined,
+        },
+        { source: 'manual', signal: controller.signal },
+      );
+      if (controller.signal.aborted) return { status: 'aborted' };
+      return { status: 'done', id };
     } finally {
-      setSavingToLibrary(false);
+      if (manualSave.current === controller) {
+        manualSave.current = null;
+        setSavingToLibrary(false);
+      }
     }
   }
 
   async function addAndDeploy() {
     if (!check()) return;
+    if (savedAppId) {
+      onDeploy?.(subjectFor(savedAppId));
+      return;
+    }
     // Not in the library yet: add it first, if the role may. Without it, the dialog still opens for pushing to devices.
-    const id = savedAppId ?? (canAdd ? await saveToLibrary() : undefined);
-    onDeploy?.(subjectFor(id));
+    if (!canRegister) {
+      onDeploy?.(subjectFor(undefined));
+      return;
+    }
+    const result = await saveToLibrary();
+    if (result.status === 'aborted') return;
+    onDeploy?.(subjectFor(result.id));
   }
 
   // Also where a click on Add or Deploy with a file it couldn't read moves focus (`fileButton`), pointing at the reason.
@@ -623,7 +927,7 @@ export function AppsCustom({
             ) : null}
 
             <div className="v2-apps-custom__foot">
-              {canAdd ? (
+              {canRegister ? (
                 <Button
                   size="lg"
                   variant="primary"
@@ -638,13 +942,11 @@ export function AppsCustom({
               ) : null}
               {onDeploy ? (
                 <Button size="lg" icon={<IconDownload size={16} />} disabled={deployDisabled} onClick={() => void addAndDeploy()}>
-                  {saved || !canAdd ? 'Deploy' : 'Add and deploy'}
+                  {saved || !canRegister ? 'Deploy' : 'Add and deploy'}
                 </Button>
               ) : null}
               <span className="v2-apps-custom__hint">
-                {saved
-                  ? 'It’s in the library. Nothing reaches devices until it is deployed or added to a configuration.'
-                  : 'Nothing reaches devices until it is deployed or added to a configuration.'}
+                {intl.formatMessage(saved ? messages.hintSaved : messages.hintUnsaved)}
               </span>
             </div>
           </Card>

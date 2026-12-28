@@ -1,6 +1,7 @@
-/* Shell: a sticky 220px sidebar and a left-anchored page column (max 1440, 24px gutters). */
+/* Shell: a sticky --sidebar-w sidebar and a left-anchored page column (max 1440, 24px gutters). --shell-floor: the
+   height a pressed control holds the page at while what it changed is shorter (ui/keepInPlace). */
 .v2 .v2-shell {
-  min-height: 100vh;
+  min-height: max(100vh, var(--shell-floor, 0px));
   display: flex;
   flex-wrap: nowrap;
   background: var(--app);
@@ -14,8 +15,7 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  background: var(--surface);
-  border-right: var(--hairline) solid var(--border);
+  background: var(--app); /* on the page tone, no rule beside it: the page's cards carry the depth */
   z-index: var(--z-sticky);
 }
 .v2 .v2-shell__mainwrap {
@@ -36,18 +36,23 @@
   outline: none;
 }
 
+/* A heading focused by a navigation (AppShell) is a reading place, not a control: no ring, as for main above. */
+.v2 .v2-shell__main h1[tabindex='-1']:focus {
+  outline: none;
+}
+
 /* Room under the last row for the floating selection bar while it shows. */
 .v2 .v2-shell__main:has(.v2-bulkbar[data-state='open']) {
   padding-bottom: calc(var(--row) + var(--space-12));
 }
 
-/* One page: its sections stacked with the grid gutter; arrives with a short fade (opacity only, nothing moves). */
+/* One page: its sections stacked with the grid gutter; fills shell height so docked stages reach the page bottom. */
 .v2 .v2-route {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: var(--grid-gap);
   min-width: 0;
-  animation: v2-fade-in var(--dur-enter) var(--ease);
 }
 .v2 .v2-pageskel {
   display: flex;
@@ -131,6 +136,12 @@
       transform var(--dur-exit) var(--ease),
       visibility 0s linear var(--dur-exit);
   }
+  /* The drawer's close button, level with the wordmark row (Sidebar.css: padding-top on a phone). */
+  .v2 .v2-shell__close {
+    position: absolute;
+    top: var(--space-6);
+    right: var(--space-3);
+  }
   .v2 .v2-shell__side.is-open {
     transform: none;
     visibility: visible;
@@ -144,6 +155,6 @@
 /* The sticky mobile bar must never cover the focused element (2.4.11). */
 @media (max-width: 860px) {
   html:has(.v2-mobilebar) {
-    scroll-padding-top: 64px; /* --topbar-h + 8: html sits outside .v2, so no tokens here (ui/narrowScreens.test.tsx) */
+    scroll-padding-top: 64px; /* the 56px bar + 8: html sits outside .v2, so no tokens here */
   }
 }

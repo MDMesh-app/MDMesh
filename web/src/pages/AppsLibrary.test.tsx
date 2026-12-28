@@ -9,8 +9,8 @@ import { AppRoutes } from '../App';
 import { renderInConsole, settled, stubApi } from '../test/console';
 
 const LOAD = { timeout: 10_000 };
-const SCANNER = { id: 1, name: 'Scanner', pkg: 'com.acme.scanner', version: '1.0', type: 'app', url: 'https://cdn.example.com/scanner.apk', hasApkHash: true };
-const LEGACY = { id: 2, name: 'Legacy', pkg: 'com.acme.legacy', version: '0.9', type: 'app', url: 'https://cdn.example.com/legacy.apk', hasApkHash: true };
+const SCANNER = { id: 1, name: 'Scanner', pkg: 'com.acme.scanner', version: '1.0', latestVersion: 11, type: 'app', url: 'https://cdn.example.com/scanner.apk', hasApkHash: true };
+const LEGACY = { id: 2, name: 'Legacy', pkg: 'com.acme.legacy', version: '0.9', latestVersion: 21, type: 'app', url: 'https://cdn.example.com/legacy.apk', hasApkHash: true };
 
 /** May remove library records (edit_applications) but not set checksums or push to devices: Remove is its one entry. */
 const REMOVER: AuthUser = {
@@ -24,12 +24,20 @@ afterEach(() => vi.restoreAllMocks());
 const link = (id: number, configurationName: string) => ({ id, configurationId: id, configurationName, action: 1 });
 
 /** `links(appId)`: the app's configuration links, as the server answers them; a throw fails that call. */
-function open(links: (appId: number) => unknown = () => []) {
+function open(
+  links: (appId: number) => unknown = () => [],
+  versions: (appId: number) => unknown = () => [],
+  appDetail: (appId: number) => unknown = (id) => [SCANNER, LEGACY].find((a) => a.id === id) ?? null,
+) {
   let library = [SCANNER, LEGACY];
   const fetch = stubApi((path, init) => {
     const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
     if (p === '/applications/search') return library;
     if (p.startsWith('/applications/configurations/')) return links(Number(p.split('/').pop()));
+    const versionsMatch = /^\/applications\/(\d+)\/versions$/.exec(p);
+    if (versionsMatch) return versions(Number(versionsMatch[1]));
+    const appMatch = /^\/applications\/(\d+)$/.exec(p);
+    if (appMatch && (!init?.method || init.method === 'GET')) return appDetail(Number(appMatch[1]));
     if (p === '/applications/1' && init?.method === 'DELETE') library = library.filter((a) => a.id !== 1);
     return null;
   });
@@ -191,5 +199,141 @@ describe('Library cells', () => {
     expect((await screen.findByRole('tooltip')).textContent).toBe('Devices check the download against the stored SHA-256.');
     fireEvent.keyDown(verified, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+  });
+
+  it('opens stored versions on demand when the version is clicked, showing Latest first and Retry on error', async () => {
+    let fail = true;
+    open(
+      () => [],
+      (id) => {
+        if (fail) throw new Error('down');
+        return id === 1
+          ? [
+              { id: 10, applicationId: 1, version: '0.9', versionCode: 9, url: 'https://cdn.example.com/scanner-0.9.apk', apkHash: 'a'.repeat(64) },
+              { id: 11, applicationId: 1, version: '1.0', versionCode: 10, url: 'https://cdn.example.com/scanner-1.0.apk', apkHash: 'b'.repeat(64) },
+            ]
+          : [];
+      },
+    );
+    await loaded();
+    const row = within(main().getByText('com.acme.scanner').closest('tr')!);
+    fireEvent.click(row.getByRole('button', { name: '1.0, view versions for Scanner' }));
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Versions of Scanner' }, LOAD));
+    expect(await dialog.findByRole('alert', undefined, LOAD)).toBeTruthy();
+
+    fail = false;
+    fireEvent.click(dialog.getByRole('button', { name: 'Retry' }));
+    const items = await dialog.findAllByRole('listitem', undefined, LOAD);
+    expect(items.map((li) => li.textContent)).toEqual(['1.0Latestcode 10', '0.9code 9']);
+
+    fireEvent.click(dialog.getByText('Close'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await settled();
+  });
+
+  it('starts fresh and keeps focus inside the dialog when reopened for another app after an error', async () => {
+    let releaseLegacy: (() => void) | null = null;
+    const fetch = open(
+      () => [],
+      (id) => {
+        if (id === 1) throw new Error('down');
+        return [
+          { id: 21, applicationId: 2, version: '0.9', versionCode: 9, url: 'https://cdn.example.com/legacy-0.9.apk', apkHash: 'c'.repeat(64) },
+        ];
+      },
+    );
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation((input, init) => {
+      if (String(input).includes('/applications/2/versions')) {
+        return new Promise<Response>((resolve) => {
+          releaseLegacy = () => void base(input, init).then(resolve);
+        });
+      }
+      return base(input, init);
+    });
+    await loaded();
+
+    // Opening 1: Scanner fails into an error state with a Retry button.
+    const scannerRow = within(main().getByText('com.acme.scanner').closest('tr')!);
+    fireEvent.click(scannerRow.getByRole('button', { name: '1.0, view versions for Scanner' }));
+    const firstDialog = await screen.findByRole('dialog', { name: 'Versions of Scanner' }, LOAD);
+    expect(await within(firstDialog).findByRole('alert', undefined, LOAD)).toBeTruthy();
+    expect(within(firstDialog).getByRole('button', { name: 'Retry' })).toBeTruthy();
+
+    fireEvent.click(within(firstDialog).getByText('Close'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // Opening 2: Legacy opens while its request is still in flight; prior error must not appear and focus must stay inside.
+    const legacyRow = within(main().getByText('com.acme.legacy').closest('tr')!);
+    fireEvent.click(legacyRow.getByRole('button', { name: '0.9, view versions for Legacy' }));
+    const secondDialog = await screen.findByRole('dialog', { name: 'Versions of Legacy' }, LOAD);
+    expect(within(secondDialog).queryByRole('alert')).toBeNull();
+    expect(within(secondDialog).queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(within(secondDialog).queryByRole('listitem')).toBeNull();
+    await waitFor(() => expect(secondDialog.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement).not.toBe(document.body);
+
+    releaseLegacy!();
+    const items = await within(secondDialog).findAllByRole('listitem', undefined, LOAD);
+    expect(items.map((li) => li.textContent)).toEqual(['0.9Latestcode 9']);
+    expect(secondDialog.contains(document.activeElement)).toBe(true);
+
+    fireEvent.click(within(secondDialog).getByText('Close'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await settled();
+  });
+
+  it('refreshes latestVersion when opening versions so a newly uploaded version sorts first and carries the Latest badge', async () => {
+    open(
+      () => [],
+      (id) =>
+        id === 1
+          ? [
+              { id: 11, applicationId: 1, version: '1.0', versionCode: 10, url: 'https://cdn.example.com/scanner-1.0.apk', apkHash: 'a'.repeat(64) },
+              { id: 12, applicationId: 1, version: '1.1', versionCode: 11, url: 'https://cdn.example.com/scanner-1.1.apk', apkHash: 'b'.repeat(64) },
+            ]
+          : [],
+      (id) => (id === 1 ? { ...SCANNER, version: '1.1', latestVersion: 12 } : LEGACY),
+    );
+    await loaded();
+
+    const row = within(main().getByText('com.acme.scanner').closest('tr')!);
+    fireEvent.click(row.getByRole('button', { name: '1.0, view versions for Scanner' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Versions of Scanner' }, LOAD));
+    const items = await dialog.findAllByRole('listitem', undefined, LOAD);
+    expect(items.map((li) => li.textContent)).toEqual(['1.1Latestcode 11', '1.0code 10']);
+
+    fireEvent.click(dialog.getByText('Close'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await settled();
+  });
+
+  it('falls back to the cached latestVersion when refreshing application metadata fails', async () => {
+    open(
+      () => [],
+      (id) =>
+        id === 1
+          ? [
+              { id: 10, applicationId: 1, version: '0.9', versionCode: 9, url: 'https://cdn.example.com/scanner-0.9.apk', apkHash: 'a'.repeat(64) },
+              { id: 11, applicationId: 1, version: '1.0', versionCode: 10, url: 'https://cdn.example.com/scanner-1.0.apk', apkHash: 'b'.repeat(64) },
+            ]
+          : [],
+      () => {
+        throw new Error('down');
+      },
+    );
+    await loaded();
+
+    const row = within(main().getByText('com.acme.scanner').closest('tr')!);
+    fireEvent.click(row.getByRole('button', { name: '1.0, view versions for Scanner' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Versions of Scanner' }, LOAD));
+    const items = await dialog.findAllByRole('listitem', undefined, LOAD);
+    expect(dialog.queryByRole('alert')).toBeNull();
+    expect(items.map((li) => li.textContent)).toEqual(['1.0Latestcode 10', '0.9code 9']);
+
+    fireEvent.click(dialog.getByText('Close'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await settled();
   });
 });

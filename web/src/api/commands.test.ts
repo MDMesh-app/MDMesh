@@ -1,6 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, UNREACHABLE } from './client';
-import { commandErrorText, isBulkForbidden, mayHaveBeenQueued } from './commands';
+import {
+  ACTION_TEMPLATES,
+  bulkForceSync,
+  commandErrorText,
+  forceSync,
+  isBulkForbidden,
+  mayHaveBeenQueued,
+  requiresActionDialog,
+  type CommandTemplateExt,
+} from './commands';
+import { apiErrorText } from './errorText';
 
 describe('isBulkForbidden', () => {
   it('refuses what the server refuses in bulk, in any case', () => {
@@ -55,5 +65,116 @@ describe('mayHaveBeenQueued', () => {
     expect(mayHaveBeenQueued(new ApiError('error.internal.server', 'ERROR', 500))).toBe(true);
     expect(mayHaveBeenQueued(new ApiError('error.permission.denied', 'ERROR', 200))).toBe(false);
     expect(mayHaveBeenQueued(new ApiError('error.request.refused', 'ERROR', 404))).toBe(false);
+  });
+});
+
+describe('ACTION_TEMPLATES confirmation invariants', () => {
+  it('requires confirmation (or a custom dialog) and title on every disruptive or destructive action', () => {
+    const guarded = ACTION_TEMPLATES.filter((t) => t.group === 'disruptive' || t.group === 'destructive');
+    expect(guarded.length).toBeGreaterThan(0);
+
+    for (const t of guarded) {
+      expect(requiresActionDialog(t), `${t.key} must gate on a dialog`).toBe(true);
+      if (t.customDialog) {
+        expect(t.group).toBe('disruptive');
+      } else {
+        expect(t.confirm, `${t.key} must specify confirm`).toMatch(/^(simple|type-to-confirm)$/);
+        expect(t.title?.trim(), `${t.key} must have a non-empty dialog title`).toBeTruthy();
+      }
+      if (t.group === 'destructive') {
+        expect(t.danger, `${t.key} must set danger: true`).toBe(true);
+      }
+    }
+  });
+
+  it('confirms Lock and Exit kiosk and marks Custom kiosk as a custom dialog', () => {
+    const byKey = Object.fromEntries(ACTION_TEMPLATES.map((t) => [t.key, t]));
+    expect(byKey.lock).toMatchObject({ group: 'disruptive', confirm: 'simple', title: 'Lock device?', danger: true });
+    expect(byKey['kiosk-exit']).toMatchObject({
+      group: 'disruptive',
+      confirm: 'simple',
+      title: 'Exit kiosk mode?',
+      danger: true,
+    });
+    expect(byKey['kiosk-enter']).toMatchObject({ group: 'disruptive', customDialog: true, danger: true });
+  });
+
+  it('keeps parameterless safe actions immediate while gating parameterized safe actions', () => {
+    const byKey = Object.fromEntries(ACTION_TEMPLATES.map((t) => [t.key, t]));
+    expect(requiresActionDialog(byKey.ring)).toBe(false);
+    expect(requiresActionDialog(byKey['ring-stop'])).toBe(false);
+    expect(requiresActionDialog(byKey['power-adaptive'])).toBe(false);
+    expect(requiresActionDialog(byKey.alert)).toBe(true);
+    expect(requiresActionDialog(byKey['lockscreen-message'])).toBe(true);
+  });
+
+  it('gates disruptive/destructive templates at runtime even if confirm is omitted dynamically', () => {
+    const forged = {
+      key: 'forged',
+      label: 'Forged',
+      description: 'Forged disruptive action',
+      group: 'disruptive',
+      request: { type: 'device.lock' },
+    } as unknown as CommandTemplateExt;
+    expect(requiresActionDialog(forged)).toBe(true);
+  });
+});
+
+describe('forceSync', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('omits query param by default and sends ?mode=interactive when requested', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      new Response(JSON.stringify({ status: 'OK', message: null, data: { connected: true } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await forceSync('WH-1');
+    await forceSync('WH-1', 'commands');
+    await forceSync('WH-1', 'interactive');
+
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      '/rest/private/agent/v1/devices/WH-1/sync',
+      '/rest/private/agent/v1/devices/WH-1/sync',
+      '/rest/private/agent/v1/devices/WH-1/sync?mode=interactive',
+    ]);
+  });
+
+  it('translates error.agent.sync.* keys through apiErrorText', () => {
+    expect(apiErrorText(new ApiError('error.agent.sync.invalidMode', 'ERROR', 400))).toBe(
+      'The sync mode isn’t recognized. Reload the page and try again.',
+    );
+    expect(apiErrorText(new ApiError('error.agent.sync.invalidTarget', 'ERROR', 200))).toBe(
+      'Select devices or a configuration to sync, then try again.',
+    );
+    expect(apiErrorText(new ApiError('error.agent.sync.tooMany', 'ERROR', 200))).toBe(
+      'You can sync at most 1,000 devices at once. Narrow the selection and try again.',
+    );
+  });
+});
+
+describe('bulkForceSync', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('posts deviceIds or configurationId to /private/agent/v1/bulk/sync', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      new Response(JSON.stringify({ status: 'OK', message: null, data: { woken: 2, notConnected: 1, skipped: 0 } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const byIds = await bulkForceSync({ deviceIds: [1, 2, 3] });
+    expect(byIds).toEqual({ woken: 2, notConnected: 1, skipped: 0 });
+    await bulkForceSync({ configurationId: 7, mode: 'interactive' });
+
+    expect(fetchMock.mock.calls.map(([url, init]) => [String(url), JSON.parse(String(init?.body))])).toEqual([
+      ['/rest/private/agent/v1/bulk/sync', { deviceIds: [1, 2, 3] }],
+      ['/rest/private/agent/v1/bulk/sync', { configurationId: 7, mode: 'interactive' }],
+    ]);
   });
 });

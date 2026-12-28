@@ -27,8 +27,10 @@ import javax.inject.Singleton;
 
 import com.hmdm.persistence.CommonDAO;
 import com.hmdm.persistence.UnsecureDAO;
+import com.hmdm.persistence.ValidationException;
 import com.hmdm.persistence.domain.Customer;
 import com.hmdm.persistence.domain.Settings;
+import com.hmdm.util.InputValidation;
 import com.hmdm.util.PasswordResetTokens;
 import com.hmdm.util.PasswordUtil;
 import io.swagger.annotations.Api;
@@ -286,6 +288,13 @@ public class UserResource {
                     return Response.PERMISSION_DENIED();
                 }
                 if (user.getId() == null) {
+                    user.setLogin(InputValidation.requireNonBlank(
+                            user.getLogin(), InputValidation.MAX_USER_LOGIN,
+                            "error.user.login", "error.user.login.tooLong"));
+                    user.setName(InputValidation.optionalBounded(
+                            user.getName(), InputValidation.MAX_USER_NAME, "error.user.name.tooLong"));
+                    user.setEmail(InputValidation.optionalEmail(
+                            user.getEmail(), InputValidation.MAX_USER_EMAIL, "error.user.email.invalid"));
                     // Creating an account takes the caller's current password
                     Response refused = currentPassword.refused(u, user.getOldPassword(), req);
                     if (refused != null) {
@@ -298,6 +307,15 @@ public class UserResource {
                     User target = this.userDAO.getManagedUser(user.getId());
                     if (target == null) {
                         return Response.ERROR("error.user.not.found");
+                    }
+                    user.setLogin(InputValidation.requireNonBlank(
+                            user.getLogin(), InputValidation.MAX_USER_LOGIN,
+                            "error.user.login", "error.user.login.tooLong"));
+                    user.setName(InputValidation.optionalBounded(
+                            user.getName(), InputValidation.MAX_USER_NAME, "error.user.name.tooLong"));
+                    if (UserDAO.isEmailChange(target.getEmail(), user.getEmail())) {
+                        user.setEmail(InputValidation.optionalEmail(
+                                user.getEmail(), InputValidation.MAX_USER_EMAIL, "error.user.email.invalid"));
                     }
                     user.setCustomerId(target.getCustomerId());
                     user.setPasswordReset(target.isPasswordReset());
@@ -344,6 +362,8 @@ public class UserResource {
                 }
 
                 return Response.OK();
+            } catch (ValidationException e) {
+                return Response.ERROR(e.getErrorKey());
             } catch (SecurityException e) {
                 logger.warn("Failed to update user {}: not allowed for {}", user.getId(), u.getLogin());
                 return Response.PERMISSION_DENIED();
@@ -408,7 +428,7 @@ public class UserResource {
                     return Response.ERROR("error.user.not.found");
                 }
                 if (target.getId().equals(u.getId())) {
-                    return Response.ERROR("Can't remove self");
+                    return Response.ERROR("error.user.remove.self");
                 }
                 // Deleting an account takes the caller's current password
                 Response refused = currentPassword.refused(u, body == null ? null : body.getOldPassword(), req);
@@ -423,8 +443,8 @@ public class UserResource {
                 logger.warn("Failed to delete user {}: not allowed for {}", id, u.getLogin());
                 return Response.PERMISSION_DENIED();
             } catch (Exception e) {
-                logger.warn("Failed to delete user", e);
-                return Response.ERROR(e.getMessage());
+                logger.error("Failed to delete user {}", id, e);
+                return Response.INTERNAL_ERROR();
             }
         }).orElse(Response.PERMISSION_DENIED());
     }
@@ -459,6 +479,14 @@ public class UserResource {
             }
             String email = user.getEmail() == null ? "" : user.getEmail().trim();
             boolean blank = email.isEmpty();
+            try {
+                InputValidation.optionalBounded(user.getName(), InputValidation.MAX_USER_NAME, "error.user.name.tooLong");
+                if (!blank && UserDAO.isEmailChange(dbUser.getEmail(), email)) {
+                    email = InputValidation.optionalEmail(email, InputValidation.MAX_USER_EMAIL, "error.user.email.invalid");
+                }
+            } catch (ValidationException e) {
+                return Response.ERROR(e.getErrorKey());
+            }
             // Password recovery links go to this address: changing it takes the caller's current password. Removing
             // your own address does not, removing someone else's does. The one rule of UserDAO.isEmailChange, which
             // the DAO checks again.
@@ -489,6 +517,8 @@ public class UserResource {
                 // Name and email only, onto the row as it is now: the role and access read above are never written
                 User stored = userDAO.updateUserIdentity(dbUser.getId(), null, user.getName(), newEmail);
                 return Response.OK("success.operation.completed", stored);
+            } catch (ValidationException e) {
+                return Response.ERROR(e.getErrorKey());
             } catch (SecurityException e) {
                 // The account changed meanwhile and is beyond the caller now (UserDAO checks again)
                 logger.warn("Failed to update details of user {}: not allowed for {}", user.getId(), u.getLogin());
@@ -516,8 +546,8 @@ public class UserResource {
             List<UserRole> roles = userDAO.findAllUserRoles();
             return Response.OK(roles);
         } catch (Exception e) {
-            e.printStackTrace();
-            return Response.ERROR(e.getMessage());
+            logger.error("Failed to list user roles", e);
+            return Response.INTERNAL_ERROR();
         }
     }
 
@@ -593,7 +623,7 @@ public class UserResource {
             }
             if (user == null) {
                 logger.warn("Failed to impersonate as user {}: user not found", id);
-                return Response.INTERNAL_ERROR();
+                return Response.ERROR("error.user.not.found");
             }
             if (u.getCustomerId() != user.getCustomerId() && !u.getUserRole().isSuperAdmin()) {
                 logger.warn("Failed to impersonate as user {}: belongs to another customer {}", id, u.getCustomerId());

@@ -89,6 +89,9 @@ public class AgentWakeHub {
     }
 
     public boolean isOnline(String deviceNumber) {
+        if (deviceNumber == null) {
+            return false;
+        }
         Session s = sessions.get(deviceNumber);
         return s != null && s.isOpen();
     }
@@ -96,11 +99,16 @@ public class AgentWakeHub {
     /**
      * Send a wake-only signal to the device if connected. No-op when offline: the {@link #register} replay (or, failing
      * that, the floor check-in) picks the commands up once the device is back.
+     *
+     * @return {@code true} when a live WebSocket session was open and the wake frame was handed off to it
      */
-    public void wake(String deviceNumber, String wakeKind) {
+    public boolean wake(String deviceNumber, String wakeKind) {
+        if (deviceNumber == null) {
+            return false;
+        }
         Session s = sessions.get(deviceNumber);
         if (s == null || !s.isOpen()) {
-            return;
+            return false;
         }
         ObjectNode message = JSON.createObjectNode();
         if ("interactive".equals(wakeKind)) {
@@ -110,8 +118,10 @@ public class AgentWakeHub {
         }
         try {
             s.getAsyncRemote().sendText(JSON.writeValueAsString(message));
+            return true;
         } catch (Exception e) {
             log.warn("Agent wake send failed for {}: {}", deviceNumber, e.getMessage());
+            return false;
         }
     }
 }

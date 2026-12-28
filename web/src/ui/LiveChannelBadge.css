@@ -1,0 +1,65 @@
+/* Live wake WebSocket reachability badge (Live / Checks in ~10m / Polling / Scheduled quiet / No live channel).
+   Built on Toggletip + StatusDot so colour is always paired with shape and explanation is reachable by hover, tap,
+   keyboard, and screen reader. */
+.v2 .v2-toggletip.v2-livechan {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border: var(--hairline) solid transparent;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.v2 .v2-toggletip.v2-livechan--pill {
+  height: var(--control-xs);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+}
+
+.v2 .v2-toggletip.v2-livechan--inline {
+  padding: 0;
+  border-radius: var(--radius-chip);
+  background: transparent;
+}
+
+.v2 .v2-toggletip.v2-livechan--pill.v2-livechan--ok {
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+}
+
+.v2 .v2-toggletip.v2-livechan--pill.v2-livechan--warn {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+.v2 .v2-toggletip.v2-livechan--pill.v2-livechan--idle {
+  background: var(--fill);
+  color: var(--idle-ink);
+}
+
+.v2 .v2-toggletip.v2-livechan--inline.v2-livechan--ok {
+  color: var(--ok-ink);
+}
+
+.v2 .v2-toggletip.v2-livechan--inline.v2-livechan--warn {
+  color: var(--warn-ink);
+}
+
+.v2 .v2-toggletip.v2-livechan--inline.v2-livechan--idle {
+  color: var(--idle-ink);
+}
+
+@media (hover: hover) {
+  .v2 .v2-toggletip.v2-livechan--pill:hover {
+    filter: brightness(0.97);
+  }
+  [data-theme='dark'] .v2 .v2-toggletip.v2-livechan--pill:hover {
+    filter: brightness(1.15);
+  }
+  .v2 .v2-toggletip.v2-livechan--inline:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}

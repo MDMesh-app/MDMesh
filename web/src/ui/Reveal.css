@@ -1,0 +1,47 @@
+/* Reveal: a grid row from 0fr to 1fr with a silky spring fade & settle. */
+.v2 .v2-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-enter) var(--ease-spring);
+}
+.v2 .v2-reveal.is-open {
+  grid-template-rows: 1fr;
+  transition-duration: var(--dur-expand);
+}
+/* The clip that hides the closed content leaves room at the sides for a focus ring (outline plus offset). */
+.v2 .v2-reveal__in {
+  min-height: 0;
+  overflow: hidden;
+  padding-inline: var(--space-1);
+  margin-inline: calc(var(--space-1) * -1);
+  opacity: 0;
+  transform: translateY(calc(var(--dropdown-lift) * -1));
+  transition-property: opacity, transform;
+  transition-duration: var(--dur-enter);
+  transition-timing-function: var(--ease-spring);
+}
+.v2 .v2-reveal.is-open > .v2-reveal__in {
+  opacity: 1;
+  transform: translateY(0);
+  transition-duration: var(--dur-expand);
+}
+
+/* Collapse: the same row, grown in and folded away by keyframes, as it mounts and before it unmounts (Reveal.tsx). The
+   gap beside it in its container (--collapse-gap, measured) opens and closes with it. Clipped only while it moves, so
+   a focus ring at its edge shows once it is in. */
+.v2 .v2-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.v2 .v2-collapse.is-entering {
+  animation: v2-collapse-in var(--dur-expand) var(--ease);
+}
+.v2 .v2-collapse.is-leaving {
+  animation: v2-collapse-out var(--dur-enter) var(--ease) both;
+}
+.v2 .v2-collapse__in {
+  min-height: 0;
+}
+.v2 .v2-collapse:is(.is-entering, .is-leaving) > .v2-collapse__in {
+  overflow: hidden;
+}

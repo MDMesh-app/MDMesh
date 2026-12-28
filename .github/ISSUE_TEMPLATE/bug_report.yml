@@ -1,11 +1,12 @@
-name: 🐞 Bug report
-description: Something isn't working the way it should.
+name: Bug report
+description: Something is not working the way it should.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for filing a bug! Please search existing issues first, then fill in the details below.
+        Search existing issues first so we can keep reports together, then fill in the details below.
+        Security vulnerabilities do not belong here — report them privately via [SECURITY.md](https://github.com/MDMesh-app/MDMesh/blob/main/SECURITY.md).
   - type: dropdown
     id: component
     attributes:
@@ -24,8 +25,8 @@ body:
     id: what-happened
     attributes:
       label: What happened?
-      description: A clear description of the bug and what you expected instead.
-      placeholder: When I…, I expected…, but instead…
+      description: Describe the bug and what you expected instead.
+      placeholder: When I..., I expected..., but instead...
     validations:
       required: true
   - type: textarea
@@ -33,36 +34,37 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. Go to…
-        2. Click…
-        3. See…
+        1. Go to...
+        2. Select...
+        3. Observe...
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: MDMesh version / commit
-      description: Console version (Settings → Server → Server and console) or the git commit.
+      label: MDMesh version or commit
+      description: Console version (Settings → Server → Server and console), release tag, or git commit SHA.
+      placeholder: v0.7.0-rc.1, v0.6.5, or commit SHA
     validations:
       required: true
   - type: textarea
     id: env
     attributes:
       label: Environment
-      description: Deployment mode (Docker/native), host OS, and — for agent bugs — device model + Android version.
-      placeholder: Docker on Ubuntu 24.04 · Cloudflare Tunnel · Samsung Galaxy Tab A, Android 13
+      description: Deployment mode (Docker quick start, Docker from source, or native), host OS, and — for agent bugs — device model and Android version.
+      placeholder: Docker quick start on Ubuntu 24.04 · Cloudflare Tunnel · Samsung Galaxy Tab A, Android 13
   - type: textarea
     id: logs
     attributes:
       label: Relevant logs
-      description: Server (`docker compose logs server`), supervisor, browser console, or `adb logcat` — whatever fits.
+      description: Server (`docker compose logs server`), supervisor, browser console, or `adb logcat`.
       render: shell
   - type: checkboxes
     id: checks
     attributes:
       label: Before submitting
       options:
-        - label: I searched existing issues and this isn't a duplicate.
+        - label: I searched existing issues and this is not a duplicate.
           required: true
-        - label: I'm not reporting a security vulnerability here (those go via private disclosure, not a public issue).
+        - label: This is not a security vulnerability (those go through private disclosure).
           required: true

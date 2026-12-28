@@ -27,6 +27,7 @@ import com.google.inject.Singleton;
 import com.hmdm.persistence.domain.Icon;
 import com.hmdm.persistence.mapper.IconMapper;
 import com.hmdm.security.SecurityException;
+import com.hmdm.util.InputValidation;
 
 import java.util.List;
 
@@ -58,12 +59,20 @@ public class IconDAO extends AbstractDAO<Icon> {
      * @return a created icon.
      */
     public Icon insertIcon(Icon icon) {
+        icon.setName(InputValidation.requireNonBlank(
+                icon.getName(), InputValidation.MAX_ICON_NAME,
+                "error.icon.name.empty", "error.icon.name.tooLong"));
         insertRecord(icon, this.iconMapper::insertIcon);
         return getSingleRecord(() -> this.iconMapper.getIconById(icon.getId()), SecurityException::onIconAccessViolation);
     }
 
     public Icon updateIcon(Icon icon) {
-        updateRecord(icon, this.iconMapper::getById, this.iconMapper::updateIcon, SecurityException::onIconAccessViolation);
+        updateRecord(icon, this.iconMapper::getById, record -> {
+            record.setName(InputValidation.requireNonBlank(
+                    record.getName(), InputValidation.MAX_ICON_NAME,
+                    "error.icon.name.empty", "error.icon.name.tooLong"));
+            this.iconMapper.updateIcon(record);
+        }, SecurityException::onIconAccessViolation);
         return icon;
     }
 

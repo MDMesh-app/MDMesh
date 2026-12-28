@@ -38,6 +38,19 @@ data class IdentityInfo(
     val imsi: List<String> = emptyList(),
     val iccid: List<String> = emptyList(),
     val phoneNumber: List<String> = emptyList(),
+    /** Active subscriptions only; no IMEI-slot linkage guarantee. */
+    val simSubscriptions: List<SimSubscriptionInfo> = emptyList(),
+    /** Factory/hardware Wi-Fi MAC via DevicePolicyManager.getWifiMacAddress (lowercase colon-separated). */
+    val wifiMac: String? = null,
+)
+
+@Serializable
+data class SimSubscriptionInfo(
+    val iccid: String? = null,
+    val slotIndex: Int? = null,
+    val subscriptionId: Int? = null,
+    val embedded: Boolean? = null,
+    val carrierName: String? = null,
 )
 
 @Serializable
@@ -49,7 +62,7 @@ data class DynamicState(
     val chargingSource: String, // none | ac | usb | wireless
     val freeStorageBytes: Long,
     val freeRamBytes: Long,
-    val networkType: String, // wifi | cellular | none
+    val networkType: String, // wifi | cellular | ethernet | none
     val wifiSsid: String? = null,
     val wifiBssid: String? = null,
     val ipAddress: String? = null,
@@ -68,6 +81,26 @@ data class DynamicState(
     val location: LocationDto? = null,
     /** What a configured kiosk that isn't running waits for: `"setupWizard"`, or absent (protocol 1.13). */
     val kioskWaitsFor: String? = null,
+    /** Active Wi-Fi network's randomized MAC (Android 10+; omitted when randomization is `"none"`). */
+    val wifiRandomizedMac: String? = null,
+    /** Active Wi-Fi network's MAC randomization mode (`none` | `persistent` | `nonPersistent` | `auto`, API 33+). */
+    val wifiMacRandomization: String? = null,
+    /** Active Wi-Fi channel frequency in MHz (e.g. 2437, 5180, 5955). */
+    val wifiFrequencyMhz: Int? = null,
+    /** Active Wi-Fi generation (`legacy` | `11n` | `11ac` | `11ax` | `11be` | `11ad`, API 30+). */
+    val wifiStandard: String? = null,
+    /** Active Wi-Fi security type (`open`, `wep`, `wpa2Psk`, `wpa3Sae`, `eap`, ..., API 31+). */
+    val wifiSecurityType: String? = null,
+    /** First global (non-link-local) IPv6 address on the active network. */
+    val ipv6Address: String? = null,
+    /** Default route gateway on the active network (IPv4 preferred, IPv6 fallback). */
+    val gateway: String? = null,
+    /** Active DNS servers reported by LinkProperties (capped at 4). */
+    val dnsServers: List<String>? = null,
+    /** `true` when a VPN transport is active on the current network; omitted otherwise. */
+    val vpnActive: Boolean? = null,
+    /** Cellular data generation (`5G` | `LTE` | `3G` | `2G`) when connected over cellular. */
+    val cellularNetworkType: String? = null,
 )
 
 /** A device location fix. [capturedAt] is the fix's own timestamp (epoch millis), not report time. */

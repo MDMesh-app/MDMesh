@@ -129,7 +129,7 @@ public class AgentKioskEnterImageUrlTest {
             @Override public void insert(AgentCommand c) { queued.add(c); }
         };
         AgentWakeHub wakeHub = new AgentWakeHub(commandDAO) {
-            @Override public void wake(String n, String kind) { }
+            @Override public boolean wake(String n, String kind) { return false; }
         };
         DeviceDAO deviceDAO = new DeviceDAO(new Fakes.FakeMapper<>(DeviceMapper.class)
                 .answer("isDeviceAccessibleToUser", a -> true).mapper, null, Guice.createInjector(), null, 3);

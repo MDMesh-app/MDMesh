@@ -71,6 +71,23 @@ public class DeviceCommandAuditTest {
     }
 
     @Test
+    public void auditsCancellingAPendingCommandForOneDevice() throws IOException, ServletException {
+        assertEquals(Optional.of(ResourceAuditInfo.CANCEL_DEVICE_COMMAND),
+                ResourceAuditInfo.findAuditInfo("POST", "/rest/private/agent/v1/devices/h0001/commands/42/cancel"));
+        assertEquals(Optional.of(ResourceAuditInfo.CANCEL_DEVICE_COMMAND),
+                ResourceAuditInfo.findAuditInfo("POST", "/rest/private/agent/v1/devices/h0001/commands/42/cancel/"));
+        assertFalse(ResourceAuditInfo.findAuditInfo("GET", "/rest/private/agent/v1/devices/h0001/commands/42/cancel").isPresent());
+        assertFalse(ResourceAuditInfo.findAuditInfo("POST", "/rest/private/agent/v1/devices/h0001/commands/abc/cancel").isPresent());
+        assertFalse(ResourceAuditInfo.findAuditInfo("POST", "/rest/private/agent/v1/devices/a/b/commands/42/cancel").isPresent());
+
+        AuditLogRecord record = audit("/rest/private/agent/v1/devices/h0001/commands/42/cancel", "{}");
+        assertEquals("plugin.audit.action.device.command.cancel", record.getAction());
+        assertTrue(ResourceAuditInfo.CANCEL_DEVICE_COMMAND.storesBody());
+        assertTrue(record.getPayload(),
+                record.getPayload().contains("URI: /rest/private/agent/v1/devices/h0001/commands/42/cancel"));
+    }
+
+    @Test
     public void doesNotAuditOtherRoutes() {
         // Reading the command history is not an action.
         assertFalse(ResourceAuditInfo.findAuditInfo("GET", "/rest/private/agent/v1/devices/h0001/commands").isPresent());

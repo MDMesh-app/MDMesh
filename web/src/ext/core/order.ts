@@ -1,6 +1,6 @@
 // The order values of core's contributions, public as `ORDER` so a fork can place an item between two of ours
-// (`ORDER.navItem.devices + 50`) and keep its place when core reorders. Core leaves gaps of 100; on an equal order
-// core's item comes first (ext/registry.ts compareEntries, and the list hosts' columns).
+// (`ORDER.navItem.devices + 50`) and keep its place when core reorders. Core mostly leaves gaps of 100; on an equal
+// order core's item comes first (ext/registry.ts compareEntries, and the list hosts' columns).
 export const ORDER = Object.freeze({
   navItem: Object.freeze({
     overview: 100,
@@ -8,6 +8,8 @@ export const ORDER = Object.freeze({
     configurations: 300,
     apps: 400,
     enroll: 500,
+    /** Between Enroll and Settings, so the Fleet items' gaps stay free for forks. */
+    users: 550,
     settings: 600,
   }),
   deviceTab: Object.freeze({
@@ -48,6 +50,8 @@ export const ORDER = Object.freeze({
     needsAttention: 100,
     byConfiguration: 200,
     recentActivity: 300,
+    /** @deprecated Core's Server card left the Overview in 0.7.0 (the sidebar's update card says the same); kept so an
+     *  order relative to it still places, until 0.8.0. */
     server: 400,
   }),
   /** The Overview's `stat` tiles, a sequence of their own. */
@@ -61,6 +65,7 @@ export const ORDER = Object.freeze({
     status: 200,
     configuration: 300,
     android: 400,
+    agent: 450,
     lastSeen: 500,
   }),
   /** Core's Apps library columns are the page's own (pages/AppsLibrary.tsx); these are their places. Actions stays last. */
@@ -80,7 +85,9 @@ export const ORDER = Object.freeze({
   }),
   devicesBulkAction: Object.freeze({
     run: 100,
+    sync: 150,
     move: 200,
+    exportCsv: 250,
     delete: 300,
   }),
   appsRowAction: Object.freeze({

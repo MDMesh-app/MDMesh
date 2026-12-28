@@ -1,4 +1,5 @@
 import { KeyValueGroup, type KeyValueItem } from '../../ui/KeyValueList';
+import { coreDeviceRailTitle } from '../core/device';
 import { ExtensionBoundary } from '../ExtensionBoundary';
 import { safeCall } from '../safeCall';
 import { useContributions } from '../useContributions';
@@ -18,7 +19,11 @@ export function DeviceRailGroups() {
     .filter((g) => g.items.length > 0);
   return groups.map(({ entry, items }, i) => (
     <ExtensionBoundary key={`${device.device.number}:${entry.key}`} entry={entry}>
-      <KeyValueGroup title={entry.contribution.title} items={items} last={i === groups.length - 1} />
+      <KeyValueGroup
+        title={entry.extension.core ? coreDeviceRailTitle(entry.contribution) : entry.contribution.title}
+        items={items}
+        last={i === groups.length - 1}
+      />
     </ExtensionBoundary>
   ));
 }

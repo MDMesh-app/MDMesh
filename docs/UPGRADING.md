@@ -57,6 +57,11 @@ From 0.6.x, in this order:
 - **New: the edge's access log**, off until you turn it on ([OPERATIONS, Access log](OPERATIONS.md#access-log)). A
   quick start keeps the compose file it was set up with: on one from before 0.7.0, add the two `EDGE_ACCESS_LOG` lines
   ([Older installs](OPERATIONS.md#older-installs)) before you turn it on.
+- **Swagger (`/rest/swagger.json`, `/rest/swagger.yaml`) is off by default and requires signing in.** Earlier releases
+  served it without authentication. If you export the API spec, opt in with `SWAGGER_ENABLED=1` in `.env` (on a quick
+  start from before 0.7.0, add `SWAGGER_ENABLED: ${SWAGGER_ENABLED:-0}` under `server.environment` in
+  `docker-compose.release.yml` first), or `SWAGGER_ENABLED=1` on a native install rerun (`swagger.enabled=1` in
+  `ROOT.xml`), and pass a console session cookie or JWT ([API reference (Swagger)](DEV.md#api-reference-swagger)).
 - **Bluetooth, USB storage, Wi-Fi settings, Screenshots and Factory reset: Not managed lifts a block.** To keep one of
   these settings blocked, choose Block, not Not managed.
 

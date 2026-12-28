@@ -64,6 +64,30 @@ describe('apiErrorText', () => {
     expect(apiErrorText(refused('error.agent.command.invalid'))).toBe(
       'The command was incomplete, so it wasn’t queued. Reload the page and try again.',
     );
+    expect(apiErrorText(refused('error.application.version.last'))).toBe(
+      'This is the only version of the application. Delete the application instead.',
+    );
+    expect(apiErrorText(refused('error.application.config.reference.exists'))).toBe(
+      'This application version is still used by one or more configurations.',
+    );
+    expect(apiErrorText(refused('error.file.apk.invalid'))).toBe('That file is not a valid Android APK.');
+    expect(apiErrorText(refused('error.device.limit.exceeded'))).toBe('Device limit reached for this account.');
+    expect(apiErrorText(refused('error.application.url.invalid'))).toBe('Enter a valid http:// or https:// URL.');
+    expect(apiErrorText(refused('error.application.pkg.invalid'))).toBe(
+      'Enter a valid Android package name (for example, com.example.app).',
+    );
+    expect(apiErrorText(refused('error.configuration.qr.invalid'))).toBe(
+      'Extra QR parameters must be a valid JSON object.',
+    );
+    expect(apiErrorText(refused('error.rollout.versionCode.invalid'))).toBe(
+      'Version code must be a positive integer.',
+    );
+    expect(apiErrorText(refused('error.user.login.tooLong'))).toBe('Username must be 30 characters or fewer.');
+    expect(apiErrorText(refused('error.user.email.invalid'))).toBe('Enter a valid email address.');
+    expect(apiErrorText(refused('error.group.name.empty'))).toBe('Enter a group name.');
+    expect(apiErrorText(refused('error.icon.name.empty'))).toBe('Enter an icon name.');
+    expect(managementError(refused('error.user.remove.self'))).toBe('You can’t delete your own account.');
+    expect(managementError(refused("Can't remove self"))).toBe('You can’t delete your own account.');
   });
 
   it('shows anything else as it is, and nothing for what isn’t an error', () => {

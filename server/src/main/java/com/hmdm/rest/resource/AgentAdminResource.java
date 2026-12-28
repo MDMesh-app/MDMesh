@@ -10,14 +10,18 @@ import com.hmdm.persistence.AgentEnrollmentTokenDAO;
 import com.hmdm.persistence.DeviceDAO;
 import com.hmdm.persistence.SqlErrors;
 import com.hmdm.persistence.UnsecureDAO;
+import com.hmdm.persistence.ValidationException;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.AgentEnrollmentToken;
 import com.hmdm.persistence.domain.Device;
+import com.hmdm.rest.json.agent.DeviceStateView;
 import com.hmdm.rest.json.agent.EnrolledDeviceView;
 import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.persistence.domain.DeviceSyncRow;
 import com.hmdm.notification.AgentWakeHub;
 import com.hmdm.rest.json.AgentBulkCommandRequest;
+import com.hmdm.rest.json.AgentBulkSyncRequest;
+import com.hmdm.rest.json.AgentBulkSyncResponse;
 import com.hmdm.rest.json.Response;
 import com.hmdm.rest.json.agent.CommandHistoryView;
 import com.hmdm.rest.json.agent.ConfigStatusView;
@@ -31,6 +35,7 @@ import com.hmdm.rest.resource.support.ConfigReconciler.ConfiguredKioskUnavailabl
 import com.hmdm.security.Actor;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.util.AgentCapabilityTokens;
+import com.hmdm.util.ConfigSyncState;
 import com.hmdm.util.DesiredConfigBuilder;
 import com.hmdm.util.EnrollmentTokenLimits;
 import com.hmdm.util.InstallIntegrity;
@@ -41,6 +46,7 @@ import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
+import javax.ws.rs.BadRequestException;
 import javax.ws.rs.Consumes;
 import javax.ws.rs.GET;
 import javax.ws.rs.POST;
@@ -53,6 +59,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -78,6 +85,8 @@ public class AgentAdminResource {
 
     static final String INSTALL_QUEUED_MEANWHILE =
             "Cannot install: another install of this app was queued for the device at the same moment. Try again.";
+
+    static final String CANCELLED_BY_OPERATOR = "Cancelled by operator";
 
     private AgentEnrollmentTokenDAO tokenDAO;
     private AgentCommandDAO commandDAO;
@@ -124,11 +133,12 @@ public class AgentAdminResource {
      * groups, one of those groups).</p>
      */
     private static boolean canEditDevices(String action) {
-        if (SecurityContext.get().hasPermission("edit_devices")) {
+        SecurityContext ctx = SecurityContext.get();
+        if (ctx != null && ctx.hasPermission("edit_devices")) {
             return true;
         }
         logger.warn("Permission denied: {} requires edit_devices (user {})", action,
-                SecurityContext.get().getCurrentUser().map(u -> u.getLogin()).orElse("?"));
+                ctx == null ? "?" : ctx.getCurrentUser().map(u -> u.getLogin()).orElse("?"));
         return false;
     }
 
@@ -355,6 +365,54 @@ public class AgentAdminResource {
         return Response.OK(view);
     }
 
+    // =================================================================================================================
+    @ApiOperation(value = "Cancel pending command", notes = "Cancels a pending command before the device claims it. "
+            + "Returns the updated command history view on success, error.agent.command.notFound when no such command "
+            + "exists on the device, or error.agent.command.notPending (with {status}) when the command was already "
+            + "delivered or finished.")
+    @POST
+    @Path("/devices/{deviceId}/commands/{commandId}/cancel")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response cancelCommand(@PathParam("deviceId") String deviceId,
+                                  @PathParam("commandId") Integer commandId) {
+        if (!canEditDevices("cancel agent command")) {
+            return Response.PERMISSION_DENIED();
+        }
+        Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
+        if (!customerId.isPresent()) {
+            return Response.PERMISSION_DENIED();
+        }
+        Device device = unsecureDAO.getDeviceByNumber(deviceId);
+        if (device == null) {
+            return Response.ERROR("error.agent.device.unknown");
+        }
+        if (!deviceDAO.isAccessibleToUser(device)) {
+            return Response.PERMISSION_DENIED();
+        }
+        if (commandId == null || commandId <= 0) {
+            return Response.ERROR("error.agent.command.notFound");
+        }
+        String number = device.getNumber();
+        // Never embed actor login in detail: CommandHistoryView.detail is visible to users without settings access;
+        // the actor is recorded in the Audit log instead.
+        boolean cancelled = commandDAO.failPending(number, commandId, CANCELLED_BY_OPERATOR, System.currentTimeMillis());
+        if (cancelled) {
+            AgentCommand updated = commandDAO.findByDeviceAndId(number, commandId);
+            if (updated == null) {
+                return deviceGone(deviceId, "cancel agent command");
+            }
+            logger.info("Agent command {} for device {} cancelled by user {}", commandId, number,
+                    SecurityContext.get().getCurrentUser().map(u -> u.getLogin()).orElse("?"));
+            return Response.OK(CommandHistoryView.from(updated, Actor.loginsVisible()));
+        }
+        AgentCommand existing = commandDAO.findByDeviceAndId(number, commandId);
+        if (existing == null) {
+            return Response.ERROR("error.agent.command.notFound");
+        }
+        return Response.ERROR("error.agent.command.notPending",
+                Collections.singletonMap("status", existing.getStatus()));
+    }
+
     /** Whether the device's agent last reported {@code requiresCapability}: the check-in delivers only then. */
     private boolean reportsCapability(Device device, String requiresCapability) {
         return requiresCapability == null || requiresCapability.isEmpty()
@@ -539,7 +597,8 @@ public class AgentAdminResource {
     }
 
     // =================================================================================================================
-    @ApiOperation(value = "Device state", notes = "Latest agent-reported device-state snapshot.")
+    @ApiOperation(value = "Device state", notes = "Latest agent-reported device-state snapshot, with live wake "
+            + "WebSocket reachability (wsConnected, computed per request and never persisted).")
     @GET
     @Path("/devices/{deviceId}/state")
     @Produces(MediaType.APPLICATION_JSON)
@@ -555,7 +614,8 @@ public class AgentAdminResource {
         if (!deviceDAO.isAccessibleToUser(device)) {
             return Response.PERMISSION_DENIED();
         }
-        return Response.OK(commandDAO.getState(deviceId));
+        DeviceState state = commandDAO.getState(deviceId);
+        return Response.OK(DeviceStateView.from(state, wakeHub.isOnline(device.getNumber())));
     }
 
     /** The most devices one "enrolled since" answer lists (the Enroll page shows the newest). */
@@ -607,16 +667,34 @@ public class AgentAdminResource {
         v.setConfigurationId(device.getConfigurationId());
         Set<String> tokens = AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(deviceId));
         DesiredConfig doc = configReconciler.statusDocument(device);
-        v.setCurrentRevision(ConfigReconciler.statusRevision(doc, tokens));
+        String currentRevision = ConfigReconciler.statusRevision(doc, tokens);
+        v.setCurrentRevision(currentRevision);
         v.setKioskBackgroundImageFrom(doc);
         DeviceState state = commandDAO.getState(deviceId);
         if (state != null) { v.setAppliedRevision(state.getAppliedConfigRevision()); v.setAppliedAt(state.getAppliedConfigAt()); }
         boolean supported = AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CAPABILITY, tokens);
+        boolean appPermissionsUnsupported = supported
+                && ConfigReconciler.appPermissionsUnsupported(doc, tokens, v.getAppliedRevision());
+        AgentCommand latest = commandDAO.findLatestOfType(deviceId, DesiredConfigBuilder.COMMAND_TYPE);
+        boolean matchesCurrent = ConfigSyncState.matchesCurrentRevision(
+                currentRevision,
+                latest == null ? null : latest.getPayload(),
+                latest == null ? null : latest.getDetail());
+        ConfigSyncState.State syncState = ConfigSyncState.classify(
+                device.getConfigurationId(),
+                device.getWipedAt() != null,
+                supported,
+                appPermissionsUnsupported,
+                currentRevision,
+                v.getAppliedRevision(),
+                latest == null ? null : latest.getStatus(),
+                latest == null ? null : latest.getDetail(),
+                matchesCurrent);
         v.setSupported(supported);
-        v.setInSync(v.getCurrentRevision() != null && v.getCurrentRevision().equals(v.getAppliedRevision()));
-        v.setAppPermissionsUnsupported(supported
-                && ConfigReconciler.appPermissionsUnsupported(doc, tokens, v.getAppliedRevision()));
-        v.setLastCommand(ConfigStatusView.LastCommand.from(commandDAO.findLatestOfType(deviceId, DesiredConfigBuilder.COMMAND_TYPE)));
+        v.setState(syncState.wire);
+        v.setInSync(syncState.isInSync());
+        v.setAppPermissionsUnsupported(appPermissionsUnsupported);
+        v.setLastCommand(ConfigStatusView.LastCommand.from(latest));
         return Response.OK(v);
     }
 
@@ -646,19 +724,46 @@ public class AgentAdminResource {
                 Device probe = new Device(); probe.setConfigurationId(cfgId); probe.setCustomerId(customerId.get());
                 documentByConfig.put(cfgId, configReconciler.statusDocument(probe));
             }
+            DesiredConfig doc = documentByConfig.get(cfgId);
             Set<String> tokens = AgentCapabilityTokens.flatten(row.getCapabilitiesJson());
             // Per device: an agent without app permission support is compared with what it can apply.
-            String current = ConfigReconciler.statusRevision(documentByConfig.get(cfgId), tokens);
+            String current = ConfigReconciler.statusRevision(doc, tokens);
             boolean supported = AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CAPABILITY, tokens);
-            if (!supported) {
-                s.setUnsupported(s.getUnsupported() + 1);
-            } else if (row.getAppliedConfigRevision() == null) {
-                s.setNeverSeen(s.getNeverSeen() + 1);
-            } else if (row.getAppliedConfigRevision().equals(current)) {
-                s.setInSync(s.getInSync() + 1);
-                if (row.isLastApplyDeferred()) s.setDeferred(s.getDeferred() + 1);
-            } else {
-                s.setOutOfSync(s.getOutOfSync() + 1);
+            boolean appPermissionsUnsupported = supported
+                    && ConfigReconciler.appPermissionsUnsupported(doc, tokens, row.getAppliedConfigRevision());
+            boolean matchesCurrent = ConfigSyncState.matchesCurrentRevision(
+                    current, row.getLastApplyPayload(), row.getLastApplyDetail());
+            ConfigSyncState.State syncState = ConfigSyncState.classify(
+                    cfgId,
+                    false,
+                    supported,
+                    appPermissionsUnsupported,
+                    current,
+                    row.getAppliedConfigRevision(),
+                    row.getLastApplyStatus(),
+                    row.getLastApplyDetail(),
+                    matchesCurrent);
+            switch (syncState) {
+                case UNSUPPORTED:
+                    s.setUnsupported(s.getUnsupported() + 1);
+                    break;
+                case IN_SYNC:
+                    s.setInSync(s.getInSync() + 1);
+                    break;
+                case IN_SYNC_DEFERRED:
+                    s.setInSync(s.getInSync() + 1);
+                    s.setDeferred(s.getDeferred() + 1);
+                    break;
+                case APPLY_FAILED:
+                    s.setOutOfSync(s.getOutOfSync() + 1);
+                    s.setFailed(s.getFailed() + 1);
+                    break;
+                case NEVER_SEEN:
+                    s.setNeverSeen(s.getNeverSeen() + 1);
+                    break;
+                default:
+                    s.setOutOfSync(s.getOutOfSync() + 1);
+                    break;
             }
         }
         return Response.OK(new ArrayList<>(out.values()));
@@ -826,21 +931,125 @@ public class AgentAdminResource {
         }
     }
 
+    /** Maximum number of explicit deviceIds accepted in one bulk force-sync request. */
+    static final int MAX_BULK_SYNC_DEVICES = 1000;
+
+    // =================================================================================================================
+    @ApiOperation(value = "Force sync for many devices",
+            notes = "Wakes live devices specified by deviceIds (at most 1000) or by configurationId (exactly one must "
+                    + "be set). Optional mode accepts commands (default) or interactive. Devices that are unknown, "
+                    + "inaccessible or marked wiped are skipped. Answers {woken, notConnected, skipped}.")
+    @POST
+    @Path("/bulk/sync")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response forceSyncBulk(AgentBulkSyncRequest req) {
+        if (!canEditDevices("bulk force sync")) {
+            return Response.PERMISSION_DENIED();
+        }
+        Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
+        if (!customerId.isPresent()) {
+            return Response.PERMISSION_DENIED();
+        }
+        boolean hasDeviceIds = req != null && req.getDeviceIds() != null && !req.getDeviceIds().isEmpty();
+        boolean hasConfigurationId = req != null && req.getConfigurationId() != null;
+        if (hasDeviceIds == hasConfigurationId) {
+            return Response.ERROR("error.agent.sync.invalidTarget");
+        }
+        final String resolvedMode;
+        try {
+            resolvedMode = resolveSyncMode(req.getMode());
+        } catch (ValidationException e) {
+            return Response.ERROR(e.getErrorKey());
+        }
+
+        int woken = 0;
+        int notConnected = 0;
+        int skipped = 0;
+
+        if (hasDeviceIds) {
+            if (req.getDeviceIds().size() > MAX_BULK_SYNC_DEVICES) {
+                return Response.ERROR("error.agent.sync.tooMany");
+            }
+            Set<Integer> uniqueIds = new LinkedHashSet<>();
+            for (Integer id : req.getDeviceIds()) {
+                if (id != null) {
+                    uniqueIds.add(id);
+                }
+            }
+            if (uniqueIds.isEmpty()) {
+                return Response.ERROR("error.agent.sync.invalidTarget");
+            }
+            for (Integer id : uniqueIds) {
+                Device device = unsecureDAO.getDeviceById(id);
+                if (device == null || device.getCustomerId() != customerId.get()
+                        || !deviceDAO.isAccessibleToUser(device)
+                        || AdminCommandPolicy.refusalFor(device) != null) {
+                    skipped++;
+                    continue;
+                }
+                if (wakeHub.wake(device.getNumber(), resolvedMode)) {
+                    woken++;
+                } else {
+                    notConnected++;
+                }
+            }
+        } else {
+            Integer configurationId = req.getConfigurationId();
+            com.hmdm.persistence.domain.Configuration cfg = unsecureDAO.getConfigurationById(configurationId);
+            if (cfg == null || cfg.getCustomerId() != customerId.get()
+                    || !deviceDAO.isConfigurationUsableByUser(configurationId)) {
+                return Response.ERROR("error.configuration.not.found");
+            }
+            List<Device> cfgDevices = unsecureDAO.getAllConfigurationDevices(configurationId, customerId.get());
+            if (cfgDevices != null) {
+                for (Device device : cfgDevices) {
+                    if (device == null || device.getCustomerId() != customerId.get()
+                            || !deviceDAO.isAccessibleToUser(device)) {
+                        continue;
+                    }
+                    if (AdminCommandPolicy.refusalFor(device) != null) {
+                        skipped++;
+                        continue;
+                    }
+                    if (wakeHub.wake(device.getNumber(), resolvedMode)) {
+                        woken++;
+                    } else {
+                        notConnected++;
+                    }
+                }
+            }
+        }
+
+        logger.info("Bulk force sync (mode={}, config={}): {} woken, {} not connected, {} skipped",
+                resolvedMode, req.getConfigurationId(), woken, notConnected, skipped);
+        return Response.OK(new AgentBulkSyncResponse(woken, notConnected, skipped));
+    }
+
     // =================================================================================================================
     @ApiOperation(value = "Force sync", notes = "Wake the device now so it pulls pending commands + reports state. " +
-            "Answers {connected, powerMode}: connected is false when the device has no live connection, so the wake " +
-            "can't reach it and it syncs at its next check-in; powerMode is the connection mode it last reported " +
-            "(adaptive holds the connection only while the screen is on or it charges), left out when unknown.")
+            "An optional mode query parameter accepts commands (default) or interactive (triggers the agent's 2.5s " +
+            "fast-sync loop for 120s while an operator watches); any other value is refused with HTTP 400 " +
+            "(error.agent.sync.invalidMode). Answers {connected, powerMode}: connected is false when the device has " +
+            "no live connection, so the wake can't reach it and it syncs at its next check-in; powerMode is the " +
+            "connection mode it last reported (adaptive holds the connection only while the screen is on or it " +
+            "charges), left out when unknown.")
     @POST
     @Path("/devices/{deviceId}/sync")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response forceSync(@PathParam("deviceId") String deviceId) {
+    public Response forceSync(@PathParam("deviceId") String deviceId, @QueryParam("mode") String mode) {
         if (!canEditDevices("force sync")) {
             return Response.PERMISSION_DENIED();
         }
         Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
         if (!customerId.isPresent()) {
             return Response.PERMISSION_DENIED();
+        }
+        final String resolvedMode;
+        try {
+            resolvedMode = resolveSyncMode(mode);
+        } catch (ValidationException e) {
+            throw badRequest(e.getErrorKey());
         }
         Device device = unsecureDAO.getDeviceByNumber(deviceId);
         if (device == null) {
@@ -850,9 +1059,32 @@ public class AgentAdminResource {
             return Response.PERMISSION_DENIED();
         }
         // The wake is dropped without a live socket: say so, so the console doesn't report a sync that can't happen.
-        Map<String, Object> reach = reach(deviceId);
-        wakeHub.wake(deviceId, "commands");
+        Map<String, Object> reach = reach(device.getNumber());
+        wakeHub.wake(device.getNumber(), resolvedMode);
         return Response.OK(reach);
+    }
+
+    /**
+     * Resolves the optional {@code mode} query parameter on force sync: omitted ({@code null}) or {@code "commands"}
+     * sends the standard {@code commands} wake; {@code "interactive"} triggers the agent's fast-sync loop; anything
+     * else is refused with {@code error.agent.sync.invalidMode}.
+     */
+    static String resolveSyncMode(String mode) {
+        if (mode == null || "commands".equals(mode)) {
+            return "commands";
+        }
+        if ("interactive".equals(mode)) {
+            return "interactive";
+        }
+        throw new ValidationException("error.agent.sync.invalidMode");
+    }
+
+    /** A 400 with the usual ERROR envelope, so the console maps {@code errorKey} to words. */
+    private static BadRequestException badRequest(String errorKey) {
+        return new BadRequestException(javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.BAD_REQUEST)
+                .type(MediaType.APPLICATION_JSON)
+                .entity(Response.ERROR(errorKey))
+                .build());
     }
 
     /**

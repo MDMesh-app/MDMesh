@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAppConfigLinks, listApplications, type Application } from '../api/applications';
 import { getServerBaseUrl } from '../api/configurations';
 import { isDeployableLibraryApp, isHostedHere } from '../data/apps';
+import { getSwr, setSwr } from '../data/swrCache';
 import { apiErrorText } from '../api/errorText';
 
 /** Order of the Custom APK source choices. */
@@ -80,10 +81,10 @@ export interface LibraryState {
 }
 
 export function useLibrary(): LibraryState {
-  const [apps, setAppsState] = useState<Application[] | null>(null);
+  const [apps, setAppsState] = useState<Application[] | null>(() => getSwr<Application[]>('apps:library') ?? null);
   const [error, setError] = useState<string | null>(null);
   // The server's base.url decides which APK URLs it hosts (and hashes itself); null until read.
-  const [baseUrl, setBaseUrl] = useState<string | null>(null);
+  const [baseUrl, setBaseUrl] = useState<string | null>(() => getSwr<string | null>('apps:baseUrl') ?? null);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -91,7 +92,10 @@ export function useLibrary(): LibraryState {
     setError(null);
     listApplications()
       .then((list) => {
-        if (!cancelled) setAppsState(list.filter(isDeployableLibraryApp));
+        if (cancelled) return;
+        const next = list.filter(isDeployableLibraryApp);
+        setSwr('apps:library', next);
+        setAppsState(next);
       })
       .catch((e) => {
         if (cancelled) return;
@@ -106,7 +110,11 @@ export function useLibrary(): LibraryState {
   useEffect(() => {
     let cancelled = false;
     getServerBaseUrl()
-      .then((u) => !cancelled && setBaseUrl(u))
+      .then((u) => {
+        if (cancelled) return;
+        setSwr('apps:baseUrl', u);
+        setBaseUrl(u);
+      })
       .catch(() => undefined);
     return () => {
       cancelled = true;
@@ -115,7 +123,12 @@ export function useLibrary(): LibraryState {
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
   const setApps = useCallback((update: (current: Application[]) => Application[]) => {
-    setAppsState((cur) => (cur ? update(cur) : cur));
+    setAppsState((cur) => {
+      if (!cur) return cur;
+      const next = update(cur);
+      setSwr('apps:library', next);
+      return next;
+    });
   }, []);
 
   return { apps, error, baseUrl, reload, setApps };

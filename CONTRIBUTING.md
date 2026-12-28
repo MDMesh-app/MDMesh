@@ -1,12 +1,17 @@
 # Contributing to MDMesh
 
-Thanks for being here. Code, docs, bug reports and ideas all help. This guide gets you from clone to a green PR.
+<sub>[← README](README.md) · **Contributing** · [Development](docs/DEV.md) · [Structure](STRUCTURE.md) · [Releasing](RELEASING.md) · [Code of Conduct](CODE_OF_CONDUCT.md)</sub>
 
-- 🐞 **Bug?** → [open a bug report](https://github.com/MDMesh-app/MDMesh/issues/new?template=bug_report.yml)
-- 💡 **Idea?** → [open a feature request](https://github.com/MDMesh-app/MDMesh/issues/new?template=feature_request.yml)
-- 🔧 **Code?** → read on, then send a focused PR.
-- **Security issue?** → see [SECURITY.md](SECURITY.md). Please don't file it publicly.
-- 🤖 **Using a coding agent?** → point it at [AGENTS.md](AGENTS.md).
+Code, documentation, bug reports, and ideas all help. This guide takes you from a fresh clone to a green pull request.
+
+| If you want to… | Start here |
+|---|---|
+| **Report a bug** | Open a [bug report](https://github.com/MDMesh-app/MDMesh/issues/new?template=bug_report.yml) with your version, deployment mode, and logs. |
+| **Suggest a feature** | Open a [feature request](https://github.com/MDMesh-app/MDMesh/issues/new?template=feature_request.yml) starting with the problem you hit. |
+| **Ask a usage or setup question** | Start a thread in [GitHub Discussions](https://github.com/MDMesh-app/MDMesh/discussions) (see [SUPPORT.md](SUPPORT.md)). |
+| **Send code or docs** | Read the sections below, then open a focused PR against `main`. |
+| **Report a security vulnerability** | Follow [SECURITY.md](SECURITY.md) — never file security issues publicly. |
+| **Use a coding agent** | Point it at [AGENTS.md](AGENTS.md) (also loaded via `CLAUDE.md` and `.github/copilot-instructions.md`). |
 
 **On this page:** [Repository layout](#repository-layout) · [Build and test](#build-and-test) · [Workflow](#workflow) ·
 [Rules and checks](#rules-and-the-checks-that-hold-them) · [Dependency updates](#dependency-updates) ·
@@ -44,7 +49,7 @@ stack.
 | Plane | Run from | Test | Type-check / build |
 |-------|----------|------|--------------------|
 | Console | `web/` | `npm test` (vitest; also [the runtime check](#dependency-updates)) | `npx tsc -b --noEmit` · `npm run build` |
-| Server | repo root | `mvn -pl common test` (fast, DB-free) | `mvn -pl server -am compile` · `mvn -pl server -am package -DskipTests` (the WAR) |
+| Server | repo root | `mvn -pl common test` · `mvn -pl server -am test` (fast, DB-free) | `mvn -pl server -am compile` · `mvn -pl server -am package -DskipTests` (the WAR) |
 | Agent | `agent-android/` | `./gradlew :proto:test :core:test` · `./gradlew detekt detektDebug` | `./gradlew :app:compileDebugKotlin` · `./gradlew :app:assembleDebug` (debug APK) |
 | Supervisor | `supervisor/` | `node --test` | the image + smoke test, below |
 | Whole stack | repo root | `docker compose --env-file docker/dev.env up -d --build` and `scripts/dev-seed.sh`, then `scripts/agent-v1-e2e.sh http://localhost:8080` | — (the bring-up builds the images) |
@@ -83,8 +88,9 @@ stack.
 
 | Tier | Workflow | What it runs | When |
 |------|----------|--------------|------|
-| **T0** | `t0-fast.yml` | Build + DB-free tests for each plane you touched (agent: detekt too), the supervisor smoke test, the edge (Caddy + compose) check | Every PR and push to `main` |
-| **T1** | `t1-e2e.yml` | The [Agent v1 end-to-end loop](docs/DEV.md#end-to-end-agent-loop-agent-v1) against a real server + Postgres, isolated from your dev stack | PRs and pushes to `main` that touch the server, `proto/`, `install/` or the dev stack |
+| **T0** | `t0-fast.yml` | Parallel build + DB-free tests per touched plane (agent: detekt too), parallel `edge-host` and `edge-installers` (Caddy, compose, installer contracts), supervisor smoke, `changelog`, `migrations`, `a11y`, and `arm64` image checks | Every PR and push to `main` |
+| **Licences** | `licences.yml` | Upstream licence headers and change notices (`scripts/licenses/headers.py check`) plus the licence script tests | Every PR and push to `main` |
+| **T1** | `t1-e2e.yml` | Live server + PostgreSQL end-to-end checks (`agent-e2e`, `proxy-e2e`, `rollback-e2e`, `pg-upgrade`, `maven`), isolated from your dev stack ([Agent v1 loop](docs/DEV.md#end-to-end-agent-loop-agent-v1)) | PRs and pushes to `main` that touch the server, `proto/`, `install/` or the dev stack |
 | **T2** | `t2-native.yml` | The [native rig](docs/DEV.md#t2-native-rig-native-install--upgrade): fresh install, upgrade, killed upgrade, on Debian 12, Debian 13 and Ubuntu 24.04 | PRs that touch the installers, the rig or a `pom.xml`; nightly; by hand; before every release ([RELEASING.md](RELEASING.md)) |
 
 The exact triggers are the path filters in each workflow under `.github/workflows/` (the `paths` job in T0/T1,
@@ -245,5 +251,5 @@ runs only that one. The normal build never has the fixture.
 
 ---
 
-By contributing, you agree that your contributions are licensed under the project's
-[Apache-2.0 license](LICENSE).
+Participation in this project is governed by the [Code of Conduct](CODE_OF_CONDUCT.md). By contributing, you agree
+that your contributions are licensed under the project's [Apache-2.0 license](LICENSE).

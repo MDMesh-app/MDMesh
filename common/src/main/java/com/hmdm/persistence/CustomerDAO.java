@@ -282,6 +282,7 @@ public class CustomerDAO {
      * @param configurationId an ID of a configuration to copy.
      * @return an ID of configuration copy.
      */
+    @Transactional
     public Integer copyConfigurationForCustomer(Customer customer, int masterCustomerId, Integer configurationId) {
         Configuration configurationTemplate = this.configurationMapper.getConfigurationById(configurationId);
         List<Application> configApplications = this.configurationMapper.getPlainConfigurationApplications(
@@ -296,12 +297,26 @@ public class CustomerDAO {
         final List<ApplicationSetting> appSettings = this.applicationSettingDAO.getApplicationSettingsByConfigurationId(configurationId);
         newConfiguration.setApplicationSettings(appSettings);
 
+        if (newConfiguration.isAutoUpdate() && !configApplications.isEmpty()) {
+            // Lock order: applications (ORDER BY id, FOR SHARE) -> configurations, matching ApplicationDAO.
+            List<Integer> appIds = configApplications.stream()
+                    .map(Application::getId)
+                    .filter(java.util.Objects::nonNull)
+                    .distinct()
+                    .sorted()
+                    .collect(Collectors.toList());
+            if (!appIds.isEmpty()) {
+                this.applicationMapper.lockApplicationsByIds(appIds);
+            }
+        }
         configurationMapper.insertConfiguration(newConfiguration);
         if (newConfiguration.getApplicationSettings() != null && !newConfiguration.getApplicationSettings().isEmpty()) {
             this.configurationMapper.insertConfigurationApplicationSettings(newConfiguration.getId(), newConfiguration.getApplicationSettings());
         }
         if (!configApplications.isEmpty()) {
             configurationMapper.insertConfigurationApplications(newConfiguration.getId(), configApplications);
+            applicationMapper.recheckConfigurationMainApplication(newConfiguration.getId());
+            applicationMapper.recheckConfigurationContentApplication(newConfiguration.getId());
             applicationMapper.getPrecedingVersion(newConfiguration.getId());
         }
         // Files are not copied because there's no "shared files" in Headwind MDM

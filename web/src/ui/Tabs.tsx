@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, typ
 import { Link, NavLink } from 'react-router';
 import { Badge } from './Badge';
 import { cx } from './cx';
+import { keepInPlace } from './keepInPlace';
 import { useKeepCurrentInView, useOverflowFade } from './useOverflowFade';
 import './Tabs.css';
 
@@ -63,7 +64,7 @@ function useIndicator(list: RefObject<HTMLElement | null>) {
       const left = parseFloat(style.paddingLeft) || 0;
       const right = parseFloat(style.paddingRight) || 0;
       el.style.setProperty('--tab-x', `${on.offsetLeft + left}px`);
-      el.style.setProperty('--tab-w', `${on.offsetWidth - left - right}`);
+      el.style.setProperty('--tab-w', `${on.offsetWidth - left - right}px`);
       // The first placement doesn't animate; later ones slide.
       if (!el.hasAttribute('data-indicator')) {
         el.setAttribute('data-indicator', 'placed');
@@ -117,6 +118,7 @@ export function Tabs<K extends string>({ items, value, onChange, idBase, size = 
     if (next < 0) return;
     e.preventDefault();
     refs.current[next]?.focus();
+    keepInPlace(list.current);
     onChange(items[next].key, 'keyboard');
   };
 
@@ -139,7 +141,10 @@ export function Tabs<K extends string>({ items, value, onChange, idBase, size = 
             tabIndex={i === focusable ? 0 : -1}
             disabled={t.disabled}
             className={cx('v2-tabs__tab', on && 'is-selected')}
-            onClick={() => onChange(t.key, 'click')}
+            onClick={() => {
+              keepInPlace(list.current);
+              onChange(t.key, 'click');
+            }}
             onKeyDown={(e) => onKeyDown(e, i)}
           >
             {t.icon ? <span className="v2-tabs__icon">{t.icon}</span> : null}
@@ -229,11 +234,18 @@ export function LinkTabs({
             to={t.to}
             aria-current={t.active ? 'page' : undefined}
             className={cx('v2-tabs__tab', t.active && 'is-selected')}
+            onClick={() => keepInPlace(list.current)}
           >
             {inner(t)}
           </Link>
         ) : (
-          <NavLink key={t.key} to={t.to} end className={({ isActive }) => cx('v2-tabs__tab', isActive && 'is-selected')}>
+          <NavLink
+            key={t.key}
+            to={t.to}
+            end
+            className={({ isActive }) => cx('v2-tabs__tab', isActive && 'is-selected')}
+            onClick={() => keepInPlace(list.current)}
+          >
             {inner(t)}
           </NavLink>
         ),

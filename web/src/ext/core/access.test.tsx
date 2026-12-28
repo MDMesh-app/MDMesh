@@ -89,14 +89,21 @@ describe.each([
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(expect.arrayContaining(['Control', 'Telemetry', 'Location']));
   });
 
-  it('the Devices list: Sync, the row menu, selection and Enroll, the list kept', async () => {
+  it('the Devices list: Sync, the row menu, write bulk actions and Enroll, while keeping read-only CSV export', async () => {
     open('/devices', user);
     await main().findByRole('link', { name: /Front desk/ });
     await settled();
     expectShown(main().queryAllByRole('button', { name: 'Sync now: WH-1' }));
     expectShown(main().queryAllByRole('button', { name: 'More actions for WH-1' }));
-    expectShown(main().queryAllByRole('checkbox', { name: 'Select WH-1' }));
     expectShown(main().queryAllByRole('link', { name: 'Enroll device' }));
+    // Export CSV is read-only, so every role gets both the header button and row selection for bulk Export CSV.
+    expect(main().getByRole('button', { name: 'Export CSV' })).toBeTruthy();
+    fireEvent.click(main().getByRole('checkbox', { name: 'Select WH-1' }));
+    const bar = within(await screen.findByRole('region', { name: 'Selection' }));
+    expect(bar.getByRole('button', { name: 'Export CSV' })).toBeTruthy();
+    expectShown(bar.queryAllByRole('button', { name: 'Run action' }));
+    expectShown(bar.queryAllByRole('button', { name: 'Change configuration' }));
+    expectShown(bar.queryAllByRole('button', { name: 'Delete' }));
   });
 
   it('the Overview: Enroll, and Sync now on a device out of sync (its name links to it either way)', async () => {
@@ -289,27 +296,29 @@ describe('Deploy offers only the modes the role may use', () => {
 });
 
 // ConfigurationResource: creating (PUT with no id) needs add_config; copying (PUT /copy) and deleting (DELETE /{id})
-// need copy_config; saving an existing one needs only configurations, which the page itself needs.
+// need copy_config; saving an existing one needs only configurations, which the page itself needs. Syncing a
+// configuration's devices (POST /private/agent/v1/bulk/sync) needs edit_devices.
 describe.each([
-  { role: 'User', user: ROLES.user, add: false, copy: true },
-  { role: 'Admin', user: ROLES.admin, add: true, copy: true },
-  { role: 'configurations alone', user: custom(['configurations', 'applications']), add: false, copy: false },
-])('Configurations as $role (add_config: $add, copy_config: $copy)', ({ user, add, copy }) => {
+  { role: 'User', user: ROLES.user, add: false, copy: true, sync: true },
+  { role: 'Admin', user: ROLES.admin, add: true, copy: true, sync: true },
+  { role: 'configurations alone', user: custom(['configurations', 'applications']), add: false, copy: false, sync: false },
+])('Configurations as $role (add_config: $add, copy_config: $copy, edit_devices: $sync)', ({ user, add, copy, sync }) => {
   const has = (found: unknown[], expected: boolean) => expect(found.length > 0).toBe(expected);
 
-  it('the list: New configuration, and each row’s Duplicate and Delete', async () => {
+  it('the list: New configuration, and each row’s Duplicate, Sync devices, and Delete', async () => {
     open('/configurations', user);
     await main().findByRole('link', { name: 'Warehouse' });
     // "New configuration" when there are templates to choose from (its chooser), else it creates directly.
     has(main().queryAllByRole('button', { name: /^New configuration(…)?$/ }), add);
-    // Edit and Duplicate are the card's buttons; its "…" holds only Delete, and is gone without copy_config.
+    // Edit and Duplicate are the card's buttons; its "…" holds Sync devices (edit_devices) and Delete (copy_config).
     const card = within(main().getByRole('article', { name: 'Warehouse' }));
     has(card.queryAllByRole('button', { name: 'Duplicate' }), copy);
-    has(card.queryAllByRole('button', { name: 'More for Warehouse' }), copy);
-    if (copy) {
+    const expectedMenu = [...(sync ? ['Sync devices'] : []), ...(copy ? ['Delete'] : [])];
+    has(card.queryAllByRole('button', { name: 'More for Warehouse' }), expectedMenu.length > 0);
+    if (expectedMenu.length > 0) {
       fireEvent.click(card.getByRole('button', { name: 'More for Warehouse' }));
       const items = within(await screen.findByRole('menu')).getAllByRole('menuitem').map((m) => m.textContent);
-      expect(items).toEqual(['Delete']);
+      expect(items).toEqual(expectedMenu);
     }
     await settled();
   });

@@ -25,6 +25,8 @@ public class ConfigSyncSummary {
     private int neverSeen;
     /** Of {@link #inSync}: devices whose latest config.apply deferred some settings. */
     private int deferred;
+    /** Of {@link #outOfSync}: devices whose latest config.apply failed. */
+    private int failed;
     /** Wiped devices still on this configuration: outside {@link #total}, but they do block deleting it. */
     private int wiped;
 }

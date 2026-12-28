@@ -43,7 +43,10 @@ beforeEach(() => {
   trackW = 200;
   observers = [];
   const isStrip = (el: Element) => ['v2-seg', 'v2-tabs', 'v2-secnav'].some((c) => el.classList.contains(c));
-  const index = (el: Element) => Array.from(el.parentElement?.children ?? []).indexOf(el);
+  const index = (el: Element) =>
+    Array.from(el.parentElement?.children ?? [])
+      .filter((c) => !c.classList.contains('v2-seg__thumb'))
+      .indexOf(el);
   const sum = (n: number) => widths.slice(0, n).reduce((a, b) => a + b, 0);
   vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
     return isStrip(this) ? sum(widths.length) + 2 * pad : 0;

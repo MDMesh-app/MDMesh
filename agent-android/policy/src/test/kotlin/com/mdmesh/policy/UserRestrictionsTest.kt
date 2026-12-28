@@ -41,6 +41,33 @@ class UserRestrictionsTest {
         assertEquals("no_safe_boot", UserRestrictions.DISALLOW_SAFE_BOOT)
         assertEquals("no_config_location", UserRestrictions.DISALLOW_CONFIG_LOCATION)
         assertEquals("no_modify_accounts", UserRestrictions.DISALLOW_MODIFY_ACCOUNTS)
+        assertEquals("no_config_mobile_networks", UserRestrictions.DISALLOW_CONFIG_MOBILE_NETWORKS)
+        assertEquals("no_data_roaming", UserRestrictions.DISALLOW_DATA_ROAMING)
+        assertEquals("no_airplane_mode", UserRestrictions.DISALLOW_AIRPLANE_MODE)
+        assertEquals("no_config_tethering", UserRestrictions.DISALLOW_CONFIG_TETHERING)
+        assertEquals("no_outgoing_calls", UserRestrictions.DISALLOW_OUTGOING_CALLS)
+        assertEquals("no_sms", UserRestrictions.DISALLOW_SMS)
+        assertEquals("no_network_reset", UserRestrictions.DISALLOW_NETWORK_RESET)
+        assertEquals("no_bluetooth_sharing", UserRestrictions.DISALLOW_BLUETOOTH_SHARING)
+    }
+
+    @Test
+    fun `cellular and connectivity keys map to their UserManager restrictions and min SDK floors`() {
+        val expected = listOf(
+            Triple("mobileNetworks", UserRestrictions.DISALLOW_CONFIG_MOBILE_NETWORKS, 24),
+            Triple("dataRoaming", UserRestrictions.DISALLOW_DATA_ROAMING, 24),
+            Triple("airplaneMode", UserRestrictions.DISALLOW_AIRPLANE_MODE, 28),
+            Triple("tethering", UserRestrictions.DISALLOW_CONFIG_TETHERING, 24),
+            Triple("outgoingCalls", UserRestrictions.DISALLOW_OUTGOING_CALLS, 24),
+            Triple("sms", UserRestrictions.DISALLOW_SMS, 24),
+            Triple("networkReset", UserRestrictions.DISALLOW_NETWORK_RESET, 24),
+            Triple("bluetoothSharing", UserRestrictions.DISALLOW_BLUETOOTH_SHARING, 26),
+        )
+        for ((key, restriction, minSdk) in expected) {
+            assertTrue("$key is registered in TOGGLE_KEYS", key in UserRestrictions.TOGGLE_KEYS)
+            assertEquals(setOf(restriction), UserRestrictions.forKey(key))
+            assertEquals(minSdk, UserRestrictions.minSdkForKey(key))
+        }
     }
 
     @Test

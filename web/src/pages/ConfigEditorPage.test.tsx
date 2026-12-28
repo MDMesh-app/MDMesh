@@ -186,3 +186,41 @@ describe('Configuration editor: Follow latest app versions (autoUpdate)', () => 
     expect(toggle.disabled).toBe(true);
   });
 });
+
+describe('Configuration editor: cellular and connectivity policies', () => {
+  it('renders all 8 toggles in Network, shows min-API badges, persists to policies JSON, and clears on Not managed', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'Field', kioskMode: false, policies: { tethering: false }, extensions: {} },
+    });
+
+    const networkHeading = await screen.findByRole('heading', { name: 'Network', level: 2 });
+    await settled();
+    const networkCard = within(networkHeading.closest('section')!);
+
+    // Grouped cleanly under Network with Android version badges for gated toggles.
+    expect(networkCard.getByRole('heading', { name: 'Cellular and calling', level: 3 })).toBeTruthy();
+    expect(networkCard.getByText('Android 8.0+')).toBeTruthy();
+    expect(networkCard.getByText('Android 9+')).toBeTruthy();
+
+    // Existing policy value loads as Block, untouched is clean.
+    const tetheringGroup = networkCard.getByRole('radiogroup', { name: 'Tethering and hotspot' });
+    expect(within(tetheringGroup).getByRole('radio', { name: 'Block' }).getAttribute('aria-checked')).toBe('true');
+    expect(saveBar()).toBeNull();
+
+    // Block Airplane mode and allow Data roaming, while releasing Tethering back to Not managed.
+    fireEvent.click(within(networkCard.getByRole('radiogroup', { name: 'Airplane mode' })).getByRole('radio', { name: 'Block' }));
+    fireEvent.click(within(networkCard.getByRole('radiogroup', { name: 'Data roaming' })).getByRole('radio', { name: 'Allow' }));
+    fireEvent.click(within(tetheringGroup).getByRole('radio', { name: 'Not managed' }));
+
+    expect(saveBar()).not.toBeNull();
+    expect(navEntry('Network').textContent).toContain('3 changed');
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].policies).toEqual({ airplaneMode: false, dataRoaming: true });
+    await settled();
+  });
+});

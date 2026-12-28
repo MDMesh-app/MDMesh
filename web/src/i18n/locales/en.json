@@ -425,6 +425,84 @@
   "configEditor.kiosk.turnOn": {
     "defaultMessage": "Turn on kiosk mode"
   },
+  "configEditor.network.airplaneMode.help": {
+    "defaultMessage": "Block prevents turning on airplane mode. Requires Android 9 or later."
+  },
+  "configEditor.network.airplaneMode.label": {
+    "defaultMessage": "Airplane mode"
+  },
+  "configEditor.network.airplaneMode.more": {
+    "defaultMessage": "Needs a Device Owner device on Android 9 (API 28) or later; older devices report it unsupported. Not managed lifts a block this configuration set."
+  },
+  "configEditor.network.bluetoothSharing.help": {
+    "defaultMessage": "Block stops sending files over Bluetooth. Requires Android 8.0 or later."
+  },
+  "configEditor.network.bluetoothSharing.label": {
+    "defaultMessage": "Bluetooth sharing"
+  },
+  "configEditor.network.bluetoothSharing.more": {
+    "defaultMessage": "Needs a Device Owner device on Android 8.0 (API 26) or later; older devices report it unsupported. Bluetooth audio and peripherals still work while Bluetooth is allowed. Not managed lifts a block this configuration set."
+  },
+  "configEditor.network.dataRoaming.help": {
+    "defaultMessage": "Block prevents cellular data roaming on other carriers."
+  },
+  "configEditor.network.dataRoaming.label": {
+    "defaultMessage": "Data roaming"
+  },
+  "configEditor.network.dataRoaming.more": {
+    "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.network.group.cellular": {
+    "defaultMessage": "Cellular and calling"
+  },
+  "configEditor.network.group.locationAndConnectivity": {
+    "defaultMessage": "Location and connectivity"
+  },
+  "configEditor.network.mobileNetworks.help": {
+    "defaultMessage": "Block locks cellular and APN settings so users can’t change them."
+  },
+  "configEditor.network.mobileNetworks.label": {
+    "defaultMessage": "Mobile network settings"
+  },
+  "configEditor.network.mobileNetworks.more": {
+    "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.network.networkReset.help": {
+    "defaultMessage": "Block prevents resetting Wi-Fi, mobile and Bluetooth settings."
+  },
+  "configEditor.network.networkReset.label": {
+    "defaultMessage": "Network reset"
+  },
+  "configEditor.network.networkReset.more": {
+    "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.network.outgoingCalls.help": {
+    "defaultMessage": "Block stops outgoing phone calls; emergency calls remain allowed."
+  },
+  "configEditor.network.outgoingCalls.label": {
+    "defaultMessage": "Outgoing calls"
+  },
+  "configEditor.network.outgoingCalls.more": {
+    "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.network.sms.help": {
+    "defaultMessage": "Block prevents sending and receiving SMS messages."
+  },
+  "configEditor.network.sms.label": {
+    "defaultMessage": "SMS"
+  },
+  "configEditor.network.sms.more": {
+    "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.network.tethering.help": {
+    "defaultMessage": "Block disables portable hotspots and USB or Bluetooth tethering."
+  },
+  "configEditor.network.tethering.label": {
+    "defaultMessage": "Tethering and hotspot"
+  },
+  "configEditor.network.tethering.more": {
+    "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
+  },
   "configSection.appPermissions": {
     "defaultMessage": "App permissions"
   },
@@ -454,6 +532,22 @@
   },
   "configs.editor.blocked.uploading": {
     "defaultMessage": "The background image is still uploading."
+  },
+  "configs.field.minApi.androidBadge": {
+    "defaultMessage": "Android {version}+",
+    "description": "Compact badge naming the minimum Android version required by a policy setting"
+  },
+  "configs.field.minApi.androidTip": {
+    "defaultMessage": "Needs Android {version} (API {api}) or later. Older devices report it unsupported.",
+    "description": "Tooltip explaining the minimum Android version requirement for a policy setting"
+  },
+  "configs.field.minApi.apiBadge": {
+    "defaultMessage": "API {api}+",
+    "description": "Compact badge naming the minimum Android API level required by a policy setting"
+  },
+  "configs.field.minApi.apiTip": {
+    "defaultMessage": "Needs Android API {api} or later. Older devices report it unsupported.",
+    "description": "Tooltip explaining the minimum Android API level requirement for a policy setting"
   },
   "configs.field.moreAbout": {
     "defaultMessage": "More about {label}",

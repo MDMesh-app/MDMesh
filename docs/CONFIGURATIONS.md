@@ -20,6 +20,12 @@ setting.
 <a id="what-a-configuration-contains"></a>The editor has these sections: **Identity**, **Apps**, **Kiosk**, **Network**, **Security**, **Enrollment** and
 **Legacy launcher settings**. A setting you change is marked **Changed** until you save.
 
+Under **Network**, configurations (agent 0.7.0 or later, Device Owner) can also allow or block **Mobile network
+settings**, **Data roaming**, **Airplane mode** (Android 9 / API 28+), **Tethering and hotspot**, **Outgoing calls**,
+**SMS**, **Network reset**, and **Bluetooth sharing** (Android 8.0 / API 26+). Leaving any of them **Not managed**
+omits it from the desired state and lifts an earlier MDMesh block; see
+[Configuration settings](CONFIGURATION_SETTINGS.md#network-and-security).
+
 ## Apps
 
 Select **Add apps** to pick apps from your app library (the **Uploaded** and **System** tabs). For each app, **On

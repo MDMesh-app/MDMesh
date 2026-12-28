@@ -141,6 +141,12 @@
   "api.error.syncInvalidMode": {
     "defaultMessage": "The sync mode isn’t recognized. Reload the page and try again."
   },
+  "api.error.syncInvalidTarget": {
+    "defaultMessage": "Select devices or a configuration to sync, then try again."
+  },
+  "api.error.syncTooMany": {
+    "defaultMessage": "You can sync at most 1,000 devices at once. Narrow the selection and try again."
+  },
   "api.error.unknownKey": {
     "defaultMessage": "The server couldn’t do this."
   },
@@ -366,6 +372,9 @@
   },
   "configs.appPicker.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
+  },
+  "configs.card.syncDevices": {
+    "defaultMessage": "Sync devices"
   },
   "configs.duplicate.blocked.name": {
     "defaultMessage": "Enter a name."
@@ -978,6 +987,9 @@
   "devices.bulk.returnKiosk": {
     "defaultMessage": "Return to configured kiosk"
   },
+  "devices.bulk.sync": {
+    "defaultMessage": "Sync"
+  },
   "devices.check.failed": {
     "defaultMessage": "Couldn’t check which need attention"
   },
@@ -1474,6 +1486,45 @@
   "sidebar.group.fleet": {
     "defaultMessage": "Fleet",
     "description": "Sidebar group: the devices and what runs on them"
+  },
+  "sync.bulk.allNotConnectedBody": {
+    "defaultMessage": "{count, plural, one {# device is not connected and will sync at its next check-in.} other {# devices are not connected and will sync at their next check-in.}}"
+  },
+  "sync.bulk.allSkippedBody": {
+    "defaultMessage": "{count, plural, one {# device was skipped.} other {# devices were skipped.}}"
+  },
+  "sync.bulk.emptyBody": {
+    "defaultMessage": "No active devices to sync."
+  },
+  "sync.bulk.failed": {
+    "defaultMessage": "Sync failed"
+  },
+  "sync.bulk.joinThree": {
+    "defaultMessage": "{a}; {b}; {c}."
+  },
+  "sync.bulk.joinTwo": {
+    "defaultMessage": "{a}; {b}."
+  },
+  "sync.bulk.noneConnected": {
+    "defaultMessage": "No devices connected"
+  },
+  "sync.bulk.noneSynced": {
+    "defaultMessage": "No devices synced"
+  },
+  "sync.bulk.notConnectedSegment": {
+    "defaultMessage": "{count, plural, one {# not connected (syncs at next check-in)} other {# not connected (sync at next check-in)}}"
+  },
+  "sync.bulk.requested": {
+    "defaultMessage": "Sync requested"
+  },
+  "sync.bulk.singleSentence": {
+    "defaultMessage": "{segment}."
+  },
+  "sync.bulk.skippedSegment": {
+    "defaultMessage": "{count} skipped"
+  },
+  "sync.bulk.wokenSegment": {
+    "defaultMessage": "Woke {count, plural, one {# device} other {# devices}}"
   },
   "theme.dark": {
     "defaultMessage": "Dark"

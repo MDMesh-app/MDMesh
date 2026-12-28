@@ -213,9 +213,10 @@ public class ApplicationLinkWakeTest {
         AgentWakeHub previousHub = AgentWakeHub.INSTANCE;
         try {
             AgentWakeHub wakeHub = new AgentWakeHub(null) {
-                @Override public void wake(String deviceNumber, String reason) {
+                @Override public boolean wake(String deviceNumber, String reason) {
                     wakes.add(deviceNumber + ":" + reason);
                     woken.countDown();
+                    return true;
                 }
             };
             EventService realEvents = new EventService(new BackgroundTaskRunnerService() {

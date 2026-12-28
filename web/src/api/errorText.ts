@@ -53,6 +53,14 @@ const common = defineMessages({
     id: 'api.error.syncInvalidMode',
     defaultMessage: 'The sync mode isn’t recognized. Reload the page and try again.',
   },
+  'error.agent.sync.invalidTarget': {
+    id: 'api.error.syncInvalidTarget',
+    defaultMessage: 'Select devices or a configuration to sync, then try again.',
+  },
+  'error.agent.sync.tooMany': {
+    id: 'api.error.syncTooMany',
+    defaultMessage: 'You can sync at most 1,000 devices at once. Narrow the selection and try again.',
+  },
   'error.application.name.empty': {
     id: 'api.error.applicationNameEmpty',
     defaultMessage: 'Enter an application name.',

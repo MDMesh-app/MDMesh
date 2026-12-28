@@ -93,6 +93,7 @@ import {
 } from '../data/useFleetViews';
 import { ChangeConfigurationModal, DeleteDevicesModal, RunActionModal } from '../ui/BulkModals';
 import { ISSUE_ORDER, ISSUE_REASON, checkedCount, countFleet, issueKind, type IssueKind, type Presence } from '../data/fleetHealth';
+import { useBulkSync } from '../data/useBulkSync';
 import { useSyncNow } from '../data/useSyncNow';
 import { useFleetSync } from '../data/useFleetSync';
 import { useLanding } from '../data/useLanding';
@@ -725,8 +726,9 @@ export function DevicesPage() {
   );
   const listHelpers = useDeviceActionHelpers(refreshList);
 
-  // ---- per-device actions ----
+  // ---- per-device and bulk sync actions ----
   const { spinning, sync } = useSyncNow();
+  const { run: runBulkSync } = useBulkSync();
   async function syncNow(d: DeviceView) {
     if (await sync(d.number)) refresh(d);
   }
@@ -790,6 +792,10 @@ export function DevicesPage() {
     action: (device, template) => setDialog({ kind: 'action', device, template }),
     bulk: {
       run: () => setDialog({ kind: 'run', ids: selectedIds, devices: devices.filter((d) => selected.has(d.id)) }),
+      sync: async (rows) => {
+        if (rows.length === 0) return;
+        await runBulkSync('devices', { deviceIds: rows.map((d) => d.id) });
+      },
       move: () => setDialog({ kind: 'move', ids: selectedIds, fromSelection: true }),
       exportCsv: (rows) => {
         if (rows.length === 0) return;

@@ -85,6 +85,7 @@ export const ORDER = Object.freeze({
   }),
   devicesBulkAction: Object.freeze({
     run: 100,
+    sync: 150,
     move: 200,
     exportCsv: 250,
     delete: 300,

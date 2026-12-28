@@ -20,6 +20,8 @@ import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.persistence.domain.DeviceSyncRow;
 import com.hmdm.notification.AgentWakeHub;
 import com.hmdm.rest.json.AgentBulkCommandRequest;
+import com.hmdm.rest.json.AgentBulkSyncRequest;
+import com.hmdm.rest.json.AgentBulkSyncResponse;
 import com.hmdm.rest.json.Response;
 import com.hmdm.rest.json.agent.CommandHistoryView;
 import com.hmdm.rest.json.agent.ConfigStatusView;
@@ -57,6 +59,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -130,11 +133,12 @@ public class AgentAdminResource {
      * groups, one of those groups).</p>
      */
     private static boolean canEditDevices(String action) {
-        if (SecurityContext.get().hasPermission("edit_devices")) {
+        SecurityContext ctx = SecurityContext.get();
+        if (ctx != null && ctx.hasPermission("edit_devices")) {
             return true;
         }
         logger.warn("Permission denied: {} requires edit_devices (user {})", action,
-                SecurityContext.get().getCurrentUser().map(u -> u.getLogin()).orElse("?"));
+                ctx == null ? "?" : ctx.getCurrentUser().map(u -> u.getLogin()).orElse("?"));
         return false;
     }
 
@@ -925,6 +929,101 @@ public class AgentAdminResource {
             case BUILD_FAILED: return "buildFailed";
             default: return "noConfiguration";
         }
+    }
+
+    /** Maximum number of explicit deviceIds accepted in one bulk force-sync request. */
+    static final int MAX_BULK_SYNC_DEVICES = 1000;
+
+    // =================================================================================================================
+    @ApiOperation(value = "Force sync for many devices",
+            notes = "Wakes live devices specified by deviceIds (at most 1000) or by configurationId (exactly one must "
+                    + "be set). Optional mode accepts commands (default) or interactive. Devices that are unknown, "
+                    + "inaccessible or marked wiped are skipped. Answers {woken, notConnected, skipped}.")
+    @POST
+    @Path("/bulk/sync")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response forceSyncBulk(AgentBulkSyncRequest req) {
+        if (!canEditDevices("bulk force sync")) {
+            return Response.PERMISSION_DENIED();
+        }
+        Optional<Integer> customerId = SecurityContext.get().getCurrentCustomerId();
+        if (!customerId.isPresent()) {
+            return Response.PERMISSION_DENIED();
+        }
+        boolean hasDeviceIds = req != null && req.getDeviceIds() != null && !req.getDeviceIds().isEmpty();
+        boolean hasConfigurationId = req != null && req.getConfigurationId() != null;
+        if (hasDeviceIds == hasConfigurationId) {
+            return Response.ERROR("error.agent.sync.invalidTarget");
+        }
+        final String resolvedMode;
+        try {
+            resolvedMode = resolveSyncMode(req.getMode());
+        } catch (ValidationException e) {
+            return Response.ERROR(e.getErrorKey());
+        }
+
+        int woken = 0;
+        int notConnected = 0;
+        int skipped = 0;
+
+        if (hasDeviceIds) {
+            if (req.getDeviceIds().size() > MAX_BULK_SYNC_DEVICES) {
+                return Response.ERROR("error.agent.sync.tooMany");
+            }
+            Set<Integer> uniqueIds = new LinkedHashSet<>();
+            for (Integer id : req.getDeviceIds()) {
+                if (id != null) {
+                    uniqueIds.add(id);
+                }
+            }
+            if (uniqueIds.isEmpty()) {
+                return Response.ERROR("error.agent.sync.invalidTarget");
+            }
+            for (Integer id : uniqueIds) {
+                Device device = unsecureDAO.getDeviceById(id);
+                if (device == null || device.getCustomerId() != customerId.get()
+                        || !deviceDAO.isAccessibleToUser(device)
+                        || AdminCommandPolicy.refusalFor(device) != null) {
+                    skipped++;
+                    continue;
+                }
+                if (wakeHub.wake(device.getNumber(), resolvedMode)) {
+                    woken++;
+                } else {
+                    notConnected++;
+                }
+            }
+        } else {
+            Integer configurationId = req.getConfigurationId();
+            com.hmdm.persistence.domain.Configuration cfg = unsecureDAO.getConfigurationById(configurationId);
+            if (cfg == null || cfg.getCustomerId() != customerId.get()
+                    || !deviceDAO.isConfigurationUsableByUser(configurationId)) {
+                return Response.ERROR("error.configuration.not.found");
+            }
+            List<Device> cfgDevices = unsecureDAO.getAllConfigurationDevices(configurationId, customerId.get());
+            if (cfgDevices != null) {
+                for (Device device : cfgDevices) {
+                    if (device == null || device.getCustomerId() != customerId.get()
+                            || !deviceDAO.isAccessibleToUser(device)) {
+                        continue;
+                    }
+                    if (AdminCommandPolicy.refusalFor(device) != null) {
+                        skipped++;
+                        continue;
+                    }
+                    if (wakeHub.wake(device.getNumber(), resolvedMode)) {
+                        woken++;
+                    } else {
+                        notConnected++;
+                    }
+                }
+            }
+        }
+
+        logger.info("Bulk force sync (mode={}, config={}): {} woken, {} not connected, {} skipped",
+                resolvedMode, req.getConfigurationId(), woken, notConnected, skipped);
+        return Response.OK(new AgentBulkSyncResponse(woken, notConnected, skipped));
     }
 
     // =================================================================================================================

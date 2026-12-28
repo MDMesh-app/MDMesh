@@ -116,6 +116,10 @@ export async function findCustomerAppByPkg(pkg: string): Promise<Application | u
   return apps.find((a) => a.pkg === target && !a.commonApplication && !a.system && (a.type ?? 'app') === 'app');
 }
 
+export async function getApplication(appId: number): Promise<Application> {
+  return apiClient.get<Application>(`/private/applications/${appId}`);
+}
+
 export async function getVersions(appId: number): Promise<ApplicationVersion[]> {
   return apiClient.get<ApplicationVersion[]>(`/private/applications/${appId}/versions`);
 }

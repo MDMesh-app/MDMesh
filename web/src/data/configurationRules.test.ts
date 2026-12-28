@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Configuration } from '../api/configurations';
-import { EXIT_PIN_RULE, exitPinProblem, exitPinValid, hasLegacyPin, locationServicesAction } from './configurationRules';
+import {
+  EXIT_PIN_RULE,
+  cloneForNew,
+  exitPinProblem,
+  exitPinValid,
+  hasLegacyPin,
+  locationServicesAction,
+} from './configurationRules';
 
 describe('locationServicesAction', () => {
   it('marks every explicit editor selection so the server can distinguish it from an older client omission', () => {
@@ -37,5 +44,17 @@ describe('the exit PIN rule (as the server checks it)', () => {
     expect(hasLegacyPin(c('482139'))).toBe(false);
     expect(hasLegacyPin(c(undefined))).toBe(false);
     expect(hasLegacyPin(c('4931', false))).toBe(false);
+  });
+});
+
+describe('cloneForNew', () => {
+  it('defaults autoUpdate to false on a blank configuration', () => {
+    expect(cloneForNew(null).autoUpdate).toBe(false);
+  });
+
+  it('preserves autoUpdate when copying an existing configuration and defaults absent values to false', () => {
+    expect(cloneForNew({ id: 7, name: 'Warehouse', autoUpdate: true }).autoUpdate).toBe(true);
+    expect(cloneForNew({ id: 7, name: 'Warehouse', autoUpdate: false }).autoUpdate).toBe(false);
+    expect(cloneForNew({ id: 7, name: 'Warehouse' }).autoUpdate).toBe(false);
   });
 });

@@ -315,6 +315,37 @@
   "apps.library.usedIn.failed": {
     "defaultMessage": "which configurations use these apps"
   },
+  "apps.library.versions.close": {
+    "defaultMessage": "Close"
+  },
+  "apps.library.versions.code": {
+    "defaultMessage": "code {code}"
+  },
+  "apps.library.versions.empty": {
+    "defaultMessage": "No versions stored yet"
+  },
+  "apps.library.versions.latest": {
+    "defaultMessage": "Latest"
+  },
+  "apps.library.versions.loading": {
+    "defaultMessage": "Loading versions"
+  },
+  "apps.library.versions.missingChecksum": {
+    "defaultMessage": "Missing checksum"
+  },
+  "apps.library.versions.parts": {
+    "defaultMessage": "{count, plural, one {# part} other {# parts}}"
+  },
+  "apps.library.versions.thing": {
+    "defaultMessage": "the app versions"
+  },
+  "apps.library.versions.title": {
+    "defaultMessage": "Versions of {name}"
+  },
+  "apps.library.versions.trigger": {
+    "defaultMessage": "{version}, view versions for {name}",
+    "description": "Accessible label for the version button in a Library row; keeps the visible version first"
+  },
   "auth.signIn.localhostNotKept": {
     "defaultMessage": "This browser didn’t keep the sign-in. The console’s address (BASE_URL) is https, and this browser keeps its sign-in only over https, not on localhost (Safari does this). Open the console’s https address, or use Chrome or Firefox."
   },
@@ -323,6 +354,15 @@
   },
   "configEditor.apps.actionColumn": {
     "defaultMessage": "On devices"
+  },
+  "configEditor.apps.autoUpdate.help": {
+    "defaultMessage": "Move assigned apps to new versions automatically when uploaded."
+  },
+  "configEditor.apps.autoUpdate.label": {
+    "defaultMessage": "Follow latest app versions"
+  },
+  "configEditor.apps.autoUpdate.more": {
+    "defaultMessage": "When a new version of an assigned app is uploaded in Apps or added via the API, this configuration moves to it and wakes its devices. Existing pinned versions also move to the latest version when turned on."
   },
   "configEditor.apps.controlName": {
     "defaultMessage": "{column}, {app}",

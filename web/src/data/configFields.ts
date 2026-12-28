@@ -1,3 +1,5 @@
+import { defineMessages, type MessageDescriptor } from 'react-intl';
+
 // Field schema for the configuration editor. The main editor shows what the MDMesh agent applies
 // (plus the provisioning Wi-Fi the enrollment QR reads); every other field sits in one collapsed
 // "Legacy launcher settings" section. Field keys are the exact Configuration JSON properties (see
@@ -38,12 +40,18 @@ export interface FieldDef {
   /** The policy key config.apply sends for it, when not `key`: the inverted `disable*` fields (`screenshots`). */
   wire?: string;
   label: string;
+  /** Translatable label descriptor; when set, the editor formats this via react-intl. */
+  labelMessage?: MessageDescriptor;
   type: FieldType;
   group: FieldGroup;
   /** One line, at most 80 characters. */
   help: string;
+  /** Translatable one-line help descriptor; when set, the editor formats this via react-intl. */
+  helpMessage?: MessageDescriptor;
   /** The longer explanation, behind "Learn more". */
   more?: string;
+  /** Translatable longer explanation descriptor; when set, the editor formats this via react-intl. */
+  moreMessage?: MessageDescriptor;
   /** The agent version a setting needs, shown as a tag ("Agent 0.3.4+"); older agents ignore it. */
   agent?: string;
   /** Applied on devices by the MDMesh agent via config.apply. Unset = legacy launcher field, not applied. */
@@ -100,12 +108,37 @@ export const GROUP_NOTES: Partial<Record<FieldGroup, string>> = {
   Enrollment: 'Not sent to devices: the Enroll page puts these in the enrollment QR.',
 };
 
+const autoUpdateMessages = defineMessages({
+  label: { id: 'configEditor.apps.autoUpdate.label', defaultMessage: 'Follow latest app versions' },
+  help: {
+    id: 'configEditor.apps.autoUpdate.help',
+    defaultMessage: 'Move assigned apps to new versions automatically when uploaded.',
+  },
+  more: {
+    id: 'configEditor.apps.autoUpdate.more',
+    defaultMessage:
+      'When a new version of an assigned app is uploaded in Apps or added via the API, this configuration moves to it and wakes its devices. Existing pinned versions also move to the latest version when turned on.',
+  },
+});
+
 export const CONFIG_FIELDS: FieldDef[] = [
   // ── Identity ──────────────────────────────────────────────────────────────
   { key: 'name', label: 'Name', type: 'text', group: 'Identity', metadata: true, help: 'Unique name for this configuration template.' },
   { key: 'description', label: 'Description', type: 'textarea', group: 'Identity', metadata: true, help: 'Optional notes about what this template is for.' },
 
   // ── Apps ──────────────────────────────────────────────────────────────────
+  {
+    key: 'autoUpdate',
+    label: String(autoUpdateMessages.label.defaultMessage),
+    labelMessage: autoUpdateMessages.label,
+    type: 'switch',
+    group: 'Apps',
+    enforced: true,
+    help: String(autoUpdateMessages.help.defaultMessage),
+    helpMessage: autoUpdateMessages.help,
+    more: String(autoUpdateMessages.more.defaultMessage),
+    moreMessage: autoUpdateMessages.more,
+  },
   { key: 'mainAppId', label: 'Main app', type: 'app', group: 'Apps', enforced: true, kioskOnly: true, help: 'The app the kiosk opens, pinned full-screen when it is the only kiosk app. The legacy launcher used Content app for this.' },
   { key: 'contentAppId', label: 'Content app', type: 'app', group: 'Apps', help: 'The legacy launcher\'s kiosk app, kept only for it. In MDMesh, set the kiosk app as Main app.' },
   { key: 'autostartForeground', label: 'Keep apps foreground', type: 'tri', group: 'Apps', help: 'Legacy launcher kept auto-started apps in the foreground.' },

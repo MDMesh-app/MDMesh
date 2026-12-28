@@ -45,6 +45,11 @@
 .v2 .v2-shell__main:has(.v2-bulkbar[data-state='open']) {
   padding-bottom: calc(var(--row) + var(--space-12));
 }
+@media (max-width: 860px) {
+  .v2 .v2-shell__main:has(.v2-bulkbar[data-state='open']) {
+    padding-bottom: calc(var(--row) * 3 + var(--space-12));
+  }
+}
 
 /* One page: its sections stacked with the grid gutter; fills shell height so docked stages reach the page bottom. */
 .v2 .v2-route {

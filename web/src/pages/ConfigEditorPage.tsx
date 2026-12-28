@@ -23,10 +23,13 @@ import {
 import { getSyncSummary, type ConfigSyncSummary } from '../api/configSync';
 import {
   CONFIG_FIELDS,
+  deepEqual,
   GROUP_NOTES,
   GROUP_ORDER,
   LEGACY_FIELDS,
   PRIMARY_FIELDS,
+  readConfigField,
+  writeConfigField,
   type FieldDef,
 } from '../data/configFields';
 import {
@@ -67,6 +70,7 @@ import {
   IconWarning,
   Input,
   PageHeader,
+  PolicyHazardBanner,
   SectionLayout,
   SectionNav,
   Select,
@@ -412,9 +416,15 @@ function appPermissionsSignature(c: Configuration): string {
     .join(',');
 }
 
+function sameFieldValue(f: FieldDef, a: unknown, b: unknown): boolean {
+  return deepEqual(normField(f, a), normField(f, b));
+}
+
 function changedKeys(before: Configuration, after: Configuration): Set<string> {
   const out = new Set<string>();
-  for (const f of CONFIG_FIELDS) if (normField(f, before[f.key]) !== normField(f, after[f.key])) out.add(f.key);
+  for (const f of CONFIG_FIELDS) {
+    if (!sameFieldValue(f, readConfigField(before, f), readConfigField(after, f))) out.add(f.key);
+  }
   // The background image picker is a managed asset control rather than a generic CONFIG_FIELDS control.
   // Its identity must still participate in the editor's dirty state and save/apply flow.
   if (norm(before.backgroundImageFileId) !== norm(after.backgroundImageFileId)
@@ -521,7 +531,8 @@ function Editor({
     if (key === 'locationServices') {
       return { ...d, locationServices: value, locationServicesAction: locationServicesAction(value) };
     }
-    return { ...d, [key]: value };
+    const def = FIELD[key];
+    return def ? writeConfigField(d, def, value) : { ...d, [key]: value };
   }), []);
 
   const changed = useMemo(() => changedKeys(baseline, draft), [baseline, draft]);
@@ -770,6 +781,16 @@ function Editor({
     }
     // The PIN callout asks for a new PIN, which a disabled row (kiosk off) cannot take; the nav still flags it.
     const showPinWarn = key === 'password' && pinWarn != null && (readOnly || !off);
+    const showHazard = def.hazard != null && !off;
+    const below = showPinWarn ? (
+      <Callout tone={pinProblem ? 'alert' : 'warn'} icon={<IconWarning size={16} />}>
+        {pinWarn}
+      </Callout>
+    ) : qrNote ? (
+      <Callout tone={qrNote.tone} icon={<IconWarning size={16} />}>
+        {qrNote.text}
+      </Callout>
+    ) : null;
     return (
       <FieldRow
         key={key}
@@ -789,22 +810,19 @@ function Editor({
         divider={opts.divider}
         className={def.type === 'textarea' ? 'v2-cfged-row--wide' : UNDER_LABEL.has(key) ? 'v2-cfged-row--under' : undefined}
         below={
-          showPinWarn ? (
-            <Callout tone={pinProblem ? 'alert' : 'warn'} icon={<IconWarning size={16} />}>
-              {pinWarn}
-            </Callout>
-          ) : qrNote ? (
-            <Callout tone={qrNote.tone} icon={<IconWarning size={16} />}>
-              {qrNote.text}
-            </Callout>
+          below || showHazard ? (
+            <>
+              {below}
+              {showHazard && def.hazard ? <PolicyHazardBanner hazard={def.hazard} /> : null}
+            </>
           ) : undefined
         }
       >
         {({ labelId, helpId }) => (
           <FieldControl
             def={def}
-            value={draft[key]}
-            stored={baseline[key]}
+            value={readConfigField(draft, def)}
+            stored={readConfigField(baseline, def)}
             onChange={(v) => set(key, v)}
             disabled={readOnly}
             labelId={labelId}

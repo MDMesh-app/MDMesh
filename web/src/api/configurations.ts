@@ -117,6 +117,11 @@ export interface Configuration {
    * getConfiguration has it: list rows leave it out.
    */
   extensions?: Record<string, unknown>;
+  /**
+   * Core policies stored in `configurations.policies` (JSONB), keyed by wire policy key. Absent keys mean unmanaged;
+   * omitting `policies` on update keeps what is stored.
+   */
+  policies?: Record<string, unknown> | null;
   [key: string]: unknown;
 }
 

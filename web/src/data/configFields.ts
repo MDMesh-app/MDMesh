@@ -1,4 +1,5 @@
 import { defineMessages, type MessageDescriptor } from 'react-intl';
+import type { Configuration } from '../api/configurations';
 
 // Field schema for the configuration editor. The main editor shows what the MDMesh agent applies
 // (plus the provisioning Wi-Fi the enrollment QR reads); every other field sits in one collapsed
@@ -35,8 +36,18 @@ export interface TriSegment {
   label: string;
 }
 
+export type FieldStorage = 'column' | 'policies';
+
+export type PolicyHazard = 'adb' | 'usb' | 'lockout' | 'clock';
+
 export interface FieldDef {
   key: string;
+  /** Where the field is stored on Configuration: top-level column (default) or inside `config.policies`. */
+  storage?: FieldStorage;
+  /** Key inside `config.policies` when `storage === 'policies'` and it differs from `key`. */
+  policyKey?: string;
+  /** Operational hazard warning shown under the row when set. */
+  hazard?: PolicyHazard;
   /** The policy key config.apply sends for it, when not `key`: the inverted `disable*` fields (`screenshots`). */
   wire?: string;
   label: string;
@@ -267,4 +278,64 @@ export const KIOSK_AFFECTING_KEYS: ReadonlySet<string> = new Set([
  */
 export function flagOffValue(stored: unknown): boolean | null {
   return stored == null ? null : false;
+}
+
+type ConfigLike = Pick<Configuration, 'policies'> & Record<string, unknown>;
+type FieldStorageRef = Pick<FieldDef, 'key' | 'storage' | 'policyKey'>;
+
+/** Reads a field's value from either a top-level Configuration column or `config.policies`. Pure. */
+export function readConfigField(config: ConfigLike, field: FieldStorageRef): unknown {
+  if (field.storage === 'policies') {
+    const policies = config.policies;
+    if (!policies || typeof policies !== 'object') return undefined;
+    return policies[field.policyKey ?? field.key];
+  }
+  return config[field.key];
+}
+
+/**
+ * Returns a shallow copy of `config` with `field` updated in its column or `config.policies`.
+ * For `storage: 'policies'`, clearing a field (`null` or `undefined`) deletes the key from a cloned
+ * `policies` map rather than writing a spurious `null` entry. Pure.
+ */
+export function writeConfigField<T extends ConfigLike>(
+  config: T,
+  field: FieldStorageRef,
+  value: unknown,
+): T {
+  if (field.storage === 'policies') {
+    const policyKey = field.policyKey ?? field.key;
+    const nextPolicies: Record<string, unknown> = { ...(config.policies ?? {}) };
+    if (value === undefined || value === null) {
+      delete nextPolicies[policyKey];
+    } else {
+      nextPolicies[policyKey] = value;
+    }
+    return { ...config, policies: nextPolicies };
+  }
+  return { ...config, [field.key]: value };
+}
+
+/**
+ * Recursive structural equality for JSON-like configuration values: arrays preserve order, plain
+ * objects compare own keys ignoring key order (JSONB returns keys sorted by length then name),
+ * and `undefined` properties are treated as absent. Pure.
+ */
+export function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a == null || b == null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((item, i) => deepEqual(item, b[i]));
+  }
+  const objA = a as Record<string, unknown>;
+  const objB = b as Record<string, unknown>;
+  const keysA = Object.keys(objA).filter((k) => objA[k] !== undefined);
+  const keysB = Object.keys(objB).filter((k) => objB[k] !== undefined);
+  if (keysA.length !== keysB.length) return false;
+  for (const k of keysA) {
+    if (!Object.prototype.hasOwnProperty.call(objB, k) || objB[k] === undefined) return false;
+    if (!deepEqual(objA[k], objB[k])) return false;
+  }
+  return true;
 }

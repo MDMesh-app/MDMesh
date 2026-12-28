@@ -2303,6 +2303,18 @@
   "ui.liveChannel.scheduledQuietTip": {
     "defaultMessage": "Outside check-in window — wakes at next scheduled opening."
   },
+  "ui.policyHazard.adb": {
+    "defaultMessage": "Blocking USB debugging prevents ADB recovery over USB. Make sure another recovery path works before saving."
+  },
+  "ui.policyHazard.clock": {
+    "defaultMessage": "Wrong device time breaks HTTPS certificates and stops devices from checking in to the server."
+  },
+  "ui.policyHazard.lockout": {
+    "defaultMessage": "A misconfigured lockout policy can block local access to the device. Test on a spare device first."
+  },
+  "ui.policyHazard.usb": {
+    "defaultMessage": "Blocking USB data signaling disables wired file transfer, ADB, and USB peripherals until lifted from the console."
+  },
   "ui.steps.done": {
     "defaultMessage": "Done"
   },
@@ -2311,6 +2323,66 @@
   },
   "ui.steps.stepOf": {
     "defaultMessage": "Step {n} of {of}"
+  },
+  "ui.timeWindow.day.1.full": {
+    "defaultMessage": "Monday"
+  },
+  "ui.timeWindow.day.1.short": {
+    "defaultMessage": "Mon"
+  },
+  "ui.timeWindow.day.2.full": {
+    "defaultMessage": "Tuesday"
+  },
+  "ui.timeWindow.day.2.short": {
+    "defaultMessage": "Tue"
+  },
+  "ui.timeWindow.day.3.full": {
+    "defaultMessage": "Wednesday"
+  },
+  "ui.timeWindow.day.3.short": {
+    "defaultMessage": "Wed"
+  },
+  "ui.timeWindow.day.4.full": {
+    "defaultMessage": "Thursday"
+  },
+  "ui.timeWindow.day.4.short": {
+    "defaultMessage": "Thu"
+  },
+  "ui.timeWindow.day.5.full": {
+    "defaultMessage": "Friday"
+  },
+  "ui.timeWindow.day.5.short": {
+    "defaultMessage": "Fri"
+  },
+  "ui.timeWindow.day.6.full": {
+    "defaultMessage": "Saturday"
+  },
+  "ui.timeWindow.day.6.short": {
+    "defaultMessage": "Sat"
+  },
+  "ui.timeWindow.day.7.full": {
+    "defaultMessage": "Sunday"
+  },
+  "ui.timeWindow.day.7.short": {
+    "defaultMessage": "Sun"
+  },
+  "ui.timeWindow.days": {
+    "defaultMessage": "Days of week"
+  },
+  "ui.timeWindow.end": {
+    "defaultMessage": "End"
+  },
+  "ui.timeWindow.everyDay": {
+    "defaultMessage": "Applies every day"
+  },
+  "ui.timeWindow.overnightHint": {
+    "defaultMessage": "Overnight window: runs from {start} until {end} the next day."
+  },
+  "ui.timeWindow.sameTimeError": {
+    "defaultMessage": "Start and end times must be different."
+  },
+  "ui.timeWindow.start": {
+    "defaultMessage": "Start"
   },
   "ui.undo.action": {
     "defaultMessage": "Undo"

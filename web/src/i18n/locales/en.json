@@ -129,6 +129,33 @@
   "api.error.policiesLegacyKey": {
     "defaultMessage": "That policy uses a dedicated configuration field and cannot be set under policies."
   },
+  "api.error.policiesSystemUpdateFreezeInvalid": {
+    "defaultMessage": "Each freeze period needs valid start and end dates in MM-DD format."
+  },
+  "api.error.policiesSystemUpdateFreezeTooClose": {
+    "defaultMessage": "OS update freeze periods must be separated by at least 60 days."
+  },
+  "api.error.policiesSystemUpdateFreezeTooLong": {
+    "defaultMessage": "Each OS update freeze period can be at most 90 days long."
+  },
+  "api.error.policiesSystemUpdateFreezeTooMany": {
+    "defaultMessage": "You can define at most 10 OS update freeze periods."
+  },
+  "api.error.policiesSystemUpdateInvalid": {
+    "defaultMessage": "OS update policy is not valid."
+  },
+  "api.error.policiesSystemUpdatePolicyInvalid": {
+    "defaultMessage": "Choose Automatic, Windowed, or Postpone for the OS update policy."
+  },
+  "api.error.policiesSystemUpdateWindowForbidden": {
+    "defaultMessage": "Install window times can only be set when the OS update policy is Windowed."
+  },
+  "api.error.policiesSystemUpdateWindowInvalid": {
+    "defaultMessage": "OS update window start and end times must be different valid times of day."
+  },
+  "api.error.policiesSystemUpdateWindowRequired": {
+    "defaultMessage": "Windowed OS updates require both a start time and an end time."
+  },
   "api.error.policiesTooLarge": {
     "defaultMessage": "Configuration policies exceed the 32 KB limit."
   },
@@ -560,6 +587,102 @@
   "configEditor.restrictions.usbDebugging.on": {
     "defaultMessage": "On"
   },
+  "configEditor.updates.freeze.add": {
+    "defaultMessage": "Add freeze period"
+  },
+  "configEditor.updates.freeze.countError": {
+    "defaultMessage": "You can add at most 10 freeze periods."
+  },
+  "configEditor.updates.freeze.empty": {
+    "defaultMessage": "No freeze periods configured."
+  },
+  "configEditor.updates.freeze.end": {
+    "defaultMessage": "End"
+  },
+  "configEditor.updates.freeze.endAria": {
+    "defaultMessage": "Freeze period {index} end date (MM-DD)"
+  },
+  "configEditor.updates.freeze.help": {
+    "defaultMessage": "Calendar dates (MM-DD) when OS updates are blocked. Requires Android 9 or later; up to 10 periods, each at most 90 days and at least 60 days apart."
+  },
+  "configEditor.updates.freeze.invalidError": {
+    "defaultMessage": "Enter valid start and end dates in MM-DD format (for example, 11-20 to 12-31)."
+  },
+  "configEditor.updates.freeze.label": {
+    "defaultMessage": "Freeze periods"
+  },
+  "configEditor.updates.freeze.placeholder": {
+    "defaultMessage": "MM-DD"
+  },
+  "configEditor.updates.freeze.remove": {
+    "defaultMessage": "Remove"
+  },
+  "configEditor.updates.freeze.removeAria": {
+    "defaultMessage": "Remove freeze period {index}"
+  },
+  "configEditor.updates.freeze.separationError": {
+    "defaultMessage": "Freeze periods must be separated by at least 60 days, including across year end."
+  },
+  "configEditor.updates.freeze.start": {
+    "defaultMessage": "Start"
+  },
+  "configEditor.updates.freeze.startAria": {
+    "defaultMessage": "Freeze period {index} start date (MM-DD)"
+  },
+  "configEditor.updates.freeze.tooLongError": {
+    "defaultMessage": "Each freeze period can be at most 90 days long."
+  },
+  "configEditor.updates.invalidBody": {
+    "defaultMessage": "Fix the OS update window or freeze periods before saving."
+  },
+  "configEditor.updates.invalidTitle": {
+    "defaultMessage": "Check OS updates"
+  },
+  "configEditor.updates.navInvalid": {
+    "defaultMessage": "Check updates"
+  },
+  "configEditor.updates.policy.automatic": {
+    "defaultMessage": "Automatic"
+  },
+  "configEditor.updates.policy.help": {
+    "defaultMessage": "Sets how Android handles over-the-air OS updates on Device Owner devices."
+  },
+  "configEditor.updates.policy.label": {
+    "defaultMessage": "OS update policy"
+  },
+  "configEditor.updates.policy.more": {
+    "defaultMessage": "Automatic installs updates as soon as they arrive. Windowed installs during a daily maintenance window (overnight windows are supported). Postpone delays updates for up to 30 days. Not managed clears any update policy MDMesh previously set."
+  },
+  "configEditor.updates.policy.postpone": {
+    "defaultMessage": "Postpone (30 days)"
+  },
+  "configEditor.updates.policy.unmanaged": {
+    "defaultMessage": "Not managed"
+  },
+  "configEditor.updates.policy.windowed": {
+    "defaultMessage": "Windowed"
+  },
+  "configEditor.updates.subtitle": {
+    "defaultMessage": "Control when Android installs OS system updates and when updates are frozen."
+  },
+  "configEditor.updates.title": {
+    "defaultMessage": "Updates"
+  },
+  "configEditor.updates.window.help": {
+    "defaultMessage": "Daily local time window when Android may install pending OS updates."
+  },
+  "configEditor.updates.window.label": {
+    "defaultMessage": "Install window"
+  },
+  "configOutcomes.systemUpdate": {
+    "defaultMessage": "OS updates"
+  },
+  "configOutcomes.unsupported.systemUpdateAgent": {
+    "defaultMessage": "Requires an agent that supports OS update policies."
+  },
+  "configOutcomes.unsupported.systemUpdateFreezeAndroid9": {
+    "defaultMessage": "Freeze periods require Android 9 or later (this device is API {sdkInt})."
+  },
   "configSection.appPermissions": {
     "defaultMessage": "App permissions"
   },
@@ -574,6 +697,9 @@
   },
   "configSection.policies": {
     "defaultMessage": "Policies"
+  },
+  "configSection.systemUpdate": {
+    "defaultMessage": "OS updates"
   },
   "configs.appPicker.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
@@ -1123,6 +1249,30 @@
   "device.telemetry.networkTitle": {
     "defaultMessage": "Network"
   },
+  "device.telemetry.patchAgeDays": {
+    "defaultMessage": "{days, plural, one {# day} other {# days}}"
+  },
+  "device.telemetry.patchStaleness.current": {
+    "defaultMessage": "Current"
+  },
+  "device.telemetry.patchStaleness.overdue": {
+    "defaultMessage": "Overdue"
+  },
+  "device.telemetry.patchStaleness.stale": {
+    "defaultMessage": "Stale"
+  },
+  "device.telemetry.systemUpdate.label": {
+    "defaultMessage": "System update"
+  },
+  "device.telemetry.systemUpdate.none": {
+    "defaultMessage": "None reported"
+  },
+  "device.telemetry.systemUpdate.waiting": {
+    "defaultMessage": "Pending, received {when}"
+  },
+  "device.telemetry.systemUpdate.waitingSecurityPatch": {
+    "defaultMessage": "Pending, received {when} (security patch)"
+  },
   "device.telemetry.vpn": {
     "defaultMessage": "VPN"
   },
@@ -1608,6 +1758,93 @@
   "devices.views.title": {
     "defaultMessage": "Saved views"
   },
+  "enroll.adb.copied": {
+    "defaultMessage": "Copied"
+  },
+  "enroll.adb.copiedLive": {
+    "defaultMessage": "Copied to the clipboard"
+  },
+  "enroll.adb.copy": {
+    "defaultMessage": "Copy"
+  },
+  "enroll.adb.copyAll": {
+    "defaultMessage": "Copy all commands"
+  },
+  "enroll.adb.copyAll.toastBody": {
+    "defaultMessage": "All three ADB enrollment commands copied to clipboard."
+  },
+  "enroll.adb.copyAll.toastTitle": {
+    "defaultMessage": "Commands copied"
+  },
+  "enroll.adb.copyAll.unavailableBody": {
+    "defaultMessage": "Copy each command above instead."
+  },
+  "enroll.adb.copyAll.unavailableLive": {
+    "defaultMessage": "Clipboard unavailable. Copy each command above instead."
+  },
+  "enroll.adb.copyAll.unavailableTitle": {
+    "defaultMessage": "Clipboard unavailable"
+  },
+  "enroll.adb.copyStep.aria": {
+    "defaultMessage": "{action}: {step}"
+  },
+  "enroll.adb.copyStep.toastBody": {
+    "defaultMessage": "{step} command copied to clipboard."
+  },
+  "enroll.adb.copyStep.toastTitle": {
+    "defaultMessage": "Command copied"
+  },
+  "enroll.adb.expected.hint": {
+    "defaultMessage": "Step 3 prints {enrolling} when the agent accepts the enrollment. A {dropped} with no {dataField} means Android dropped the broadcast (check that the app is installed, the package and full class name match, and {flag} is included). Other non-zero results report why it stopped ({notDeviceOwner}, missing or invalid arguments, {alreadyEnrolled}, or {busy})."
+  },
+  "enroll.adb.expected.title": {
+    "defaultMessage": "Expected broadcast output"
+  },
+  "enroll.adb.expired": {
+    "defaultMessage": "This token has expired."
+  },
+  "enroll.adb.intro": {
+    "defaultMessage": "For devices without a QR scanner (such as an AOSP board, signage player, or emulator). Start with a fresh or factory-reset device with no accounts, turn on USB debugging, and run these commands in order."
+  },
+  "enroll.adb.makingToken": {
+    "defaultMessage": "Making a token"
+  },
+  "enroll.adb.manualLive": {
+    "defaultMessage": "Selected. Press Control+C to copy."
+  },
+  "enroll.adb.newToken": {
+    "defaultMessage": "New token"
+  },
+  "enroll.adb.noToken": {
+    "defaultMessage": "No token yet."
+  },
+  "enroll.adb.pressCtrlC": {
+    "defaultMessage": "Press Ctrl+C"
+  },
+  "enroll.adb.step1.download": {
+    "defaultMessage": "Download agent APK"
+  },
+  "enroll.adb.step1.title": {
+    "defaultMessage": "Install the agent APK"
+  },
+  "enroll.adb.step2.title": {
+    "defaultMessage": "Grant Device Owner"
+  },
+  "enroll.adb.step3.title": {
+    "defaultMessage": "Trigger enrollment"
+  },
+  "enroll.adb.usbDebugging.block": {
+    "defaultMessage": "{name} blocks USB debugging once applied: active ADB sessions disconnect immediately and cannot reconnect over USB."
+  },
+  "enroll.adb.usbDebugging.on": {
+    "defaultMessage": "{name} keeps USB debugging on after enrollment. Use this for test devices rather than production fleets."
+  },
+  "enroll.adb.usbDebugging.unknown": {
+    "defaultMessage": "Choose a configuration above to see its USB debugging policy. Turn USB debugging off on the device after enrolling unless the configuration blocks it."
+  },
+  "enroll.adb.usbDebugging.unmanaged": {
+    "defaultMessage": "USB debugging is not managed by {name}, so it stays in its current state after enrollment. Turn USB debugging off on the device, or set USB debugging to Block in this configuration for production fleets."
+  },
   "enroll.config.noServerDefault": {
     "defaultMessage": "No server default"
   },
@@ -1616,6 +1853,9 @@
   },
   "enroll.config.serverSetting": {
     "defaultMessage": "Use the server default"
+  },
+  "enroll.method.adb": {
+    "defaultMessage": "ADB"
   },
   "enroll.setup.hiddenWifi": {
     "defaultMessage": "hidden Wi-Fi"

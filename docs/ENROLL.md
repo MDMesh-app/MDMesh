@@ -43,9 +43,12 @@ If the page says no agent is served, the phone has nothing to install:
 
 ## Enroll over ADB
 
-On a device without a QR scanner (an AOSP board, signage player, or emulator), install the agent
-APK on a fresh device with no accounts, bind it as Device Owner, and hand it the server address
-and an enrollment code from the **Enroll** page:
+On a device without a QR scanner (an AOSP board, signage player, or emulator), open **Enroll**, choose a
+configuration, and switch to the **ADB** tab to copy ready-to-run commands filled with your server address, a
+minted enrollment code, and the configuration's `usbDebugging` policy outcome.
+
+On a fresh device with no accounts, install the agent APK, bind it as Device Owner, and hand it the server address
+and enrollment code:
 
 ```bash
 adb install -r mdmesh-agent.apk

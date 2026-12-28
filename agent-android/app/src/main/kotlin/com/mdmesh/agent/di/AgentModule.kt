@@ -105,6 +105,8 @@ import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
 import com.mdmesh.policy.keyguard.DpmKeyguardControl
+import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
+import com.mdmesh.policy.systemupdate.SystemUpdateControl
 import com.mdmesh.policy.uninstallapps.SharedPrefsUninstallAppsHoldStore
 import com.mdmesh.policy.uninstallapps.UninstallAppsHold
 import com.mdmesh.policy.uninstallapps.UninstallAppsPolicy
@@ -157,6 +159,11 @@ object AgentModule {
 
     @Provides
     @Singleton
+    fun provideSystemUpdateControl(handle: DpmHandle): SystemUpdateControl =
+        DpmSystemUpdateControl(handle)
+
+    @Provides
+    @Singleton
     @Suppress("LongParameterList") // Hilt's explicit bindings keep this wiring auditable.
     fun provideCapabilityRegistry(
         @ApplicationContext context: Context,
@@ -164,11 +171,13 @@ object AgentModule {
         restrictions: RestrictionAccess,
         wipeHold: FactoryResetWipeHold,
         guard: KioskGuard,
+        systemUpdate: SystemUpdateControl,
         uninstallAppsHold: UninstallAppsHold,
     ): CapabilityRegistry =
         CapabilityRegistry(
             handle, restrictions, AndroidWifiRadio.from(context), SharedPrefsWifiRadioOffState(context), wipeHold,
             kioskHold = guard,
+            systemUpdate = systemUpdate,
             usbDebuggingSettings = AndroidUsbDebuggingSettings(context.contentResolver, handle.writes),
             unknownSourcesKioskHold = guard.unknownSourcesHold,
             uninstallAppsHold = uninstallAppsHold,
@@ -604,8 +613,10 @@ object AgentModule {
         grantLock: PermissionGrantLock,
         userSetup: AndroidUserSetup,
         installs: PendingInstalls,
+        systemUpdate: SystemUpdateControl,
     ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, store,
-        standardSections(location::set, power::set, store, appPermissions, grantLock, installs), userSetup)
+        standardSections(location::set, power::set, store, appPermissions, grantLock, installs, systemUpdate),
+        userSetup)
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides

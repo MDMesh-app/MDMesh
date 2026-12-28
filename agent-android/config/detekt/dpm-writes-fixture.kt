@@ -19,6 +19,7 @@ fun calls(dpm: DevicePolicyManager, maybe: DevicePolicyManager?, handle: Handle,
     dpm.setPermissionGrantState(admin, "p", "q", 0) // found
     dpm.setConfiguredNetworksLockdownState(admin, true) // found
     dpm.setStatusBarDisabled(admin, true) // found
+    dpm.setSystemUpdatePolicy(admin, null) // found
     dpm.setGlobalSetting(admin, "adb_enabled", "0") // found
     dpm.setUsbDataSignalingEnabled(false) // found
     dpm.setKeyguardDisabled(admin, true) // found

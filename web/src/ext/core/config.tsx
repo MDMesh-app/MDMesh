@@ -13,6 +13,7 @@ import { ORDER } from './order';
 export const CORE_CONFIG = {
   identity: 'identity',
   apps: 'apps',
+  updates: 'updates',
   kiosk: 'kiosk',
   network: 'network',
   security: 'security',
@@ -50,6 +51,7 @@ function coreSection(key: CoreConfigSection, title: string): ConfigSectionContri
 export const CORE_CONFIG_SECTIONS: readonly ConfigSectionContribution<null>[] = [
   coreSection('identity', 'Identity'),
   coreSection('apps', 'Apps'),
+  coreSection('updates', 'Updates'),
   coreSection('kiosk', 'Kiosk'),
   coreSection('network', 'Network'),
   coreSection('security', 'Security'),

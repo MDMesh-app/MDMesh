@@ -54,12 +54,16 @@ public final class CorePolicies {
                     "usbDebugging",
                     "installUnknownSources", "uninstallApps", "usbDataSignaling", "keyguard")));
 
+    /** Structured policy key for Android OS system updates ({@link UpdatePolicies}). */
+    public static final String KEY_SYSTEM_UPDATE = "systemUpdate";
+
     @FunctionalInterface
     interface StructuredValidator {
         JsonNode validate(JsonNode value, Configuration configuration);
     }
 
-    static final Map<String, StructuredValidator> STRUCTURED_VALIDATORS = Collections.emptyMap();
+    static final Map<String, StructuredValidator> STRUCTURED_VALIDATORS = Collections.unmodifiableMap(
+            Collections.<String, StructuredValidator>singletonMap(KEY_SYSTEM_UPDATE, UpdatePolicies::validateSystemUpdate));
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 

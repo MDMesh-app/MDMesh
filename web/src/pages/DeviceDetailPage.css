@@ -898,3 +898,12 @@
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
 }
+
+/* Security patch staleness badge inline with patch age */
+.v2 .v2-device-tele__patch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

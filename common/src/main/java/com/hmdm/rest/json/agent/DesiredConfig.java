@@ -37,4 +37,8 @@ public class DesiredConfig {
     private DesiredConnectivity connectivity;
     /** Null for a legacy configuration row; empty means release all managed app permission overrides. */
     private List<DesiredAppPermissions> appPermissions;
+    /**
+     * Present (1.14) = Android OS system update policy and optional freeze periods. Absent (null) = not managed.
+     */
+    private DesiredSystemUpdate systemUpdate;
 }

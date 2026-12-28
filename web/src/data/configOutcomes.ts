@@ -1,9 +1,23 @@
 // config.apply outcomes (the agent's per-key result in a command's `detail`): labels, classification and the one-line
 // summary. Shared by the device page's configuration panel and the command history wording (deviceActivity.ts).
-import { defineMessage, defineMessages, type IntlShape } from 'react-intl';
+import { createIntl, createIntlCache, defineMessages, type IntlShape, type NoMessageValues } from 'react-intl';
+import { SOURCE_LOCALE } from '../i18n/locales';
 import { CONFIG_FIELDS } from './configFields';
 
-const unsupportedMessages = defineMessages({
+const outcomeMessages = defineMessages<{
+  systemUpdateLabel: NoMessageValues;
+  deviceOwnerRequired: NoMessageValues;
+  usbDebuggingAgent: NoMessageValues;
+  agent070Required: NoMessageValues;
+  usbDataSignalingHalOrAgent: NoMessageValues;
+  usbDataSignalingApi: { sdk: number };
+  systemUpdateFreezeAndroid9: { sdkInt: number };
+  systemUpdateAgent: NoMessageValues;
+  keyguardDeviceSecure: NoMessageValues;
+  installUnknownSourcesInKiosk: NoMessageValues;
+  uninstallAppsInProgress: NoMessageValues;
+}>({
+  systemUpdateLabel: { id: 'configOutcomes.systemUpdate', defaultMessage: 'OS updates' },
   deviceOwnerRequired: {
     id: 'device.config.unsupported.deviceOwnerRequired',
     defaultMessage: 'Requires Device Owner mode.',
@@ -20,14 +34,18 @@ const unsupportedMessages = defineMessages({
     id: 'device.config.unsupported.usbDataSignalingHalOrAgent',
     defaultMessage: 'Requires Android 12 with USB HAL 1.3 and agent 0.7.0 or later.',
   },
-});
-
-const usbDataSignalingApiMessage = defineMessage<{ sdk: number }>({
-  id: 'device.config.unsupported.usbDataSignalingApi',
-  defaultMessage: 'Requires Android 12 or later (this device is API {sdk}).',
-});
-
-const deferredMessages = defineMessages({
+  usbDataSignalingApi: {
+    id: 'device.config.unsupported.usbDataSignalingApi',
+    defaultMessage: 'Requires Android 12 or later (this device is API {sdk}).',
+  },
+  systemUpdateFreezeAndroid9: {
+    id: 'configOutcomes.unsupported.systemUpdateFreezeAndroid9',
+    defaultMessage: 'Freeze periods require Android 9 or later (this device is API {sdkInt}).',
+  },
+  systemUpdateAgent: {
+    id: 'configOutcomes.unsupported.systemUpdateAgent',
+    defaultMessage: 'Requires an agent that supports OS update policies.',
+  },
   keyguardDeviceSecure: {
     id: 'device.config.deferred.keyguardDeviceSecure',
     defaultMessage: 'Lock screen stays enabled while a PIN, pattern, or password is set.',
@@ -42,6 +60,7 @@ const deferredMessages = defineMessages({
   },
 });
 
+const defaultIntl = createIntl({ locale: SOURCE_LOCALE, defaultLocale: SOURCE_LOCALE }, createIntlCache());
 /** A field's label by the key its outcome carries. */
 const FIELD_LABEL = new Map(CONFIG_FIELDS.map((f) => [f.wire ?? f.policyKey ?? f.key, f.label]));
 
@@ -89,6 +108,7 @@ export function outcomeKeyLabel(key: string): string {
   const k = key.startsWith('policies.') ? key.slice('policies.'.length) : key;
   if (k === 'kiosk.guard') return 'Kiosk protection';
   if (k === 'apps' || k === 'applications') return 'Apps';
+  if (k === 'systemUpdate') return defaultIntl.formatMessage(outcomeMessages.systemUpdateLabel);
   const plugin = key.startsWith('policies.') ? PLUGIN_KEY.exec(k) : null;
   if (plugin) return `${plugin[1]}: ${words(plugin[2])}`;
   return FIELD_LABEL.get(k) ?? key;
@@ -128,32 +148,38 @@ export function unsupportedOutcomeReason(
   context: OutcomeDeviceContext,
   intl?: IntlShape,
 ): string | undefined {
-  const format = (m: (typeof unsupportedMessages)[keyof typeof unsupportedMessages]) =>
-    intl ? intl.formatMessage(m) : String(m.defaultMessage);
+  const fmt = intl ?? defaultIntl;
   if (key === 'policies.usbDebugging') {
-    if (context.isDeviceOwner === false) return format(unsupportedMessages.deviceOwnerRequired);
-    return format(unsupportedMessages.usbDebuggingAgent);
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
+    return fmt.formatMessage(outcomeMessages.usbDebuggingAgent);
+  }
+  if (key === 'systemUpdate') {
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
+    if (context.androidSdkInt != null && context.androidSdkInt < 28) {
+      return fmt.formatMessage(outcomeMessages.systemUpdateFreezeAndroid9, {
+        sdkInt: context.androidSdkInt,
+      });
+    }
+    return fmt.formatMessage(outcomeMessages.systemUpdateAgent);
   }
   if (key === 'policies.usbDataSignaling') {
-    if (context.isDeviceOwner === false) return format(unsupportedMessages.deviceOwnerRequired);
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
     if (context.androidSdkInt != null && context.androidSdkInt < 31) {
-      return intl
-        ? intl.formatMessage(usbDataSignalingApiMessage, { sdk: context.androidSdkInt })
-        : String(usbDataSignalingApiMessage.defaultMessage).replace('{sdk}', String(context.androidSdkInt));
+      return fmt.formatMessage(outcomeMessages.usbDataSignalingApi, { sdk: context.androidSdkInt });
     }
-    return format(unsupportedMessages.usbDataSignalingHalOrAgent);
+    return fmt.formatMessage(outcomeMessages.usbDataSignalingHalOrAgent);
   }
   if (
     key === 'policies.installUnknownSources' ||
     key === 'policies.uninstallApps' ||
     key === 'policies.keyguard'
   ) {
-    if (context.isDeviceOwner === false) return format(unsupportedMessages.deviceOwnerRequired);
-    return format(unsupportedMessages.agent070Required);
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
+    return fmt.formatMessage(outcomeMessages.agent070Required);
   }
   const gate = VERSION_GATED_POLICY[key];
   if (!gate) return undefined;
-  if (context.isDeviceOwner === false) return format(unsupportedMessages.deviceOwnerRequired);
+  if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
   if (context.androidSdkInt != null && context.androidSdkInt < gate.minApi) {
     return `Requires Android ${gate.android} or later (this device is API ${context.androidSdkInt}).`;
   }
@@ -166,16 +192,15 @@ export function deferredOutcomeReason(
   reason: string | undefined,
   intl?: IntlShape,
 ): string | undefined {
-  const format = (m: (typeof deferredMessages)[keyof typeof deferredMessages]) =>
-    intl ? intl.formatMessage(m) : String(m.defaultMessage);
+  const fmt = intl ?? defaultIntl;
   if (key === 'policies.keyguard' && reason && /pin, pattern, or password|secure/i.test(reason)) {
-    return format(deferredMessages.keyguardDeviceSecure);
+    return fmt.formatMessage(outcomeMessages.keyguardDeviceSecure);
   }
   if (key === 'policies.installUnknownSources' && reason && /kiosk/i.test(reason)) {
-    return format(deferredMessages.installUnknownSourcesInKiosk);
+    return fmt.formatMessage(outcomeMessages.installUnknownSourcesInKiosk);
   }
   if (key === 'policies.uninstallApps' && reason && /uninstall/i.test(reason)) {
-    return format(deferredMessages.uninstallAppsInProgress);
+    return fmt.formatMessage(outcomeMessages.uninstallAppsInProgress);
   }
   return reason;
 }

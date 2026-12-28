@@ -259,6 +259,7 @@ export declare const ORDER: Readonly<{
     configSection: Readonly<{
         identity: 100;
         apps: 200;
+        updates: 250;
         kiosk: 300;
         network: 400;
         security: 500;

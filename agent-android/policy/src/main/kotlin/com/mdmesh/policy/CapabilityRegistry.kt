@@ -16,6 +16,8 @@ import com.mdmesh.policy.safeboot.SafeBootPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicyFactory
 import com.mdmesh.policy.screenshots.ScreenshotsPolicy
 import com.mdmesh.policy.screenshots.ScreenshotsPolicyFactory
+import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
+import com.mdmesh.policy.systemupdate.SystemUpdateControl
 import com.mdmesh.policy.uninstallapps.UninstallAppsHold
 import com.mdmesh.policy.uninstallapps.UninstallAppsPolicy
 import com.mdmesh.policy.uninstallapps.UninstallAppsPolicyFactory
@@ -65,6 +67,8 @@ class CapabilityRegistry(
     private val wipeHold: FactoryResetWipeHold = FactoryResetWipeHold(),
     /** Holds Factory reset: Block on while the device is in kiosk (the kiosk guard). */
     private val kioskHold: FactoryResetKioskHold = FactoryResetKioskHold.None,
+    /** OS system update policy surface (`config.apply.systemUpdate`). */
+    private val systemUpdate: SystemUpdateControl = DpmSystemUpdateControl(handle),
     /** Global settings surface for `usbDebugging`; null leaves that key unadvertised. */
     private val usbDebuggingSettings: UsbDebuggingSettings? = null,
     /** Holds Install unknown apps: Block on while the device is in kiosk (the kiosk guard). */
@@ -76,6 +80,8 @@ class CapabilityRegistry(
     /** Platform surface for `keyguard`; null leaves that key unadvertised. */
     private val keyguardControl: KeyguardControl? = null,
 ) {
+    @Volatile
+    private var systemUpdateSupportedOnce = false
 
     /** Probe errors, logged once per key and error class per interval, plus the recovery. */
     private val probeLog = ProbeErrorLog { message, error ->
@@ -148,7 +154,24 @@ class CapabilityRegistry(
      * server keeps sending it and the agent keeps retrying); see [ResolvedToggles.advertisedKeys].
      * Each entry corresponds to a row in `proto/registry.md` § policy.
      */
-    fun supportedPolicyKeys(): List<String> = togglePolicies().advertisedKeys
+    fun supportedPolicyKeys(): List<String> = buildList {
+        addAll(togglePolicies().advertisedKeys)
+        if (isSystemUpdateSupported()) {
+            add(SystemUpdateControl.CAPABILITY_KEY)
+        }
+    }
+
+    private fun isSystemUpdateSupported(): Boolean = runCatching { systemUpdate.isSupported() }.fold(
+        onSuccess = { supported ->
+            probeLog.recovered(SystemUpdateControl.CAPABILITY_KEY)
+            if (supported) systemUpdateSupportedOnce = true
+            supported
+        },
+        onFailure = { error ->
+            probeLog.failed(SystemUpdateControl.CAPABILITY_KEY, error)
+            systemUpdateSupportedOnce
+        },
+    )
 
     private fun restrictionToggle(key: String): Pair<String, () -> TogglePolicy?> =
         key to { UserRestrictionToggle.create(key, restrictions) }

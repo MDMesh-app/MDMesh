@@ -24,6 +24,8 @@ data class ConfigApplyPayload(
     val connectivity: ConfigConnectivity? = null,
     /** Null = server does not manage app permissions; empty = deliberately release all earlier overrides. */
     val appPermissions: List<ConfigAppPermissions>? = null,
+    /** (1.14) Present = enforce OS system update policy and optional freeze periods; null = not managed. */
+    val systemUpdate: ConfigSystemUpdate? = null,
 )
 
 @Serializable
@@ -37,6 +39,22 @@ data class ConfigAppPermissions(
     val packageName: String,
     /** Exact Android runtime permission names mapped to `grant` or `deny`. */
     val permissions: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class ConfigSystemUpdate(
+    val policy: String,
+    @Serializable(with = StrictIntSerializer::class)
+    val windowStart: Int? = null,
+    @Serializable(with = StrictIntSerializer::class)
+    val windowEnd: Int? = null,
+    val freezePeriods: List<ConfigFreezePeriod>? = null,
+)
+
+@Serializable
+data class ConfigFreezePeriod(
+    val start: String,
+    val end: String,
 )
 
 /** JSON-encoded into `CommandResult.detail` (proto/payloads/config-apply-result.schema.json). */

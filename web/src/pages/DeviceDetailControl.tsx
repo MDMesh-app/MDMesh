@@ -45,7 +45,7 @@ import {
 } from '../ui';
 export { ActionDialog, DialogTarget } from '../ui/ActionDialog';
 import { capitalise, commandStatus, configNeedsPanel, fmtWhen, isoTime, shortRevision } from './deviceDetailFormat';
-import { classifyOutcome, outcomeSummary, unsupportedOutcomeReason, type Outcome } from '../data/configOutcomes';
+import { classifyOutcome, deferredOutcomeReason, outcomeSummary, unsupportedOutcomeReason, type Outcome } from '../data/configOutcomes';
 import { commandBy, commandDetail, commandName, commandTime, type CommandBy } from '../data/deviceActivity';
 import { parseOutcomes } from '../api/configSync';
 import { fmtDateTime } from '../ui/format';
@@ -193,9 +193,13 @@ export function ConfigPanel({
     }
     return Object.entries(parsed.outcomes).map(([k, v]) => {
       const outcome = classifyOutcome(k, String(v));
-      return outcome.kind === 'unsupported'
-        ? { ...outcome, reason: unsupportedOutcomeReason(outcome.key, { androidSdkInt, isDeviceOwner }, intl) }
-        : outcome;
+      if (outcome.kind === 'unsupported') {
+        return { ...outcome, reason: unsupportedOutcomeReason(outcome.key, { androidSdkInt, isDeviceOwner }, intl) };
+      }
+      if (outcome.kind === 'deferred') {
+        return { ...outcome, reason: deferredOutcomeReason(outcome.key, outcome.reason, intl) };
+      }
+      return outcome;
     });
   }, [status?.lastCommand?.detail, status?.currentRevision, status?.state, androidSdkInt, isDeviceOwner, intl]);
   const cfgId = status?.configurationId ?? null;

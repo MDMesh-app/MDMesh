@@ -70,11 +70,12 @@ public final class OrganizationPolicies {
     /**
      * Validates and canonicalizes {@code policies.kioskTitle}.
      *
-     * <p>Trims whitespace and returns {@code null} when blank so unmanaged titles are omitted cleanly.</p>
+     * <p>Three states: {@code null}/absent omits the key (agent default, zero revision drift);
+     * empty/whitespace-only string normalizes to {@code ""} (explicitly hides the launcher header);
+     * non-empty text is stripped of leading/trailing Unicode whitespace (up to 80 characters).</p>
      */
     public static JsonNode validateKioskTitle(JsonNode value, Configuration configuration) {
-        String clean = validateSingleLine(value, MAX_KIOSK_TITLE_LENGTH,
-                ERROR_KIOSK_TITLE_INVALID, ERROR_KIOSK_TITLE_TOO_LONG);
+        String clean = validateKioskTitleString(value);
         return clean == null ? null : TextNode.valueOf(clean);
     }
 
@@ -94,16 +95,15 @@ public final class OrganizationPolicies {
     }
 
     /**
-     * Converts a stored {@code policies.kioskTitle} JSON node into a trimmed title string,
-     * or returns {@code null} when absent, blank, or invalid.
+     * Converts a stored {@code policies.kioskTitle} JSON node into {@code null} (agent default),
+     * {@code ""} (explicitly hidden header), or a stripped custom title string.
      */
     public static String toDesiredKioskTitle(JsonNode value) {
         if (value == null || value.isNull()) {
             return null;
         }
         try {
-            return validateSingleLine(value, MAX_KIOSK_TITLE_LENGTH,
-                    ERROR_KIOSK_TITLE_INVALID, ERROR_KIOSK_TITLE_TOO_LONG);
+            return validateKioskTitleString(value);
         } catch (ValidationException e) {
             return null;
         }
@@ -141,6 +141,27 @@ public final class OrganizationPolicies {
         return desired;
     }
 
+    private static String validateKioskTitleString(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        if (!node.isTextual()) {
+            throw new ValidationException(ERROR_KIOSK_TITLE_INVALID);
+        }
+        String raw = node.asText();
+        for (int i = 0; i < raw.length(); i++) {
+            char ch = raw.charAt(i);
+            if (Character.isISOControl(ch) || ch == '\u2028' || ch == '\u2029') {
+                throw new ValidationException(ERROR_KIOSK_TITLE_INVALID);
+            }
+        }
+        String stripped = stripWhitespace(raw);
+        if (stripped.length() > MAX_KIOSK_TITLE_LENGTH) {
+            throw new ValidationException(ERROR_KIOSK_TITLE_TOO_LONG);
+        }
+        return stripped;
+    }
+
     private static String validateSingleLine(JsonNode node, int maxLength, String invalidError, String tooLongError) {
         if (node == null || node.isNull()) {
             return null;
@@ -155,14 +176,14 @@ public final class OrganizationPolicies {
                 throw new ValidationException(invalidError);
             }
         }
-        String trimmed = raw.trim();
-        if (trimmed.isEmpty()) {
+        String stripped = stripWhitespace(raw);
+        if (stripped.isEmpty()) {
             return null;
         }
-        if (trimmed.length() > maxLength) {
+        if (stripped.length() > maxLength) {
             throw new ValidationException(tooLongError);
         }
-        return trimmed;
+        return stripped;
     }
 
     private static String validateMultiLine(JsonNode node, int maxLength, String invalidError, String tooLongError) {
@@ -179,14 +200,31 @@ public final class OrganizationPolicies {
                 throw new ValidationException(invalidError);
             }
         }
-        String trimmed = raw.trim();
-        if (trimmed.isEmpty()) {
+        String stripped = stripWhitespace(raw);
+        if (stripped.isEmpty()) {
             return null;
         }
-        if (trimmed.length() > maxLength) {
+        if (stripped.length() > maxLength) {
             throw new ValidationException(tooLongError);
         }
-        return trimmed;
+        return stripped;
+    }
+
+    /** Unicode-aware strip matching Java 11+ {@code String.strip()}, Kotlin {@code trim()}, and JS {@code trim()}. */
+    private static String stripWhitespace(String s) {
+        int start = 0;
+        int end = s.length();
+        while (start < end) {
+            int cp = s.codePointAt(start);
+            if (!Character.isWhitespace(cp)) break;
+            start += Character.charCount(cp);
+        }
+        while (end > start) {
+            int cp = s.codePointBefore(end);
+            if (!Character.isWhitespace(cp)) break;
+            end -= Character.charCount(cp);
+        }
+        return s.substring(start, end);
     }
 
     private static ObjectNode toJson(DesiredOrganization desired) {

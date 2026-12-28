@@ -11,11 +11,13 @@ import android.os.UserManager
 import android.util.Log
 import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.store.InMemoryConfigStateStore
+import com.mdmesh.core.store.configuredKiosk
 import com.mdmesh.kiosk.KioskGuardControl
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.kiosk.OverlayReads
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.factoryreset.FactoryResetKioskHold
+import com.mdmesh.policy.unknownsources.UnknownSourcesKioskHold
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -51,6 +53,10 @@ import java.util.concurrent.TimeUnit
  *
  * @param factoryResetSetting the configuration's `factoryReset` policy: true = Allow, false = Block, null = not
  *   managed.
+ * @param installUnknownSourcesSetting the configuration's `installUnknownSources` policy: true = Allow, false = Block,
+ *   null = not managed.
+ * @param onUnknownSourcesReleased called (outside [recordLock]) when [disarm] releases a deferred
+ *   `installUnknownSources: true` hold so the next config reconciliation re-applies cleanly (`store.markStale()`).
  * @param permissionRules the `package|permission` pairs the configuration's app permission rules name: never denied,
  *   released or reset here, those rules own them. Read under [grantLock], inside each decision.
  * @param wiping whether a wipe is under way ([com.mdmesh.policy.factoryreset.FactoryResetWipeHold]): Factory reset is
@@ -72,20 +78,29 @@ class KioskGuard(
     private val overlays: OverlayReads,
     /** Keeps the baseline's choice of MDMesh's apps ([settleBaseline]); the default is for tests. */
     private val managed: ConfigStateStore = InMemoryConfigStateStore(),
+    private val installUnknownSourcesSetting: () -> Boolean? = { null },
+    private val onUnknownSourcesReleased: () -> Unit = {},
     /**
      * Whether lock task is active now. A record marked releasing whose re-arm couldn't be saved still holds Factory
-     * reset while the device is locked: the next process reads the older record, not what the arm set. No default:
-     * a guard built without it would not hold there.
+     * reset and Unknown sources while the device is locked: the next process reads the older record, not what the arm
+     * set. No default: a guard built without it would not hold there.
      */
     private val isLockTaskActive: () -> Boolean,
 ) : FactoryResetKioskHold {
 
     /**
-     * Held while armed and lifted when kiosk ends: app control, overlays, and installs from unknown sources (blocked
-     * while in kiosk). Nothing else in the agent sets them, so this admin's value before kiosk is off, and lifting them
-     * restores it.
+     * Held while armed and lifted when kiosk ends: app control and overlays. Nothing else in the agent sets them, so
+     * this admin's value before kiosk is off, and lifting them restores it. Unknown-sources installs are coordinated
+     * separately via [unknownSourcesHold] so the `installUnknownSources` policy never fights the guard.
      */
-    private val kioskRestrictions = KIOSK_RESTRICTIONS + control.unknownSourcesRestriction
+    private val kioskRestrictions = KIOSK_RESTRICTIONS
+
+    /** Kiosk hold for `installUnknownSources`, sharing [recordLock] and [GuardRecord] with [FactoryResetKioskHold]. */
+    val unknownSourcesHold: UnknownSourcesKioskHold = object : UnknownSourcesKioskHold {
+        override fun held(): Boolean = this@KioskGuard.held()
+        override fun remember(blocked: Boolean): Boolean = rememberUnknownSources(blocked)
+        override fun rememberIfHeld(blocked: Boolean): Boolean? = rememberUnknownSourcesIfHeld(blocked)
+    }
 
     @Volatile
     private var cached: GuardRecord? = null
@@ -102,6 +117,10 @@ class KioskGuard(
     /** A setting was [remember]ed in this process: a save from an older copy keeps it. */
     @Volatile
     private var remembered = false
+
+    /** An unknown-sources setting was remembered in this process: a save from an older copy keeps it. */
+    @Volatile
+    private var unknownSourcesRemembered = false
 
     @Volatile
     private var loaded = false
@@ -166,6 +185,7 @@ class KioskGuard(
         if (!control.canAdminGrantSensors()) rec = denyUnanswerable(rec, failures)
         setUninstallBlocked(rec.packages, true, failures)
         kioskRestrictions.forEach { setRestriction(it, held(it, rec.packages), failures) }
+        setRestriction(control.unknownSourcesRestriction, true, failures)
         if (!wiping()) setRestriction(FACTORY_RESET, true, failures)
         return result(failures)
     }
@@ -255,24 +275,42 @@ class KioskGuard(
         }
         setUninstallBlocked(unblock, false, failures)
         kioskRestrictions.forEach { setRestriction(it, false, failures) }
-        val resetBefore = failures.size
-        // One step against [rememberIfHeld], from the record as it is now: a setting remembered since the read above is
-        // the one put back, and one that comes after finds Factory reset no longer held and applies itself.
-        synchronized(recordLock) {
-            val live = rec?.let { cached ?: it }
-            factoryResetAfterKiosk(live)?.let { blocked ->
-                // A wipe under way keeps it lifted; its own end re-applies the configuration.
-                if (!(blocked && wiping())) setRestriction(FACTORY_RESET, blocked, failures)
-            }
-            // Factory reset is the configuration's again: from here on the guard no longer holds it, even if a later
-            // step leaves the record for another run (an Allow then applies, never reported deferred on an unblocked
-            // device).
-            if (live != null && failures.size == resetBefore) save(live.copy(releasing = true))
+        val releasedDeferredUnknownSources = restoreKioskHeldPolicies(rec, failures)
+        // Outside [recordLock] so configStore.markStale() never runs inside the guard's monitor, and only when the
+        // stored configuration does not assert kiosk (PIN / kiosk.exit must not re-trigger kiosk reconciliation).
+        if (releasedDeferredUnknownSources && managed.configuredKiosk() == null) {
+            runCatching(onUnknownSourcesReleased)
         }
         // Forgotten last, and only when everything is back: otherwise the next run finishes it.
         if (failures.isEmpty() && !forget()) failures += "its record could not be cleared"
         if (failures.isEmpty()) info("disarmed")
         return result(failures)
+    }
+
+    /**
+     * One step against [rememberIfHeld] (Factory reset and Unknown sources), from the record as it is now: a setting
+     * remembered since the read above is the one put back, and one that comes after finds the guard no longer held and
+     * applies itself. Returns true when a deferred `installUnknownSources: true` hold was released.
+     */
+    private fun restoreKioskHeldPolicies(rec: GuardRecord?, failures: MutableList<String>): Boolean {
+        val resetBefore = failures.size
+        return synchronized(recordLock) {
+            val live = rec?.let { cached ?: it }
+            factoryResetAfterKiosk(live)?.let { blocked ->
+                // A wipe under way keeps it lifted; its own end re-applies the configuration.
+                if (!(blocked && wiping())) setRestriction(FACTORY_RESET, blocked, failures)
+            }
+            unknownSourcesAfterKiosk(live)?.let { blocked ->
+                setRestriction(control.unknownSourcesRestriction, blocked, failures)
+            }
+            val ok = failures.size == resetBefore
+            val released = live?.releasing != true && installUnknownSourcesSetting() == true && ok
+            // Both policies are the configuration's again: from here on the guard no longer holds them, even if a
+            // later step leaves the record for another run (an Allow then applies, never reported deferred on an
+            // unblocked device).
+            if (live != null && ok) save(live.copy(releasing = true))
+            released
+        }
     }
 
     /**
@@ -313,6 +351,13 @@ class KioskGuard(
         null -> rec?.factoryResetBefore
     }
 
+    /** What Unknown sources goes back to: the configuration's setting, else what it was; null: leave it as it is. */
+    private fun unknownSourcesAfterKiosk(rec: GuardRecord?): Boolean? = when (installUnknownSourcesSetting()) {
+        false -> true
+        true -> false
+        null -> rec?.unknownSourcesBefore
+    }
+
     private fun firstRecord(target: Set<String>): GuardRecord {
         // Unreadable: taken as auto-grant, which the disarm doesn't put back.
         val prior = control.permissionPolicy() ?: PERMISSION_POLICY_AUTO_GRANT
@@ -322,6 +367,7 @@ class KioskGuard(
             packages = target,
             fixedBefore = null,
             factoryResetBefore = control.holdsRestriction(FACTORY_RESET) ?: true,
+            unknownSourcesBefore = control.holdsRestriction(control.unknownSourcesRestriction) ?: true,
         )
     }
 
@@ -544,8 +590,10 @@ class KioskGuard(
      */
     private fun save(rec: GuardRecord): Boolean = synchronized(recordLock) {
         if (transientArm) return false
-        val kept = cached?.takeIf { it.factoryResetBefore != rec.factoryResetBefore && remembered }
+        var kept = cached?.takeIf { it.factoryResetBefore != rec.factoryResetBefore && remembered }
             ?.let { rec.copy(factoryResetBefore = it.factoryResetBefore) } ?: rec
+        kept = cached?.takeIf { it.unknownSourcesBefore != kept.unknownSourcesBefore && unknownSourcesRemembered }
+            ?.let { kept.copy(unknownSourcesBefore = it.unknownSourcesBefore) } ?: kept
         cached = kept
         loaded = true
         return runCatching { records.save(kept) }.getOrDefault(false)
@@ -578,6 +626,25 @@ class KioskGuard(
         remembered = true
         cached = next // first: a save merges from it
         // Not persisted: not kept in memory either, so this process acts on exactly what the record says.
+        save(next).also { kept -> if (!kept) cached = before }
+    }
+
+    private fun rememberUnknownSources(blocked: Boolean): Boolean =
+        persistUnknownSources(blocked) || installUnknownSourcesSetting() != null
+
+    private fun rememberUnknownSourcesIfHeld(blocked: Boolean): Boolean? = synchronized(recordLock) {
+        when {
+            held() -> rememberUnknownSources(blocked)
+            record()?.releasing == true -> if (rememberUnknownSources(blocked)) null else false
+            else -> null
+        }
+    }
+
+    private fun persistUnknownSources(blocked: Boolean): Boolean = synchronized(recordLock) {
+        val before = record() ?: return false
+        val next = before.copy(unknownSourcesBefore = blocked)
+        unknownSourcesRemembered = true
+        cached = next
         save(next).also { kept -> if (!kept) cached = before }
     }
 

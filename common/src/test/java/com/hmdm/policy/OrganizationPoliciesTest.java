@@ -28,7 +28,7 @@ public class OrganizationPoliciesTest {
         assertNull(OrganizationPolicies.validateOrganization(MAPPER.createObjectNode(), cfg));
 
         ObjectNode allBlank = MAPPER.createObjectNode();
-        allBlank.put("name", "   ");
+        allBlank.put("name", " \u3000 ");
         allBlank.put("lockScreenInfo", " \n  \r\n ");
         allBlank.putNull("shortSupportMessage");
         allBlank.put("longSupportMessage", "");
@@ -143,12 +143,27 @@ public class OrganizationPoliciesTest {
     }
 
     @Test
-    public void validatesAndNormalizesKioskTitle() {
+    public void validatesAndNormalizesAllThreeKioskTitleStates() {
         Configuration cfg = new Configuration();
-        assertNull(OrganizationPolicies.validateKioskTitle(MAPPER.getNodeFactory().textNode("   "), cfg));
-        assertNull(OrganizationPolicies.toDesiredKioskTitle(MAPPER.getNodeFactory().textNode("   ")));
+        // 1. Null -> omitted (agent default)
+        assertNull(OrganizationPolicies.validateKioskTitle(null, cfg));
+        assertNull(OrganizationPolicies.validateKioskTitle(MAPPER.getNodeFactory().nullNode(), cfg));
+        assertNull(OrganizationPolicies.toDesiredKioskTitle(MAPPER.getNodeFactory().nullNode()));
 
-        JsonNode trimmed = OrganizationPolicies.validateKioskTitle(MAPPER.getNodeFactory().textNode("  Store #42 POS  "), cfg);
+        // 2. Empty or whitespace-only -> "" (explicitly hidden header)
+        JsonNode hidden = OrganizationPolicies.validateKioskTitle(MAPPER.getNodeFactory().textNode(""), cfg);
+        assertNotNull(hidden);
+        assertEquals("", hidden.asText());
+        assertEquals("", OrganizationPolicies.toDesiredKioskTitle(hidden));
+
+        JsonNode unicodeBlank = OrganizationPolicies.validateKioskTitle(MAPPER.getNodeFactory().textNode(" \u3000 "), cfg);
+        assertNotNull(unicodeBlank);
+        assertEquals("", unicodeBlank.asText());
+        assertEquals("", OrganizationPolicies.toDesiredKioskTitle(unicodeBlank));
+
+        // 3. Non-empty -> stripped custom title
+        JsonNode trimmed = OrganizationPolicies.validateKioskTitle(
+                MAPPER.getNodeFactory().textNode("\u3000 Store #42 POS \u3000"), cfg);
         assertEquals("Store #42 POS", trimmed.asText());
         assertEquals("Store #42 POS", OrganizationPolicies.toDesiredKioskTitle(trimmed));
 

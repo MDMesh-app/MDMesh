@@ -427,6 +427,13 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
 }
+.v2 .v2-cfged-ktitle {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+}
 
 /* OS system update freeze periods */
 .v2 .v2-cfged-freeze {

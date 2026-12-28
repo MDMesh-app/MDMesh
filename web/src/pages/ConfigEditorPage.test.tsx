@@ -369,6 +369,51 @@ describe('Configuration editor: USB debugging (policies.usbDebugging)', () => {
   });
 });
 
+describe('Configuration editor: app and hardware lockdown policies', () => {
+  it('renders all 4 fields, shows the usb hazard banner only on Block, persists to policies, and clears on Not managed', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'Hardened', kioskMode: false, policies: { uninstallApps: false }, extensions: {} },
+    });
+
+    const securityHeading = await screen.findByRole('heading', { name: 'Security and restrictions', level: 2 });
+    await settled();
+    const securityCard = within(securityHeading.closest('section')!);
+
+    expect(securityCard.getByText('Android 12+')).toBeTruthy();
+
+    const usbDataGroup = securityCard.getByRole('radiogroup', { name: 'USB data signaling' });
+    expect(securityCard.queryByText(/cuts off wired file transfer, ADB, and USB peripherals/i)).toBeNull();
+
+    // Selecting Block on USB data signaling reveals the usb hazard banner (charging continues).
+    fireEvent.click(within(usbDataGroup).getByRole('radio', { name: 'Block' }));
+    expect(securityCard.getByText(/cuts off wired file transfer, ADB, and USB peripherals.*charging continues/i)).toBeTruthy();
+
+    // Switching to Allow hides the usb hazard banner.
+    fireEvent.click(within(usbDataGroup).getByRole('radio', { name: 'Allow' }));
+    expect(securityCard.queryByText(/cuts off wired file transfer, ADB, and USB peripherals/i)).toBeNull();
+
+    // Block USB data signaling, Install unknown apps, and Device lock screen; release App uninstalls to Not managed.
+    fireEvent.click(within(usbDataGroup).getByRole('radio', { name: 'Block' }));
+    fireEvent.click(within(securityCard.getByRole('radiogroup', { name: 'Install unknown apps' })).getByRole('radio', { name: 'Block' }));
+    fireEvent.click(within(securityCard.getByRole('radiogroup', { name: 'Device lock screen' })).getByRole('radio', { name: 'Block' }));
+    fireEvent.click(within(securityCard.getByRole('radiogroup', { name: 'App uninstalls' })).getByRole('radio', { name: 'Not managed' }));
+
+    expect(navEntry('Security').textContent).toContain('4 changed');
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].policies).toEqual({
+      usbDataSignaling: false,
+      installUnknownSources: false,
+      keyguard: false,
+    });
+    await settled();
+  });
+});
+
 describe('Configuration editor: Organization, lock-screen text, and kiosk title', () => {
   it('edits organization fields, validates oversized input, trims on save, and omits empty organization on clear', async () => {
     const { puts } = openEditor({
@@ -378,6 +423,8 @@ describe('Configuration editor: Organization, lock-screen text, and kiosk title'
     const identityHeading = await screen.findByRole('heading', { name: 'Identity', level: 2 });
     await settled();
     const identityCard = within(identityHeading.closest('section')!);
+
+    expect(identityCard.getByText('Android 8.0+')).toBeTruthy();
 
     const orgName = identityCard.getByLabelText('Organization name');
     const lockScreen = identityCard.getByLabelText('Lock-screen text');
@@ -441,7 +488,7 @@ describe('Configuration editor: Organization, lock-screen text, and kiosk title'
     await settled();
   });
 
-  it('edits kiosk title in Kiosk appearance, updates LiveKioskPolicyPreview live, validates length, and omits when cleared', async () => {
+  it('supports all 3 kiosk title states (Default, Custom, Hidden), updates LiveKioskPolicyPreview, and persists cleanly', async () => {
     const { puts } = openEditor({
       config: { id: 7, name: 'POS', kioskMode: true, password: '482139', policies: {}, extensions: {} },
     });
@@ -449,19 +496,52 @@ describe('Configuration editor: Organization, lock-screen text, and kiosk title'
     const kioskHeading = await screen.findByRole('heading', { name: 'Kiosk', level: 2 });
     await settled();
     const kioskCard = within(kioskHeading.closest('section')!);
+    const modeGroup = kioskCard.getByRole('radiogroup', { name: 'Kiosk header mode' });
 
-    const titleInput = kioskCard.getByLabelText('Kiosk title');
+    // Default state renders MDMesh Kiosk and hides the custom text input.
+    expect(within(modeGroup).getByRole('radio', { name: 'Default' }).getAttribute('aria-checked')).toBe('true');
+    expect(kioskCard.queryByLabelText('Kiosk title')).toBeNull();
     expect(kioskCard.getByText('MDMesh Kiosk')).toBeTruthy();
 
-    // Oversized title blocks saving and flags the Kiosk nav item.
+    // Hidden state hides the launcher header in the live preview and saves policies.kioskTitle = "".
+    fireEvent.click(within(modeGroup).getByRole('radio', { name: 'Hidden' }));
+    expect(kioskCard.queryByText('MDMesh Kiosk')).toBeNull();
+    const titleCell = kioskCard.getByText('Header title').closest<HTMLElement>('.v2-lk__cell')!;
+    expect(within(titleCell).getByText('Hidden')).toBeTruthy();
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].policies).toEqual({ kioskTitle: '' });
+    await settled();
+  });
+
+  it('validates Custom kiosk title, focuses the input on Save error, and saves trimmed custom title', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'POS', kioskMode: true, password: '482139', policies: {}, extensions: {} },
+    });
+
+    const kioskHeading = await screen.findByRole('heading', { name: 'Kiosk', level: 2 });
+    await settled();
+    const kioskCard = within(kioskHeading.closest('section')!);
+    const modeGroup = kioskCard.getByRole('radiogroup', { name: 'Kiosk header mode' });
+
+    // Switching to Custom reveals the text input and requires non-empty text.
+    fireEvent.click(within(modeGroup).getByRole('radio', { name: 'Custom' }));
+    const titleInput = kioskCard.getByLabelText('Kiosk title');
+    expect(kioskCard.getByText('Enter a custom kiosk title, or choose Default or Hidden.')).toBeTruthy();
+    expect(navEntry('Kiosk').textContent).toContain('Check title');
+
+    // Oversized title blocks saving and focuses the <input> (not the label <span>).
     fireEvent.change(titleInput, { target: { value: 'T'.repeat(81) } });
     expect(kioskCard.getByText('Kiosk title must be 80 characters or fewer.')).toBeTruthy();
-    expect(navEntry('Kiosk').textContent).toContain('Check title');
 
     const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
     await waitFor(() => expect(saveBtn.disabled).toBe(false));
     fireEvent.click(saveBtn);
     expect(puts).toHaveLength(0);
+    expect(document.activeElement).toBe(titleInput);
 
     // Valid title updates live preview immediately and saves trimmed under policies.kioskTitle.
     fireEvent.change(titleInput, { target: { value: '  Store #42 POS  ' } });
@@ -471,6 +551,42 @@ describe('Configuration editor: Organization, lock-screen text, and kiosk title'
     fireEvent.click(saveBtn);
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0].policies).toEqual({ kioskTitle: 'Store #42 POS' });
+    await settled();
+  });
+
+  it('keeps an invalid kiosk title outside the inert fold when kioskMode is turned off so saving is never dead-ended', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'POS', kioskMode: true, password: '482139', policies: {}, extensions: {} },
+    });
+
+    const kioskHeading = await screen.findByRole('heading', { name: 'Kiosk', level: 2 });
+    await settled();
+    const kioskSection = kioskHeading.closest('section')!;
+    const kioskCard = within(kioskSection);
+
+    // Enter an invalid custom title (> 80 chars).
+    fireEvent.click(within(kioskCard.getByRole('radiogroup', { name: 'Kiosk header mode' })).getByRole('radio', { name: 'Custom' }));
+    const titleInput = kioskCard.getByLabelText<HTMLInputElement>('Kiosk title');
+    fireEvent.change(titleInput, { target: { value: 'T'.repeat(81) } });
+    expect(kioskCard.getByText('Kiosk title must be 80 characters or fewer.')).toBeTruthy();
+
+    // Turn kioskMode OFF: the invalid title row stays pulled out of the inert fold, editable, with its error visible.
+    fireEvent.click(kioskCard.getByRole('switch', { name: 'Kiosk mode' }));
+    const keptInput = kioskCard.getByLabelText<HTMLInputElement>('Kiosk title');
+    expect(keptInput.disabled).toBe(false);
+    expect(keptInput.closest('[inert]')).toBeNull();
+    expect(kioskCard.getByText('Kiosk title must be 80 characters or fewer.')).toBeTruthy();
+
+    // Switching back to Default clears the error and unblocks saving cleanly (turning kioskMode off opens the confirm modal).
+    fireEvent.click(within(kioskCard.getByRole('radiogroup', { name: 'Kiosk header mode' })).getByRole('radio', { name: 'Default' }));
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+    const confirmDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: /save and apply/i }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].kioskMode).toBe(false);
+    expect(puts[0].policies).toEqual({});
     await settled();
   });
 });

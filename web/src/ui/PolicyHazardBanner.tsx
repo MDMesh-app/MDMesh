@@ -12,7 +12,7 @@ const hazardMessages = defineMessages({
   usb: {
     id: 'ui.policyHazard.usb',
     defaultMessage:
-      'Blocking USB data signaling disables wired file transfer, ADB, and USB peripherals until lifted from the console.',
+      'Blocking USB data signaling cuts off wired file transfer, ADB, and USB peripherals until lifted from the console (charging continues).',
   },
   lockout: {
     id: 'ui.policyHazard.lockout',

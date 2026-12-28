@@ -9,6 +9,7 @@ import {
   organizationFieldChanged,
   organizationPolicyChanged,
   readKioskTitle,
+  readKioskTitleMode,
   readNormalizedKioskTitle,
   readOrganizationPolicy,
   validateKioskTitle,
@@ -24,7 +25,7 @@ describe('organizationPolicy', () => {
     expect(validateOrganizationPolicy({})).toMatchObject({ valid: true, normalized: null });
     expect(
       validateOrganizationPolicy({
-        name: '   ',
+        name: ' \u3000 ',
         lockScreenInfo: ' \n ',
         shortSupportMessage: '',
         longSupportMessage: '   ',
@@ -83,40 +84,58 @@ describe('organizationPolicy', () => {
 });
 
 describe('kioskTitle', () => {
-  it('validates single-line text up to 80 chars and normalizes blank to null', () => {
+  it('validates all 3 states: default (null), hidden (""), and custom (1..80 chars)', () => {
     expect(validateKioskTitle(null)).toEqual({ valid: true, problem: null, normalized: null });
-    expect(validateKioskTitle('   ')).toEqual({ valid: true, problem: null, normalized: null });
-    expect(validateKioskTitle('  Store #42 POS  ')).toEqual({ valid: true, problem: null, normalized: 'Store #42 POS' });
-    expect(validateKioskTitle('a'.repeat(KIOSK_TITLE_MAX_LENGTH))).toEqual({
+    expect(validateKioskTitle(null, 'default')).toEqual({ valid: true, problem: null, normalized: null });
+    expect(validateKioskTitle('', 'hidden')).toEqual({ valid: true, problem: null, normalized: '' });
+    expect(validateKioskTitle('')).toEqual({ valid: true, problem: null, normalized: '' });
+    expect(validateKioskTitle(' \u3000 ')).toEqual({ valid: true, problem: null, normalized: '' });
+    expect(validateKioskTitle('   ', 'custom')).toEqual({ valid: false, problem: 'empty', normalized: null });
+    expect(validateKioskTitle('  Store #42 POS  ', 'custom')).toEqual({
+      valid: true,
+      problem: null,
+      normalized: 'Store #42 POS',
+    });
+    expect(validateKioskTitle('a'.repeat(KIOSK_TITLE_MAX_LENGTH), 'custom')).toEqual({
       valid: true,
       problem: null,
       normalized: 'a'.repeat(KIOSK_TITLE_MAX_LENGTH),
     });
-    expect(validateKioskTitle('a'.repeat(KIOSK_TITLE_MAX_LENGTH + 1))).toEqual({
+    expect(validateKioskTitle('a'.repeat(KIOSK_TITLE_MAX_LENGTH + 1), 'custom')).toEqual({
       valid: false,
       problem: 'tooLong',
       normalized: null,
     });
-    expect(validateKioskTitle('Line 1\nLine 2')).toEqual({
+    expect(validateKioskTitle('Line 1\nLine 2', 'custom')).toEqual({
       valid: false,
       problem: 'invalid',
       normalized: null,
     });
   });
 
-  it('reads, writes, and detects dirty state cleanly', () => {
+  it('reads, writes, and detects dirty state across default, custom, and hidden', () => {
     const empty = { policies: { tethering: false } };
-    expect(readKioskTitle(empty)).toBe('');
+    expect(readKioskTitle(empty)).toBeNull();
+    expect(readKioskTitleMode(empty)).toBe('default');
     expect(readNormalizedKioskTitle(empty)).toBeNull();
+
+    const hidden = writeKioskTitle(empty, '');
+    expect(readKioskTitle(hidden)).toBe('');
+    expect(readKioskTitleMode(hidden)).toBe('hidden');
+    expect(readNormalizedKioskTitle(hidden)).toBe('');
+    expect(kioskTitleChanged(empty, hidden)).toBe(true);
+    expect(kioskTitleChanged(hidden, { policies: { kioskTitle: '   ' } })).toBe(false);
 
     const set = writeKioskTitle(empty, 'Lobby Kiosk');
     expect(readKioskTitle(set)).toBe('Lobby Kiosk');
+    expect(readKioskTitleMode(set)).toBe('custom');
     expect(readNormalizedKioskTitle(set)).toBe('Lobby Kiosk');
     expect(kioskTitleChanged(empty, set)).toBe(true);
+    expect(kioskTitleChanged(hidden, set)).toBe(true);
     expect(kioskTitleChanged(set, { policies: { kioskTitle: '  Lobby Kiosk  ' } })).toBe(false);
-    expect(kioskTitleChanged(empty, { policies: { kioskTitle: '   ' } })).toBe(false);
 
-    const cleared = writeKioskTitle(set, '');
+    const cleared = writeKioskTitle(set, null);
     expect(cleared.policies).toEqual({ tethering: false });
+    expect(readKioskTitleMode(cleared)).toBe('default');
   });
 });

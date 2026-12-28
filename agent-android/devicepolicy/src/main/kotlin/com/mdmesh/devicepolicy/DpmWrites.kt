@@ -130,7 +130,10 @@ class DpmWrites(
         dpm.setGlobalSetting(admin, setting, value)
     }
 
-    /** Sets or clears ([name] = null) the organization name shown in Android management banners (API 24+). */
+    /**
+     * Sets or clears ([name] = null) the organization name shown in Android management banners
+     * (Device Owner API 26+).
+     */
     fun organizationName(name: String?) {
         write({ dpm.getOrganizationName(admin)?.toString() == name }) {
             dpm.setOrganizationName(admin, name)
@@ -157,6 +160,24 @@ class DpmWrites(
             dpm.setLongSupportMessage(admin, text)
         }
     }
+
+    /**
+     * Enables or disables USB data signaling (API 31+, requires USB HAL 1.3). Below API 31 this does nothing.
+     */
+    fun usbDataSignalingEnabled(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            write({ dpm.isUsbDataSignalingEnabled() == enabled }) {
+                dpm.setUsbDataSignalingEnabled(enabled)
+            }
+        }
+    }
+
+    /**
+     * Disable ([disabled] = true) or re-enable the keyguard (lock screen). Android exposes no getter for this flag, so
+     * every call writes directly and returns whether Android accepted it (returns false when a secure screen lock is
+     * configured and [disabled] is true).
+     */
+    fun keyguardDisabled(disabled: Boolean): Boolean = dpm.setKeyguardDisabled(admin, disabled)
 
     private inline fun write(isSet: () -> Boolean, set: () -> Unit) {
         if (Build.VERSION.SDK_INT in verifiedLevels && runCatching(isSet).getOrDefault(false)) return

@@ -21,6 +21,8 @@ export interface OrganizationPolicyConfig {
 
 export type OrganizationFieldKey = keyof OrganizationPolicyConfig;
 export type TextProblem = 'invalid' | 'tooLong' | null;
+export type KioskTitleMode = 'default' | 'custom' | 'hidden';
+export type KioskTitleProblem = 'invalid' | 'tooLong' | 'empty' | null;
 
 export interface OrganizationPolicyValidation {
   valid: boolean;
@@ -31,8 +33,13 @@ export interface OrganizationPolicyValidation {
 
 export interface KioskTitleValidation {
   valid: boolean;
-  problem: TextProblem;
-  /** Trimmed title ready to send to the server, or null when blank / unmanaged / invalid. */
+  problem: KioskTitleProblem;
+  /**
+   * Normalized value ready to send to the server:
+   * - `null`: omit key (agent default "MDMesh Kiosk", zero revision drift)
+   * - `""`: explicitly hide the kiosk launcher header
+   * - non-empty string: trimmed custom header title (1..80 chars)
+   */
   normalized: string | null;
 }
 
@@ -47,6 +54,19 @@ function isIsoControl(codePoint: number): boolean {
   return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f);
 }
 
+function hasInvalidChars(text: string, multiline: boolean): boolean {
+  for (let i = 0; i < text.length; ) {
+    const cp = text.codePointAt(i)!;
+    if (multiline) {
+      if (cp !== 0x0a && isIsoControl(cp)) return true;
+    } else if (isIsoControl(cp) || cp === 0x2028 || cp === 0x2029) {
+      return true;
+    }
+    i += cp > 0xffff ? 2 : 1;
+  }
+  return false;
+}
+
 function validateText(
   raw: unknown,
   maxLength: number,
@@ -55,15 +75,7 @@ function validateText(
   if (raw === undefined || raw === null) return { problem: null, value: undefined };
   if (typeof raw !== 'string') return { problem: 'invalid', value: undefined };
   const text = multiline ? raw.replace(/\r\n/g, '\n') : raw;
-  for (let i = 0; i < text.length; ) {
-    const cp = text.codePointAt(i)!;
-    if (multiline) {
-      if (cp !== 0x0a && isIsoControl(cp)) return { problem: 'invalid', value: undefined };
-    } else if (isIsoControl(cp) || cp === 0x2028 || cp === 0x2029) {
-      return { problem: 'invalid', value: undefined };
-    }
-    i += cp > 0xffff ? 2 : 1;
-  }
+  if (hasInvalidChars(text, multiline)) return { problem: 'invalid', value: undefined };
   const trimmed = text.trim();
   if (trimmed === '') return { problem: null, value: undefined };
   if (trimmed.length > maxLength) return { problem: 'tooLong', value: undefined };
@@ -173,33 +185,70 @@ export function organizationFieldChanged(
   return bVal !== aVal;
 }
 
-/** Validates and canonicalizes `policies.kioskTitle`. Blank or null normalizes to `null`. */
-export function validateKioskTitle(value: string | null | undefined): KioskTitleValidation {
-  const res = validateText(value, KIOSK_TITLE_MAX_LENGTH, false);
-  if (res.problem != null) return { valid: false, problem: res.problem, normalized: null };
-  return { valid: true, problem: null, normalized: res.value ?? null };
+/**
+ * Validates and canonicalizes `policies.kioskTitle` across all 3 states:
+ * - `default` / `null` -> `null` (omitted, agent default "MDMesh Kiosk")
+ * - `hidden` / `""` -> `""` (explicitly hide header)
+ * - `custom` / non-empty -> trimmed string (1..80 chars; empty in explicit `custom` mode fails with `'empty'`)
+ */
+export function validateKioskTitle(
+  value: string | null | undefined,
+  mode?: KioskTitleMode,
+): KioskTitleValidation {
+  if (mode === 'default') return { valid: true, problem: null, normalized: null };
+  if (mode === 'hidden') return { valid: true, problem: null, normalized: '' };
+  if (value === undefined || value === null) {
+    return mode === 'custom'
+      ? { valid: false, problem: 'empty', normalized: null }
+      : { valid: true, problem: null, normalized: null };
+  }
+  if (typeof value !== 'string' || hasInvalidChars(value, false)) {
+    return { valid: false, problem: 'invalid', normalized: null };
+  }
+  const trimmed = value.trim();
+  if (trimmed === '') {
+    return mode === 'custom'
+      ? { valid: false, problem: 'empty', normalized: null }
+      : { valid: true, problem: null, normalized: '' };
+  }
+  if (trimmed.length > KIOSK_TITLE_MAX_LENGTH) {
+    return { valid: false, problem: 'tooLong', normalized: null };
+  }
+  return { valid: true, problem: null, normalized: trimmed };
 }
 
-/** Reads the raw `policies.kioskTitle` string for controlled input editing ('' when absent). */
-export function readKioskTitle(config: Pick<Configuration, 'policies'>): string {
+/** Reads the raw `policies.kioskTitle` string, or `null` when absent/unmanaged (preserving `""` for hidden). */
+export function readKioskTitle(config: Pick<Configuration, 'policies'>): string | null {
   const raw = config.policies?.[KIOSK_TITLE_POLICY_KEY];
-  return typeof raw === 'string' ? raw : '';
+  return typeof raw === 'string' ? raw : null;
 }
 
-/** Reads the trimmed `policies.kioskTitle`, or null when absent/blank. */
+/** Resolves the 3-state mode of `policies.kioskTitle`: `'default'`, `'hidden'`, or `'custom'`. */
+export function readKioskTitleMode(config: Pick<Configuration, 'policies'>): KioskTitleMode {
+  const raw = readKioskTitle(config);
+  if (raw === null) return 'default';
+  return raw.trim() === '' ? 'hidden' : 'custom';
+}
+
+/**
+ * Reads the normalized 3-state `policies.kioskTitle`:
+ * - `null`: absent / agent default
+ * - `""`: explicitly hidden header
+ * - non-empty string: trimmed custom header title
+ */
 export function readNormalizedKioskTitle(config: Pick<Configuration, 'policies'>): string | null {
   const raw = readKioskTitle(config);
-  const trimmed = raw.trim();
-  return trimmed === '' ? null : trimmed;
+  if (raw === null) return null;
+  return raw.trim();
 }
 
-/** Writes or removes `policies.kioskTitle` on a cloned configuration. */
+/** Writes or removes `policies.kioskTitle` on a cloned configuration (`null` omits; `""` sets explicitly hidden). */
 export function writeKioskTitle<T extends Pick<Configuration, 'policies'>>(
   config: T,
   next: string | null,
 ): T {
   const policies: Record<string, unknown> = { ...(config.policies ?? {}) };
-  if (next == null || next === '') {
+  if (next === null) {
     delete policies[KIOSK_TITLE_POLICY_KEY];
   } else {
     policies[KIOSK_TITLE_POLICY_KEY] = next;

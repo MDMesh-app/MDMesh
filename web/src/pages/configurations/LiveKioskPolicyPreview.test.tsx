@@ -141,7 +141,7 @@ describe('LiveKioskPolicyPreview kiosk title states', () => {
     expect(screen.getAllByText('Store #42 POS').length).toBeGreaterThanOrEqual(2);
   });
 
-  it('falls back to the default MDMesh Kiosk header when policies.kioskTitle is empty or unmanaged', () => {
+  it('falls back to the default MDMesh Kiosk header when policies.kioskTitle is absent and hides header when empty string', () => {
     const { container, rerender } = render(
       <LiveKioskPolicyPreview
         draft={{ ...DRAFT, kioskMode: true, policies: {} }}
@@ -152,17 +152,20 @@ describe('LiveKioskPolicyPreview kiosk title states', () => {
 
     expect(container.querySelector<HTMLElement>('.v2-lk__header')?.textContent).toBe('MDMesh Kiosk');
     expect(screen.getByText('Default (MDMesh Kiosk)')).toBeTruthy();
+    const defaultAppsTop = pxNum(container.querySelector<HTMLElement>('.v2-lk__apps')!.style.top);
 
     rerender(
       <LiveKioskPolicyPreview
-        draft={{ ...DRAFT, kioskMode: true, policies: { kioskTitle: '   ' } }}
+        draft={{ ...DRAFT, kioskMode: true, policies: { kioskTitle: '' } }}
         colours={COLOURS}
         appNames={APPS}
       />,
     );
 
-    expect(container.querySelector<HTMLElement>('.v2-lk__header')?.textContent).toBe('MDMesh Kiosk');
-    expect(screen.getByText('Default (MDMesh Kiosk)')).toBeTruthy();
+    expect(container.querySelector('.v2-lk__header')).toBeNull();
+    expect(screen.getAllByText('Hidden').length).toBeGreaterThanOrEqual(1);
+    const hiddenAppsTop = pxNum(container.querySelector<HTMLElement>('.v2-lk__apps')!.style.top);
+    expect(hiddenAppsTop).toBeLessThan(defaultAppsTop);
   });
 
   it('renders the kiosk-off state without a launcher header or custom title when kioskMode is false', () => {

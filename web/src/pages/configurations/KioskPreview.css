@@ -220,9 +220,13 @@
 }
 
 .v2 .v2-kbg__header {
-  /* sans-serif-medium, as the agent's header (KioskRenderer: TITLE_SP, medium). */
+  /* sans-serif-medium, as the agent's header (KioskRenderer: TITLE_SP, medium, maxLines=1, ellipsize=END).
+     Clip only horizontally so WCAG 1.4.12 text-spacing (line-height: 1.5) never clips the single line vertically. */
   font-weight: var(--weight-medium);
   white-space: nowrap;
+  overflow-x: clip;
+  overflow-y: visible;
+  text-overflow: ellipsis;
 }
 
 .v2 .v2-kbg__icon {

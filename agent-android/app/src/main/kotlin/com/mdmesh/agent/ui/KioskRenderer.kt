@@ -2,6 +2,7 @@ package com.mdmesh.agent.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -136,10 +137,11 @@ class KioskRenderer(private val activity: ComponentActivity, private val actions
         // Cells are at least the icon plus 24dp wide (wider with large fonts); the grid works out its columns from its
         // own width.
         val slot = GridColumns.slotDp(s.iconSize.dp, activity.resources.configuration.fontScale)
+        val hideHeader = s.title == ""
         val cells = AppGridLayout(activity).apply {
             slotPx = v.dp(slot)
             val side = v.gutter - v.dp(SPACE_8) // cells carry 8dp of their own, so icons sit in from the gutter
-            setPadding(side, v.dp(SPACE_8), side, 0)
+            setPadding(side, if (hideHeader) 0 else v.dp(SPACE_8), side, 0)
         }
         val empty = v.emptyNotice(activity.getString(R.string.kiosk_empty)).apply { visibility = View.GONE }
         // Room under the last row, so the floating Exit kiosk button never covers an app.
@@ -148,10 +150,15 @@ class KioskRenderer(private val activity: ComponentActivity, private val actions
             grid = cells
             iconPx = v.dp(s.iconSize.dp)
             setPadding(0, v.dp(SPACE_24), 0, v.dp(bottom))
-            val headerText = s.title?.takeIf { it.isNotBlank() } ?: activity.getString(R.string.kiosk_header)
-            val header = v.text(headerText, TITLE_SP, v.palette.text, true)
-            ViewCompat.setAccessibilityHeading(header, true)
-            addView(v.inGutter(header, 0))
+            if (!hideHeader) {
+                val headerText = s.title?.takeIf { it.isNotBlank() } ?: activity.getString(R.string.kiosk_header)
+                val header = v.text(headerText, TITLE_SP, v.palette.text, true).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+                ViewCompat.setAccessibilityHeading(header, true)
+                addView(v.inGutter(header, 0))
+            }
             s.missingApp?.let { pkg ->
                 // The agent itself is installed, but never opened in its kiosk (its status screen closes there).
                 val text = if (pkg == activity.packageName) {

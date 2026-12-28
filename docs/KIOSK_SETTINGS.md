@@ -57,8 +57,9 @@ Try an emergency call on your own devices before relying on it.
 
 ## Launcher look
 
-**Kiosk title** (agent 0.7.0 or later) replaces the default “MDMesh Kiosk” header at the top of the launcher grid (up to
-80 characters, single line). Leave it blank to use the default title.
+**Kiosk title** (agent 0.7.0 or later) controls the header at the top of the launcher grid: **Default** shows
+“MDMesh Kiosk”, **Custom** replaces it with your own single-line title (up to 80 characters, ellipsized if longer than
+one line), and **Hidden** removes the header bar completely so the app grid starts at the top of the screen.
 
 **Background color**, **Text color** and **Icon size** (Small, Medium, Large) style the launcher grid. The background
 is always solid. If the text color has less than 4.5:1 contrast with the background, devices on agent 0.5.0 or later

@@ -12,6 +12,8 @@ import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.kiosk.OverlayReads
 import com.mdmesh.policy.PermissionGrantLock
+import com.mdmesh.proto.ConfigApplyPayload
+import com.mdmesh.proto.KioskApplyPayload
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -41,8 +43,12 @@ abstract class GuardTestBase {
         rules: Set<String> = emptySet(),
         wiping: Boolean = false,
         managed: ConfigStateStore = InMemoryConfigStateStore(),
+        installUnknownSources: Boolean? = null,
+        onUnknownSourcesReleased: () -> Unit = {},
     ) = KioskGuard(
         d, records, AGENT, { factoryReset }, { rules }, { wiping }, managed = managed, overlays = OverlayReads.None,
+        installUnknownSourcesSetting = { installUnknownSources },
+        onUnknownSourcesReleased = onUnknownSourcesReleased,
     ) { false }
 
     protected companion object {
@@ -356,15 +362,66 @@ class KioskGuardTest : GuardTestBase() {
         assertFalse(unknownSources in d.restrictions)
     }
 
-    @Test fun `a lost record is settled even when only the unknown-sources restriction is left`() {
+    @Test fun `outside kiosk without a record, unknown-sources alone is left untouched for policy`() {
         val d = device()
         val records = LoggedRecords(d)
         guard(d, records).arm(setOf("com.kiosk"))
         records.record = null
-        d.restrictions -= appsControl // a cut-off disarm got this far
+        d.restrictions -= appsControl // a cut-off disarm got this far; only unknownSources remains
         d.restrictions -= windows
         assertEquals(KioskResult.Ok, guard(d, records).settleOutsideKiosk())
+        assertTrue("policy may own unknownSources outside kiosk", unknownSources in d.restrictions)
+    }
+
+    @Test fun `unknown sources after kiosk follows the configuration, else what it was before`() {
+        for ((setting, before, after) in listOf(
+            Triple(false, false, true),
+            Triple(true, true, false),
+            Triple(true, false, false),
+            Triple(null, true, true),
+            Triple(null, false, false),
+        )) {
+            val d = device()
+            if (before) d.restrictions += unknownSources
+            var releasedCalls = 0
+            val g = guard(d, installUnknownSources = setting, onUnknownSourcesReleased = { releasedCalls++ })
+            g.arm(setOf("com.kiosk"))
+            assertTrue("armed holds unknown sources blocked", unknownSources in d.restrictions)
+            assertEquals(KioskResult.Ok, g.disarm())
+            assertEquals("setting=$setting before=$before", after, unknownSources in d.restrictions)
+            assertEquals(
+                "onUnknownSourcesReleased fires only when releasing deferred Allow",
+                if (setting == true) 1 else 0,
+                releasedCalls,
+            )
+        }
+    }
+
+    @Test fun `an unknown sources setting remembered in kiosk is what the device gets at exit`() {
+        for (blocked in listOf(true, false)) {
+            val d = device()
+            d.apps["com.next"] = listOf(camera)
+            val g = guard(d) // unmanaged
+            g.arm(setOf("com.kiosk"))
+            assertTrue(g.unknownSourcesHold.remember(blocked))
+            g.arm(setOf("com.next")) // a later guard save preserves the remembered value
+            g.disarm()
+            assertEquals("blocked=$blocked", blocked, unknownSources in d.restrictions)
+        }
+    }
+
+    @Test fun `disarm invokes onUnknownSourcesReleased only once even if a later step fails and retries`() {
+        val d = device()
+        var releasedCalls = 0
+        val g = guard(d, installUnknownSources = true, onUnknownSourcesReleased = { releasedCalls++ })
+        g.arm(setOf("com.kiosk"))
+        d.stuckBlocked += "com.kiosk" // fails disarm after releasing unknown sources
+        assertTrue(g.disarm() is KioskResult.Failed)
         assertFalse(unknownSources in d.restrictions)
+        assertEquals(1, releasedCalls)
+        d.stuckBlocked.clear()
+        assertEquals(KioskResult.Ok, g.disarm())
+        assertEquals("not fired again after record was already marked releasing", 1, releasedCalls)
     }
 
     @Test fun `outside kiosk with no record and none of its restrictions, nothing is touched`() {
@@ -545,6 +602,42 @@ class KioskGuardTest : GuardTestBase() {
         records.writable = true
         g.disarm()
         assertFalse(reset in d.restrictions)
+    }
+
+    @Test fun `disarm skips onUnknownSourcesReleased when config asserts kiosk and fires it when not`() {
+        val kioskConfig = ConfigApplyPayload(
+            revision = "r1",
+            policies = mapOf("installUnknownSources" to true),
+            kiosk = KioskApplyPayload(mode = "single", pinPackage = "com.kiosk", allowedPackages = listOf("com.kiosk")),
+        )
+        val managedWithKiosk = InMemoryConfigStateStore().apply { save(kioskConfig) }
+        var releasedCallbacks = 0
+        val d1 = device()
+        val g1 = guard(
+            d1,
+            managed = managedWithKiosk,
+            installUnknownSources = true,
+            onUnknownSourcesReleased = { releasedCallbacks++ },
+        )
+        g1.arm(setOf("com.kiosk"))
+        assertEquals(KioskResult.Ok, g1.disarm())
+        assertFalse(unknownSources in d1.restrictions)
+        assertEquals("configured kiosk must not mark stale on PIN/kiosk.exit", 0, releasedCallbacks)
+
+        val managedNoKiosk = InMemoryConfigStateStore().apply {
+            save(ConfigApplyPayload(revision = "r2", policies = mapOf("installUnknownSources" to true), kiosk = null))
+        }
+        val d2 = device()
+        val g2 = guard(
+            d2,
+            managed = managedNoKiosk,
+            installUnknownSources = true,
+            onUnknownSourcesReleased = { releasedCallbacks++ },
+        )
+        g2.arm(setOf("com.kiosk"))
+        assertEquals(KioskResult.Ok, g2.disarm())
+        assertFalse(unknownSources in d2.restrictions)
+        assertEquals("non-kiosk config fires callback to refresh deferred outcome", 1, releasedCallbacks)
     }
 
     @Test fun `not the Device Owner, nothing is done`() {

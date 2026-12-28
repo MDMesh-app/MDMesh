@@ -82,6 +82,22 @@ class OrganizationControlTest {
     }
 
     @Test
+    fun `returns Unsupported for organization name on API 24-25 while allowing other fields`() {
+        val platform = FakeOrganizationPlatform(sdkInt = 25, deviceOwner = true)
+        val control = DpmOrganizationControl(platform)
+
+        assertTrue(control.isSupported())
+        assertEquals(PolicyOutcome.Unsupported, control.apply(OrganizationField.NAME, "Acme"))
+        assertEquals(PolicyOutcome.Unsupported, control.release(OrganizationField.NAME))
+        assertTrue(platform.writes.none { it.first == OrganizationField.NAME })
+
+        assertEquals(PolicyOutcome.Applied, control.apply(OrganizationField.LOCK_SCREEN_INFO, "Call IT"))
+        assertEquals(PolicyOutcome.Applied, control.apply(OrganizationField.SHORT_SUPPORT_MESSAGE, "Blocked"))
+        assertEquals(PolicyOutcome.Applied, control.apply(OrganizationField.LONG_SUPPORT_MESSAGE, "Help desk"))
+        assertEquals(PolicyOutcome.Applied, control.release(OrganizationField.LOCK_SCREEN_INFO))
+    }
+
+    @Test
     fun `returns Unsupported when not Device Owner`() {
         val platform = FakeOrganizationPlatform(deviceOwner = false)
         val control = DpmOrganizationControl(platform)

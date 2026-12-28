@@ -73,6 +73,7 @@ import {
   PolicyHazardBanner,
   SectionLayout,
   SectionNav,
+  Segmented,
   Select,
   Skeleton,
   SkeletonFacts,
@@ -102,6 +103,7 @@ import {
   organizationFieldChanged,
   organizationPolicyChanged,
   readKioskTitle,
+  readKioskTitleMode,
   readNormalizedKioskTitle,
   readOrganizationPolicy,
   validateKioskTitle,
@@ -109,6 +111,7 @@ import {
   writeKioskTitle,
   writeOrganizationField,
   writeOrganizationPolicy,
+  type KioskTitleMode,
   type OrganizationFieldKey,
   type TextProblem,
 } from '../data/organizationPolicy';
@@ -190,7 +193,8 @@ const organizationMessages = defineMessages({
   eyebrow: { id: 'configEditor.organization.eyebrow', defaultMessage: 'Organization and lock-screen text' },
   subtitle: {
     id: 'configEditor.organization.subtitle',
-    defaultMessage: 'Shown on Device Owner devices (Android 7+). Clear a field to stop managing it on devices.',
+    defaultMessage:
+      'Shown on Device Owner devices (Android 7+; organization name requires Android 8.0+). Clear a field to stop managing it on devices.',
   },
   nameLabel: { id: 'configEditor.organization.name.label', defaultMessage: 'Organization name' },
   nameHelp: {
@@ -260,11 +264,20 @@ const organizationMessages = defineMessages({
 });
 const kioskTitleMessages = defineMessages({
   label: { id: 'configEditor.kiosk.title.label', defaultMessage: 'Kiosk title' },
+  modeLabel: { id: 'configEditor.kiosk.title.modeLabel', defaultMessage: 'Kiosk header mode' },
+  modeDefault: { id: 'configEditor.kiosk.title.mode.default', defaultMessage: 'Default' },
+  modeCustom: { id: 'configEditor.kiosk.title.mode.custom', defaultMessage: 'Custom' },
+  modeHidden: { id: 'configEditor.kiosk.title.mode.hidden', defaultMessage: 'Hidden' },
   help: {
     id: 'configEditor.kiosk.title.help',
-    defaultMessage: 'Header shown at the top of the kiosk launcher grid (up to 80 characters). Leave blank for “MDMesh Kiosk”.',
+    defaultMessage:
+      'Header shown at the top of the kiosk launcher grid. Default shows “MDMesh Kiosk”; Hidden removes the header bar.',
   },
-  placeholder: { id: 'configEditor.kiosk.title.placeholder', defaultMessage: 'MDMesh Kiosk' },
+  placeholder: { id: 'configEditor.kiosk.title.placeholder', defaultMessage: 'Enter custom title (up to 80 characters)' },
+  empty: {
+    id: 'configEditor.kiosk.title.empty',
+    defaultMessage: 'Enter a custom kiosk title, or choose Default or Hidden.',
+  },
   invalid: {
     id: 'configEditor.kiosk.title.invalid',
     defaultMessage: 'Kiosk title must be single-line text without control characters.',
@@ -516,7 +529,19 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = 
     'requestUpdates',
     'connectivityMode',
   ],
-  security: ['camera', 'modifyAccounts', 'usbStorage', 'usbDebugging', 'disableScreenshots', 'disableFactoryReset', 'disableSafeBoot'],
+  security: [
+    'camera',
+    'modifyAccounts',
+    'installUnknownSources',
+    'uninstallApps',
+    'usbStorage',
+    'usbDataSignaling',
+    'usbDebugging',
+    'keyguard',
+    'disableScreenshots',
+    'disableFactoryReset',
+    'disableSafeBoot',
+  ],
   enrollment: ['wifiSSID', 'wifiPassword', 'wifiSecurityType', 'qrParameters'],
 };
 for (const [sec, items] of Object.entries(LAYOUT) as Array<[keyof typeof LAYOUT, Item[]]>) {
@@ -650,6 +675,11 @@ function Editor({
   // Discards so far: the apps table files its rows again by their restored state.
   const [discards, setDiscards] = useState(0);
   const nameRef = useRef<HTMLInputElement>(null);
+  const kioskTitleInputRef = useRef<HTMLInputElement>(null);
+  const [kioskTitleMode, setKioskTitleMode] = useState<KioskTitleMode>(() => readKioskTitleMode(initial));
+  const [customKioskTitle, setCustomKioskTitle] = useState<string>(() =>
+    readKioskTitleMode(initial) === 'custom' ? (readKioskTitle(initial) ?? '') : '',
+  );
   const [backgroundUploading, setBackgroundUploading] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const mayDeleteFiles = usePermission(CORE_ACTION_ACCESS.uploadFile);
@@ -689,7 +719,11 @@ function Editor({
     return def ? writeConfigField(d, def, value) : { ...d, [key]: value };
   }), []);
 
-  const changed = useMemo(() => changedKeys(baseline, draft), [baseline, draft]);
+  const changed = useMemo(() => {
+    const keys = changedKeys(baseline, draft);
+    if (kioskTitleMode !== readKioskTitleMode(baseline)) keys.add('kioskTitle');
+    return keys;
+  }, [baseline, draft, kioskTitleMode]);
 
   const kioskOn = draft.kioskMode === true;
   const allowed: ConfigApp[] = draft.applications ?? [];
@@ -709,7 +743,7 @@ function Editor({
   // Kiosk mode off folds the kiosk rows into one line; Show them opens them, disabled, until kiosk mode is turned on.
   const [kioskShown, setKioskShown] = useState(false);
   if (kioskOn && kioskShown) setKioskShown(false);
-  // A PIN that stops the save stays out of the fold, editable, until kiosk mode is on: fixing it doesn't fold it away.
+  // A PIN or kiosk title that stops the save stays out of the fold, editable, until kiosk mode is on.
   const [pinKept, setPinKept] = useState(false);
   const pinOut = !kioskOn && (pinKept || pinProblem != null);
   if (pinOut !== pinKept) setPinKept(pinOut);
@@ -742,9 +776,14 @@ function Editor({
     [organizationDraft],
   );
   const organizationInvalid = !readOnly && !organizationValidation.valid;
-  const kioskTitleDraft = readKioskTitle(draft);
-  const kioskTitleValidation = useMemo(() => validateKioskTitle(kioskTitleDraft), [kioskTitleDraft]);
+  const kioskTitleValidation = useMemo(
+    () => validateKioskTitle(kioskTitleMode === 'custom' ? customKioskTitle : readKioskTitle(draft), kioskTitleMode),
+    [kioskTitleMode, customKioskTitle, draft],
+  );
   const kioskTitleInvalid = !readOnly && !kioskTitleValidation.valid;
+  const [titleKept, setTitleKept] = useState(false);
+  const titleOut = !kioskOn && (titleKept || kioskTitleInvalid);
+  if (titleOut !== titleKept) setTitleKept(titleOut);
   const kioskChanged = changedIn('kiosk');
   const appsChanged = changedIn('apps');
   const hwChanged = changedIn('headwind');
@@ -872,11 +911,16 @@ function Editor({
     }
     if (!kioskTitleValidation.valid) {
       const msg =
-        kioskTitleValidation.problem === 'tooLong'
-          ? intl.formatMessage(kioskTitleMessages.tooLong)
-          : intl.formatMessage(kioskTitleMessages.invalid);
+        kioskTitleValidation.problem === 'empty'
+          ? intl.formatMessage(kioskTitleMessages.empty)
+          : kioskTitleValidation.problem === 'tooLong'
+            ? intl.formatMessage(kioskTitleMessages.tooLong)
+            : intl.formatMessage(kioskTitleMessages.invalid);
       saving.fail(intl.formatMessage(kioskTitleMessages.toastTitle), msg);
-      scrollToProblem(document.getElementById(`${ids}-kioskTitle`) ?? document.getElementById('kiosk'));
+      scrollToProblem(
+        document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-kioskTitle"]`) ??
+          document.getElementById('kiosk'),
+      );
       return;
     }
     if (!systemUpdateValidation.valid) {
@@ -925,7 +969,7 @@ function Editor({
       if (organizationDraft != null || changed.has('organization')) {
         toSave = writeOrganizationPolicy(toSave, organizationValidation.normalized);
       }
-      if (kioskTitleDraft !== '' || changed.has('kioskTitle')) {
+      if (readKioskTitle(draft) !== null || changed.has('kioskTitle')) {
         toSave = writeKioskTitle(toSave, kioskTitleValidation.normalized);
       }
       await saveConfiguration({ ...toSave, name, qrParameters, extensions: baseline.extensions }, host.changed);
@@ -953,7 +997,11 @@ function Editor({
 
   function discard() {
     // Back to the loaded values; the leave guard then drops its extra history entry by itself.
+    const baseMode = readKioskTitleMode(baseline);
     setDraft(baseline);
+    setKioskTitleMode(baseMode);
+    setCustomKioskTitle(baseMode === 'custom' ? (readKioskTitle(baseline) ?? '') : '');
+    setTitleKept(false);
     setDiscards((n) => n + 1);
     setNameError(null);
     host.reset();
@@ -975,10 +1023,25 @@ function Editor({
         : null;
 
   const kioskTitleError = kioskTitleInvalid
-    ? kioskTitleValidation.problem === 'tooLong'
-      ? intl.formatMessage(kioskTitleMessages.tooLong)
-      : intl.formatMessage(kioskTitleMessages.invalid)
+    ? kioskTitleValidation.problem === 'empty'
+      ? intl.formatMessage(kioskTitleMessages.empty)
+      : kioskTitleValidation.problem === 'tooLong'
+        ? intl.formatMessage(kioskTitleMessages.tooLong)
+        : intl.formatMessage(kioskTitleMessages.invalid)
     : null;
+
+  const kioskTitleOff = !kioskOn && !titleOut;
+  const selectKioskTitleMode = (mode: KioskTitleMode) => {
+    setKioskTitleMode(mode);
+    if (mode === 'default') {
+      setDraft((d) => writeKioskTitle(d, null));
+    } else if (mode === 'hidden') {
+      setDraft((d) => writeKioskTitle(d, ''));
+    } else {
+      setDraft((d) => writeKioskTitle(d, customKioskTitle.trim() === '' ? null : customKioskTitle));
+      queueMicrotask(() => kioskTitleInputRef.current?.focus());
+    }
+  };
 
   const kioskTitleRow = (
     <FieldRow
@@ -992,10 +1055,10 @@ function Editor({
           {changed.has('kioskTitle') && !readOnly ? <ChangedChip /> : null}
         </>
       }
-      disabled={!kioskOn}
+      disabled={kioskTitleOff}
       className="v2-cfged-row--under"
       below={
-        kioskTitleError && kioskOn ? (
+        kioskTitleError && !kioskTitleOff ? (
           <Callout tone="alert" icon={<IconWarning size={16} />}>
             {kioskTitleError}
           </Callout>
@@ -1003,16 +1066,37 @@ function Editor({
       }
     >
       {({ labelId, helpId }) => (
-        <Input
-          className="v2-cfged-ctl v2-cfged-ctl--wide"
-          aria-labelledby={labelId}
-          aria-describedby={helpId}
-          placeholder={intl.formatMessage(kioskTitleMessages.placeholder)}
-          value={kioskTitleDraft}
-          disabled={readOnly}
-          tone={kioskTitleError && kioskOn ? 'invalid' : undefined}
-          onChange={(e) => setDraft((d) => writeKioskTitle(d, e.target.value))}
-        />
+        <div className="v2-cfged-ktitle">
+          <Segmented<KioskTitleMode>
+            aria-label={intl.formatMessage(kioskTitleMessages.modeLabel)}
+            aria-describedby={helpId}
+            value={kioskTitleMode}
+            disabled={readOnly || kioskTitleOff}
+            onChange={selectKioskTitleMode}
+            options={[
+              { value: 'default', label: intl.formatMessage(kioskTitleMessages.modeDefault) },
+              { value: 'custom', label: intl.formatMessage(kioskTitleMessages.modeCustom) },
+              { value: 'hidden', label: intl.formatMessage(kioskTitleMessages.modeHidden) },
+            ]}
+          />
+          {kioskTitleMode === 'custom' ? (
+            <Input
+              ref={kioskTitleInputRef}
+              className="v2-cfged-ctl v2-cfged-ctl--wide"
+              aria-labelledby={labelId}
+              aria-describedby={helpId}
+              placeholder={intl.formatMessage(kioskTitleMessages.placeholder)}
+              value={customKioskTitle}
+              disabled={readOnly || kioskTitleOff}
+              tone={kioskTitleError && !kioskTitleOff ? 'invalid' : undefined}
+              onChange={(e) => {
+                const next = e.target.value;
+                setCustomKioskTitle(next);
+                setDraft((d) => writeKioskTitle(d, next.trim() === '' ? null : next));
+              }}
+            />
+          ) : null}
+        </div>
       )}
     </FieldRow>
   );
@@ -1048,7 +1132,7 @@ function Editor({
     // The PIN callout asks for a new PIN, which a disabled row (kiosk off) cannot take; the nav still flags it.
     const fieldValue = readConfigField(draft, def);
     const showPinWarn = key === 'password' && pinWarn != null && (readOnly || !off);
-    const showHazard = def.hazard != null && !off && (def.hazard !== 'adb' || fieldValue === false);
+    const showHazard = def.hazard != null && !off && ((def.hazard !== 'adb' && def.hazard !== 'usb') || fieldValue === false);
     const showUsbDebuggingKioskWarn = key === 'usbDebugging' && !off && kioskOn && fieldValue === true;
     const below = showPinWarn ? (
       <Callout tone={pinProblem ? 'alert' : 'warn'} icon={<IconWarning size={16} />}>
@@ -1273,13 +1357,16 @@ function Editor({
     });
 
   // Kiosk mode off: the kiosk rows fold into one line. Both wrappers move at once, the line closing as the rows open.
-  const kioskRows = LAYOUT.kiosk.filter((it) => it !== 'kioskMode' && !(pinOut && it === 'password'));
+  const kioskRows = LAYOUT.kiosk.filter(
+    (it) => it !== 'kioskMode' && !(pinOut && it === 'password') && !(titleOut && it === 'kioskTitle'),
+  );
   const kioskOpen = kioskOn || kioskShown;
   const kioskSwitch = () => document.querySelector<HTMLElement>(`[aria-labelledby="${ids}-kioskMode"]`);
   const kioskBody = (
     <>
       {row('kioskMode')}
       {pinOut ? row('password') : null}
+      {titleOut ? row('kioskTitle') : null}
       <div className={`v2-cfged-grow v2-cfged-fold${kioskOn ? '' : ' is-open'}`} inert={kioskOn}>
         <div className="v2-cfged-grow__in">
           <div className="v2-cfged-fold__line">
@@ -1498,22 +1585,40 @@ function Editor({
         </div>
 
         <div className="v2-cfged-org">
-          <Field
-            label={
-              <span className="v2-cfged-labelline">
-                {intl.formatMessage(organizationMessages.nameLabel)}
-                {organizationFieldChanged(baseline, draft, 'name') && !readOnly ? <ChangedChip /> : null}
-              </span>
-            }
-            help={intl.formatMessage(organizationMessages.nameHelp)}
-            error={orgFieldError('name', organizationValidation.fields.name)}
-          >
-            <Input
-              value={organizationDraft?.name ?? ''}
-              disabled={readOnly}
-              onChange={(e) => setDraft((d) => writeOrganizationField(d, 'name', e.target.value))}
-            />
-          </Field>
+          {(() => {
+            const nameErrorMsg = orgFieldError('name', organizationValidation.fields.name);
+            const nameId = `${ids}-org-name`;
+            const nameHelpId = `${nameId}-help`;
+            const nameErrId = nameErrorMsg ? `${nameId}-err` : undefined;
+            return (
+              <div className="v2-field">
+                <div className="v2-cfged-labelline">
+                  <label className="v2-field__label" htmlFor={nameId}>
+                    {intl.formatMessage(organizationMessages.nameLabel)}
+                  </label>
+                  <MinApiTag api={26} />
+                  {organizationFieldChanged(baseline, draft, 'name') && !readOnly ? <ChangedChip /> : null}
+                </div>
+                <Input
+                  id={nameId}
+                  aria-describedby={[nameHelpId, nameErrId].filter(Boolean).join(' ')}
+                  aria-invalid={nameErrorMsg ? true : undefined}
+                  tone={nameErrorMsg ? 'invalid' : undefined}
+                  value={organizationDraft?.name ?? ''}
+                  disabled={readOnly}
+                  onChange={(e) => setDraft((d) => writeOrganizationField(d, 'name', e.target.value))}
+                />
+                <span id={nameHelpId} className="v2-field__help">
+                  {intl.formatMessage(organizationMessages.nameHelp)}
+                </span>
+                {nameErrorMsg ? (
+                  <span id={nameErrId} className="v2-field__error">
+                    {nameErrorMsg}
+                  </span>
+                ) : null}
+              </div>
+            );
+          })()}
           <Field
             label={
               <span className="v2-cfged-labelline">

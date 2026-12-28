@@ -25,6 +25,8 @@ fun calls(dpm: DevicePolicyManager, maybe: DevicePolicyManager?, handle: Handle,
     dpm.setDeviceOwnerLockScreenInfo(admin, "info") // found
     dpm.setShortSupportMessage(admin, "short") // found
     dpm.setLongSupportMessage(admin, "long") // found
+    dpm.setUsbDataSignalingEnabled(false) // found
+    dpm.setKeyguardDisabled(admin, true) // found
     val camera: (ComponentName, Boolean) -> Unit = dpm::setCameraDisabled // found
     camera(admin, dpm.getCameraDisabled(admin))
 }

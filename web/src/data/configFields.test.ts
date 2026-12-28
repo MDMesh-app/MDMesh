@@ -98,6 +98,39 @@ describe('USB debugging field', () => {
   });
 });
 
+describe('App and hardware lockdown policy fields', () => {
+  const specs: Array<{ key: string; label: string; minApi?: number; hazard?: 'usb' }> = [
+    { key: 'installUnknownSources', label: 'Install unknown apps' },
+    { key: 'uninstallApps', label: 'App uninstalls' },
+    { key: 'usbDataSignaling', label: 'USB data signaling', minApi: 31, hazard: 'usb' },
+    { key: 'keyguard', label: 'Device lock screen' },
+  ];
+
+  it('stores all 4 toggles in configurations.policies with Allow/Block semantics, agent 0.7.0, and minApi/hazard where set', () => {
+    for (const spec of specs) {
+      const field = CONFIG_FIELDS.find((f) => f.key === spec.key);
+      expect(field, spec.key).toBeDefined();
+      expect(field?.storage).toBe('policies');
+      expect(field?.group).toBe('Restrictions');
+      expect(field?.type).toBe('tri');
+      expect(field?.enforced).toBe(true);
+      expect(field?.agent).toBe('0.7.0');
+      expect(field?.minApi).toBe(spec.minApi);
+      expect(field?.hazard).toBe(spec.hazard);
+      expect(field?.label).toBe(spec.label);
+      expect(field?.help.length).toBeLessThanOrEqual(80);
+      expect(field?.labelMessage?.id).toBe(`configEditor.restrictions.${spec.key}.label`);
+      expect(field?.helpMessage?.id).toBe(`configEditor.restrictions.${spec.key}.help`);
+      expect(field?.moreMessage?.id).toBe(`configEditor.restrictions.${spec.key}.more`);
+      expect(field?.segments?.map((s) => [s.label, s.value])).toEqual([
+        ['Not managed', null],
+        ['Allow', true],
+        ['Block', false],
+      ]);
+    }
+  });
+});
+
 describe('Follow latest app versions field', () => {
   const field = CONFIG_FIELDS.find((f) => f.key === 'autoUpdate');
 
@@ -145,6 +178,10 @@ describe('wire keys', () => {
       'sms',
       'networkReset',
       'bluetoothSharing',
+      'installUnknownSources',
+      'uninstallApps',
+      'usbDataSignaling',
+      'keyguard',
     ]) {
       expect(sent, key).toContain(key);
     }

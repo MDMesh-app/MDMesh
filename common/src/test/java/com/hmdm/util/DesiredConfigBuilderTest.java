@@ -852,25 +852,85 @@ public class DesiredConfigBuilderTest {
     }
 
     @Test
-    public void kioskTitle_projects_into_kiosk_theme_with_zero_drift_when_absent_or_blank() {
+    public void kioskTitle_projects_three_states_into_kiosk_theme_with_zero_drift_when_absent() {
         ObjectMapper mapper = new ObjectMapper();
         List<Application> kioskApps = Arrays.asList(app(5, 505, "com.acme.pos", 1));
 
-        Configuration blankTitle = kioskConfig();
-        blankTitle.setPolicies(mapper.createObjectNode().put("kioskTitle", "   "));
-        DesiredConfig blankDoc = build(blankTitle, kioskApps);
-        assertNull(blankDoc.getKiosk().getTheme().getTitle());
-        assertEquals(resource("desired-config-kiosk.json"), DesiredConfigBuilder.canonicalJson(blankDoc));
-        assertEquals(resource("desired-config-kiosk.sha256"), blankDoc.getRevision());
+        // 1. Null / omitted -> default (zero revision drift).
+        Configuration nullTitle = kioskConfig();
+        ObjectNode nullPolicies = mapper.createObjectNode();
+        nullPolicies.putNull("kioskTitle");
+        nullTitle.setPolicies(nullPolicies);
+        DesiredConfig nullDoc = build(nullTitle, kioskApps);
+        assertNull(nullDoc.getKiosk().getTheme().getTitle());
+        assertEquals(resource("desired-config-kiosk.json"), DesiredConfigBuilder.canonicalJson(nullDoc));
+        assertEquals(resource("desired-config-kiosk.sha256"), nullDoc.getRevision());
 
+        // 2. Empty string (or whitespace-only) -> explicitly hidden header (emits "title":"").
+        Configuration hiddenTitle = kioskConfig();
+        hiddenTitle.setPolicies(mapper.createObjectNode().put("kioskTitle", ""));
+        DesiredConfig hiddenDoc = build(hiddenTitle, kioskApps);
+        assertEquals("", hiddenDoc.getKiosk().getTheme().getTitle());
+        assertTrue(DesiredConfigBuilder.canonicalJson(hiddenDoc).contains("\"title\":\"\""));
+        assertNotEquals(resource("desired-config-kiosk.sha256"), hiddenDoc.getRevision());
+
+        Configuration whitespaceTitle = kioskConfig();
+        whitespaceTitle.setPolicies(mapper.createObjectNode().put("kioskTitle", " \u3000 "));
+        DesiredConfig whitespaceDoc = build(whitespaceTitle, kioskApps);
+        assertEquals("", whitespaceDoc.getKiosk().getTheme().getTitle());
+        assertEquals(hiddenDoc.getRevision(), whitespaceDoc.getRevision());
+
+        // 3. Non-empty string -> custom title (trimmed).
         Configuration titled = kioskConfig();
         titled.setPolicies(mapper.createObjectNode().put("kioskTitle", "  Warehouse Scanner  "));
         DesiredConfig titledDoc = build(titled, kioskApps);
         assertEquals("Warehouse Scanner", titledDoc.getKiosk().getTheme().getTitle());
         assertNotEquals(resource("desired-config-kiosk.sha256"), titledDoc.getRevision());
+        assertNotEquals(hiddenDoc.getRevision(), titledDoc.getRevision());
 
         // When kioskMode is off, kioskTitle does not emit a kiosk block.
         titled.setKioskMode(false);
         assertNull(build(titled, kioskApps).getKiosk());
+    }
+
+    @Test
+    public void app_and_hardware_lockdown_policies_project_with_zero_drift_when_absent() {
+        ObjectMapper mapper = new ObjectMapper();
+        List<String> keys = Arrays.asList(
+                "installUnknownSources", "uninstallApps", "usbDataSignaling", "keyguard");
+        DesiredConfig baseline = build(policiesConfig(), Collections.<Application>emptyList());
+        for (String key : keys) {
+            assertFalse("unmanaged " + key + " must be omitted", baseline.getPolicies().containsKey(key));
+        }
+
+        Configuration empty = policiesConfig();
+        empty.setPolicies(mapper.createObjectNode());
+        DesiredConfig emptyDoc = build(empty, Collections.<Application>emptyList());
+        assertEquals("empty {} policies keeps revision byte-identical", baseline.getRevision(), emptyDoc.getRevision());
+
+        Configuration blocked = policiesConfig();
+        ObjectNode blockedPolicies = mapper.createObjectNode();
+        for (String key : keys) {
+            blockedPolicies.put(key, false);
+        }
+        blocked.setPolicies(blockedPolicies);
+        DesiredConfig blockedDoc = build(blocked, Collections.<Application>emptyList());
+        for (String key : keys) {
+            assertEquals(key, Boolean.FALSE, blockedDoc.getPolicies().get(key));
+        }
+        assertNotEquals(baseline.getRevision(), blockedDoc.getRevision());
+
+        Configuration allowed = policiesConfig();
+        ObjectNode allowedPolicies = mapper.createObjectNode();
+        for (String key : keys) {
+            allowedPolicies.put(key, true);
+        }
+        allowed.setPolicies(allowedPolicies);
+        DesiredConfig allowedDoc = build(allowed, Collections.<Application>emptyList());
+        for (String key : keys) {
+            assertEquals(key, Boolean.TRUE, allowedDoc.getPolicies().get(key));
+        }
+        assertNotEquals(blockedDoc.getRevision(), allowedDoc.getRevision());
+        assertNotEquals(baseline.getRevision(), allowedDoc.getRevision());
     }
 }

@@ -1,5 +1,6 @@
 package com.mdmesh.agent.policy
 
+import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.location.LocationManager
@@ -19,6 +20,7 @@ import com.mdmesh.policy.camera.CameraPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetPolicyFactory
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
+import com.mdmesh.policy.keyguard.DpmKeyguardControl
 import com.mdmesh.policy.location.LocationServicesPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicyFactory
@@ -257,6 +259,7 @@ class DevicePolicyEffectTest {
         handle,
         DpmRestrictionAccess(handle, users),
         usbDebuggingSettings = AndroidUsbDebuggingSettings(context.contentResolver, handle.writes),
+        keyguardControl = DpmKeyguardControl(handle, context.getSystemService(KeyguardManager::class.java)),
     )
 
     /** The restrictions of every restriction toggle, which the tests above may change. */

@@ -254,11 +254,15 @@ public class CorePoliciesTest {
         assertFalse(out.get("organization").has("lockScreenInfo"));
         assertEquals("Lobby Kiosk", out.get("kioskTitle").asText());
 
-        // Empty organization and blank kioskTitle normalize out completely.
+        // Empty organization and null kioskTitle normalize out completely; empty string kioskTitle is preserved (hidden header).
         ObjectNode empty = MAPPER.createObjectNode();
         empty.putObject("organization");
-        empty.put("kioskTitle", "   ");
+        empty.putNull("kioskTitle");
         assertEquals(0, CorePolicies.validateAndNormalize(empty, cfg).size());
+
+        ObjectNode hidden = MAPPER.createObjectNode();
+        hidden.put("kioskTitle", "");
+        assertEquals("", CorePolicies.validateAndNormalize(hidden, cfg).get("kioskTitle").asText());
 
         ObjectNode badOrg = MAPPER.createObjectNode();
         badOrg.putObject("organization").put("unknown", "x");
@@ -268,6 +272,42 @@ public class CorePoliciesTest {
         ObjectNode badTitle = MAPPER.createObjectNode().put("kioskTitle", "Line1\nLine2");
         expectValidationError(OrganizationPolicies.ERROR_KIOSK_TITLE_INVALID,
                 () -> CorePolicies.validateAndNormalize(badTitle, cfg));
+    }
+
+    @Test
+    public void appAndHardwareLockdownKeysAreRegisteredAndValidated() {
+        List<String> expected = Arrays.asList(
+                "installUnknownSources", "uninstallApps", "usbDataSignaling", "keyguard");
+        assertTrue(CorePolicies.BOOLEAN_KEYS.containsAll(expected));
+
+        Configuration cfg = new Configuration();
+        ObjectNode raw = MAPPER.createObjectNode();
+        for (int i = 0; i < expected.size(); i++) {
+            raw.put(expected.get(i), i % 2 == 0);
+        }
+        ObjectNode out = CorePolicies.validateAndNormalize(raw, cfg);
+        assertEquals(expected.size(), out.size());
+        for (int i = 0; i < expected.size(); i++) {
+            assertEquals(i % 2 == 0, out.get(expected.get(i)).booleanValue());
+        }
+
+        // Null values are stripped cleanly so unmanaged keys do not persist nulls.
+        ObjectNode withNulls = MAPPER.createObjectNode();
+        for (String key : expected) {
+            withNulls.putNull(key);
+        }
+        assertEquals(0, CorePolicies.validateAndNormalize(withNulls, cfg).size());
+
+        // Non-boolean values are rejected strictly for every registered key.
+        for (String key : expected) {
+            ObjectNode badString = MAPPER.createObjectNode().put(key, "false");
+            expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
+                    () -> CorePolicies.validateAndNormalize(badString, cfg));
+
+            ObjectNode badNumber = MAPPER.createObjectNode().put(key, 1);
+            expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
+                    () -> CorePolicies.validateAndNormalize(badNumber, cfg));
+        }
     }
 
     private static void expectValidationError(String expectedKey, Runnable action) {

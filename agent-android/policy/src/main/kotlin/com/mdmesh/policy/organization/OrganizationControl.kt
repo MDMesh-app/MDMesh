@@ -4,7 +4,10 @@ import android.os.Build
 import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.wifi.DpmHandle
 
-/** Individual managed text fields inside `config.apply.organization` (Device Owner, API 24+). */
+/**
+ * Individual managed text fields inside `config.apply.organization` (Device Owner: [NAME] requires API 26+;
+ * [LOCK_SCREEN_INFO], [SHORT_SUPPORT_MESSAGE], and [LONG_SUPPORT_MESSAGE] require API 24+).
+ */
 enum class OrganizationField(val key: String) {
     NAME("name"),
     LOCK_SCREEN_INFO("lockScreenInfo"),
@@ -56,8 +59,11 @@ class DpmOrganizationControl(
     override fun isSupported(): Boolean =
         platform.sdkInt >= MIN_SDK && platform.isDeviceOwner()
 
+    private fun isFieldSupported(field: OrganizationField): Boolean =
+        isSupported() && (field != OrganizationField.NAME || platform.sdkInt >= NAME_MIN_SDK)
+
     override fun apply(field: OrganizationField, value: String): PolicyOutcome {
-        if (!isSupported()) return PolicyOutcome.Unsupported
+        if (!isFieldSupported(field)) return PolicyOutcome.Unsupported
         val writeOutcome = platform.write(field, value)
         val readBack = if (writeOutcome == PolicyOutcome.Applied) platform.read(field) else null
         return when {
@@ -69,7 +75,7 @@ class DpmOrganizationControl(
     }
 
     override fun release(field: OrganizationField): PolicyOutcome {
-        if (!isSupported()) return PolicyOutcome.Unsupported
+        if (!isFieldSupported(field)) return PolicyOutcome.Unsupported
         val clearOutcome = platform.write(field, null)
         val readBack = if (clearOutcome == PolicyOutcome.Applied) platform.read(field) else null
         return when {
@@ -82,6 +88,8 @@ class DpmOrganizationControl(
 
     companion object {
         const val MIN_SDK = Build.VERSION_CODES.N
+        /** Device Owner `setOrganizationName`/`getOrganizationName` was added in Android 8.0 (API 26). */
+        const val NAME_MIN_SDK = Build.VERSION_CODES.O
     }
 }
 

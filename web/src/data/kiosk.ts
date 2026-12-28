@@ -281,12 +281,12 @@ export function kioskTheme(configuration: Configuration | undefined): KioskTheme
   const backgroundImage = managed
     ? { url: imageUrl, sha256: imageSha256, ...imagePlacement(configuration) }
     : undefined;
-  const title = readNormalizedKioskTitle(configuration) ?? undefined;
+  const title = readNormalizedKioskTitle(configuration);
   const theme = {
     backgroundColor: value('backgroundColor'),
     textColor: value('textColor'),
     iconSize: value('iconSize'),
-    ...(title ? { title } : {}),
+    ...(title !== null ? { title } : {}),
     ...(backgroundImage ? { backgroundImage } : {}),
   };
   return Object.values(theme).some((v) => v !== undefined) ? theme : undefined;

@@ -36,6 +36,7 @@ const previewMessages = defineMessages<
     | 'policyKioskOff'
     | 'policyTitle'
     | 'policyTitleDefault'
+    | 'policyTitleHidden'
     | 'policyTitleUnused'
     | 'policyEmptyGrid'
     | 'policyExitPath'
@@ -104,6 +105,7 @@ const previewMessages = defineMessages<
   policyKioskOff: { id: 'configs.livePreview.policy.kioskOff', defaultMessage: 'Kiosk off' },
   policyTitle: { id: 'configs.livePreview.policy.title', defaultMessage: 'Header title' },
   policyTitleDefault: { id: 'configs.livePreview.policy.titleDefault', defaultMessage: 'Default (MDMesh Kiosk)' },
+  policyTitleHidden: { id: 'configs.livePreview.policy.titleHidden', defaultMessage: 'Hidden' },
   policyTitleUnused: { id: 'configs.livePreview.policy.titleUnused', defaultMessage: 'Not applied (kiosk off)' },
   policyPinned: { id: 'configs.livePreview.policy.pinned', defaultMessage: 'Pinned: {app}' },
   policyGridCount: {
@@ -269,7 +271,10 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
       {
         key: 'title',
         label: intl.formatMessage(previewMessages.policyTitle),
-        state: customTitle ?? intl.formatMessage(previewMessages.policyTitleDefault),
+        state:
+          customTitle === ''
+            ? intl.formatMessage(previewMessages.policyTitleHidden)
+            : (customTitle ?? intl.formatMessage(previewMessages.policyTitleDefault)),
         tone: 'neutral',
       },
       {
@@ -366,10 +371,10 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
   const navH = Math.max(18, Math.round(32 * scale));
   const topInset = systemInfo ? statusH : 0;
   const bottomInset = homeAllowed || recentsAllowed ? navH : 0;
-  const headerFont = Math.max(9, Math.round(layout.header.size * scale * 10) / 10);
-  const headerLH = Math.max(Math.ceil(headerFont * 1.25), Math.round(layout.header.h * scale));
-  const headerLeft = Math.max(6, layout.header.x * scale);
-  const headerTop = Math.max(layout.header.y * scale, topInset + 4);
+  const headerFont = layout.header ? Math.max(9, Math.round(layout.header.size * scale * 10) / 10) : 0;
+  const headerLH = layout.header ? Math.max(Math.ceil(headerFont * 1.25), Math.round(layout.header.h * scale)) : 0;
+  const headerLeft = layout.header ? Math.max(6, layout.header.x * scale) : 0;
+  const headerTop = layout.header ? Math.max(layout.header.y * scale, topInset + 4) : 0;
   const labelFont = Math.max(7, layout.labelSize * scale);
   const labelLH = Math.max(Math.ceil(labelFont * 1.3), Math.round(layout.labelLineHeight * scale));
   const exitFont = layout.exit ? Math.max(8, Math.round(layout.exit.size * scale * 10) / 10) : 0;
@@ -377,8 +382,8 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
   const exitBottom = layout.exit
     ? Math.max(Math.round((win.h - (layout.exit.button.y + layout.exit.button.h)) * scale), bottomInset + 8)
     : 0;
-  // Reserve the app grid strictly between the header and the Exit button / navbar so shifted rows never collide.
-  const appsTop = headerTop + headerLH + 4;
+  // Reserve the app grid strictly between the header (if shown) and the Exit button / navbar so shifted rows never collide.
+  const appsTop = layout.header ? headerTop + headerLH + 4 : topInset + 4;
   const appsBottom = layout.exit ? exitBottom + exitH + 4 : bottomInset + 4;
   const appsViewportH = Math.max(0, screenH - appsTop - appsBottom);
   const gridOriginY = layout.cells.length > 0 ? Math.min(...layout.cells.map((c) => c.icon.y * scale)) : 0;
@@ -471,19 +476,21 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
                   </div>
                 ) : (
                   <div className="v2-lk__launcher">
-                    <span
-                      className="v2-lk__header"
-                      style={{
-                        left: headerLeft,
-                        top: headerTop,
-                        maxWidth: Math.max(0, screenW - headerLeft * 2),
-                        height: headerLH,
-                        fontSize: headerFont,
-                        lineHeight: `${headerLH}px`,
-                      }}
-                    >
-                      {layout.header.text}
-                    </span>
+                    {layout.header ? (
+                      <span
+                        className="v2-lk__header"
+                        style={{
+                          left: headerLeft,
+                          top: headerTop,
+                          maxWidth: Math.max(0, screenW - headerLeft * 2),
+                          height: headerLH,
+                          fontSize: headerFont,
+                          lineHeight: `${headerLH}px`,
+                        }}
+                      >
+                        {layout.header.text}
+                      </span>
+                    ) : null}
                     {layout.cells.length === 0 ? (
                       <span className="v2-lk__emptygrid">{intl.formatMessage(previewMessages.emptyGridHint)}</span>
                     ) : (

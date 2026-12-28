@@ -21,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import com.mdmesh.agent.R
 import com.mdmesh.core.action.NotificationPermissionAccess
 import com.mdmesh.core.install.InstallManager
+import com.mdmesh.core.install.UninstallAppsHoldHealer
 import com.mdmesh.core.power.PowerModeStore
 import com.mdmesh.core.store.AgentDataStores
 import com.mdmesh.core.store.DeviceIdentity
@@ -59,6 +60,7 @@ class CheckInService : LifecycleService() {
     @Inject lateinit var eventLog: EventLog
     @Inject lateinit var notificationPermission: NotificationPermissionAccess
     @Inject lateinit var installManager: InstallManager
+    @Inject lateinit var uninstallAppsHoldHealer: UninstallAppsHoldHealer
     @Inject lateinit var syncStatus: SyncStatus
     @Inject lateinit var dataStores: AgentDataStores
 
@@ -111,6 +113,8 @@ class CheckInService : LifecycleService() {
             .onFailure { Log.w(TAG, "network callback not registered", it) }
         // An APK a dead process left behind would otherwise wait for the next install.
         lifecycleScope.launch { installManager.sweepLeftoverDownloads() }
+        // A managed app uninstall killed mid-flight would otherwise leave DISALLOW_UNINSTALL_APPS lifted.
+        lifecycleScope.launch { uninstallAppsHoldHealer.healIfStale() }
         // Read every store now: a corrupt one is recovered (and reported) at start, not when a command needs it, and
         // the mirrors of an agent upgraded from one without them are seeded (#220).
         lifecycleScope.launch { dataStores.check() }

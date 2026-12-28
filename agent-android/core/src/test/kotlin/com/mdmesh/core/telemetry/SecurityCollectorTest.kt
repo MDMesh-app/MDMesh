@@ -1,5 +1,6 @@
 package com.mdmesh.core.telemetry
 
+import android.app.admin.SystemUpdateInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -16,5 +17,11 @@ class SecurityCollectorTest {
 
     @Test fun unparseablePatchYieldsNull() {
         assertNull(SecurityCollector.patchAgeDays("not-a-date", nowEpochDay = 19723))
+    }
+
+    @Test fun mapsPendingUpdateSecurityPatchState() {
+        assertEquals(true, SecurityCollector.mapSecurityPatchState(SystemUpdateInfo.SECURITY_PATCH_STATE_TRUE))
+        assertEquals(false, SecurityCollector.mapSecurityPatchState(SystemUpdateInfo.SECURITY_PATCH_STATE_FALSE))
+        assertNull(SecurityCollector.mapSecurityPatchState(SystemUpdateInfo.SECURITY_PATCH_STATE_UNKNOWN))
     }
 }

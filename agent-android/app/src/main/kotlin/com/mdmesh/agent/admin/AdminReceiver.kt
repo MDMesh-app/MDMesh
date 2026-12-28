@@ -84,6 +84,15 @@ class AdminReceiver : DeviceAdminReceiver() {
     }
 
     /**
+     * Android notifies Device Owner when an OTA system update is downloaded/pending. Queue a single non-blocking
+     * check-in so the console reflects the pending update telemetry promptly.
+     */
+    override fun onSystemUpdatePending(context: Context, intent: Intent, receivedTime: Long) {
+        super.onSystemUpdatePending(context, intent, receivedTime)
+        runAsync("queuing a check-in for pending system update") { CheckInWorker.scheduleAfterCurrentOnce(context) }
+    }
+
+    /**
      * The kiosk guard follows lock task, and so does the console: the kiosk running or not is reported at the next
      * check-in, queued here. A burst of changes (a relock loop) gives one check-in.
      */

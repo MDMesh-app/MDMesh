@@ -186,3 +186,46 @@ describe('Configuration editor: Follow latest app versions (autoUpdate)', () => 
     expect(toggle.disabled).toBe(true);
   });
 });
+
+describe('Configuration editor: OS updates (policies.systemUpdate)', () => {
+  it('configures windowed OS updates with a freeze period, shows nav dirty state, and saves canonical JSON', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'Warehouse', kioskMode: false, extensions: {} },
+    });
+
+    const updatesHeading = await screen.findByRole('heading', { name: 'Updates', level: 2 });
+    await settled();
+    const updatesCard = within(updatesHeading.closest('section')!);
+
+    fireEvent.click(updatesCard.getByRole('radio', { name: 'Windowed' }));
+    expect(saveBar()).not.toBeNull();
+    expect(navEntry('Updates').textContent).toContain('1 changed');
+
+    fireEvent.change(updatesCard.getByLabelText('Start'), { target: { value: '23:00' } });
+    fireEvent.change(updatesCard.getByLabelText('End'), { target: { value: '02:00' } });
+    fireEvent.click(updatesCard.getByRole('button', { name: 'Add freeze period' }));
+
+    // Incomplete freeze period blocks saving and flags the Updates nav item.
+    expect(navEntry('Updates').textContent).toContain('Check updates');
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+    expect(puts).toHaveLength(0);
+
+    fireEvent.change(updatesCard.getByLabelText('Freeze period 1 start date (MM-DD)'), { target: { value: '11-20' } });
+    fireEvent.change(updatesCard.getByLabelText('Freeze period 1 end date (MM-DD)'), { target: { value: '12-31' } });
+    expect(navEntry('Updates').textContent).toContain('1 changed');
+
+    fireEvent.click(saveBtn);
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].policies).toEqual({
+      systemUpdate: {
+        policy: 'windowed',
+        windowStart: 1380,
+        windowEnd: 120,
+        freezePeriods: [{ start: '11-20', end: '12-31' }],
+      },
+    });
+    await settled();
+  });
+});

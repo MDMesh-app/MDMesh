@@ -29,7 +29,7 @@ Advertised only when the device has a working strategy for it (`CapabilityRegist
 | `mobileData` | mobile data toggle | 24 | Not planned: the legacy launcher only asked the user to turn mobile data on or off, and a device owner can't switch it. |
 | `kioskLockTask` | COSU lock-task kiosk | 24 | Planned: not advertised; kiosk commands are ungated (see below). |
 | `passwordComplexity` | password policy | 31 | Planned: not advertised yet. setRequiredPasswordComplexity (setPasswordQuality deprecated @26) |
-| `systemUpdatePolicy` | OS update windows | 24 | Planned: not advertised yet. |
+| `systemUpdatePolicy` | OS system update policy and freeze periods | 24 | 1.14 (agent 0.7.0). Device Owner only. Gates the `config.apply.systemUpdate` section (`automatic`, `windowed`, `postpone`) and optional `freezePeriods` (API 28+; API 24–27 reports `unsupported` rather than silently dropping freeze periods). Omitting the section after managing it clears the OS update policy (`setSystemUpdatePolicy(null)`). Pending update telemetry adds `security.pendingSystemUpdateAt` (epoch ms, API 26+) and `security.pendingSystemUpdateSecurityPatch` (boolean, API 26+). |
 | `factoryResetProtection` | FRP policy | 30 | setFactoryResetProtectionPolicy; does not *prevent* a wipe, it decides whether a wiped device demands a Google account. Not implemented. |
 
 A config.apply document can also carry a server plugin's keys, `x.<pluginId>.<key>` (`policies.x.netaccess.vpn`,

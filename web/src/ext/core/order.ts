@@ -30,6 +30,7 @@ export const ORDER = Object.freeze({
   configSection: Object.freeze({
     identity: 100,
     apps: 200,
+    updates: 250,
     kiosk: 300,
     network: 400,
     security: 500,

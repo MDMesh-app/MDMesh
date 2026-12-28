@@ -39,6 +39,31 @@
           "permissions": { "type": "object", "additionalProperties": { "enum": ["grant", "deny"] } }
         }
       }
+    },
+    "systemUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy"],
+      "description": "1.14 (agent 0.7.0): Android OS system update policy (Device Owner, API 24+; freezePeriods require API 28+). Absent = not managed; omitting it after a managed document releases the MDMesh system update policy.",
+      "properties": {
+        "policy": { "type": "string", "enum": ["automatic", "windowed", "postpone"] },
+        "windowStart": { "type": "integer", "minimum": 0, "maximum": 1439, "description": "Required when policy is windowed (0..1439, != windowEnd); omitted otherwise." },
+        "windowEnd": { "type": "integer", "minimum": 0, "maximum": 1439, "description": "Required when policy is windowed (0..1439, != windowStart); omitted otherwise. Overnight wrap (windowStart > windowEnd) is valid." },
+        "freezePeriods": {
+          "type": "array",
+          "maxItems": 10,
+          "description": "Optional OS update freeze periods (API 28+): each <= 90 days inclusive, >= 60 days separation including year-wrap. Omitted when empty.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["start", "end"],
+            "properties": {
+              "start": { "type": "string", "pattern": "^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" },
+              "end": { "type": "string", "pattern": "^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" }
+            }
+          }
+        }
+      }
     }
   }
 }

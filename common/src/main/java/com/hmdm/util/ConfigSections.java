@@ -66,7 +66,9 @@ public final class ConfigSections {
             new Section<>(DesiredConfigBuilder.KEY_LOCATION, null, DesiredConfig::getLocation, DesiredConfig::setLocation),
             new Section<>("connectivity", null, DesiredConfig::getConnectivity, DesiredConfig::setConnectivity),
             new Section<>("appPermissions", DesiredConfigBuilder.APP_PERMISSIONS_CAPABILITY,
-                    DesiredConfig::getAppPermissions, DesiredConfig::setAppPermissions)));
+                    DesiredConfig::getAppPermissions, DesiredConfig::setAppPermissions),
+            new Section<>(DesiredConfigBuilder.KEY_SYSTEM_UPDATE, DesiredConfigBuilder.SYSTEM_UPDATE_CAPABILITY,
+                    DesiredConfig::getSystemUpdate, DesiredConfig::setSystemUpdate)));
 
     private ConfigSections() {}
 

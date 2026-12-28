@@ -101,6 +101,30 @@ export interface ConfigApp {
   longTap?: boolean | null;
 }
 
+export type SystemUpdatePolicyMode = 'automatic' | 'windowed' | 'postpone';
+
+export interface SystemUpdateFreezePeriod {
+  /** Calendar month-day in MM-DD format. */
+  start: string;
+  /** Calendar month-day in MM-DD format. */
+  end: string;
+}
+
+export interface SystemUpdatePolicyConfig {
+  policy: SystemUpdatePolicyMode;
+  /** Inclusive window start minute of day (0..1439); present only when policy is 'windowed'. */
+  windowStart?: number;
+  /** Exclusive window end minute of day (0..1439); present only when policy is 'windowed'. */
+  windowEnd?: number;
+  /** Optional freeze periods (Android 9+, at most 10 periods). */
+  freezePeriods?: SystemUpdateFreezePeriod[];
+}
+
+export interface CorePoliciesMap {
+  systemUpdate?: SystemUpdatePolicyConfig | null;
+  [key: string]: unknown;
+}
+
 // Full configuration. Field access is by key (the editor is schema-driven), so we
 // keep a permissive index signature alongside the well-known fields. The whole object
 // is round-tripped on save (the server replaces all columns), so never send a partial.
@@ -121,7 +145,7 @@ export interface Configuration {
    * Core policies stored in `configurations.policies` (JSONB), keyed by wire policy key. Absent keys mean unmanaged;
    * omitting `policies` on update keeps what is stored.
    */
-  policies?: Record<string, unknown> | null;
+  policies?: CorePoliciesMap | null;
   [key: string]: unknown;
 }
 

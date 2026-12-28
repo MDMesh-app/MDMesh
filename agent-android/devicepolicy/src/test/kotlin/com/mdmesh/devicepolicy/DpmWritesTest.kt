@@ -2,10 +2,13 @@ package com.mdmesh.devicepolicy
 
 import android.app.Application
 import android.app.admin.DevicePolicyManager
+import android.app.admin.FreezePeriod
+import android.app.admin.SystemUpdatePolicy
 import android.content.ComponentName
 import android.os.Bundle
 import android.os.Process
 import android.os.UserManager
+import java.time.MonthDay
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -136,6 +139,15 @@ class DpmWritesTest {
             return !refuseStatusBar
         }
 
+        @Implementation
+        override fun setSystemUpdatePolicy(admin: ComponentName?, policy: SystemUpdatePolicy?) {
+            record("systemUpdate")
+            storedSystemUpdatePolicy = policy
+        }
+
+        @Implementation
+        override fun getSystemUpdatePolicy(): SystemUpdatePolicy? = storedSystemUpdatePolicy
+
         private fun record(write: String) {
             writes += write
         }
@@ -151,6 +163,7 @@ class DpmWritesTest {
             var refuseGrants = false
             var refuseStatusBar = false
             var throwOnStatusBar = false
+            var storedSystemUpdatePolicy: SystemUpdatePolicy? = null
         }
     }
 
@@ -174,6 +187,7 @@ class DpmWritesTest {
         Recording.refuseGrants = false
         Recording.refuseStatusBar = false
         Recording.throwOnStatusBar = false
+        Recording.storedSystemUpdatePolicy = null
     }
 
     /** Sets every gated value twice: the writes the second pass makes are the ones a verified level skips. */
@@ -271,6 +285,25 @@ class DpmWritesTest {
         )
         Recording.throwOnStatusBar = true
         assertTrue(runCatching { gate.statusBarDisabled(false) }.exceptionOrNull() is SecurityException)
+    }
+
+    @Test fun `systemUpdatePolicy skips identical policy on a verified level and writes when changed or cleared`() {
+        val gate = gate(setOf(SDK))
+        val first = SystemUpdatePolicy.createWindowedInstallPolicy(120, 300).apply {
+            setFreezePeriods(listOf(FreezePeriod(MonthDay.of(11, 20), MonthDay.of(12, 31))))
+        }
+        val identical = SystemUpdatePolicy.createWindowedInstallPolicy(120, 300).apply {
+            setFreezePeriods(listOf(FreezePeriod(MonthDay.of(11, 20), MonthDay.of(12, 31))))
+        }
+        val differentWindow = SystemUpdatePolicy.createWindowedInstallPolicy(180, 360)
+
+        gate.systemUpdatePolicy(first)
+        gate.systemUpdatePolicy(identical)
+        gate.systemUpdatePolicy(differentWindow)
+        gate.systemUpdatePolicy(null)
+        gate.systemUpdatePolicy(null)
+
+        assertEquals(listOf("systemUpdate", "systemUpdate", "systemUpdate"), Recording.writes)
     }
 }
 

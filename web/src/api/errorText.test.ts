@@ -91,6 +91,31 @@ describe('apiErrorText', () => {
     expect(apiErrorText(refused('error.policies.invalidValue'))).toBe(
       'Configuration policies contain an invalid policy value.',
     );
+    expect(apiErrorText(refused('error.policies.systemUpdate.invalid'))).toBe('OS update policy is not valid.');
+    expect(apiErrorText(refused('error.policies.systemUpdate.policy.invalid'))).toBe(
+      'Choose Automatic, Windowed, or Postpone for the OS update policy.',
+    );
+    expect(apiErrorText(refused('error.policies.systemUpdate.window.required'))).toBe(
+      'Windowed OS updates require both a start time and an end time.',
+    );
+    expect(apiErrorText(refused('error.policies.systemUpdate.window.forbidden'))).toBe(
+      'Install window times can only be set when the OS update policy is Windowed.',
+    );
+    expect(apiErrorText(refused('error.policies.systemUpdate.window.invalid'))).toBe(
+      'OS update window start and end times must be different valid times of day.',
+    );
+    expect(apiErrorText(refused('error.policies.systemUpdate.freezePeriods.tooMany'))).toBe(
+      'You can define at most 10 OS update freeze periods.',
+    );
+    expect(apiErrorText(refused('error.policies.systemUpdate.freezePeriods.invalid'))).toBe(
+      'Each freeze period needs valid start and end dates in MM-DD format.',
+    );
+    expect(apiErrorText(refused('error.policies.systemUpdate.freezePeriods.tooLong'))).toBe(
+      'Each OS update freeze period can be at most 90 days long.',
+    );
+    expect(apiErrorText(refused('error.policies.systemUpdate.freezePeriods.tooClose'))).toBe(
+      'OS update freeze periods must be separated by at least 60 days.',
+    );
     expect(apiErrorText(refused('error.rollout.versionCode.invalid'))).toBe(
       'Version code must be a positive integer.',
     );

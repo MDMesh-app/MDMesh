@@ -96,9 +96,9 @@ class ConfigSectionContractTest {
         assertEquals(rules(camera, sms, mic), store.activeAppPermissions)
     }
 
-    @Test fun `the sections run as location, connectivity, then app permissions`() {
+    @Test fun `the sections run as location, connectivity, app permissions, then system update`() {
         val sections = standardSections({}, {}, store, permissions, PermissionGrantLock(), PendingInstalls())
-        assertEquals(listOf("location", "connectivity", "appPermissions"), sections.map { it.name })
+        assertEquals(listOf("location", "connectivity", "appPermissions", "systemUpdate"), sections.map { it.name })
     }
 
     @Test fun `standardSections order matches proto config-sections ledger after policies and kiosk`() {

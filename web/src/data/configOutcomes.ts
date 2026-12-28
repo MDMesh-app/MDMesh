@@ -1,6 +1,31 @@
 // config.apply outcomes (the agent's per-key result in a command's `detail`): labels, classification and the one-line
 // summary. Shared by the device page's configuration panel and the command history wording (deviceActivity.ts).
+import { createIntl, createIntlCache, defineMessages, type NoMessageValues } from 'react-intl';
+import { SOURCE_LOCALE } from '../i18n/locales';
 import { CONFIG_FIELDS } from './configFields';
+
+const outcomeMessages = defineMessages<{
+  systemUpdateLabel: NoMessageValues;
+  requiresDeviceOwner: NoMessageValues;
+  systemUpdateFreezeAndroid9: { sdkInt: number };
+  systemUpdateAgent: NoMessageValues;
+}>({
+  systemUpdateLabel: { id: 'configOutcomes.systemUpdate', defaultMessage: 'OS updates' },
+  requiresDeviceOwner: {
+    id: 'configOutcomes.unsupported.deviceOwner',
+    defaultMessage: 'Requires Device Owner mode.',
+  },
+  systemUpdateFreezeAndroid9: {
+    id: 'configOutcomes.unsupported.systemUpdateFreezeAndroid9',
+    defaultMessage: 'Freeze periods require Android 9 or later (this device is API {sdkInt}).',
+  },
+  systemUpdateAgent: {
+    id: 'configOutcomes.unsupported.systemUpdateAgent',
+    defaultMessage: 'Requires an agent that supports OS update policies.',
+  },
+});
+
+const defaultIntl = createIntl({ locale: SOURCE_LOCALE, defaultLocale: SOURCE_LOCALE }, createIntlCache());
 
 /** A field's label by the key its outcome carries. */
 const FIELD_LABEL = new Map(CONFIG_FIELDS.map((f) => [f.wire ?? f.key, f.label]));
@@ -49,6 +74,7 @@ export function outcomeKeyLabel(key: string): string {
   const k = key.startsWith('policies.') ? key.slice('policies.'.length) : key;
   if (k === 'kiosk.guard') return 'Kiosk protection';
   if (k === 'apps' || k === 'applications') return 'Apps';
+  if (k === 'systemUpdate') return defaultIntl.formatMessage(outcomeMessages.systemUpdateLabel);
   const plugin = key.startsWith('policies.') ? PLUGIN_KEY.exec(k) : null;
   if (plugin) return `${plugin[1]}: ${words(plugin[2])}`;
   return FIELD_LABEL.get(k) ?? key;
@@ -77,12 +103,23 @@ export interface OutcomeDeviceContext {
  * version-gated core policy a useful, truthful distinction without inventing a new protocol result reason.
  */
 export function unsupportedOutcomeReason(key: string, context: OutcomeDeviceContext): string | undefined {
-  if (key !== 'policies.locationServices') return undefined;
-  if (context.isDeviceOwner === false) return 'Requires Device Owner mode.';
-  if (context.androidSdkInt != null && context.androidSdkInt < 30) {
-    return `Requires Android 11 or later (this device is API ${context.androidSdkInt}).`;
+  if (key === 'policies.locationServices') {
+    if (context.isDeviceOwner === false) return defaultIntl.formatMessage(outcomeMessages.requiresDeviceOwner);
+    if (context.androidSdkInt != null && context.androidSdkInt < 30) {
+      return `Requires Android 11 or later (this device is API ${context.androidSdkInt}).`;
+    }
+    return 'Requires an agent that supports Location services.';
   }
-  return 'Requires an agent that supports Location services.';
+  if (key === 'systemUpdate') {
+    if (context.isDeviceOwner === false) return defaultIntl.formatMessage(outcomeMessages.requiresDeviceOwner);
+    if (context.androidSdkInt != null && context.androidSdkInt < 28) {
+      return defaultIntl.formatMessage(outcomeMessages.systemUpdateFreezeAndroid9, {
+        sdkInt: context.androidSdkInt,
+      });
+    }
+    return defaultIntl.formatMessage(outcomeMessages.systemUpdateAgent);
+  }
+  return undefined;
 }
 
 /** Classify one outcome string from `lastCommand.detail` (proto config-apply-result). */

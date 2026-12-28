@@ -1,6 +1,7 @@
 package com.mdmesh.devicepolicy
 
 import android.app.admin.DevicePolicyManager
+import android.app.admin.SystemUpdatePolicy
 import android.content.ComponentName
 import android.os.Build
 import android.os.UserManager
@@ -98,6 +99,36 @@ class DpmWrites(
      * writes directly and returns whether Android accepted it.
      */
     fun statusBarDisabled(disabled: Boolean): Boolean = dpm.setStatusBarDisabled(admin, disabled)
+
+    /**
+     * Sets or clears ([policy] = null) the Device Owner system update policy. [SystemUpdatePolicy] does not override
+     * `equals`, so readback compares policy type, install window, and (API 28+) freeze periods structurally.
+     */
+    fun systemUpdatePolicy(policy: SystemUpdatePolicy?) {
+        write({ sameSystemUpdatePolicy(dpm.systemUpdatePolicy, policy) }) {
+            dpm.setSystemUpdatePolicy(admin, policy)
+        }
+    }
+
+    private fun sameSystemUpdatePolicy(current: SystemUpdatePolicy?, desired: SystemUpdatePolicy?): Boolean =
+        when {
+            current == null || desired == null -> current == null && desired == null
+            current.policyType != desired.policyType -> false
+            current.policyType == SystemUpdatePolicy.TYPE_INSTALL_WINDOWED &&
+                (current.installWindowStart != desired.installWindowStart ||
+                    current.installWindowEnd != desired.installWindowEnd) -> false
+            else -> Build.VERSION.SDK_INT < Build.VERSION_CODES.P ||
+                freezePairs(current) == freezePairs(desired)
+        }
+
+    private fun freezePairs(policy: SystemUpdatePolicy): Set<Pair<Pair<Int, Int>, Pair<Int, Int>>> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            policy.freezePeriods.map { fp ->
+                (fp.start.monthValue to fp.start.dayOfMonth) to (fp.end.monthValue to fp.end.dayOfMonth)
+            }.toSet()
+        } else {
+            emptySet()
+        }
 
     private inline fun write(isSet: () -> Boolean, set: () -> Unit) {
         if (Build.VERSION.SDK_INT in verifiedLevels && runCatching(isSet).getOrDefault(false)) return

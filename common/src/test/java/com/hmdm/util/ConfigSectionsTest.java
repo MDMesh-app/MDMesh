@@ -7,6 +7,7 @@ package com.hmdm.util;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.introspect.BeanPropertyDefinition;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.rest.json.agent.DesiredAppPermissions;
@@ -113,6 +114,9 @@ public class ConfigSectionsTest {
         cfg.setWifi(true);
         cfg.setKioskMode(true);
         cfg.setConnectivityMode(DesiredConfigBuilder.CONNECTIVITY_ALWAYS_ON);
+        ObjectNode policies = MAPPER.createObjectNode();
+        policies.putObject("systemUpdate").put("policy", "automatic");
+        cfg.setPolicies(policies);
         DesiredConfig doc = DesiredConfigBuilder.build(cfg, Collections.<Application>emptyList(), Collections.emptyList());
         DesiredAppPermissions perm = new DesiredAppPermissions();
         perm.setPackageName("org.example.app");

@@ -73,4 +73,33 @@ class ConfigCommandTest {
         )
         assertEquals("1.14", ProtocolJson.PROTOCOL_VERSION)
     }
+
+    @Test
+    fun `systemUpdate decodes windowed policy with freeze periods and defaults to null`() {
+        val json = """{"revision":"r","systemUpdate":{"policy":"windowed","windowStart":120,"windowEnd":300,""" +
+            """"freezePeriods":[{"start":"11-20","end":"12-31"}]}}"""
+        val p = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), json)
+        assertEquals("windowed", p.systemUpdate?.policy)
+        assertEquals(120, p.systemUpdate?.windowStart)
+        assertEquals(300, p.systemUpdate?.windowEnd)
+        assertEquals(listOf(ConfigFreezePeriod("11-20", "12-31")), p.systemUpdate?.freezePeriods)
+
+        val absent = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), """{"revision":"r"}""")
+        assertNull(absent.systemUpdate)
+
+        val posture = SecurityPosture(
+            storageEncrypted = true,
+            deviceSecure = true,
+            adbEnabled = false,
+            devOptionsEnabled = false,
+            unknownSourcesAllowed = false,
+            patchAgeDays = 10,
+            isDeviceOwner = true,
+            pendingSystemUpdateAt = 1_735_689_600_000L,
+            pendingSystemUpdateSecurityPatch = true,
+        )
+        val encoded = ProtocolJson.json.encodeToString(posture)
+        assertTrue(encoded.contains("\"pendingSystemUpdateAt\":1735689600000"))
+        assertTrue(encoded.contains("\"pendingSystemUpdateSecurityPatch\":true"))
+    }
 }

@@ -4,7 +4,6 @@
 
 package com.hmdm.plugins.audit.rest.filter;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.hmdm.plugins.audit.persistence.domain.AuditLogRecord;
 import org.junit.Test;
 
@@ -19,20 +18,16 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 
 /**
- * Deleting devices and changing their groups from the console (one device or many) each get an audit log record: who
- * deleted or regrouped which devices, and when.
+ * Deleting devices from the console, one device or many, gets an audit log record: who deleted which devices, and when.
  */
 public class DeviceBulkAuditTest {
 
     private static final String DELETE = "/rest/private/devices/deleteBulk";
 
-    private static final String GROUP = "/rest/private/devices/groupBulk";
-
     @Test
-    public void auditsDeletingAndRegroupingDevices() {
+    public void auditsDeletingDevices() {
         assertEquals(Optional.of(ResourceAuditInfo.REMOVE_DEVICES), ResourceAuditInfo.findAuditInfo("POST", DELETE));
         assertEquals(Optional.of(ResourceAuditInfo.REMOVE_DEVICES), ResourceAuditInfo.findAuditInfo("POST", DELETE + "/"));
-        assertEquals(Optional.of(ResourceAuditInfo.GROUP_DEVICES), ResourceAuditInfo.findAuditInfo("POST", GROUP));
     }
 
     @Test
@@ -47,18 +42,6 @@ public class DeviceBulkAuditTest {
 
         assertEquals("plugin.audit.action.remove.device", record.getAction());
         assertEquals("[4,7]", AuditBodyMaskingTest.storedBody(record).get("ids").toString());
-    }
-
-    @Test
-    public void auditRecordForRegroupingDevicesNamesTheDevicesAndTheGroups() throws IOException, ServletException {
-        String body = "{\"ids\":[4,7],\"groups\":[{\"id\":2,\"name\":\"Warehouse\"}],\"action\":\"set\"}";
-        AuditLogRecord record = DeviceCommandAuditTest.audit("POST", GROUP, body, null);
-
-        assertEquals("plugin.audit.action.update.device", record.getAction());
-        JsonNode stored = AuditBodyMaskingTest.storedBody(record);
-        assertEquals("[4,7]", stored.get("ids").toString());
-        assertEquals(2, stored.get("groups").get(0).get("id").asInt());
-        assertEquals("set", stored.get("action").asText());
     }
 
     @Test

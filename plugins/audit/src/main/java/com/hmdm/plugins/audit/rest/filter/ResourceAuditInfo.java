@@ -43,9 +43,8 @@ public enum ResourceAuditInfo {
     JWT_LOGIN("POST", "/rest/public/jwt/login", true, "plugin.audit.action.jwt.login", true, false),
     UPDATE_DEVICE("PUT", "/rest/private/devices", true, "plugin.audit.action.update.device", AuditBody.DEVICE, true),
     REMOVE_DEVICE("DELETE", "/rest/private/devices", false, "plugin.audit.action.remove.device", true, true),
-    // The console deletes and regroups devices, one or many, through these: the body names the device IDs.
+    // The console deletes devices, one or many, through this: the body names the device IDs.
     REMOVE_DEVICES("POST", "/rest/private/devices/deleteBulk", true, "plugin.audit.action.remove.device", AuditBody.DEVICE, true),
-    GROUP_DEVICES("POST", "/rest/private/devices/groupBulk", true, "plugin.audit.action.update.device", true, true),
     UPDATE_CONFIG("PUT", "/rest/private/configurations", true, "plugin.audit.action.update.configuration", AuditBody.CONFIGURATION, true),
     COPY_CONFIG("PUT", "/rest/private/configurations/copy", true, "plugin.audit.action.copy.configuration", AuditBody.CONFIGURATION, true),
     REMOVE_CONFIG("DELETE", "/rest/private/configurations", false, "plugin.audit.action.remove.configuration", true, true),

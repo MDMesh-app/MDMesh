@@ -10,7 +10,27 @@
     "configurationId": { "type": "integer" },
     "policies": {
       "type": "object", "additionalProperties": { "type": "boolean" },
-      "properties": { "wifi": {"type":"boolean", "description":"false = lock Wi-Fi settings (not the radio)"}, "wifiRadio": {"type":"boolean", "description":"1.4: false = radio off, true = radio on"}, "locationServices": {"type":"boolean", "description":"1.6: a Device Owner on Android 11 or later, false = Location services off, true = on; locked while managed"}, "bluetooth": {"type":"boolean"}, "camera": {"type":"boolean", "description":"false = disable all camera access"}, "modifyAccounts": {"type":"boolean", "description":"1.13: false = block adding and removing accounts"}, "usbStorage": {"type":"boolean"}, "usbDebugging": {"type":"boolean", "description":"1.14: Device Owner only; false = block debugging (DISALLOW_DEBUGGING_FEATURES), true = turn USB debugging on (ADB_ENABLED=1); omitting after managing clears the restriction and turns USB and wireless debugging off"}, "screenshots": {"type":"boolean"}, "factoryReset": {"type":"boolean"}, "safeBoot": {"type":"boolean"} },
+      "properties": {
+        "wifi": {"type":"boolean", "description":"false = lock Wi-Fi settings (not the radio)"},
+        "wifiRadio": {"type":"boolean", "description":"1.4: false = radio off, true = radio on"},
+        "locationServices": {"type":"boolean", "description":"1.6: a Device Owner on Android 11 or later, false = Location services off, true = on; locked while managed"},
+        "bluetooth": {"type":"boolean"},
+        "bluetoothSharing": {"type":"boolean", "description":"1.14: Android 8.0+ (API 26), false = block Bluetooth file sharing (DISALLOW_BLUETOOTH_SHARING)"},
+        "mobileNetworks": {"type":"boolean", "description":"1.14: false = lock mobile network settings (DISALLOW_CONFIG_MOBILE_NETWORKS)"},
+        "dataRoaming": {"type":"boolean", "description":"1.14: false = block cellular data roaming (DISALLOW_DATA_ROAMING)"},
+        "airplaneMode": {"type":"boolean", "description":"1.14: Android 9+ (API 28), false = block airplane mode (DISALLOW_AIRPLANE_MODE)"},
+        "tethering": {"type":"boolean", "description":"1.14: false = block portable hotspots and tethering (DISALLOW_CONFIG_TETHERING)"},
+        "outgoingCalls": {"type":"boolean", "description":"1.14: false = block outgoing calls except emergency calls (DISALLOW_OUTGOING_CALLS)"},
+        "sms": {"type":"boolean", "description":"1.14: false = block sending and receiving SMS (DISALLOW_SMS)"},
+        "networkReset": {"type":"boolean", "description":"1.14: false = block resetting network settings (DISALLOW_NETWORK_RESET)"},
+        "camera": {"type":"boolean", "description":"false = disable all camera access"},
+        "modifyAccounts": {"type":"boolean", "description":"1.13: false = block adding and removing accounts"},
+        "usbStorage": {"type":"boolean"},
+        "usbDebugging": {"type":"boolean", "description":"1.14: Device Owner only; false = block debugging (DISALLOW_DEBUGGING_FEATURES), true = turn USB debugging on (ADB_ENABLED=1); omitting after managing clears the restriction and turns USB and wireless debugging off"},
+        "screenshots": {"type":"boolean"},
+        "factoryReset": {"type":"boolean"},
+        "safeBoot": {"type":"boolean"}
+      },
       "description": "Only keys the configuration manages are present. true = allowed/enabled."
     },
     "kiosk": {

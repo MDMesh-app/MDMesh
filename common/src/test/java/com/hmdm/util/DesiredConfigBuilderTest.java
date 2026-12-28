@@ -722,6 +722,43 @@ public class DesiredConfigBuilderTest {
     }
 
     @Test
+    public void cellular_and_connectivity_policies_project_when_set_and_omit_when_absent() {
+        ObjectMapper mapper = new ObjectMapper();
+        List<String> keys = Arrays.asList(
+                "mobileNetworks", "dataRoaming", "airplaneMode", "tethering",
+                "outgoingCalls", "sms", "networkReset", "bluetoothSharing");
+        DesiredConfig baseline = build(policiesConfig(), Collections.<Application>emptyList());
+        for (String key : keys) {
+            assertFalse("unmanaged " + key + " must be omitted", baseline.getPolicies().containsKey(key));
+        }
+
+        Configuration blocked = policiesConfig();
+        ObjectNode policies = mapper.createObjectNode();
+        for (String key : keys) {
+            policies.put(key, false);
+        }
+        blocked.setPolicies(policies);
+        DesiredConfig blockedDoc = build(blocked, Collections.<Application>emptyList());
+        for (String key : keys) {
+            assertEquals(key, Boolean.FALSE, blockedDoc.getPolicies().get(key));
+        }
+        assertNotEquals(baseline.getRevision(), blockedDoc.getRevision());
+
+        Configuration allowed = policiesConfig();
+        ObjectNode allowPolicies = mapper.createObjectNode();
+        for (String key : keys) {
+            allowPolicies.put(key, true);
+        }
+        allowed.setPolicies(allowPolicies);
+        DesiredConfig allowedDoc = build(allowed, Collections.<Application>emptyList());
+        for (String key : keys) {
+            assertEquals(key, Boolean.TRUE, allowedDoc.getPolicies().get(key));
+        }
+        assertNotEquals(blockedDoc.getRevision(), allowedDoc.getRevision());
+        assertNotEquals(baseline.getRevision(), allowedDoc.getRevision());
+    }
+
+    @Test
     public void usb_debugging_projects_from_policies_jsonb_with_zero_drift_when_absent() {
         ObjectMapper mapper = new ObjectMapper();
         DesiredConfig unmanaged = build(policiesConfig(), Collections.<Application>emptyList());

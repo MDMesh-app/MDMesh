@@ -79,6 +79,14 @@ class CapabilityRegistry(
             FactoryResetPolicy.CAPABILITY_KEY to { FactoryResetPolicyFactory.create(handle, wipeHold, kioskHold) },
             SafeBootPolicy.CAPABILITY_KEY to { SafeBootPolicyFactory.create(handle) },
             restrictionToggle("modifyAccounts"),
+            restrictionToggle("mobileNetworks"),
+            restrictionToggle("dataRoaming"),
+            restrictionToggle("airplaneMode"),
+            restrictionToggle("tethering"),
+            restrictionToggle("outgoingCalls"),
+            restrictionToggle("sms"),
+            restrictionToggle("networkReset"),
+            restrictionToggle("bluetoothSharing"),
             UsbDebuggingPolicy.CAPABILITY_KEY to {
                 UsbDebuggingPolicyFactory.create(restrictions, usbDebuggingSettings)
             },

@@ -124,11 +124,22 @@ only on a network you trust.
 ```bash
 cd agent-android
 ./gradlew :app:assembleDebug
-adb install app/build/outputs/apk/debug/app-debug.apk && adb shell dpm set-device-owner com.mdmesh.agent.debug/com.mdmesh.agent.admin.AdminReceiver
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell dpm set-device-owner com.mdmesh.agent.debug/com.mdmesh.agent.admin.AdminReceiver
+adb shell am broadcast --include-stopped-packages \
+  -a com.mdmesh.agent.action.ADB_ENROLL \
+  -n com.mdmesh.agent.debug/com.mdmesh.agent.provisioning.AdbEnrollReceiver \
+  --es com.mdmesh.SERVER_URL https://mdm.example.com \
+  --es com.mdmesh.ENROLL_TOKEN <token>
 ```
 
-The full ADB enrollment steps are in "ADB Device-Owner dev enrollment loop" in `agent-android/README.md`. Without a
-QR code, the agent uses the `MDM_BASE_URL` baked into its build type (`agent-android/app/build.gradle.kts`).
+Always pass `--include-stopped-packages` and full component class names (for a release APK, use
+`com.mdmesh.agent/com.mdmesh.agent.admin.AdminReceiver` and
+`com.mdmesh.agent/com.mdmesh.agent.provisioning.AdbEnrollReceiver`). Expect
+`result=-1, data="enrolling"`; on real devices, turn USB debugging off after enrolling until the
+`usbDebugging` policy is configured. The full ADB enrollment steps are in "ADB Device-Owner dev
+enrollment loop" in `agent-android/README.md`. Without a QR code or ADB broadcast, the agent falls
+back to `MDM_BASE_URL` baked into its build type (`agent-android/app/build.gradle.kts`).
 
 A real device needs a server it can reach over HTTPS (see [Install MDMesh](INSTALL.md)): on Android 9 and later the
 agent can't reach a plain `http://` server, and on Android 7.0 to 8.1 it talks to one unencrypted. The loopback dev

@@ -48,7 +48,10 @@ public final class CorePolicies {
      * only when their end-to-end enforcement ships so operators cannot persist unimplemented keys.
      */
     public static final Set<String> BOOLEAN_KEYS = Collections.unmodifiableSet(new LinkedHashSet<String>(
-            Collections.singletonList("usbDebugging")));
+            Arrays.asList(
+                    "mobileNetworks", "dataRoaming", "airplaneMode", "tethering",
+                    "outgoingCalls", "sms", "networkReset", "bluetoothSharing",
+                    "usbDebugging")));
 
     @FunctionalInterface
     interface StructuredValidator {

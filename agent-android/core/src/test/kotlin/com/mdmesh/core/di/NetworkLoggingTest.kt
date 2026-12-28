@@ -44,6 +44,36 @@ class NetworkLoggingTest {
     }
 
     @Test
+    fun `debug transport redacts Authorization header even at HEADERS level`() {
+        val secret = "super-secret-device-token"
+        val logs = mutableListOf<String>()
+        val interceptor = NetworkModule.apiLoggingInterceptor(true) { logs.add(it) }.apply {
+            level = HttpLoggingInterceptor.Level.HEADERS
+        }
+
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"status":"OK"}"""))
+            val client = OkHttpClient.Builder()
+                .addInterceptor(interceptor)
+                .build()
+
+            val request = Request.Builder()
+                .url(server.url("/checkin"))
+                .header("Authorization", "Bearer $secret")
+                .post("{}".toRequestBody())
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                assertTrue(response.isSuccessful)
+            }
+
+            assertEquals("Bearer $secret", server.takeRequest().getHeader("Authorization"))
+            assertTrue(logs.any { it.contains("Authorization: ██") })
+            assertFalse(logs.any { it.contains(secret) })
+        }
+    }
+
+    @Test
     fun `release transport disables logging`() {
         assertEquals(
             HttpLoggingInterceptor.Level.NONE,

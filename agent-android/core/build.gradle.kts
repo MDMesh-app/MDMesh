@@ -23,10 +23,6 @@ android {
             ?: System.getenv("MDM_BASE_URL")
             ?: "https://mdm.example.com/"
         buildConfigField("String", "MDM_BASE_URL", "\"$mdmBaseUrl\"")
-
-        // Dev/CI fallback enrollment token for ADB enrollment (no QR provisioning
-        // bundle). Empty in production builds — real tokens come from the QR bundle.
-        buildConfigField("String", "DEV_ENROLL_TOKEN", "\"\"")
     }
 
     buildFeatures {

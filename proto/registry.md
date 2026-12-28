@@ -26,6 +26,14 @@ Advertised only when the device has a working strategy for it (`CapabilityRegist
 | `factoryReset` | block/restore the user-initiated factory reset | 24 | `UserManager.DISALLOW_FACTORY_RESET`; Device Owner only; does **not** cover a wipe from recovery mode or fastboot. `device.wipe` lifts it first, since some vendor recoveries enforce it (#222). Not to be confused with `factoryResetProtection` below. From agent 0.7.0, a `config.apply` that omits the key lifts a block when the last saved or delivered document managed the key; a `policy.apply` block on a key no document manages stays. Older agents keep the block, so send `true` to lift. In kiosk the lift waits until kiosk ends, like `true`. |
 | `safeBoot` | block/restore rebooting into Safe Mode | 24 | `UserManager.DISALLOW_SAFE_BOOT` (API 23); Device Owner only. Closes the Safe-Mode escape from a kiosk. From agent 0.3.7 the kiosk also blocks Safe Mode itself while in kiosk unless the configuration sends `true`, and every `config.apply` re-checks it last, so a block nothing asks for is lifted (a `policy.apply` block lasts until the next `config.apply`, which includes the re-apply at boot). |
 | `modifyAccounts` | block/allow adding and removing accounts | 24 | 1.13. `false` = `DISALLOW_MODIFY_ACCOUNTS`; Device Owner only. Accounts already on the device stay, and an installed authenticator can still add accounts itself. A `config.apply` that omits the key lifts a block when the last saved or delivered document managed the key; a `policy.apply` block on a key no document manages stays. Either value can report `deferred: <reason>`: `true` when another admin or the system still blocks account changes, `false` when Android didn't record the block. |
+| `mobileNetworks` | lock/allow mobile network settings | 24 | 1.14. Token `policy.mobileNetworks`. `false` = `DISALLOW_CONFIG_MOBILE_NETWORKS`; Device Owner only. Omitting the key in `config.apply` lifts a block when the last saved or delivered document managed it; readback mismatches report `deferred: <reason>`. |
+| `dataRoaming` | block/allow cellular data roaming | 24 | 1.14. Token `policy.dataRoaming`. `false` = `DISALLOW_DATA_ROAMING`; Device Owner only. Omitting the key in `config.apply` lifts a block when the last saved or delivered document managed it; readback mismatches report `deferred: <reason>`. |
+| `airplaneMode` | block/allow airplane mode | 28 | 1.14. Token `policy.airplaneMode`. `false` = `DISALLOW_AIRPLANE_MODE`; Device Owner only on Android 9 (API 28) or later (older devices report `unsupported`). Omitting the key in `config.apply` lifts a block when the last saved or delivered document managed it; readback mismatches report `deferred: <reason>`. |
+| `tethering` | block/allow portable hotspots and tethering | 24 | 1.14. Token `policy.tethering`. `false` = `DISALLOW_CONFIG_TETHERING`; Device Owner only. Omitting the key in `config.apply` lifts a block when the last saved or delivered document managed it; readback mismatches report `deferred: <reason>`. |
+| `outgoingCalls` | block/allow outgoing phone calls | 24 | 1.14. Token `policy.outgoingCalls`. `false` = `DISALLOW_OUTGOING_CALLS`; Device Owner only (emergency calls stay allowed). Omitting the key in `config.apply` lifts a block when the last saved or delivered document managed it; readback mismatches report `deferred: <reason>`. |
+| `sms` | block/allow sending and receiving SMS | 24 | 1.14. Token `policy.sms`. `false` = `DISALLOW_SMS`; Device Owner only. Omitting the key in `config.apply` lifts a block when the last saved or delivered document managed it; readback mismatches report `deferred: <reason>`. |
+| `networkReset` | block/allow resetting network settings | 24 | 1.14. Token `policy.networkReset`. `false` = `DISALLOW_NETWORK_RESET`; Device Owner only. Omitting the key in `config.apply` lifts a block when the last saved or delivered document managed it; readback mismatches report `deferred: <reason>`. |
+| `bluetoothSharing` | block/allow Bluetooth file sharing | 26 | 1.14. Token `policy.bluetoothSharing`. `false` = `DISALLOW_BLUETOOTH_SHARING`; Device Owner only on Android 8.0 (API 26) or later (older devices report `unsupported`). Omitting the key in `config.apply` lifts a block when the last saved or delivered document managed it; readback mismatches report `deferred: <reason>`. |
 | `gps` | legacy location toggle | 24 | Not planned: the legacy launcher only asked the user to turn location on or off. Use `locationServices`, which switches Android Location services. |
 | `mobileData` | mobile data toggle | 24 | Not planned: the legacy launcher only asked the user to turn mobile data on or off, and a device owner can't switch it. |
 | `kioskLockTask` | COSU lock-task kiosk | 24 | Planned: not advertised; kiosk commands are ungated (see below). |
@@ -124,12 +132,30 @@ Per-type payload JSON Schemas go in `proto/payloads/` as the registry grows.
 
 ## Provisioning admin-extras keys
 
-Read by the agent from the QR's (or NFC's) `PROVISIONING_ADMIN_EXTRAS_BUNDLE`, before it first reaches the server.
-The same rules as the rest of the contract: a key is never renamed, removed or repurposed, new keys are optional, and
-an agent ignores a key it doesn't know. Values are strings; a list is comma-separated.
+Read by the agent from the QR's (or NFC's) `PROVISIONING_ADMIN_EXTRAS_BUNDLE`, or from the
+`com.mdmesh.agent.action.ADB_ENROLL` broadcast to
+`com.mdmesh.agent.provisioning.AdbEnrollReceiver` (gated by `android.permission.DUMP`), before it
+first reaches the server. The same rules as the rest of the contract: a key is never renamed,
+removed or repurposed, new keys are optional, and an agent ignores a key it doesn't know. Values
+are strings; a list is comma-separated.
 
 | key | meaning | first agent | min SDK |
 |-----|---------|-------------|---------|
 | `com.mdmesh.ENROLL_TOKEN` | the enrollment code | 0.1.0 | 24 |
 | `com.mdmesh.SERVER_URL` | the server the agent enrolls with | 0.1.0 | 24 |
 | `com.mdmesh.HIDE_PACKAGES` | system apps to hide during setup (`EnrollmentHiddenApps`); absent ones and those setup needs are left out | 0.7.0 | 31 |
+
+### ADB enrollment broadcast (`com.mdmesh.agent.action.ADB_ENROLL`)
+
+Requires `com.mdmesh.SERVER_URL` and `com.mdmesh.ENROLL_TOKEN` string extras on an unenrolled
+Device-Owner agent. Returns a non-zero broadcast result code and short `data=` string so callers
+can distinguish every outcome from `result=0` (receiver did not run):
+
+| result code | `data=` | meaning |
+|-------------|---------|---------|
+| `-1` (`RESULT_ENROLLING`) | `enrolling` | server URL and token saved, baseline applied, check-in scheduled |
+| `2` (`RESULT_NOT_DEVICE_OWNER`) | `not_device_owner: run dpm set-device-owner first` | agent is not Device Owner |
+| `3` (`RESULT_INVALID_ARGS`) | `missing_server_url` / `invalid_server_url` / `missing_enroll_token` / `invalid_action` | missing or invalid broadcast extras |
+| `4` (`RESULT_ALREADY_ENROLLED`) | `already_enrolled` | device already holds server-issued credentials |
+| `5` (`RESULT_BUSY`) | `busy: enrollment already in progress, run again` | `EnrollmentLock` remained held past the wait timeout |
+| `6` (`RESULT_ERROR`) | `error: failed to persist enrollment` | storage error while persisting enrollment state |

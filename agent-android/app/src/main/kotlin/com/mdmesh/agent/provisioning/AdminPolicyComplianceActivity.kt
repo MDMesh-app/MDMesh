@@ -37,13 +37,12 @@ class AdminPolicyComplianceActivity : Activity() {
         // Server URL first (synchronous SharedPreferences), so no check-in scheduled below can
         // ever run against the baked fallback. saveServerUrl() is a no-op for an absent/blank extra.
         bundle.saveServerUrl(ServerConfigStore(ctx))
-        // Before the first enroll: it reports the enrollment-specific id, which needs the org id. On Android 12+ this
-        // activity can run before the admin receiver's callbacks that also set it.
-        setStableOrganizationId(ctx)
+        // Before the first enroll: sets the org id (so getEnrollmentSpecificId() is populated) and
+        // baseline permissions/protections. On Android 12+ this activity can run before AdminReceiver.
+        applyBaselinePolicy(ctx)
         // A new device: the kiosk guard grants every app MDMesh installs. Before any check-in, which would decide it.
         runCatching { SharedPrefsConfigStateStore(ctx).saveGrantAllManaged(true) }
         CheckInWorker.schedule(ctx) // periodic reconcile
-        applyBaselinePolicy(ctx)
 
         if (bundle.enrollToken != null) {
             // On the agent's scope, so the save completes after this activity finishes; the check-in is scheduled only

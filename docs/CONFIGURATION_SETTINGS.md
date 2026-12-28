@@ -18,7 +18,7 @@ Most of these settings have three states:
 
 | Section | Settings |
 |---------|----------|
-| Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Location services** (agent 0.5.0, Android 11 or later), **Bluetooth**, **Location reporting**, **Connectivity** (agent 0.4.0) |
+| Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Bluetooth**, **Bluetooth sharing** (agent 0.7.0, Android 8.0+), **Mobile network settings**, **Data roaming**, **Airplane mode** (Android 9+), **Tethering and hotspot**, **Outgoing calls**, **SMS**, **Network reset** (agent 0.7.0), **Location services** (agent 0.5.0, Android 11 or later), **Location reporting**, **Connectivity** (agent 0.4.0) |
 | Security | **Camera**, **Accounts** (agent 0.7.0), **USB storage**, **USB debugging** (agent 0.7.0), **Screenshots**, **Factory reset**, **Safe Mode** |
 
 ### Lift a block
@@ -32,7 +32,7 @@ The exceptions:
 |---|---|
 | **Wi-Fi radio**, **Location services** | Lifts their lock. |
 | **Camera** (agent 0.5.0 or later) | Restores the camera after an MDMesh camera block. |
-| **Bluetooth**, **USB storage**, **Wi-Fi settings**, **Screenshots**, **Factory reset** (agent 0.7.0 or later) | Lifts an MDMesh block. On a device in kiosk, the Factory reset block stays until kiosk ends. |
+| **Bluetooth**, **Bluetooth sharing**, **Mobile network settings**, **Data roaming**, **Airplane mode**, **Tethering and hotspot**, **Outgoing calls**, **SMS**, **Network reset**, **USB storage**, **Wi-Fi settings**, **Screenshots**, **Factory reset** (agent 0.7.0 or later) | Lifts an MDMesh block. On a device in kiosk, the Factory reset block stays until kiosk ends. |
 | **Accounts** (agent 0.7.0 or later) | Lifts a block the configuration set on adding and removing accounts. Block stops people adding accounts; an app that manages its own accounts can still add them itself. |
 | **USB debugging** (agent 0.7.0 or later) | Lifts an MDMesh block and turns USB and wireless debugging off (devices never managed by this setting are untouched). |
 | **Safe Mode** (agent 0.3.7 or later) | Blocks Safe Mode on a configuration with kiosk on and on any device in kiosk, and otherwise allows it, lifting an earlier block. |

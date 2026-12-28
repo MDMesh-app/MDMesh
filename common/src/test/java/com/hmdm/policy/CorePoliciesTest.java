@@ -13,9 +13,11 @@ import com.hmdm.persistence.ValidationException;
 import com.hmdm.persistence.domain.Configuration;
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -121,6 +123,43 @@ public class CorePoliciesTest {
         ObjectNode numeric = MAPPER.createObjectNode().put("debugging", 1);
         expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
                 () -> CorePolicies.validateAndNormalize(numeric, cfg, bools, Collections.<String, CorePolicies.StructuredValidator>emptyMap()));
+    }
+
+    @Test
+    public void validatesRegisteredCellularAndConnectivityBooleanKeys() {
+        List<String> expected = Arrays.asList(
+                "mobileNetworks", "dataRoaming", "airplaneMode", "tethering",
+                "outgoingCalls", "sms", "networkReset", "bluetoothSharing");
+        assertTrue(CorePolicies.BOOLEAN_KEYS.containsAll(expected));
+
+        Configuration cfg = new Configuration();
+        ObjectNode raw = MAPPER.createObjectNode();
+        for (int i = 0; i < expected.size(); i++) {
+            raw.put(expected.get(i), i % 2 == 0);
+        }
+        ObjectNode out = CorePolicies.validateAndNormalize(raw, cfg);
+        assertEquals(expected.size(), out.size());
+        for (int i = 0; i < expected.size(); i++) {
+            assertEquals(i % 2 == 0, out.get(expected.get(i)).booleanValue());
+        }
+
+        // Null values are stripped cleanly so unmanaged keys do not persist nulls.
+        ObjectNode withNulls = MAPPER.createObjectNode();
+        for (String key : expected) {
+            withNulls.putNull(key);
+        }
+        assertEquals(0, CorePolicies.validateAndNormalize(withNulls, cfg).size());
+
+        // Non-boolean values are rejected strictly for every registered key.
+        for (String key : expected) {
+            ObjectNode badString = MAPPER.createObjectNode().put(key, "true");
+            expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
+                    () -> CorePolicies.validateAndNormalize(badString, cfg));
+
+            ObjectNode badNumber = MAPPER.createObjectNode().put(key, 0);
+            expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
+                    () -> CorePolicies.validateAndNormalize(badNumber, cfg));
+        }
     }
 
     @Test

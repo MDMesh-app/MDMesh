@@ -37,6 +37,42 @@ describe('Accounts field', () => {
   });
 });
 
+describe('Cellular and connectivity policy fields', () => {
+  const specs: Array<{ key: string; label: string; minApi?: number }> = [
+    { key: 'mobileNetworks', label: 'Mobile network settings' },
+    { key: 'dataRoaming', label: 'Data roaming' },
+    { key: 'airplaneMode', label: 'Airplane mode', minApi: 28 },
+    { key: 'tethering', label: 'Tethering and hotspot' },
+    { key: 'outgoingCalls', label: 'Outgoing calls' },
+    { key: 'sms', label: 'SMS' },
+    { key: 'networkReset', label: 'Network reset' },
+    { key: 'bluetoothSharing', label: 'Bluetooth sharing', minApi: 26 },
+  ];
+
+  it('stores all 8 toggles in configurations.policies with Allow/Block semantics, agent 0.7.0, and minApi where gated', () => {
+    for (const spec of specs) {
+      const field = CONFIG_FIELDS.find((f) => f.key === spec.key);
+      expect(field, spec.key).toBeDefined();
+      expect(field?.storage).toBe('policies');
+      expect(field?.group).toBe('Network');
+      expect(field?.type).toBe('tri');
+      expect(field?.enforced).toBe(true);
+      expect(field?.agent).toBe('0.7.0');
+      expect(field?.minApi).toBe(spec.minApi);
+      expect(field?.label).toBe(spec.label);
+      expect(field?.help.length).toBeLessThanOrEqual(80);
+      expect(field?.labelMessage?.id).toBe(`configEditor.network.${spec.key}.label`);
+      expect(field?.helpMessage?.id).toBe(`configEditor.network.${spec.key}.help`);
+      expect(field?.moreMessage?.id).toBe(`configEditor.network.${spec.key}.more`);
+      expect(field?.segments?.map((s) => [s.label, s.value])).toEqual([
+        ['Not managed', null],
+        ['Allow', true],
+        ['Block', false],
+      ]);
+    }
+  });
+});
+
 describe('USB debugging field', () => {
   const field = CONFIG_FIELDS.find((f) => f.key === 'usbDebugging');
 
@@ -100,6 +136,18 @@ describe('wire keys', () => {
   it('include the policy keys of fields saved under their own name', () => {
     expect(sent).toContain('modifyAccounts');
     expect(sent).toContain('usbDebugging');
+    for (const key of [
+      'mobileNetworks',
+      'dataRoaming',
+      'airplaneMode',
+      'tethering',
+      'outgoingCalls',
+      'sms',
+      'networkReset',
+      'bluetoothSharing',
+    ]) {
+      expect(sent, key).toContain(key);
+    }
   });
 
   it('are keys config.apply sends', () => {

@@ -84,6 +84,13 @@ export interface OutcomeDeviceContext {
   isDeviceOwner?: boolean;
 }
 
+/** Minimum Android API level and release name for version-gated core policy outcomes. */
+const VERSION_GATED_POLICY: Readonly<Record<string, { minApi: number; android: string }>> = {
+  'policies.locationServices': { minApi: 30, android: '11' },
+  'policies.airplaneMode': { minApi: 28, android: '9' },
+  'policies.bluetoothSharing': { minApi: 26, android: '8.0' },
+};
+
 /**
  * An older agent and an older Android release both return the wire-level `unsupported` outcome. Give version-gated
  * core policies a useful, truthful distinction without inventing a new protocol result reason.
@@ -95,18 +102,17 @@ export function unsupportedOutcomeReason(
 ): string | undefined {
   const format = (m: (typeof unsupportedMessages)[keyof typeof unsupportedMessages]) =>
     intl ? intl.formatMessage(m) : String(m.defaultMessage);
-  if (key === 'policies.locationServices') {
-    if (context.isDeviceOwner === false) return format(unsupportedMessages.deviceOwnerRequired);
-    if (context.androidSdkInt != null && context.androidSdkInt < 30) {
-      return `Requires Android 11 or later (this device is API ${context.androidSdkInt}).`;
-    }
-    return 'Requires an agent that supports Location services.';
-  }
   if (key === 'policies.usbDebugging') {
     if (context.isDeviceOwner === false) return format(unsupportedMessages.deviceOwnerRequired);
     return format(unsupportedMessages.usbDebuggingAgent);
   }
-  return undefined;
+  const gate = VERSION_GATED_POLICY[key];
+  if (!gate) return undefined;
+  if (context.isDeviceOwner === false) return format(unsupportedMessages.deviceOwnerRequired);
+  if (context.androidSdkInt != null && context.androidSdkInt < gate.minApi) {
+    return `Requires Android ${gate.android} or later (this device is API ${context.androidSdkInt}).`;
+  }
+  return `Requires an agent that supports ${outcomeKeyLabel(key)}.`;
 }
 
 /** Classify one outcome string from `lastCommand.detail` (proto config-apply-result). */

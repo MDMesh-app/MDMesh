@@ -1015,8 +1015,9 @@ function Editor({
     items.map((it) => {
       if (typeof it === 'string') return row(it);
       const text = 'eyebrowMessage' in it ? intl.formatMessage(it.eyebrowMessage) : it.eyebrow;
+      const key = 'eyebrowMessage' in it ? it.eyebrowMessage.id : it.eyebrow;
       return (
-        <div key={text} className="v2-cfged-eyebrow">
+        <div key={key} className="v2-cfged-eyebrow">
           <Eyebrow as="h3">{text}</Eyebrow>
         </div>
       );

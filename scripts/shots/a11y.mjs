@@ -298,7 +298,7 @@ const STATES = [
     name: 'config-editor-dirty',
     route: '/configurations/4',
     setup: async (p) => {
-      await p.getByRole('radiogroup', { name: 'Bluetooth' }).getByRole('radio', { name: 'Block' }).click();
+      await p.getByRole('radiogroup', { name: 'Bluetooth', exact: true }).getByRole('radio', { name: 'Block' }).click();
       await p.getByRole('region', { name: 'Unsaved changes' }).waitFor({ timeout: 5000 });
     },
   },
@@ -312,7 +312,7 @@ const STATES = [
     route: '/configurations/4',
     mobile: false,
     setup: async (p) => {
-      await p.getByRole('radiogroup', { name: 'Bluetooth' }).getByRole('radio', { name: 'Block' }).click();
+      await p.getByRole('radiogroup', { name: 'Bluetooth', exact: true }).getByRole('radio', { name: 'Block' }).click();
       await p.getByRole('region', { name: 'Unsaved changes' }).waitFor({ timeout: 5000 });
       await p.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /Devices/ }).click();
       await p.locator(DIALOG).first().waitFor({ timeout: 5000 });

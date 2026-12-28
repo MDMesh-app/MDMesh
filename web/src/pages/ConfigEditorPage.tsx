@@ -425,7 +425,19 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = 
     'requestUpdates',
     'connectivityMode',
   ],
-  security: ['camera', 'modifyAccounts', 'usbStorage', 'usbDebugging', 'disableScreenshots', 'disableFactoryReset', 'disableSafeBoot'],
+  security: [
+    'camera',
+    'modifyAccounts',
+    'installUnknownSources',
+    'uninstallApps',
+    'usbStorage',
+    'usbDataSignaling',
+    'usbDebugging',
+    'keyguard',
+    'disableScreenshots',
+    'disableFactoryReset',
+    'disableSafeBoot',
+  ],
   enrollment: ['wifiSSID', 'wifiPassword', 'wifiSecurityType', 'qrParameters'],
 };
 // `dateTime` is rendered inside SystemSettingsControls under the "Date and time" sub-group of Security.
@@ -889,7 +901,7 @@ function Editor({
     // The PIN callout asks for a new PIN, which a disabled row (kiosk off) cannot take; the nav still flags it.
     const fieldValue = readConfigField(draft, def);
     const showPinWarn = key === 'password' && pinWarn != null && (readOnly || !off);
-    const showHazard = def.hazard != null && !off && ((def.hazard !== 'adb' && def.hazard !== 'clock') || fieldValue === false);
+    const showHazard = def.hazard != null && !off && ((def.hazard !== 'adb' && def.hazard !== 'usb' && def.hazard !== 'clock') || fieldValue === false);
     const showUsbDebuggingKioskWarn = key === 'usbDebugging' && !off && kioskOn && fieldValue === true;
     const below = showPinWarn ? (
       <Callout tone={pinProblem ? 'alert' : 'warn'} icon={<IconWarning size={16} />}>

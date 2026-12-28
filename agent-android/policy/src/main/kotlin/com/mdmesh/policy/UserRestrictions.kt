@@ -84,6 +84,22 @@ object UserRestrictions {
     const val DISALLOW_DEBUGGING_FEATURES = "no_debugging_features"
 
     /**
+     * API 14 (per-user; used by `installUnknownSources` on API 24–28 and by the kiosk guard).
+     */
+    const val DISALLOW_INSTALL_UNKNOWN_SOURCES = "no_install_unknown_sources"
+
+    /**
+     * API 29 (device-wide; used by `installUnknownSources` on API 29+ and by the kiosk guard).
+     */
+    const val DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY = "no_install_unknown_sources_globally"
+
+    /**
+     * API 21. Used by the `uninstallApps` policy (not by [forKey]: managed-app uninstalls coordinate via
+     * `UninstallAppsHold`).
+     */
+    const val DISALLOW_UNINSTALL_APPS = "no_uninstall_apps"
+
+    /**
      * The capability keys that are a [UserRestrictionToggle], with the setting's name for outcome reasons. Their
      * restrictions have no other writer: never one that another policy, the kiosk or the wipe also sets.
      */

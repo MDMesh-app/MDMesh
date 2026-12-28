@@ -9,6 +9,7 @@ import com.mdmesh.policy.ReleasablePolicy
 import com.mdmesh.policy.ResolvedToggles
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicy
+import com.mdmesh.policy.unknownsources.InstallUnknownSourcesPolicy
 import com.mdmesh.policy.wifi.WifiRadioPolicy
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigApplyResult
@@ -209,7 +210,7 @@ class ConfigApplier(
         // The guard, on its own key: a document whose kiosk entered has just armed it through its entry; any other
         // settles it here, whatever left it (an exit just now, an ad-hoc kiosk, a past failure, a kiosk that waits).
         reconcileKioskGuard(doc, waits, outcomes)
-        reportHeldFactoryReset(doc, toggles, outcomes)
+        reportHeldKioskPolicies(doc, toggles, outcomes)
         // Last: the policies and the kiosk are now what this document says, so Safe Mode can follow both. The
         // setting is the delivered document's (ConfiguredSafeModeSetting): this one on a normal apply (recorded as
         // delivered above), and on the boot re-apply the newer one the server sent, if any. Only a failed block is
@@ -284,19 +285,21 @@ class ConfigApplier(
     }
 
     /**
-     * Factory reset: Allow applied before this document's kiosk armed the guard (the document that enters kiosk runs
-     * its policies first) is held by the guard now: asked again, so it reports deferred, as on every later apply,
-     * rather than applied while the device is blocked. One held until this document ended kiosk applies now.
+     * Policies the kiosk guard holds blocked (`factoryReset`, `installUnknownSources`) that were applied as Allow
+     * before this document's kiosk armed the guard (a document entering kiosk runs its policies first) are held by
+     * the guard now: asked again, so they report deferred, as on every later apply, rather than applied while the
+     * device is blocked. One held until this document ended kiosk applies now.
      */
-    private fun reportHeldFactoryReset(
+    private fun reportHeldKioskPolicies(
         doc: ConfigApplyPayload,
         toggles: ResolvedToggles,
         outcomes: MutableMap<String, String>,
     ) {
-        val name = FactoryResetPolicy.CAPABILITY_KEY
-        val key = "$POLICIES$name"
-        if (doc.policies[name] != true || name !in toggles) return
-        outcomes[key] = section(key) { toOutcome(toggles[name]?.setEnabled(true)) }
+        for (name in KIOSK_HELD_POLICIES) {
+            val key = "$POLICIES$name"
+            if (doc.policies[name] != true || name !in toggles) continue
+            outcomes[key] = section(key) { toOutcome(toggles[name]?.setEnabled(true)) }
+        }
     }
 
     /**
@@ -383,6 +386,11 @@ class ConfigApplier(
 
         /** Never a real revision (config.apply requires a non-blank one). */
         private const val NO_REVISION = ""
+
+        private val KIOSK_HELD_POLICIES = listOf(
+            FactoryResetPolicy.CAPABILITY_KEY,
+            InstallUnknownSourcesPolicy.CAPABILITY_KEY,
+        )
 
         fun succeeded(r: ConfigApplyResult): Boolean = r.outcomes.values.none(ConfigOutcome::isFailed)
     }

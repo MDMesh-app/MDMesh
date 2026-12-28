@@ -52,7 +52,9 @@ public final class CorePolicies {
             Arrays.asList(
                     "mobileNetworks", "dataRoaming", "airplaneMode", "tethering",
                     "outgoingCalls", "sms", "networkReset", "bluetoothSharing",
-                    "usbDebugging", "dateTime")));
+                    "usbDebugging",
+                    "installUnknownSources", "uninstallApps", "usbDataSignaling", "keyguard",
+                    "dateTime")));
 
     /** Structured policy key for Android OS system updates ({@link UpdatePolicies}). */
     public static final String KEY_SYSTEM_UPDATE = "systemUpdate";

@@ -19,7 +19,7 @@ Most of these settings have three states:
 | Section | Settings |
 |---------|----------|
 | Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Bluetooth**, **Bluetooth sharing** (agent 0.7.0, Android 8.0+), **Mobile network settings**, **Data roaming**, **Airplane mode** (Android 9+), **Tethering and hotspot**, **Outgoing calls**, **SMS**, **Network reset** (agent 0.7.0), **Location services** (agent 0.5.0, Android 11 or later), **Location reporting**, **Connectivity** (agent 0.4.0) |
-| Security | **Camera**, **Accounts** (agent 0.7.0), **USB storage**, **USB debugging** (agent 0.7.0), **Screenshots**, **Factory reset**, **Safe Mode**, **Date and time settings** (agent 0.7.0, Android 9+), **Automatic time** (agent 0.7.0), **Time zone** (agent 0.7.0, Android 9+), **Screen timeout** (agent 0.7.0, Android 9+), **Keep screen on while plugged in** (agent 0.7.0), **Adaptive brightness** (agent 0.7.0, Android 9+), **Screen brightness** (agent 0.7.0, Android 9+) |
+| Security | **Camera**, **Accounts** (agent 0.7.0), **Install unknown apps** (agent 0.7.0), **App uninstalls** (agent 0.7.0), **USB storage**, **USB data signaling** (agent 0.7.0, Android 12+), **USB debugging** (agent 0.7.0), **Device lock screen** (agent 0.7.0), **Screenshots**, **Factory reset**, **Safe Mode**, **Date and time settings** (agent 0.7.0, Android 9+), **Automatic time** (agent 0.7.0), **Time zone** (agent 0.7.0, Android 9+), **Screen timeout** (agent 0.7.0, Android 9+), **Keep screen on while plugged in** (agent 0.7.0), **Adaptive brightness** (agent 0.7.0, Android 9+), **Screen brightness** (agent 0.7.0, Android 9+) |
 
 ### Lift a block
 
@@ -32,7 +32,7 @@ The exceptions:
 |---|---|
 | **Wi-Fi radio**, **Location services** | Lifts their lock. |
 | **Camera** (agent 0.5.0 or later) | Restores the camera after an MDMesh camera block. |
-| **Bluetooth**, **Bluetooth sharing**, **Mobile network settings**, **Data roaming**, **Airplane mode**, **Tethering and hotspot**, **Outgoing calls**, **SMS**, **Network reset**, **USB storage**, **Wi-Fi settings**, **Screenshots**, **Factory reset**, **Date and time settings** (agent 0.7.0 or later) | Lifts an MDMesh block. On a device in kiosk, the Factory reset block stays until kiosk ends. |
+| **Bluetooth**, **Bluetooth sharing**, **Mobile network settings**, **Data roaming**, **Airplane mode**, **Tethering and hotspot**, **Outgoing calls**, **SMS**, **Network reset**, **USB storage**, **Wi-Fi settings**, **Screenshots**, **Factory reset**, **Install unknown apps**, **App uninstalls**, **USB data signaling**, **Device lock screen**, **Date and time settings** (agent 0.7.0 or later) | Lifts an MDMesh block. On a device in kiosk, the Factory reset and Install unknown apps blocks stay until kiosk ends. |
 | **Accounts** (agent 0.7.0 or later) | Lifts a block the configuration set on adding and removing accounts. Block stops people adding accounts; an app that manages its own accounts can still add them itself. |
 | **USB debugging** (agent 0.7.0 or later) | Lifts an MDMesh block and turns USB and wireless debugging off (devices never managed by this setting are untouched). |
 | **Keep screen on while plugged in** (agent 0.7.0 or later) | Turns stay-awake off if this configuration enabled it. |
@@ -60,6 +60,23 @@ not when a device enters or leaves kiosk by itself. The console's Wipe still wor
   off so wireless debugging enabled during an On window never survives release. Devices that were never managed by USB
   debugging are untouched.
 
+### App and hardware lockdown
+
+These four Device Owner policies (agent 0.7.0 or later) sit under **Security and restrictions**:
+
+- **Install unknown apps**: **Block** stops users sideloading APKs (`DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY` on
+  Android 10+, per-user on Android 7–9). Silent installs from MDMesh are unaffected. While a device is in kiosk mode,
+  the kiosk guard keeps unknown sources blocked and **Allow** is deferred until kiosk ends.
+- **App uninstalls**: **Block** prevents users from uninstalling apps (`DISALLOW_UNINSTALL_APPS`). When MDMesh sends a
+  managed `app.uninstall`, the agent temporarily lifts the block behind a persisted hold for that uninstall and restores
+  it afterward (including after an unexpected process restart).
+- **USB data signaling**: **Block** disables wired USB data transfer, ADB and USB peripherals on Android 12 (API 31) or
+  later devices with USB HAL 1.3 support; charging continues. Devices on Android 11 or earlier, or without USB HAL 1.3,
+  report **Not supported**. Switching back to **Not managed** re-enables USB data signaling.
+- **Device lock screen**: **Block** disables the swipe lock screen (`setKeyguardDisabled(true)`). Android refuses to
+  disable the lock screen while a PIN, pattern or password is set; on secured devices MDMesh reports **Deferred** (not
+  failed) until the screen lock is removed. **Allow** or **Not managed** re-enables the lock screen.
+
 ### Date, time and display
 
 From agent 0.7.0, the **Security** section includes **Date and time** and **Display** controls:
@@ -69,7 +86,8 @@ From agent 0.7.0, the **Security** section includes **Date and time** and **Disp
   HTTPS/TLS connections if the device clock drifts.
 - **Automatic time**: enables or disables network time sync (`DevicePolicyManager.setAutoTimeEnabled` on Android 11+,
   `Settings.Global.AUTO_TIME` on Android 7.0–10).
-- **Time zone** (Android 9+): sets the device IANA time zone (for example, `UTC` or `America/New_York`).
+- **Time zone** (Android 9+): sets the device IANA time zone (for example, `UTC` or `America/New_York`). Setting an
+  explicit time zone disables automatic time zone on the device so Android accepts the change.
 - **Screen timeout** (Android 9+): sets screen sleep timeout in seconds (`15`–`3600`).
 - **Keep screen on while plugged in**: keeps the screen awake on AC, USB or wireless power (`STAY_ON_WHILE_PLUGGED_IN`).
 - **Adaptive brightness** and **Screen brightness** (Android 9+): toggles automatic brightness and sets manual

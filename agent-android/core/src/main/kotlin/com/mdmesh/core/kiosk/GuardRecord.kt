@@ -23,8 +23,9 @@ import java.io.IOException
  *   [priorPolicy] was PROMPT: only pairs fixed since are released when kiosk ends. This agent saves null.
  * @property denied the pairs the guard itself denied (devices where the admin can't grant sensor permissions).
  * @property factoryResetBefore whether this admin blocked factory reset before the first arm.
- * @property releasing a disarm has put factory reset back and stopped holding it; the record stays only for steps a
- *   later run still has to finish.
+ * @property unknownSourcesBefore whether this admin blocked unknown-sources installs before the first arm.
+ * @property releasing a disarm has put factory reset and unknown sources back and stopped holding them; the record
+ *   stays only for steps a later run still has to finish.
  *
  * An AUTO_DENY prior is put back as it was. Any other prior ends asking (PROMPT): an AUTO_GRANT one is never put
  * back. No 0.5.x path leaves a device on AUTO_DENY.
@@ -36,6 +37,7 @@ data class GuardRecord(
     val denied: Set<String> = emptySet(),
     val factoryResetBefore: Boolean = false,
     val releasing: Boolean = false,
+    val unknownSourcesBefore: Boolean = false,
 )
 
 /** Where [KioskGuard] keeps its [GuardRecord]. */
@@ -75,6 +77,8 @@ class DataStoreGuardRecordStore(private val store: DataStore<Preferences>) : Gua
             denied = p[DENIED].orEmpty(),
             factoryResetBefore = p[FACTORY_RESET] ?: true,
             releasing = p[RELEASING] ?: false, // unreadable: still held, the cautious side
+            // Missing on records written by 0.6.x agents (before installUnknownSources existed): only kiosk set it.
+            unknownSourcesBefore = p[UNKNOWN_SOURCES] ?: false,
         )
     }
 
@@ -87,6 +91,7 @@ class DataStoreGuardRecordStore(private val store: DataStore<Preferences>) : Gua
             p[DENIED] = record.denied
             p[FACTORY_RESET] = record.factoryResetBefore
             p[RELEASING] = record.releasing
+            p[UNKNOWN_SOURCES] = record.unknownSourcesBefore
         }
         true
     }
@@ -105,6 +110,7 @@ class DataStoreGuardRecordStore(private val store: DataStore<Preferences>) : Gua
         val DENIED = stringSetPreferencesKey("denied")
         val FACTORY_RESET = booleanPreferencesKey("factory_reset_before")
         val RELEASING = booleanPreferencesKey("releasing")
-        val KEYS = listOf(PRIOR, PACKAGES, FIXED_TAKEN, FIXED, DENIED, FACTORY_RESET, RELEASING)
+        val UNKNOWN_SOURCES = booleanPreferencesKey("unknown_sources_before")
+        val KEYS = listOf(PRIOR, PACKAGES, FIXED_TAKEN, FIXED, DENIED, FACTORY_RESET, RELEASING, UNKNOWN_SOURCES)
     }
 }

@@ -560,6 +560,42 @@
   "configEditor.restrictions.dateTime.more": {
     "defaultMessage": "Needs a Device Owner device on Android 9 (API 28) or later; older devices report it unsupported. Keep Automatic time enabled or ensure NTP works so the clock does not drift and break TLS connections. Not managed lifts a block this configuration set."
   },
+  "configEditor.restrictions.installUnknownSources.help": {
+    "defaultMessage": "Block stops users sideloading APKs. Managed installs from MDMesh still work."
+  },
+  "configEditor.restrictions.installUnknownSources.label": {
+    "defaultMessage": "Install unknown apps"
+  },
+  "configEditor.restrictions.installUnknownSources.more": {
+    "defaultMessage": "Uses Android’s global unknown-sources restriction on Android 10 or later (per-user on Android 7–9). While the device is in kiosk mode, unknown sources stay blocked and Allow is deferred until kiosk ends. Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.restrictions.keyguard.help": {
+    "defaultMessage": "Block disables the swipe lock screen when no PIN, pattern or password is set."
+  },
+  "configEditor.restrictions.keyguard.label": {
+    "defaultMessage": "Device lock screen"
+  },
+  "configEditor.restrictions.keyguard.more": {
+    "defaultMessage": "Android does not allow disabling the lock screen while a PIN, pattern or password is active; on secured devices Block is reported as Deferred until the screen lock is removed. Allow or Not managed re-enables the lock screen. Device Owner only."
+  },
+  "configEditor.restrictions.uninstallApps.help": {
+    "defaultMessage": "Block stops users uninstalling apps. Uninstalls from MDMesh still succeed."
+  },
+  "configEditor.restrictions.uninstallApps.label": {
+    "defaultMessage": "App uninstalls"
+  },
+  "configEditor.restrictions.uninstallApps.more": {
+    "defaultMessage": "Prevents users from removing apps on the device. When you uninstall an app from MDMesh, the agent temporarily lifts the block for that uninstall and restores it afterward. Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.restrictions.usbDataSignaling.help": {
+    "defaultMessage": "Block disables wired USB data, ADB and peripherals; charging continues."
+  },
+  "configEditor.restrictions.usbDataSignaling.label": {
+    "defaultMessage": "USB data signaling"
+  },
+  "configEditor.restrictions.usbDataSignaling.more": {
+    "defaultMessage": "Requires Android 12 (API 31) or later with USB HAL 1.3 hardware support; devices without it report Not supported. Charging continues over USB while data signaling is disabled. Not managed re-enables USB data signaling. Device Owner only."
+  },
   "configEditor.restrictions.usbDebugging.block": {
     "defaultMessage": "Block"
   },
@@ -1158,6 +1194,15 @@
   "device.config.appPermissionsUnsupported.title": {
     "defaultMessage": "App permission rules not applied"
   },
+  "device.config.deferred.installUnknownSourcesInKiosk": {
+    "defaultMessage": "Unknown sources stay blocked while the device is in kiosk mode."
+  },
+  "device.config.deferred.keyguardDeviceSecure": {
+    "defaultMessage": "Lock screen stays enabled while a PIN, pattern, or password is set."
+  },
+  "device.config.deferred.uninstallAppsInProgress": {
+    "defaultMessage": "Deferred while a managed app uninstall is under way."
+  },
   "device.config.sectionsUnsupported.genericText": {
     "defaultMessage": "The device applied <b>{name}</b> except sections its agent can’t apply. Update the agent (<updates>Settings → Updates</updates>); it stays out of sync until then."
   },
@@ -1167,8 +1212,17 @@
   "device.config.sectionsUnsupported.title": {
     "defaultMessage": "Some configuration sections not applied"
   },
+  "device.config.unsupported.agent070Required": {
+    "defaultMessage": "Requires agent 0.7.0 or later."
+  },
   "device.config.unsupported.deviceOwnerRequired": {
     "defaultMessage": "Requires Device Owner mode."
+  },
+  "device.config.unsupported.usbDataSignalingApi": {
+    "defaultMessage": "Requires Android 12 or later (this device is API {sdk})."
+  },
+  "device.config.unsupported.usbDataSignalingHalOrAgent": {
+    "defaultMessage": "Requires Android 12 with USB HAL 1.3 and agent 0.7.0 or later."
   },
   "device.config.unsupported.usbDebuggingAgent": {
     "defaultMessage": "Requires agent 0.7.0 or later."
@@ -2854,7 +2908,7 @@
     "defaultMessage": "A misconfigured lockout policy can block local access to the device. Test on a spare device first."
   },
   "ui.policyHazard.usb": {
-    "defaultMessage": "Blocking USB data signaling disables wired file transfer, ADB, and USB peripherals until lifted from the console."
+    "defaultMessage": "Blocking USB data signaling cuts off wired file transfer, ADB, and USB peripherals until lifted from the console (charging continues)."
   },
   "ui.steps.done": {
     "defaultMessage": "Done"

@@ -15,9 +15,15 @@ const outcomeMessages = defineMessages<{
   systemKeepScreenOnLabel: NoMessageValues;
   deviceOwnerRequired: NoMessageValues;
   usbDebuggingAgent: NoMessageValues;
+  agent070Required: NoMessageValues;
+  usbDataSignalingHalOrAgent: NoMessageValues;
+  usbDataSignalingApi: { sdk: number };
   systemUpdateFreezeAndroid9: { sdkInt: number };
   systemUpdateAgent: NoMessageValues;
   systemSettingsAgent: NoMessageValues;
+  keyguardDeviceSecure: NoMessageValues;
+  installUnknownSourcesInKiosk: NoMessageValues;
+  uninstallAppsInProgress: NoMessageValues;
 }>({
   systemUpdateLabel: { id: 'configOutcomes.systemUpdate', defaultMessage: 'OS updates' },
   systemLabel: { id: 'configOutcomes.system', defaultMessage: 'System and display' },
@@ -35,6 +41,18 @@ const outcomeMessages = defineMessages<{
     id: 'device.config.unsupported.usbDebuggingAgent',
     defaultMessage: 'Requires agent 0.7.0 or later.',
   },
+  agent070Required: {
+    id: 'device.config.unsupported.agent070Required',
+    defaultMessage: 'Requires agent 0.7.0 or later.',
+  },
+  usbDataSignalingHalOrAgent: {
+    id: 'device.config.unsupported.usbDataSignalingHalOrAgent',
+    defaultMessage: 'Requires Android 12 with USB HAL 1.3 and agent 0.7.0 or later.',
+  },
+  usbDataSignalingApi: {
+    id: 'device.config.unsupported.usbDataSignalingApi',
+    defaultMessage: 'Requires Android 12 or later (this device is API {sdk}).',
+  },
   systemUpdateFreezeAndroid9: {
     id: 'configOutcomes.unsupported.systemUpdateFreezeAndroid9',
     defaultMessage: 'Freeze periods require Android 9 or later (this device is API {sdkInt}).',
@@ -46,6 +64,18 @@ const outcomeMessages = defineMessages<{
   systemSettingsAgent: {
     id: 'configOutcomes.unsupported.systemSettingsAgent',
     defaultMessage: 'Requires agent 0.7.0 or later.',
+  },
+  keyguardDeviceSecure: {
+    id: 'device.config.deferred.keyguardDeviceSecure',
+    defaultMessage: 'Lock screen stays enabled while a PIN, pattern, or password is set.',
+  },
+  installUnknownSourcesInKiosk: {
+    id: 'device.config.deferred.installUnknownSourcesInKiosk',
+    defaultMessage: 'Unknown sources stay blocked while the device is in kiosk mode.',
+  },
+  uninstallAppsInProgress: {
+    id: 'device.config.deferred.uninstallAppsInProgress',
+    defaultMessage: 'Deferred while a managed app uninstall is under way.',
   },
 });
 
@@ -167,6 +197,21 @@ export function unsupportedOutcomeReason(
     if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
     return fmt.formatMessage(outcomeMessages.systemSettingsAgent);
   }
+  if (key === 'policies.usbDataSignaling') {
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
+    if (context.androidSdkInt != null && context.androidSdkInt < 31) {
+      return fmt.formatMessage(outcomeMessages.usbDataSignalingApi, { sdk: context.androidSdkInt });
+    }
+    return fmt.formatMessage(outcomeMessages.usbDataSignalingHalOrAgent);
+  }
+  if (
+    key === 'policies.installUnknownSources' ||
+    key === 'policies.uninstallApps' ||
+    key === 'policies.keyguard'
+  ) {
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
+    return fmt.formatMessage(outcomeMessages.agent070Required);
+  }
   const gate = VERSION_GATED_POLICY[key];
   if (!gate) return undefined;
   if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
@@ -174,6 +219,25 @@ export function unsupportedOutcomeReason(
     return `Requires Android ${gate.android} or later (this device is API ${context.androidSdkInt}).`;
   }
   return `Requires an agent that supports ${outcomeKeyLabel(key)}.`;
+}
+
+/** Localizes well-known agent deferral reasons for core policies while preserving unknown wire reasons verbatim. */
+export function deferredOutcomeReason(
+  key: string,
+  reason: string | undefined,
+  intl?: IntlShape,
+): string | undefined {
+  const fmt = intl ?? defaultIntl;
+  if (key === 'policies.keyguard' && reason && /pin, pattern, or password|secure/i.test(reason)) {
+    return fmt.formatMessage(outcomeMessages.keyguardDeviceSecure);
+  }
+  if (key === 'policies.installUnknownSources' && reason && /kiosk/i.test(reason)) {
+    return fmt.formatMessage(outcomeMessages.installUnknownSourcesInKiosk);
+  }
+  if (key === 'policies.uninstallApps' && reason && /uninstall/i.test(reason)) {
+    return fmt.formatMessage(outcomeMessages.uninstallAppsInProgress);
+  }
+  return reason;
 }
 
 /** Classify one outcome string from `lastCommand.detail` (proto config-apply-result). */

@@ -161,6 +161,31 @@ class DpmWritesTest {
 
         @Implementation
         @Suppress("ProtectedMemberInFinalClass")
+        protected fun setUsbDataSignalingEnabled(enabled: Boolean) {
+            record("usbData:$enabled")
+            check(!throwOnUsbData) { "USB HAL unsupported" }
+            usbDataSignaling = enabled
+        }
+
+        @Implementation
+        override fun isUsbDataSignalingEnabled(): Boolean {
+            check(!failReads) { "read failed" }
+            return usbDataSignaling
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setKeyguardDisabled(
+            @Suppress("UNUSED_PARAMETER") admin: ComponentName?,
+            disabled: Boolean,
+        ): Boolean {
+            record("keyguard:$disabled")
+            if (throwOnKeyguard) throw SecurityException("not device owner")
+            return !refuseKeyguard
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
         protected fun setSystemSetting(
             @Suppress("UNUSED_PARAMETER") admin: ComponentName?,
             setting: String?,
@@ -202,6 +227,10 @@ class DpmWritesTest {
             var throwOnStatusBar = false
             var storedSystemUpdatePolicy: SystemUpdatePolicy? = null
             var throwOnGlobalSetting = false
+            var usbDataSignaling = true
+            var throwOnUsbData = false
+            var refuseKeyguard = false
+            var throwOnKeyguard = false
             var throwOnSystemSetting = false
             var refuseTimeZone = false
             var throwOnTimeZone = false
@@ -231,6 +260,10 @@ class DpmWritesTest {
         Recording.throwOnStatusBar = false
         Recording.storedSystemUpdatePolicy = null
         Recording.throwOnGlobalSetting = false
+        Recording.usbDataSignaling = true
+        Recording.throwOnUsbData = false
+        Recording.refuseKeyguard = false
+        Recording.throwOnKeyguard = false
         Recording.throwOnSystemSetting = false
         Recording.refuseTimeZone = false
         Recording.throwOnTimeZone = false
@@ -364,6 +397,33 @@ class DpmWritesTest {
         )
         Recording.throwOnGlobalSetting = true
         assertTrue(runCatching { gate.globalSetting("adb_enabled", "0") }.exceptionOrNull() is SecurityException)
+    }
+
+    @Test fun `usbDataSignalingEnabled skips redundant writes on verified levels and propagates errors`() {
+        val gate = gate(setOf(SDK))
+        gate.usbDataSignalingEnabled(true) // already true -> skipped
+        gate.usbDataSignalingEnabled(false)
+        gate.usbDataSignalingEnabled(false) // already false -> skipped
+        gate.usbDataSignalingEnabled(true)
+        assertEquals(listOf("usbData:false", "usbData:true"), Recording.writes)
+
+        Recording.throwOnUsbData = true
+        assertTrue(runCatching { gate.usbDataSignalingEnabled(false) }.exceptionOrNull() is IllegalStateException)
+    }
+
+    @Test fun `keyguardDisabled always writes directly and propagates refusal and errors`() {
+        val gate = gate(setOf(SDK))
+        assertTrue(gate.keyguardDisabled(true))
+        assertTrue(gate.keyguardDisabled(true))
+        assertTrue(gate.keyguardDisabled(false))
+        Recording.refuseKeyguard = true
+        assertFalse(gate.keyguardDisabled(true))
+        assertEquals(
+            listOf("keyguard:true", "keyguard:true", "keyguard:false", "keyguard:true"),
+            Recording.writes,
+        )
+        Recording.throwOnKeyguard = true
+        assertTrue(runCatching { gate.keyguardDisabled(false) }.exceptionOrNull() is SecurityException)
     }
 
     @Test fun `systemSetting and timeZone write directly and propagate errors`() {

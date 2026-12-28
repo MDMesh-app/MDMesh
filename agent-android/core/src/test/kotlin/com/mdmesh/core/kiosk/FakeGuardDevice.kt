@@ -5,6 +5,7 @@ import android.app.admin.DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED
 import android.app.admin.DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED
 import android.app.admin.DevicePolicyManager.PERMISSION_POLICY_AUTO_GRANT
 import android.app.admin.DevicePolicyManager.PERMISSION_POLICY_PROMPT
+import android.os.UserManager
 import com.mdmesh.kiosk.KioskGuardControl
 
 /** Thrown by a fault hook to cut the process off between two device calls. */
@@ -20,6 +21,7 @@ internal class FakeGuardDevice(
     var sensorsGrantable: Boolean = true,
     /** Installed apps and their runtime permissions. */
     val apps: MutableMap<String, List<String>> = mutableMapOf(),
+    override val unknownSourcesRestriction: String = UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES,
 ) : KioskGuardControl {
     val log = mutableListOf<String>()
     /** Fixed-by-policy states (GRANTED / DENIED); a pair absent is DEFAULT. */

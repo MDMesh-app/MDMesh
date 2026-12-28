@@ -241,6 +241,42 @@ public class CorePoliciesTest {
     }
 
     @Test
+    public void appAndHardwareLockdownKeysAreRegisteredAndValidated() {
+        List<String> expected = Arrays.asList(
+                "installUnknownSources", "uninstallApps", "usbDataSignaling", "keyguard");
+        assertTrue(CorePolicies.BOOLEAN_KEYS.containsAll(expected));
+
+        Configuration cfg = new Configuration();
+        ObjectNode raw = MAPPER.createObjectNode();
+        for (int i = 0; i < expected.size(); i++) {
+            raw.put(expected.get(i), i % 2 == 0);
+        }
+        ObjectNode out = CorePolicies.validateAndNormalize(raw, cfg);
+        assertEquals(expected.size(), out.size());
+        for (int i = 0; i < expected.size(); i++) {
+            assertEquals(i % 2 == 0, out.get(expected.get(i)).booleanValue());
+        }
+
+        // Null values are stripped cleanly so unmanaged keys do not persist nulls.
+        ObjectNode withNulls = MAPPER.createObjectNode();
+        for (String key : expected) {
+            withNulls.putNull(key);
+        }
+        assertEquals(0, CorePolicies.validateAndNormalize(withNulls, cfg).size());
+
+        // Non-boolean values are rejected strictly for every registered key.
+        for (String key : expected) {
+            ObjectNode badString = MAPPER.createObjectNode().put(key, "false");
+            expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
+                    () -> CorePolicies.validateAndNormalize(badString, cfg));
+
+            ObjectNode badNumber = MAPPER.createObjectNode().put(key, 1);
+            expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
+                    () -> CorePolicies.validateAndNormalize(badNumber, cfg));
+        }
+    }
+
+    @Test
     public void dateTimeAndSystemPoliciesAreRegisteredAndValidated() {
         assertTrue(CorePolicies.BOOLEAN_KEYS.contains("dateTime"));
         Configuration cfg = new Configuration();

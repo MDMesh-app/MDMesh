@@ -61,6 +61,7 @@ import com.mdmesh.core.sync.SharedPrefsLastCheckIn
 import com.mdmesh.core.sync.WipeHoldExpiryWorker
 import com.mdmesh.core.install.InstallManager
 import com.mdmesh.core.install.PendingInstalls
+import com.mdmesh.core.install.UninstallAppsHoldHealer
 import com.mdmesh.core.state.DeviceStateCollector
 import com.mdmesh.core.state.DeviceStateSource
 import com.mdmesh.core.store.ConfigStateStore
@@ -103,10 +104,16 @@ import com.mdmesh.policy.RestrictionAccess
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
+import com.mdmesh.policy.keyguard.DpmKeyguardControl
 import com.mdmesh.policy.systemsettings.DpmSystemSettingsControl
 import com.mdmesh.policy.systemsettings.SystemSettingsControl
 import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
+import com.mdmesh.policy.uninstallapps.SharedPrefsUninstallAppsHoldStore
+import com.mdmesh.policy.uninstallapps.UninstallAppsHold
+import com.mdmesh.policy.uninstallapps.UninstallAppsPolicy
+import com.mdmesh.policy.unknownsources.InstallUnknownSourcesPolicy
+import com.mdmesh.policy.usbdata.DpmUsbDataSignalingControl
 import com.mdmesh.policy.usbdebugging.AndroidUsbDebuggingSettings
 import com.mdmesh.policy.wifi.AndroidWifiRadio
 import com.mdmesh.policy.wifi.DpmHandle
@@ -175,6 +182,7 @@ object AgentModule {
         guard: KioskGuard,
         systemUpdate: SystemUpdateControl,
         systemSettings: SystemSettingsControl,
+        uninstallAppsHold: UninstallAppsHold,
     ): CapabilityRegistry =
         CapabilityRegistry(
             handle, restrictions, AndroidWifiRadio.from(context), SharedPrefsWifiRadioOffState(context), wipeHold,
@@ -182,6 +190,10 @@ object AgentModule {
             systemUpdate = systemUpdate,
             systemSettings = systemSettings,
             usbDebuggingSettings = AndroidUsbDebuggingSettings(context.contentResolver, handle.writes),
+            unknownSourcesKioskHold = guard.unknownSourcesHold,
+            uninstallAppsHold = uninstallAppsHold,
+            usbDataSignalingControl = DpmUsbDataSignalingControl(handle),
+            keyguardControl = DpmKeyguardControl(handle, context.getSystemService(KeyguardManager::class.java)),
         )
 
     /**
@@ -214,9 +226,41 @@ object AgentModule {
             grantLock = grantLock,
             overlays = OverlayAccess(context),
             managed = configStore,
+            installUnknownSourcesSetting = {
+                configured()?.policies?.get(InstallUnknownSourcesPolicy.CAPABILITY_KEY)
+            },
+            onUnknownSourcesReleased = {
+                if (configStore.configuredKiosk() == null) configStore.markStale()
+            },
             isLockTaskActive = { controller.isLocked(context) },
         )
     }
+
+    @Provides
+    @Singleton
+    fun provideUninstallAppsHold(@ApplicationContext context: Context): UninstallAppsHold =
+        UninstallAppsHold(
+            SharedPrefsUninstallAppsHoldStore(context),
+            bootId = { Boot.count(context) },
+            nowMs = SystemClock::elapsedRealtime,
+        )
+
+    @Provides
+    @Singleton
+    fun provideUninstallAppsHoldHealer(
+        hold: UninstallAppsHold,
+        restrictions: RestrictionAccess,
+        configStore: ConfigStateStore,
+        applier: ConfigApplier,
+    ): UninstallAppsHoldHealer = UninstallAppsHoldHealer(
+        hold = hold,
+        restrictions = restrictions,
+        configuredUninstallApps = {
+            (configStore.delivered ?: configStore.load())?.policies?.get(UninstallAppsPolicy.CAPABILITY_KEY)
+        },
+        markConfigStale = configStore::markStale,
+        exclusive = { block -> applier.exclusive(block) },
+    )
 
     @Provides
     @Singleton
@@ -386,8 +430,25 @@ object AgentModule {
 
     @Provides
     @IntoSet
-    fun provideAppUninstallHandler(installManager: InstallManager, kiosk: KioskApplier): CommandHandler =
-        AppUninstallHandler(installManager, inKiosk = kiosk::protectsApp)
+    @Suppress("LongParameterList") // Hilt's explicit bindings keep this wiring auditable.
+    fun provideAppUninstallHandler(
+        installManager: InstallManager,
+        kiosk: KioskApplier,
+        uninstallAppsHold: UninstallAppsHold,
+        restrictions: RestrictionAccess,
+        configStore: ConfigStateStore,
+        applier: ConfigApplier,
+    ): CommandHandler = AppUninstallHandler(
+        installManager = installManager,
+        inKiosk = kiosk::protectsApp,
+        hold = uninstallAppsHold,
+        restrictions = restrictions,
+        configuredUninstallApps = {
+            (configStore.delivered ?: configStore.load())?.policies?.get(UninstallAppsPolicy.CAPABILITY_KEY)
+        },
+        markConfigStale = configStore::markStale,
+        exclusive = { block -> applier.exclusive(block) },
+    )
 
     @Provides
     @Singleton

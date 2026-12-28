@@ -12,6 +12,7 @@ import { ARRIVAL_LABEL, arrivalNews, ARRIVALS_WATCH_MS, useArrivals, type Arriva
 import { addressProblem, wifiProblem } from '../enroll/checks';
 import {
   agentApkUrl,
+  agentPackage,
   buildProvisioningPayload,
   extrasInCode,
   extrasLeftOut,
@@ -58,6 +59,7 @@ import { paths } from '../routes';
 // Not from the barrel: QrPanel pulls in `qrcode`, which stays in this page's chunk.
 import { Disclosure } from '../ui/Disclosure';
 import { QrPanel } from '../ui/QrPanel';
+import { EnrollAdbPanel } from './EnrollAdbPanel';
 import './EnrollPage.css';
 import { apiErrorText } from '../api/errorText';
 
@@ -70,7 +72,7 @@ const RELEASE_BUILD = !!(import.meta.env as Record<string, string | undefined>).
 const METHOD_TABS = 'v2-enroll-method';
 const STOPPED_LOOKING = `Stopped looking for new devices after ${ARRIVALS_WATCH_MS / 60_000} minutes.`;
 
-type Method = 'qr' | 'token';
+type Method = 'qr' | 'token' | 'adb';
 interface Minted {
   value: string;
   expiresAt?: number;
@@ -135,6 +137,7 @@ const messages = defineMessages({
   },
   serverSetting: { id: 'enroll.config.serverSetting', defaultMessage: 'Use the server default' },
   noServerDefault: { id: 'enroll.config.noServerDefault', defaultMessage: 'No server default' },
+  adbTab: { id: 'enroll.method.adb', defaultMessage: 'ADB' },
 });
 
 const serverDefaultText = defineMessages<{ named: { name: string } }>({
@@ -400,6 +403,14 @@ export function EnrollPage() {
   }, []);
 
   const selected = useMemo(() => configs?.find((c) => String(c.id) === cfgId) ?? null, [configs, cfgId]);
+  // Resolve the server-default configuration too when the list has it, so ADB can show its USB debugging policy.
+  const effectiveConfig = useMemo(() => {
+    if (selected) return selected;
+    if (!cfgId && serverDefault?.configurationId != null) {
+      return configs?.find((c) => c.id === serverDefault.configurationId) ?? null;
+    }
+    return null;
+  }, [selected, cfgId, serverDefault, configs]);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -848,6 +859,7 @@ export function EnrollPage() {
             items={[
               { key: 'qr', label: 'QR code' },
               { key: 'token', label: 'Token' },
+              { key: 'adb', label: intl.formatMessage(messages.adbTab) },
             ]}
           />
         }
@@ -906,7 +918,7 @@ export function EnrollPage() {
               <NumberedSteps steps={qrSteps(wifiInCode)} />
             </Disclosure>
           </div>
-        ) : (
+        ) : method === 'token' ? (
           <div className="v2-enroll__token">
             {token && !expired ? (
               <Field label="Enrollment token">
@@ -938,6 +950,20 @@ export function EnrollPage() {
               is the usual way.
             </p>
           </div>
+        ) : (
+          <EnrollAdbPanel
+            token={token && token.cfgId === cfgId ? token.value : null}
+            expired={expired}
+            busy={busy}
+            agentPackage={agentPackage()}
+            serverUrl={serverBaseUrl()}
+            apkUrl={agentApkUrl()}
+            noAgent={noAgent}
+            config={effectiveConfig}
+            configName={givesName}
+            facts={facts(false)}
+            onNewToken={newCode}
+          />
         )}
       </TabPanel>
       {/* Not the list: a look every 5 s would re-read all of it. Each new device or change of state, once. */}

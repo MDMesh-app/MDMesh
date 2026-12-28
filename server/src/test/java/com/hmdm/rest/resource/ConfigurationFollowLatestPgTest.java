@@ -128,8 +128,10 @@ public class ConfigurationFollowLatestPgTest {
         body.put("description", "scripted edit");
         save(body);
         assertEquals("true", DB.text("SELECT autoUpdate::text FROM configurations WHERE id = " + id));
-        assertTrue(((Configuration) resource.getConfigurationById(id).getData()).isAutoUpdate());
+        Configuration afterFirstSave = (Configuration) resource.getConfigurationById(id).getData();
+        assertTrue(afterFirstSave.isAutoUpdate());
 
+        body = (ObjectNode) JSON.readTree(JSON.writeValueAsString(afterFirstSave));
         body.put("autoUpdate", false);
         save(body);
         assertEquals("false", DB.text("SELECT autoUpdate::text FROM configurations WHERE id = " + id));

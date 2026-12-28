@@ -24,6 +24,7 @@ import org.junit.ClassRule;
 import org.junit.Test;
 
 import javax.ws.rs.BadRequestException;
+import javax.ws.rs.ClientErrorException;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -175,6 +176,42 @@ public class ConfigurationSaveKeepsAppsPgTest {
     }
 
     @Test
+    public void optimisticLockRejectsStaleVersionAndAllowsOmittedVersion() throws Exception {
+        ObjectNode first = read();
+        assertEquals(1, first.get("version").asInt());
+        ObjectNode stale = first.deepCopy();
+
+        // First save with matching version succeeds and increments version to 2.
+        first.put("description", "first edit");
+        save(first);
+        assertEquals(2, read().get("version").asInt());
+        String afterFirst = stored();
+
+        // Stale save carrying version 1 is refused with HTTP 409 and changes nothing (including child rows).
+        stale.put("description", "stale overwrite");
+        stale.putArray("applications");
+        try {
+            resource.updateConfiguration(JSON.readValue(stale.toString(), Configuration.class));
+            fail("expected 409 Conflict for stale version");
+        } catch (ClientErrorException expected) {
+            assertEquals(409, expected.getResponse().getStatus());
+            Response err = (Response) expected.getResponse().getEntity();
+            assertEquals(Response.ResponseStatus.ERROR, err.getStatus());
+            assertEquals("error.configuration.conflict", err.getMessage());
+        }
+        assertEquals(2, read().get("version").asInt());
+        assertEquals(afterFirst, stored());
+
+        // Scripted/legacy PUT omitting version still succeeds and bumps version to 3.
+        ObjectNode scripted = read();
+        scripted.remove("version");
+        scripted.put("description", "scripted edit");
+        save(scripted);
+        assertEquals(3, read().get("version").asInt());
+        assertEquals("scripted edit", read().get("description").asText());
+    }
+
+    @Test
     public void aCopyKeepsTheAppsTheRulesAndMobileEnrollment() throws Exception {
         Configuration copy = new Configuration();
         copy.setId(id);
@@ -210,9 +247,9 @@ public class ConfigurationSaveKeepsAppsPgTest {
         assertEquals(r.getMessage(), Response.ResponseStatus.OK, r.getStatus());
     }
 
-    /** Every column of the configuration, its app links (row ids included) and its permission rules. */
+    /** Every column of the configuration (excluding the monotonic optimistic-lock version), its app links (row ids included) and its permission rules. */
     private String stored() throws Exception {
-        return DB.text("SELECT row_to_json(c) || '' || (SELECT json_agg(a ORDER BY a.id) FROM configurationApplications a "
+        return DB.text("SELECT (to_jsonb(c) - 'version')::text || '' || (SELECT json_agg(a ORDER BY a.id) FROM configurationApplications a "
                 + "WHERE a.configurationId = c.id) || (SELECT json_agg(p ORDER BY p.applicationId) "
                 + "FROM configurationAppPermissions p WHERE p.configurationId = c.id) FROM configurations c WHERE id = " + id);
     }

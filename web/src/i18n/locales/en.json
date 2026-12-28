@@ -60,6 +60,9 @@
   "api.error.commandNotPending": {
     "defaultMessage": "This command is no longer pending — it was already delivered or finished."
   },
+  "api.error.configurationConflict": {
+    "defaultMessage": "This configuration was changed elsewhere since you opened it. Reload to see the latest version before saving."
+  },
   "api.error.configurationNameEmpty": {
     "defaultMessage": "Enter a configuration name."
   },
@@ -370,6 +373,21 @@
   },
   "configEditor.apps.kioskColumn": {
     "defaultMessage": "Show in kiosk"
+  },
+  "configEditor.conflict.body": {
+    "defaultMessage": "This configuration was changed elsewhere since you opened it. Reload to see the latest version before saving."
+  },
+  "configEditor.conflict.dismiss": {
+    "defaultMessage": "Dismiss"
+  },
+  "configEditor.conflict.reload": {
+    "defaultMessage": "Reload latest"
+  },
+  "configEditor.conflict.reloadFailed": {
+    "defaultMessage": "Couldn’t reload configuration"
+  },
+  "configEditor.conflict.reloading": {
+    "defaultMessage": "Reloading"
   },
   "configEditor.enrollment.qrInvalid": {
     "defaultMessage": "Not one JSON object yet. Fix it to save."

@@ -3,7 +3,7 @@
 import { CONFIG_FIELDS } from './configFields';
 
 /** A field's label by the key its outcome carries. */
-const FIELD_LABEL = new Map(CONFIG_FIELDS.map((f) => [f.wire ?? f.key, f.label]));
+const FIELD_LABEL = new Map(CONFIG_FIELDS.map((f) => [f.wire ?? f.policyKey ?? f.key, f.label]));
 
 /** A server plugin's policy key, `x.<plugin id>.<key>` (DesiredConfigContributor), as its plugin and its key. */
 const PLUGIN_KEY = /^x\.([a-z][a-z0-9-]*)\.([A-Za-z][A-Za-z0-9]*)$/;
@@ -72,17 +72,25 @@ export interface OutcomeDeviceContext {
   isDeviceOwner?: boolean;
 }
 
+/** Minimum Android API level and release name for version-gated core policy outcomes. */
+const VERSION_GATED_POLICY: Readonly<Record<string, { minApi: number; android: string }>> = {
+  'policies.locationServices': { minApi: 30, android: '11' },
+  'policies.airplaneMode': { minApi: 28, android: '9' },
+  'policies.bluetoothSharing': { minApi: 26, android: '8.0' },
+};
+
 /**
- * An older agent and an older Android release both return the wire-level `unsupported` outcome. Give the only
- * version-gated core policy a useful, truthful distinction without inventing a new protocol result reason.
+ * An older agent and an older Android release both return the wire-level `unsupported` outcome. Give version-gated
+ * core policies a useful, truthful distinction without inventing a new protocol result reason.
  */
 export function unsupportedOutcomeReason(key: string, context: OutcomeDeviceContext): string | undefined {
-  if (key !== 'policies.locationServices') return undefined;
+  const gate = VERSION_GATED_POLICY[key];
+  if (!gate) return undefined;
   if (context.isDeviceOwner === false) return 'Requires Device Owner mode.';
-  if (context.androidSdkInt != null && context.androidSdkInt < 30) {
-    return `Requires Android 11 or later (this device is API ${context.androidSdkInt}).`;
+  if (context.androidSdkInt != null && context.androidSdkInt < gate.minApi) {
+    return `Requires Android ${gate.android} or later (this device is API ${context.androidSdkInt}).`;
   }
-  return 'Requires an agent that supports Location services.';
+  return `Requires an agent that supports ${outcomeKeyLabel(key)}.`;
 }
 
 /** Classify one outcome string from `lastCommand.detail` (proto config-apply-result). */

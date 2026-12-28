@@ -326,12 +326,68 @@ export function FieldMore({ label, more }: { label: string; more: string }) {
   );
 }
 
+const minApiMessages = defineMessages<{
+  androidBadge: { version: string };
+  apiBadge: { api: number };
+  androidTip: { version: string; api: number };
+  apiTip: { api: number };
+}>({
+  androidBadge: {
+    id: 'configs.field.minApi.androidBadge',
+    defaultMessage: 'Android {version}+',
+    description: 'Compact badge naming the minimum Android version required by a policy setting',
+  },
+  apiBadge: {
+    id: 'configs.field.minApi.apiBadge',
+    defaultMessage: 'API {api}+',
+    description: 'Compact badge naming the minimum Android API level required by a policy setting',
+  },
+  androidTip: {
+    id: 'configs.field.minApi.androidTip',
+    defaultMessage: 'Needs Android {version} (API {api}) or later. Older devices report it unsupported.',
+    description: 'Tooltip explaining the minimum Android version requirement for a policy setting',
+  },
+  apiTip: {
+    id: 'configs.field.minApi.apiTip',
+    defaultMessage: 'Needs Android API {api} or later. Older devices report it unsupported.',
+    description: 'Tooltip explaining the minimum Android API level requirement for a policy setting',
+  },
+});
+
+const ANDROID_VERSION_BY_API: Readonly<Record<number, string>> = {
+  26: '8.0',
+  28: '9',
+  30: '11',
+  31: '12',
+  33: '13',
+  34: '14',
+};
+
 /** The agent version a setting needs, as a small tag that explains itself on a tap: "Agent 0.5+" for 0.5.0. */
 export function AgentTag({ version }: { version: string }) {
   return (
     <Toggletip content={`Needs agent ${version} or later. Older agents ignore it.`}>
       <Badge tone="outline" size="xs">
         Agent {version.replace(/\.0$/, '')}+
+      </Badge>
+    </Toggletip>
+  );
+}
+
+/** The minimum Android OS/API level a setting needs, as a compact badge with a plain explanation. */
+export function MinApiTag({ api }: { api: number }) {
+  const intl = useIntl();
+  const version = ANDROID_VERSION_BY_API[api];
+  const label = version
+    ? intl.formatMessage(minApiMessages.androidBadge, { version })
+    : intl.formatMessage(minApiMessages.apiBadge, { api });
+  const tip = version
+    ? intl.formatMessage(minApiMessages.androidTip, { version, api })
+    : intl.formatMessage(minApiMessages.apiTip, { api });
+  return (
+    <Toggletip content={tip}>
+      <Badge tone="outline" size="xs">
+        {label}
       </Badge>
     </Toggletip>
   );

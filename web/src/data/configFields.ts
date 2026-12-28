@@ -65,6 +65,8 @@ export interface FieldDef {
   moreMessage?: MessageDescriptor;
   /** The agent version a setting needs, shown as a tag ("Agent 0.3.4+"); older agents ignore it. */
   agent?: string;
+  /** Minimum Android API level required for this setting (e.g. 28 for Android 9, 26 for Android 8.0). */
+  minApi?: number;
   /** Applied on devices by the MDMesh agent via config.apply. Unset = legacy launcher field, not applied. */
   enforced?: boolean;
   /** Takes effect only while kiosk mode is on. */
@@ -113,7 +115,7 @@ export const GROUP_NOTES: Partial<Record<FieldGroup, string>> = {
   Kiosk: 'Everything below kiosk mode applies only while kiosk mode is on.',
   'Kiosk appearance': 'The look of the MDMesh kiosk launcher, while kiosk mode is on.',
   Network:
-    'Not managed leaves a setting as it is, except Wi-Fi radio and Location services (it lifts their lock) and Wi-Fi settings and Bluetooth (agent 0.7.0+: switching from Block lifts the block).',
+    'Not managed leaves a setting as it is, except Wi-Fi radio and Location services (it lifts their lock) and Wi-Fi settings, Bluetooth and the cellular and connectivity toggles (agent 0.7.0+: switching from Block lifts the block).',
   Restrictions:
     'Not managed leaves a setting as it is, except Camera (agent 0.5.0+), and USB storage, Screenshots, Factory reset and Accounts (agent 0.7.0+), where switching from Block lifts the block, and Safe Mode (see its setting).',
   Enrollment: 'Not sent to devices: the Enroll page puts these in the enrollment QR.',
@@ -129,6 +131,83 @@ const autoUpdateMessages = defineMessages({
     id: 'configEditor.apps.autoUpdate.more',
     defaultMessage:
       'When a new version of an assigned app is uploaded in Apps or added via the API, this configuration moves to it and wakes its devices. Existing pinned versions also move to the latest version when turned on.',
+  },
+});
+
+const cellularPolicyMessages = defineMessages({
+  mobileNetworksLabel: { id: 'configEditor.network.mobileNetworks.label', defaultMessage: 'Mobile network settings' },
+  mobileNetworksHelp: {
+    id: 'configEditor.network.mobileNetworks.help',
+    defaultMessage: 'Block locks cellular and APN settings so users can’t change them.',
+  },
+  mobileNetworksMore: {
+    id: 'configEditor.network.mobileNetworks.more',
+    defaultMessage: 'Not managed lifts a block this configuration set. Device Owner only.',
+  },
+  dataRoamingLabel: { id: 'configEditor.network.dataRoaming.label', defaultMessage: 'Data roaming' },
+  dataRoamingHelp: {
+    id: 'configEditor.network.dataRoaming.help',
+    defaultMessage: 'Block prevents cellular data roaming on other carriers.',
+  },
+  dataRoamingMore: {
+    id: 'configEditor.network.dataRoaming.more',
+    defaultMessage: 'Not managed lifts a block this configuration set. Device Owner only.',
+  },
+  airplaneModeLabel: { id: 'configEditor.network.airplaneMode.label', defaultMessage: 'Airplane mode' },
+  airplaneModeHelp: {
+    id: 'configEditor.network.airplaneMode.help',
+    defaultMessage: 'Block prevents turning on airplane mode. Requires Android 9 or later.',
+  },
+  airplaneModeMore: {
+    id: 'configEditor.network.airplaneMode.more',
+    defaultMessage:
+      'Needs a Device Owner device on Android 9 (API 28) or later; older devices report it unsupported. Not managed lifts a block this configuration set.',
+  },
+  tetheringLabel: { id: 'configEditor.network.tethering.label', defaultMessage: 'Tethering and hotspot' },
+  tetheringHelp: {
+    id: 'configEditor.network.tethering.help',
+    defaultMessage: 'Block disables portable hotspots and USB or Bluetooth tethering.',
+  },
+  tetheringMore: {
+    id: 'configEditor.network.tethering.more',
+    defaultMessage: 'Not managed lifts a block this configuration set. Device Owner only.',
+  },
+  outgoingCallsLabel: { id: 'configEditor.network.outgoingCalls.label', defaultMessage: 'Outgoing calls' },
+  outgoingCallsHelp: {
+    id: 'configEditor.network.outgoingCalls.help',
+    defaultMessage: 'Block stops outgoing phone calls; emergency calls remain allowed.',
+  },
+  outgoingCallsMore: {
+    id: 'configEditor.network.outgoingCalls.more',
+    defaultMessage: 'Not managed lifts a block this configuration set. Device Owner only.',
+  },
+  smsLabel: { id: 'configEditor.network.sms.label', defaultMessage: 'SMS' },
+  smsHelp: {
+    id: 'configEditor.network.sms.help',
+    defaultMessage: 'Block prevents sending and receiving SMS messages.',
+  },
+  smsMore: {
+    id: 'configEditor.network.sms.more',
+    defaultMessage: 'Not managed lifts a block this configuration set. Device Owner only.',
+  },
+  networkResetLabel: { id: 'configEditor.network.networkReset.label', defaultMessage: 'Network reset' },
+  networkResetHelp: {
+    id: 'configEditor.network.networkReset.help',
+    defaultMessage: 'Block prevents resetting Wi-Fi, mobile and Bluetooth settings.',
+  },
+  networkResetMore: {
+    id: 'configEditor.network.networkReset.more',
+    defaultMessage: 'Not managed lifts a block this configuration set. Device Owner only.',
+  },
+  bluetoothSharingLabel: { id: 'configEditor.network.bluetoothSharing.label', defaultMessage: 'Bluetooth sharing' },
+  bluetoothSharingHelp: {
+    id: 'configEditor.network.bluetoothSharing.help',
+    defaultMessage: 'Block stops sending files over Bluetooth. Requires Android 8.0 or later.',
+  },
+  bluetoothSharingMore: {
+    id: 'configEditor.network.bluetoothSharing.more',
+    defaultMessage:
+      'Needs a Device Owner device on Android 8.0 (API 26) or later; older devices report it unsupported. Bluetooth audio and peripherals still work while Bluetooth is allowed. Not managed lifts a block this configuration set.',
   },
 });
 
@@ -181,6 +260,128 @@ export const CONFIG_FIELDS: FieldDef[] = [
   { key: 'wifiRadio', label: 'Wi-Fi radio', type: 'tri', group: 'Network', enforced: true, segments: DEFAULT_SEGMENTS, help: 'Turns Wi-Fi on or off. On Android 13 or later, Off also stops users turning it on.', more: WIFI_RADIO_MORE, agent: '0.3.4' },
   { key: 'locationServices', label: 'Location services', type: 'tri', group: 'Network', enforced: true, segments: DEFAULT_SEGMENTS, help: 'Turns Android Location services on or off, and locks the setting.', more: LOCATION_SERVICES_MORE, agent: '0.5.0' },
   { key: 'bluetooth', label: 'Bluetooth', type: 'tri', group: 'Network', enforced: true, segments: ALLOW_BLOCK, help: 'Block turns Bluetooth off and stops users turning it on. Allow lifts the block but does not turn Bluetooth on.', more: NOT_MANAGED_LIFTS_MORE },
+  {
+    key: 'bluetoothSharing',
+    storage: 'policies',
+    label: String(cellularPolicyMessages.bluetoothSharingLabel.defaultMessage),
+    labelMessage: cellularPolicyMessages.bluetoothSharingLabel,
+    type: 'tri',
+    group: 'Network',
+    enforced: true,
+    segments: ALLOW_BLOCK,
+    help: String(cellularPolicyMessages.bluetoothSharingHelp.defaultMessage),
+    helpMessage: cellularPolicyMessages.bluetoothSharingHelp,
+    more: String(cellularPolicyMessages.bluetoothSharingMore.defaultMessage),
+    moreMessage: cellularPolicyMessages.bluetoothSharingMore,
+    agent: '0.7.0',
+    minApi: 26,
+  },
+  {
+    key: 'mobileNetworks',
+    storage: 'policies',
+    label: String(cellularPolicyMessages.mobileNetworksLabel.defaultMessage),
+    labelMessage: cellularPolicyMessages.mobileNetworksLabel,
+    type: 'tri',
+    group: 'Network',
+    enforced: true,
+    segments: ALLOW_BLOCK,
+    help: String(cellularPolicyMessages.mobileNetworksHelp.defaultMessage),
+    helpMessage: cellularPolicyMessages.mobileNetworksHelp,
+    more: String(cellularPolicyMessages.mobileNetworksMore.defaultMessage),
+    moreMessage: cellularPolicyMessages.mobileNetworksMore,
+    agent: '0.7.0',
+  },
+  {
+    key: 'dataRoaming',
+    storage: 'policies',
+    label: String(cellularPolicyMessages.dataRoamingLabel.defaultMessage),
+    labelMessage: cellularPolicyMessages.dataRoamingLabel,
+    type: 'tri',
+    group: 'Network',
+    enforced: true,
+    segments: ALLOW_BLOCK,
+    help: String(cellularPolicyMessages.dataRoamingHelp.defaultMessage),
+    helpMessage: cellularPolicyMessages.dataRoamingHelp,
+    more: String(cellularPolicyMessages.dataRoamingMore.defaultMessage),
+    moreMessage: cellularPolicyMessages.dataRoamingMore,
+    agent: '0.7.0',
+  },
+  {
+    key: 'airplaneMode',
+    storage: 'policies',
+    label: String(cellularPolicyMessages.airplaneModeLabel.defaultMessage),
+    labelMessage: cellularPolicyMessages.airplaneModeLabel,
+    type: 'tri',
+    group: 'Network',
+    enforced: true,
+    segments: ALLOW_BLOCK,
+    help: String(cellularPolicyMessages.airplaneModeHelp.defaultMessage),
+    helpMessage: cellularPolicyMessages.airplaneModeHelp,
+    more: String(cellularPolicyMessages.airplaneModeMore.defaultMessage),
+    moreMessage: cellularPolicyMessages.airplaneModeMore,
+    agent: '0.7.0',
+    minApi: 28,
+  },
+  {
+    key: 'tethering',
+    storage: 'policies',
+    label: String(cellularPolicyMessages.tetheringLabel.defaultMessage),
+    labelMessage: cellularPolicyMessages.tetheringLabel,
+    type: 'tri',
+    group: 'Network',
+    enforced: true,
+    segments: ALLOW_BLOCK,
+    help: String(cellularPolicyMessages.tetheringHelp.defaultMessage),
+    helpMessage: cellularPolicyMessages.tetheringHelp,
+    more: String(cellularPolicyMessages.tetheringMore.defaultMessage),
+    moreMessage: cellularPolicyMessages.tetheringMore,
+    agent: '0.7.0',
+  },
+  {
+    key: 'outgoingCalls',
+    storage: 'policies',
+    label: String(cellularPolicyMessages.outgoingCallsLabel.defaultMessage),
+    labelMessage: cellularPolicyMessages.outgoingCallsLabel,
+    type: 'tri',
+    group: 'Network',
+    enforced: true,
+    segments: ALLOW_BLOCK,
+    help: String(cellularPolicyMessages.outgoingCallsHelp.defaultMessage),
+    helpMessage: cellularPolicyMessages.outgoingCallsHelp,
+    more: String(cellularPolicyMessages.outgoingCallsMore.defaultMessage),
+    moreMessage: cellularPolicyMessages.outgoingCallsMore,
+    agent: '0.7.0',
+  },
+  {
+    key: 'sms',
+    storage: 'policies',
+    label: String(cellularPolicyMessages.smsLabel.defaultMessage),
+    labelMessage: cellularPolicyMessages.smsLabel,
+    type: 'tri',
+    group: 'Network',
+    enforced: true,
+    segments: ALLOW_BLOCK,
+    help: String(cellularPolicyMessages.smsHelp.defaultMessage),
+    helpMessage: cellularPolicyMessages.smsHelp,
+    more: String(cellularPolicyMessages.smsMore.defaultMessage),
+    moreMessage: cellularPolicyMessages.smsMore,
+    agent: '0.7.0',
+  },
+  {
+    key: 'networkReset',
+    storage: 'policies',
+    label: String(cellularPolicyMessages.networkResetLabel.defaultMessage),
+    labelMessage: cellularPolicyMessages.networkResetLabel,
+    type: 'tri',
+    group: 'Network',
+    enforced: true,
+    segments: ALLOW_BLOCK,
+    help: String(cellularPolicyMessages.networkResetHelp.defaultMessage),
+    helpMessage: cellularPolicyMessages.networkResetHelp,
+    more: String(cellularPolicyMessages.networkResetMore.defaultMessage),
+    moreMessage: cellularPolicyMessages.networkResetMore,
+    agent: '0.7.0',
+  },
   { key: 'requestUpdates', wire: 'location', label: 'Location reporting', type: 'enum', group: 'Network', enforced: true, help: 'Which location the device reports at each check-in.', more: LOCATION_MORE, options: [
     { value: 'DONOTTRACK', label: 'Do not track' }, { value: 'WIFI', label: 'Last known (passive)' }, { value: 'GPS', label: 'GPS (fresh fix)' },
   ] },

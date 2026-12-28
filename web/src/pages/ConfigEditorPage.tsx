@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { defineMessage, defineMessages, FormattedMessage, useIntl, type IntlShape } from 'react-intl';
+import { defineMessage, defineMessages, FormattedMessage, useIntl, type IntlShape, type MessageDescriptor } from 'react-intl';
 import { Link, useParams, useSearchParams } from 'react-router';
 import {
   configReachMessages,
@@ -96,7 +96,7 @@ import { LiveKioskPolicyPreview } from './configurations/LiveKioskPolicyPreview'
 import { kioskColours, type FitMode } from '../data/kioskScrim';
 import { KioskPlacement } from './configurations/KioskPlacement';
 import { KioskGallery } from './configurations/KioskGallery';
-import { AgentTag, AppSelect, FieldControl, FieldMore } from './configurations/controls';
+import { AgentTag, AppSelect, FieldControl, FieldMore, MinApiTag } from './configurations/controls';
 import {
   extrasUnchecked,
   parseExtraQrParameters,
@@ -160,6 +160,13 @@ const qrUnchecked = defineMessage<{ keys: string }>({
   id: 'configEditor.enrollment.qrUnchecked',
   defaultMessage:
     "{keys}: added to the code as typed. MDMesh doesn't know these entries, so it can't check them: a wrong name or value can stop the device's setup.",
+});
+const networkGroupMessages = defineMessages({
+  cellular: { id: 'configEditor.network.group.cellular', defaultMessage: 'Cellular and calling' },
+  locationAndConnectivity: {
+    id: 'configEditor.network.group.locationAndConnectivity',
+    defaultMessage: 'Location and connectivity',
+  },
 });
 
 /** Configuration editor; `:id` is a configuration id or "new" (optionally `?from=<id>`). */
@@ -342,7 +349,7 @@ function sectionOf(f: FieldDef): SectionId {
   }
 }
 
-type Item = { eyebrow: string } | string;
+type Item = { eyebrow: string } | { eyebrowMessage: MessageDescriptor } | string;
 
 /** Field order and sub-groups; every primary field not listed falls through to the end of its section. */
 const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = {
@@ -364,7 +371,24 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = 
     'textColor',
     'iconSize',
   ],
-  network: ['wifi', 'wifiRadio', 'bluetooth', 'locationServices', 'requestUpdates', 'connectivityMode'],
+  network: [
+    'wifi',
+    'wifiRadio',
+    'bluetooth',
+    'bluetoothSharing',
+    { eyebrowMessage: networkGroupMessages.cellular },
+    'mobileNetworks',
+    'dataRoaming',
+    'airplaneMode',
+    'tethering',
+    'outgoingCalls',
+    'sms',
+    'networkReset',
+    { eyebrowMessage: networkGroupMessages.locationAndConnectivity },
+    'locationServices',
+    'requestUpdates',
+    'connectivityMode',
+  ],
   security: ['camera', 'modifyAccounts', 'usbStorage', 'disableScreenshots', 'disableFactoryReset', 'disableSafeBoot'],
   enrollment: ['wifiSSID', 'wifiPassword', 'wifiSecurityType', 'qrParameters'],
 };
@@ -798,10 +822,11 @@ function Editor({
         label={label}
         help={help}
         adornment={
-          more || def.agent || (changed.has(key) && !readOnly) ? (
+          more || def.agent || def.minApi || (changed.has(key) && !readOnly) ? (
             <>
               {more ? <FieldMore label={label} more={more} /> : null}
               {def.agent ? <AgentTag version={def.agent} /> : null}
+              {def.minApi ? <MinApiTag api={def.minApi} /> : null}
               {changed.has(key) && !readOnly ? <ChangedChip /> : null}
             </>
           ) : undefined
@@ -989,9 +1014,10 @@ function Editor({
   const renderItems = (items: Item[]) =>
     items.map((it) => {
       if (typeof it === 'string') return row(it);
+      const text = 'eyebrowMessage' in it ? intl.formatMessage(it.eyebrowMessage) : it.eyebrow;
       return (
-        <div key={it.eyebrow} className="v2-cfged-eyebrow">
-          <Eyebrow as="h3">{it.eyebrow}</Eyebrow>
+        <div key={text} className="v2-cfged-eyebrow">
+          <Eyebrow as="h3">{text}</Eyebrow>
         </div>
       );
     });

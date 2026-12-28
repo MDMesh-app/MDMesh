@@ -4,9 +4,17 @@ import com.mdmesh.core.testing.FakeRestrictionAccess
 import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.RestrictionAccess
 import com.mdmesh.policy.UserRestrictionToggle
+import com.mdmesh.policy.UserRestrictions.DISALLOW_AIRPLANE_MODE
 import com.mdmesh.policy.UserRestrictions.DISALLOW_BLUETOOTH
+import com.mdmesh.policy.UserRestrictions.DISALLOW_BLUETOOTH_SHARING
+import com.mdmesh.policy.UserRestrictions.DISALLOW_CONFIG_MOBILE_NETWORKS
+import com.mdmesh.policy.UserRestrictions.DISALLOW_CONFIG_TETHERING
+import com.mdmesh.policy.UserRestrictions.DISALLOW_DATA_ROAMING
 import com.mdmesh.policy.UserRestrictions.DISALLOW_MODIFY_ACCOUNTS
 import com.mdmesh.policy.UserRestrictions.DISALLOW_MOUNT_PHYSICAL_MEDIA
+import com.mdmesh.policy.UserRestrictions.DISALLOW_NETWORK_RESET
+import com.mdmesh.policy.UserRestrictions.DISALLOW_OUTGOING_CALLS
+import com.mdmesh.policy.UserRestrictions.DISALLOW_SMS
 import com.mdmesh.policy.UserRestrictions.DISALLOW_USB_FILE_TRANSFER
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -100,5 +108,47 @@ class UserRestrictionToggleTest {
         assertEquals(setOf(DISALLOW_MODIFY_ACCOUNTS), access.held)
         assertEquals(PolicyOutcome.Applied, accounts.release())
         assertEquals(emptySet<String>(), access.held)
+    }
+
+    @Test fun `all 8 cellular and connectivity toggles block, allow, and release their UserManager restriction`() {
+        val cases = listOf(
+            "mobileNetworks" to DISALLOW_CONFIG_MOBILE_NETWORKS,
+            "dataRoaming" to DISALLOW_DATA_ROAMING,
+            "airplaneMode" to DISALLOW_AIRPLANE_MODE,
+            "tethering" to DISALLOW_CONFIG_TETHERING,
+            "outgoingCalls" to DISALLOW_OUTGOING_CALLS,
+            "sms" to DISALLOW_SMS,
+            "networkReset" to DISALLOW_NETWORK_RESET,
+            "bluetoothSharing" to DISALLOW_BLUETOOTH_SHARING,
+        )
+        for ((key, restriction) in cases) {
+            val access = FakeRestrictionAccess()
+            val policy = toggle(key, access)
+
+            assertEquals(key, PolicyOutcome.Applied, policy.setEnabled(false))
+            assertEquals(key, setOf(restriction), access.held)
+            assertEquals(key, PolicyOutcome.Applied, policy.setEnabled(true))
+            assertEquals(key, emptySet<String>(), access.held)
+            assertEquals(key, PolicyOutcome.Applied, policy.setEnabled(false))
+            assertEquals(key, setOf(restriction), access.held)
+            assertEquals(key, PolicyOutcome.Applied, policy.release())
+            assertEquals(key, emptySet<String>(), access.held)
+        }
+    }
+
+    @Test fun `airplaneMode requires API 28 and bluetoothSharing requires API 26`() {
+        assertNull(UserRestrictionToggle.create("airplaneMode", FakeRestrictionAccess(), sdkInt = 27))
+        assertEquals(
+            PolicyOutcome.Applied,
+            requireNotNull(UserRestrictionToggle.create("airplaneMode", FakeRestrictionAccess(), sdkInt = 28))
+                .setEnabled(false),
+        )
+
+        assertNull(UserRestrictionToggle.create("bluetoothSharing", FakeRestrictionAccess(), sdkInt = 25))
+        assertEquals(
+            PolicyOutcome.Applied,
+            requireNotNull(UserRestrictionToggle.create("bluetoothSharing", FakeRestrictionAccess(), sdkInt = 26))
+                .setEnabled(false),
+        )
     }
 }

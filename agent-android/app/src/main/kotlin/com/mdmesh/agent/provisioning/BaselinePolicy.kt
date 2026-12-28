@@ -52,7 +52,7 @@ private fun grantAgentBaseline(context: Context) {
         if (dpm != null && users != null && dpm.isDeviceOwnerApp(pkg)) {
             val handle = DpmHandle(dpm, AdminReceiver.componentName(context), users)
             // Provision the DO reset-password token once, so device.passcodeReset works later.
-            ResetPasswordTokenStore(context, handle).ensureToken()
+            runCatching { ResetPasswordTokenStore(context, handle).ensureToken() }
             // Silently grant the agent's own telemetry, location (incl. background on Android 10+),
             // and notification (Android 13+) permissions as Device Owner. Best effort: during early
             // provisioning the agent may not yet read as Device Owner; collectors repair later too.

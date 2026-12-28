@@ -123,12 +123,30 @@ Per-type payload JSON Schemas go in `proto/payloads/` as the registry grows.
 
 ## Provisioning admin-extras keys
 
-Read by the agent from the QR's (or NFC's) `PROVISIONING_ADMIN_EXTRAS_BUNDLE`, before it first reaches the server.
-The same rules as the rest of the contract: a key is never renamed, removed or repurposed, new keys are optional, and
-an agent ignores a key it doesn't know. Values are strings; a list is comma-separated.
+Read by the agent from the QR's (or NFC's) `PROVISIONING_ADMIN_EXTRAS_BUNDLE`, or from the
+`com.mdmesh.agent.action.ADB_ENROLL` broadcast to
+`com.mdmesh.agent.provisioning.AdbEnrollReceiver` (gated by `android.permission.DUMP`), before it
+first reaches the server. The same rules as the rest of the contract: a key is never renamed,
+removed or repurposed, new keys are optional, and an agent ignores a key it doesn't know. Values
+are strings; a list is comma-separated.
 
 | key | meaning | first agent | min SDK |
 |-----|---------|-------------|---------|
 | `com.mdmesh.ENROLL_TOKEN` | the enrollment code | 0.1.0 | 24 |
 | `com.mdmesh.SERVER_URL` | the server the agent enrolls with | 0.1.0 | 24 |
 | `com.mdmesh.HIDE_PACKAGES` | system apps to hide during setup (`EnrollmentHiddenApps`); absent ones and those setup needs are left out | 0.7.0 | 31 |
+
+### ADB enrollment broadcast (`com.mdmesh.agent.action.ADB_ENROLL`)
+
+Requires `com.mdmesh.SERVER_URL` and `com.mdmesh.ENROLL_TOKEN` string extras on an unenrolled
+Device-Owner agent. Returns a non-zero broadcast result code and short `data=` string so callers
+can distinguish every outcome from `result=0` (receiver did not run):
+
+| result code | `data=` | meaning |
+|-------------|---------|---------|
+| `-1` (`RESULT_ENROLLING`) | `enrolling` | server URL and token saved, baseline applied, check-in scheduled |
+| `2` (`RESULT_NOT_DEVICE_OWNER`) | `not_device_owner: run dpm set-device-owner first` | agent is not Device Owner |
+| `3` (`RESULT_INVALID_ARGS`) | `missing_server_url` / `invalid_server_url` / `missing_enroll_token` / `invalid_action` | missing or invalid broadcast extras |
+| `4` (`RESULT_ALREADY_ENROLLED`) | `already_enrolled` | device already holds server-issued credentials |
+| `5` (`RESULT_BUSY`) | `busy: enrollment already in progress, run again` | `EnrollmentLock` remained held past the wait timeout |
+| `6` (`RESULT_ERROR`) | `error: failed to persist enrollment` | storage error while persisting enrollment state |

@@ -106,8 +106,6 @@
     <ID>MaxLineLength:VersionPolicyTest.kt$VersionPolicyTest$assertEquals(Decision.Install, VersionPolicy.shouldInstall(installedVersionCode = null, requestedVersionCode = 10L))</ID>
     <ID>MaxLineLength:VersionPolicyTest.kt$VersionPolicyTest$assertEquals(Decision.Install, VersionPolicy.shouldInstall(installedVersionCode = null, requestedVersionCode = null))</ID>
     <ID>NestedBlockDepth:InstallManager.kt$InstallManager$private suspend fun installOnce(req: InstallRequest): InstallOutcome</ID>
-    <ID>ReturnCount:AdminReceiver.kt$AdminReceiver$private fun protectAgentProcess(context: Context)</ID>
-    <ID>ReturnCount:AdminReceiver.kt$AdminReceiver$private fun setStableOrganizationId(context: Context)</ID>
     <ID>ReturnCount:AppIconsHandler.kt$AppIconsHandler$override suspend fun handle(command: CommandEnvelope): CommandResult</ID>
     <ID>ReturnCount:AppInstallHandler.kt$AppInstallHandler$override suspend fun handle(command: CommandEnvelope): CommandResult</ID>
     <ID>ReturnCount:AppUninstallHandler.kt$AppUninstallHandler$override suspend fun handle(command: CommandEnvelope): CommandResult</ID>

@@ -152,6 +152,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Provisioning: ADB-driven enrollment (shell holds DUMP; third-party apps do not). -->
+        <receiver
+            android:name="com.mdmesh.agent.provisioning.AdbEnrollReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.mdmesh.agent.action.ADB_ENROLL" />
+            </intent-filter>
+        </receiver>
+
         <!-- Device Owner / Device Admin receiver. -->
         <receiver
             android:name=".admin.AdminReceiver"

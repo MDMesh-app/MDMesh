@@ -62,10 +62,12 @@ object NetworkModule {
             .build()
 
     // Request and response bodies may contain sensitive device identity data (ICCID, IMEI, serial).
+    // Redact Authorization so bearer secrets never leak into logcat even if the level is raised.
     internal fun apiLoggingInterceptor(
         debug: Boolean,
         logger: HttpLoggingInterceptor.Logger = HttpLoggingInterceptor.Logger.DEFAULT,
     ): HttpLoggingInterceptor = HttpLoggingInterceptor(logger).apply {
+        redactHeader("Authorization")
         level = if (debug) {
             HttpLoggingInterceptor.Level.BASIC
         } else {

@@ -17,7 +17,7 @@ import com.mdmesh.core.sync.KioskGuardWorker
 
 /**
  * Device-admin / Device-Owner receiver — the component named when binding the DPC
- * (`dpm set-device-owner com.mdmesh.agent/.admin.AdminReceiver`).
+ * (`dpm set-device-owner com.mdmesh.agent/com.mdmesh.agent.admin.AdminReceiver`).
  *
  * Keep this thin: it reacts to admin lifecycle events and delegates real work to the
  * injected graph. The signing certificate of the app that owns this receiver is what

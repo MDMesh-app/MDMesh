@@ -105,4 +105,22 @@ describe('outcomeKeyLabel', () => {
     expect(unsupportedOutcomeReason('policies.usbDebugging', {}))
       .toBe('Requires agent 0.7.0 or later.');
   });
+
+  it('labels organization outcomes and explains unsupported reasons', () => {
+    expect(outcomeKeyLabel('organization')).toBe('Organization');
+    expect(outcomeKeyLabel('organization.name')).toBe('Organization name');
+    expect(outcomeKeyLabel('organization.lockScreenInfo')).toBe('Lock-screen text');
+    expect(outcomeKeyLabel('organization.shortSupportMessage')).toBe('Short support message');
+    expect(outcomeKeyLabel('organization.longSupportMessage')).toBe('Long support message');
+    expect(classifyOutcome('organization.lockScreenInfo', 'applied')).toMatchObject({
+      label: 'Lock-screen text',
+      kind: 'applied',
+    });
+    expect(unsupportedOutcomeReason('organization', { androidSdkInt: 34, isDeviceOwner: false }))
+      .toBe('Requires Device Owner mode.');
+    expect(unsupportedOutcomeReason('organization.name', { androidSdkInt: 34, isDeviceOwner: false }))
+      .toBe('Requires Device Owner mode.');
+    expect(unsupportedOutcomeReason('organization.name', { androidSdkInt: 34, isDeviceOwner: true }))
+      .toBe('Requires agent 0.7.0 or later.');
+  });
 });

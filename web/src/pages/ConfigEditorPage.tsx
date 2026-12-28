@@ -97,6 +97,21 @@ import {
   validateSystemUpdatePolicy,
   writeSystemUpdatePolicy,
 } from '../data/systemUpdatePolicy';
+import {
+  kioskTitleChanged,
+  organizationFieldChanged,
+  organizationPolicyChanged,
+  readKioskTitle,
+  readNormalizedKioskTitle,
+  readOrganizationPolicy,
+  validateKioskTitle,
+  validateOrganizationPolicy,
+  writeKioskTitle,
+  writeOrganizationField,
+  writeOrganizationPolicy,
+  type OrganizationFieldKey,
+  type TextProblem,
+} from '../data/organizationPolicy';
 import { KioskBackgroundField, KioskBackgroundHow, hostedPath, useKioskBackgroundInfo } from './configurations/KioskBackground';
 import { KioskBackgroundPreview } from './configurations/KioskPreview';
 import { LiveKioskPolicyPreview } from './configurations/LiveKioskPolicyPreview';
@@ -170,6 +185,96 @@ const updatesInvalid = defineMessages({
     id: 'configEditor.updates.invalidBody',
     defaultMessage: 'Fix the OS update window or freeze periods before saving.',
   },
+});
+const organizationMessages = defineMessages({
+  eyebrow: { id: 'configEditor.organization.eyebrow', defaultMessage: 'Organization and lock-screen text' },
+  subtitle: {
+    id: 'configEditor.organization.subtitle',
+    defaultMessage: 'Shown on Device Owner devices (Android 7+). Clear a field to stop managing it on devices.',
+  },
+  nameLabel: { id: 'configEditor.organization.name.label', defaultMessage: 'Organization name' },
+  nameHelp: {
+    id: 'configEditor.organization.name.help',
+    defaultMessage: 'Shown in Android’s managed-device disclosure (up to 128 characters).',
+  },
+  nameInvalid: {
+    id: 'configEditor.organization.name.invalid',
+    defaultMessage: 'Organization name must be single-line text without control characters.',
+  },
+  nameTooLong: {
+    id: 'configEditor.organization.name.tooLong',
+    defaultMessage: 'Organization name must be 128 characters or fewer.',
+  },
+  lockScreenLabel: { id: 'configEditor.organization.lockScreenInfo.label', defaultMessage: 'Lock-screen text' },
+  lockScreenHelp: {
+    id: 'configEditor.organization.lockScreenInfo.help',
+    defaultMessage:
+      'Shown on the Android lock screen (up to 256 characters). When set, replaces one-off lock-screen messages on the next configuration sync.',
+  },
+  lockScreenInvalid: {
+    id: 'configEditor.organization.lockScreenInfo.invalid',
+    defaultMessage: 'Lock-screen text contains invalid control characters.',
+  },
+  lockScreenTooLong: {
+    id: 'configEditor.organization.lockScreenInfo.tooLong',
+    defaultMessage: 'Lock-screen text must be 256 characters or fewer.',
+  },
+  shortSupportLabel: {
+    id: 'configEditor.organization.shortSupportMessage.label',
+    defaultMessage: 'Short support message',
+  },
+  shortSupportHelp: {
+    id: 'configEditor.organization.shortSupportMessage.help',
+    defaultMessage: 'Shown when a user taps a setting blocked by your organization (up to 200 characters).',
+  },
+  shortSupportInvalid: {
+    id: 'configEditor.organization.shortSupportMessage.invalid',
+    defaultMessage: 'Short support message contains invalid control characters.',
+  },
+  shortSupportTooLong: {
+    id: 'configEditor.organization.shortSupportMessage.tooLong',
+    defaultMessage: 'Short support message must be 200 characters or fewer.',
+  },
+  longSupportLabel: {
+    id: 'configEditor.organization.longSupportMessage.label',
+    defaultMessage: 'Long support message',
+  },
+  longSupportHelp: {
+    id: 'configEditor.organization.longSupportMessage.help',
+    defaultMessage: 'Shown on Android’s Device Admin details screen (up to 1,000 characters).',
+  },
+  longSupportInvalid: {
+    id: 'configEditor.organization.longSupportMessage.invalid',
+    defaultMessage: 'Long support message contains invalid control characters.',
+  },
+  longSupportTooLong: {
+    id: 'configEditor.organization.longSupportMessage.tooLong',
+    defaultMessage: 'Long support message must be 1,000 characters or fewer.',
+  },
+  navInvalid: { id: 'configEditor.organization.navInvalid', defaultMessage: 'Check organization' },
+  toastTitle: { id: 'configEditor.organization.invalidTitle', defaultMessage: 'Check organization text' },
+  toastBody: {
+    id: 'configEditor.organization.invalidBody',
+    defaultMessage: 'Fix the highlighted organization or lock-screen fields before saving.',
+  },
+});
+const kioskTitleMessages = defineMessages({
+  label: { id: 'configEditor.kiosk.title.label', defaultMessage: 'Kiosk title' },
+  help: {
+    id: 'configEditor.kiosk.title.help',
+    defaultMessage: 'Header shown at the top of the kiosk launcher grid (up to 80 characters). Leave blank for “MDMesh Kiosk”.',
+  },
+  placeholder: { id: 'configEditor.kiosk.title.placeholder', defaultMessage: 'MDMesh Kiosk' },
+  invalid: {
+    id: 'configEditor.kiosk.title.invalid',
+    defaultMessage: 'Kiosk title must be single-line text without control characters.',
+  },
+  tooLong: {
+    id: 'configEditor.kiosk.title.tooLong',
+    defaultMessage: 'Kiosk title must be 80 characters or fewer.',
+  },
+  navInvalid: { id: 'configEditor.kiosk.title.navInvalid', defaultMessage: 'Check title' },
+  toastTitle: { id: 'configEditor.kiosk.title.invalidTitle', defaultMessage: 'Check the kiosk title' },
 });
 
 const qrUnchecked = defineMessage<{ keys: string }>({
@@ -388,6 +493,7 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = 
     'kioskExit',
     'password',
     { eyebrow: 'Launcher look' },
+    'kioskTitle',
     'backgroundColor',
     'textColor',
     'iconSize',
@@ -420,7 +526,7 @@ for (const [sec, items] of Object.entries(LAYOUT) as Array<[keyof typeof LAYOUT,
 
 /** Kiosk rows whose control is wide (long or three choices, a field with a button): it goes under the label, as the
  *  background image's does. Switches and Allow/Block stay on the right. */
-const UNDER_LABEL = new Set(['kioskExit', 'password', 'backgroundColor', 'textColor', 'iconSize']);
+const UNDER_LABEL = new Set(['kioskExit', 'password', 'kioskTitle', 'backgroundColor', 'textColor', 'iconSize']);
 
 /** Board help where it is clearer and still accurate; otherwise configFields help is used. */
 const HELP: Record<string, string> = {
@@ -480,6 +586,8 @@ function changedKeys(before: Configuration, after: Configuration): Set<string> {
   if (appsSignature(before) !== appsSignature(after)) out.add('applications');
   if (appPermissionsSignature(before) !== appPermissionsSignature(after)) out.add('managedAppPermissions');
   if (systemUpdateChanged(before, after)) out.add('systemUpdate');
+  if (organizationPolicyChanged(before, after)) out.add('organization');
+  if (kioskTitleChanged(before, after)) out.add('kioskTitle');
   return out;
 }
 
@@ -615,6 +723,8 @@ function Editor({
     for (const k of changed) {
       if (k === 'applications') n += sec === 'apps' ? 1 : 0;
       else if (k === 'systemUpdate') n += sec === 'updates' ? 1 : 0;
+      else if (k === 'organization') n += sec === 'identity' ? 1 : 0;
+      else if (k === 'kioskTitle') n += sec === 'kiosk' ? 1 : 0;
       else if (k === 'backgroundImageFileId') n += sec === 'kiosk' ? 1 : 0;
       else if (FIELD[k] && sectionOf(FIELD[k]) === sec) n++;
     }
@@ -626,11 +736,25 @@ function Editor({
     [systemUpdateDraft],
   );
   const systemUpdateInvalid = !readOnly && !systemUpdateValidation.valid;
+  const organizationDraft = readOrganizationPolicy(draft);
+  const organizationValidation = useMemo(
+    () => validateOrganizationPolicy(organizationDraft),
+    [organizationDraft],
+  );
+  const organizationInvalid = !readOnly && !organizationValidation.valid;
+  const kioskTitleDraft = readKioskTitle(draft);
+  const kioskTitleValidation = useMemo(() => validateKioskTitle(kioskTitleDraft), [kioskTitleDraft]);
+  const kioskTitleInvalid = !readOnly && !kioskTitleValidation.valid;
   const kioskChanged = changedIn('kiosk');
   const appsChanged = changedIn('apps');
   const hwChanged = changedIn('headwind');
   const coreMeta: Record<CoreConfigSection, ConfigSectionMeta> = {
-    identity: { meta: changedLabel(changedIn('identity')) },
+    identity: {
+      meta: organizationInvalid
+        ? intl.formatMessage(organizationMessages.navInvalid)
+        : changedLabel(changedIn('identity')),
+      metaTone: organizationInvalid ? 'alert' : 'default',
+    },
     apps: { meta: appsChanged ? changedLabel(appsChanged) : String(allowed.length) },
     updates: {
       meta: systemUpdateInvalid
@@ -641,16 +765,23 @@ function Editor({
     kiosk: {
       meta: pinProblem
         ? 'Check PIN'
-        : kioskChanged
-          ? changedLabel(kioskChanged)
-          : defaultPin
-            ? 'Default PIN'
-            : noPin
-              ? 'No PIN'
-              : legacyPin
-                ? 'Old PIN'
-                : '',
-      metaTone: pinProblem ? 'alert' : !kioskChanged && (defaultPin || noPin || legacyPin) ? 'warn' : 'default',
+        : kioskTitleInvalid
+          ? intl.formatMessage(kioskTitleMessages.navInvalid)
+          : kioskChanged
+            ? changedLabel(kioskChanged)
+            : defaultPin
+              ? 'Default PIN'
+              : noPin
+                ? 'No PIN'
+                : legacyPin
+                  ? 'Old PIN'
+                  : '',
+      metaTone:
+        pinProblem || kioskTitleInvalid
+          ? 'alert'
+          : !kioskChanged && (defaultPin || noPin || legacyPin)
+            ? 'warn'
+            : 'default',
     },
     network: { meta: changedLabel(changedIn('network')) },
     security: { meta: changedLabel(changedIn('security')) },
@@ -726,9 +857,26 @@ function Editor({
       saving.fail('Still loading', 'The assigned apps are still loading — try again in a moment.');
       return;
     }
+    if (!organizationValidation.valid) {
+      saving.fail(
+        intl.formatMessage(organizationMessages.toastTitle),
+        intl.formatMessage(organizationMessages.toastBody),
+      );
+      scrollToProblem(document.getElementById('identity'));
+      return;
+    }
     if (pinProblem) {
       saving.fail('Check the exit PIN', pinProblem);
       scrollToProblem(document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-password"]`) ?? document.getElementById('kiosk'));
+      return;
+    }
+    if (!kioskTitleValidation.valid) {
+      const msg =
+        kioskTitleValidation.problem === 'tooLong'
+          ? intl.formatMessage(kioskTitleMessages.tooLong)
+          : intl.formatMessage(kioskTitleMessages.invalid);
+      saving.fail(intl.formatMessage(kioskTitleMessages.toastTitle), msg);
+      scrollToProblem(document.getElementById(`${ids}-kioskTitle`) ?? document.getElementById('kiosk'));
       return;
     }
     if (!systemUpdateValidation.valid) {
@@ -770,10 +918,16 @@ function Editor({
       // unreadable text for the Enroll page to leave out and say so.
       const qrObject = qrEdited || !String(draft.qrParameters ?? '').trim().startsWith('{') ? storedQrParameters(draft.qrParameters) : null;
       const qrParameters = qrObject == null ? draft.qrParameters : qrObject || null;
-      const toSave =
+      let toSave =
         systemUpdateDraft != null || changed.has('systemUpdate')
           ? writeSystemUpdatePolicy(draft, systemUpdateValidation.normalized)
           : draft;
+      if (organizationDraft != null || changed.has('organization')) {
+        toSave = writeOrganizationPolicy(toSave, organizationValidation.normalized);
+      }
+      if (kioskTitleDraft !== '' || changed.has('kioskTitle')) {
+        toSave = writeKioskTitle(toSave, kioskTitleValidation.normalized);
+      }
       await saveConfiguration({ ...toSave, name, qrParameters, extensions: baseline.extensions }, host.changed);
       // A new configuration has no devices yet.
       if (isNew) toast.push('ok', 'Configuration created', name);
@@ -820,7 +974,51 @@ function Editor({
         ? 'This PIN was saved before exit PINs had to be 6 to 12 digits. Devices keep using it, but it is easier to guess. Set a new one.'
         : null;
 
+  const kioskTitleError = kioskTitleInvalid
+    ? kioskTitleValidation.problem === 'tooLong'
+      ? intl.formatMessage(kioskTitleMessages.tooLong)
+      : intl.formatMessage(kioskTitleMessages.invalid)
+    : null;
+
+  const kioskTitleRow = (
+    <FieldRow
+      key="kioskTitle"
+      id={`${ids}-kioskTitle`}
+      label={intl.formatMessage(kioskTitleMessages.label)}
+      help={intl.formatMessage(kioskTitleMessages.help)}
+      adornment={
+        <>
+          <AgentTag version="0.7.0" />
+          {changed.has('kioskTitle') && !readOnly ? <ChangedChip /> : null}
+        </>
+      }
+      disabled={!kioskOn}
+      className="v2-cfged-row--under"
+      below={
+        kioskTitleError && kioskOn ? (
+          <Callout tone="alert" icon={<IconWarning size={16} />}>
+            {kioskTitleError}
+          </Callout>
+        ) : undefined
+      }
+    >
+      {({ labelId, helpId }) => (
+        <Input
+          className="v2-cfged-ctl v2-cfged-ctl--wide"
+          aria-labelledby={labelId}
+          aria-describedby={helpId}
+          placeholder={intl.formatMessage(kioskTitleMessages.placeholder)}
+          value={kioskTitleDraft}
+          disabled={readOnly}
+          tone={kioskTitleError && kioskOn ? 'invalid' : undefined}
+          onChange={(e) => setDraft((d) => writeKioskTitle(d, e.target.value))}
+        />
+      )}
+    </FieldRow>
+  );
+
   const row = (key: string, opts: { divider?: boolean } = {}) => {
+    if (key === 'kioskTitle') return kioskTitleRow;
     const def = FIELD[key];
     if (!def) return null;
     // A PIN kept out of the fold stays editable with kiosk off, so it can be fixed, cleared or retyped key by key.
@@ -1008,6 +1206,7 @@ function Editor({
                 pinned={pinnedApp}
                 exitVisible={draft.kioskExit === true}
                 iconSize={draft.iconSize as string | undefined}
+                title={readNormalizedKioskTitle(draft)}
                 fit={imageFitMode}
                 focal={imageFocal}
               />
@@ -1228,6 +1427,20 @@ function Editor({
   else if (wipedOnly(syncRow) > 0) message = `${wipedOnlyLine(syncRow)}.`;
   else if (syncKnown) message = 'No device uses this configuration yet.';
 
+  const orgFieldError = (field: OrganizationFieldKey, problem: TextProblem): string | null => {
+    if (readOnly || problem == null) return null;
+    if (field === 'name') {
+      return intl.formatMessage(problem === 'tooLong' ? organizationMessages.nameTooLong : organizationMessages.nameInvalid);
+    }
+    if (field === 'lockScreenInfo') {
+      return intl.formatMessage(problem === 'tooLong' ? organizationMessages.lockScreenTooLong : organizationMessages.lockScreenInvalid);
+    }
+    if (field === 'shortSupportMessage') {
+      return intl.formatMessage(problem === 'tooLong' ? organizationMessages.shortSupportTooLong : organizationMessages.shortSupportInvalid);
+    }
+    return intl.formatMessage(problem === 'tooLong' ? organizationMessages.longSupportTooLong : organizationMessages.longSupportInvalid);
+  };
+
   // ---- sections ----
   // Core's cards, which its contributions render among the extensions' sections (ext/core/config.tsx).
   const coreParts: Record<CoreConfigSection, ReactNode> = {
@@ -1272,6 +1485,84 @@ function Editor({
               onChange={(e) =>
                 set('description', e.target.value === '' && baseline.description == null ? baseline.description : e.target.value)
               }
+            />
+          </Field>
+        </div>
+
+        <div className="v2-cfged-org-head">
+          <div className="v2-cfged-labelline">
+            <Eyebrow as="h3">{intl.formatMessage(organizationMessages.eyebrow)}</Eyebrow>
+            <AgentTag version="0.7.0" />
+          </div>
+          <p className="v2-cfged-org-sub">{intl.formatMessage(organizationMessages.subtitle)}</p>
+        </div>
+
+        <div className="v2-cfged-org">
+          <Field
+            label={
+              <span className="v2-cfged-labelline">
+                {intl.formatMessage(organizationMessages.nameLabel)}
+                {organizationFieldChanged(baseline, draft, 'name') && !readOnly ? <ChangedChip /> : null}
+              </span>
+            }
+            help={intl.formatMessage(organizationMessages.nameHelp)}
+            error={orgFieldError('name', organizationValidation.fields.name)}
+          >
+            <Input
+              value={organizationDraft?.name ?? ''}
+              disabled={readOnly}
+              onChange={(e) => setDraft((d) => writeOrganizationField(d, 'name', e.target.value))}
+            />
+          </Field>
+          <Field
+            label={
+              <span className="v2-cfged-labelline">
+                {intl.formatMessage(organizationMessages.lockScreenLabel)}
+                {organizationFieldChanged(baseline, draft, 'lockScreenInfo') && !readOnly ? <ChangedChip /> : null}
+              </span>
+            }
+            help={intl.formatMessage(organizationMessages.lockScreenHelp)}
+            error={orgFieldError('lockScreenInfo', organizationValidation.fields.lockScreenInfo)}
+          >
+            <Textarea
+              rows={2}
+              value={organizationDraft?.lockScreenInfo ?? ''}
+              disabled={readOnly}
+              onChange={(e) => setDraft((d) => writeOrganizationField(d, 'lockScreenInfo', e.target.value))}
+            />
+          </Field>
+          <Field
+            label={
+              <span className="v2-cfged-labelline">
+                {intl.formatMessage(organizationMessages.shortSupportLabel)}
+                {organizationFieldChanged(baseline, draft, 'shortSupportMessage') && !readOnly ? <ChangedChip /> : null}
+              </span>
+            }
+            help={intl.formatMessage(organizationMessages.shortSupportHelp)}
+            error={orgFieldError('shortSupportMessage', organizationValidation.fields.shortSupportMessage)}
+          >
+            <Textarea
+              rows={2}
+              value={organizationDraft?.shortSupportMessage ?? ''}
+              disabled={readOnly}
+              onChange={(e) => setDraft((d) => writeOrganizationField(d, 'shortSupportMessage', e.target.value))}
+            />
+          </Field>
+          <Field
+            label={
+              <span className="v2-cfged-labelline">
+                {intl.formatMessage(organizationMessages.longSupportLabel)}
+                {organizationFieldChanged(baseline, draft, 'longSupportMessage') && !readOnly ? <ChangedChip /> : null}
+              </span>
+            }
+            help={intl.formatMessage(organizationMessages.longSupportHelp)}
+            error={orgFieldError('longSupportMessage', organizationValidation.fields.longSupportMessage)}
+          >
+            <Textarea
+              rows={3}
+              value={organizationDraft?.longSupportMessage ?? ''}
+              disabled={readOnly}
+              onChange={(e) => setDraft((d) => writeOrganizationField(d, 'longSupportMessage', e.target.value))}
             />
           </Field>
         </div>

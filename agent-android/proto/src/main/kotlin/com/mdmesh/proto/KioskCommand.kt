@@ -28,8 +28,8 @@ data class KioskApplyPayload(
 
 /**
  * The same kiosk as [other], whatever either looks like: the apps, mode, exit settings and lock-task features match.
- * Only these are the kiosk's identity; its [KioskApplyPayload.theme] (colours, icon size, background image, fit,
- * focal point) is appearance, changed in place: never a re-entry, a relaunch of the pinned app or a lock-task
+ * Only these are the kiosk's identity; its [KioskApplyPayload.theme] (colours, icon size, title, background image,
+ * fit, focal point) is appearance, changed in place: never a re-entry, a relaunch of the pinned app or a lock-task
  * restart. Lock task depends on nothing in the theme.
  */
 fun KioskApplyPayload.sameKioskAs(other: KioskApplyPayload?): Boolean =
@@ -55,6 +55,8 @@ data class KioskThemeDto(
     val backgroundColor: String? = null,
     val textColor: String? = null,
     val iconSize: String? = null,
+    /** Optional (1.14): custom launcher header text; absent = agent default. */
+    val title: String? = null,
     /** A server-hosted, SHA-256-pinned image for the launcher background. */
     val backgroundImage: KioskBackgroundImageDto? = null,
 )

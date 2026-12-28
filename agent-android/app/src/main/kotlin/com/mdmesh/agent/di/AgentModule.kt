@@ -103,6 +103,8 @@ import com.mdmesh.policy.RestrictionAccess
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
+import com.mdmesh.policy.organization.DpmOrganizationControl
+import com.mdmesh.policy.organization.OrganizationControl
 import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
 import com.mdmesh.policy.usbdebugging.AndroidUsbDebuggingSettings
@@ -157,6 +159,11 @@ object AgentModule {
 
     @Provides
     @Singleton
+    fun provideOrganizationControl(handle: DpmHandle): OrganizationControl =
+        DpmOrganizationControl(handle)
+
+    @Provides
+    @Singleton
     @Suppress("LongParameterList") // Hilt's explicit bindings keep this wiring auditable.
     fun provideCapabilityRegistry(
         @ApplicationContext context: Context,
@@ -165,11 +172,13 @@ object AgentModule {
         wipeHold: FactoryResetWipeHold,
         guard: KioskGuard,
         systemUpdate: SystemUpdateControl,
+        organization: OrganizationControl,
     ): CapabilityRegistry =
         CapabilityRegistry(
             handle, restrictions, AndroidWifiRadio.from(context), SharedPrefsWifiRadioOffState(context), wipeHold,
             kioskHold = guard,
             systemUpdate = systemUpdate,
+            organization = organization,
             usbDebuggingSettings = AndroidUsbDebuggingSettings(context.contentResolver, handle.writes),
         )
 
@@ -273,6 +282,7 @@ object AgentModule {
             // the server's capability gate won't queue an app.install we can't perform.
             deviceOwnerAppManagementKeys = AppManagement.DEVICE_OWNER_KEYS,
             deviceActionKeys = DeviceAction.ADVERTISED_KEYS,
+            deviceKeys = registry::supportedDeviceKeys,
         )
     }
 
@@ -553,9 +563,23 @@ object AgentModule {
         userSetup: AndroidUserSetup,
         installs: PendingInstalls,
         systemUpdate: SystemUpdateControl,
-    ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, store,
-        standardSections(location::set, power::set, store, appPermissions, grantLock, installs, systemUpdate),
-        userSetup)
+        organization: OrganizationControl,
+    ): ConfigApplier = ConfigApplier(
+        registry::togglePolicies,
+        kiosk,
+        store,
+        standardSections(
+            location::set,
+            power::set,
+            store,
+            appPermissions,
+            grantLock,
+            installs,
+            systemUpdate,
+            organization,
+        ),
+        userSetup,
+    )
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides

@@ -3,6 +3,7 @@ import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
 import { browserMeasure, KIOSK_FONT, launcherLayout } from '../../data/kioskLauncherLayout';
 import { DEFAULT_FOCAL, placement, toHex, type Box, type FitMode, type FocalPoint, type KioskColours } from '../../data/kioskScrim';
 import { iconLetter } from '../../data/kioskLabelLines';
+import { readNormalizedKioskTitle } from '../../data/organizationPolicy';
 import type { Configuration } from '../../api/configurations';
 import { Button, IconLock, IconSync, Segmented } from '../../ui';
 import { cx } from '../../ui/cx';
@@ -27,8 +28,15 @@ const previewMessages = defineMessages<
     | 'pinnedSub'
     | 'emptyGridHint'
     | 'exitKiosk'
+    | 'kioskOffTitle'
+    | 'kioskOffSub'
     | 'captionTapExit'
+    | 'captionKioskOff'
     | 'policyLauncher'
+    | 'policyKioskOff'
+    | 'policyTitle'
+    | 'policyTitleDefault'
+    | 'policyTitleUnused'
     | 'policyEmptyGrid'
     | 'policyExitPath'
     | 'policyExitButtonPin'
@@ -85,8 +93,18 @@ const previewMessages = defineMessages<
     defaultMessage: 'Assign apps to populate kiosk launcher',
   },
   exitKiosk: { id: 'configs.livePreview.exitKiosk', defaultMessage: 'Exit kiosk' },
+  kioskOffTitle: { id: 'configs.livePreview.kioskOff.title', defaultMessage: 'Kiosk mode is off' },
+  kioskOffSub: {
+    id: 'configs.livePreview.kioskOff.sub',
+    defaultMessage: 'Devices use their own launcher. Kiosk title and appearance apply only while kiosk mode is on.',
+  },
   captionTapExit: { id: 'configs.livePreview.caption.tapExit', defaultMessage: ' · 7-tap top-right to exit' },
+  captionKioskOff: { id: 'configs.livePreview.caption.kioskOff', defaultMessage: ' · Kiosk mode off' },
   policyLauncher: { id: 'configs.livePreview.policy.launcher', defaultMessage: 'Launcher' },
+  policyKioskOff: { id: 'configs.livePreview.policy.kioskOff', defaultMessage: 'Kiosk off' },
+  policyTitle: { id: 'configs.livePreview.policy.title', defaultMessage: 'Header title' },
+  policyTitleDefault: { id: 'configs.livePreview.policy.titleDefault', defaultMessage: 'Default (MDMesh Kiosk)' },
+  policyTitleUnused: { id: 'configs.livePreview.policy.titleUnused', defaultMessage: 'Not applied (kiosk off)' },
   policyPinned: { id: 'configs.livePreview.policy.pinned', defaultMessage: 'Pinned: {app}' },
   policyGridCount: {
     id: 'configs.livePreview.policy.gridCount',
@@ -181,16 +199,18 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
   const maxW = orientation === 'portrait' ? 230 : 380;
   const scale = Math.min(maxW / win.w, maxH / win.h);
 
+  const kioskOn = draft.kioskMode !== false;
+  const customTitle = readNormalizedKioskTitle(draft);
   const exitVisible = draft.kioskExit === true;
   const systemInfo = draft.kioskSystemInfo === true;
   const notifications = draft.kioskNotifications === true && draft.kioskHome === true;
   const homeAllowed = draft.kioskHome === true;
   const recentsAllowed = draft.kioskRecents === true && homeAllowed;
-  const powerLocked = draft.kioskLockButtons === true;
-  const volumeLocked = draft.kioskLockVolume === true;
+  const powerLocked = kioskOn && draft.kioskLockButtons === true;
+  const volumeLocked = kioskOn && draft.kioskLockVolume === true;
   const keyguardAllowed = draft.kioskKeyguard === true;
   const hasPin = typeof draft.password === 'string' && draft.password.trim().length > 0;
-  const isPinned = pinned != null;
+  const isPinned = kioskOn && pinned != null;
 
   const measureFn = useMemo(() => browserMeasure(KIOSK_FONT), []);
   const layout = useMemo(
@@ -198,8 +218,9 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
       launcherLayout(win, isPinned ? [] : [...appNames], {
         iconSize: draft.iconSize as string | undefined,
         exitVisible: exitVisible && !isPinned,
+        title: customTitle,
       }, measureFn),
-    [win, isPinned, appNames, draft.iconSize, exitVisible, measureFn],
+    [win, isPinned, appNames, draft.iconSize, exitVisible, customTitle, measureFn],
   );
 
   const placedImg = useMemo(() => {
@@ -218,6 +239,22 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
   } as CSSProperties;
 
   const policies = useMemo<PolicyBadge[]>(() => {
+    if (!kioskOn) {
+      return [
+        {
+          key: 'mode',
+          label: intl.formatMessage(previewMessages.policyLauncher),
+          state: intl.formatMessage(previewMessages.policyKioskOff),
+          tone: 'neutral',
+        },
+        {
+          key: 'title',
+          label: intl.formatMessage(previewMessages.policyTitle),
+          state: intl.formatMessage(previewMessages.policyTitleUnused),
+          tone: 'neutral',
+        },
+      ];
+    }
     const items: PolicyBadge[] = [
       {
         key: 'mode',
@@ -227,6 +264,12 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
           : appNames.length
             ? intl.formatMessage(previewMessages.policyGridCount, { count: appNames.length })
             : intl.formatMessage(previewMessages.policyEmptyGrid),
+        tone: 'neutral',
+      },
+      {
+        key: 'title',
+        label: intl.formatMessage(previewMessages.policyTitle),
+        state: customTitle ?? intl.formatMessage(previewMessages.policyTitleDefault),
         tone: 'neutral',
       },
       {
@@ -291,6 +334,8 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
     return items;
   }, [
     intl,
+    kioskOn,
+    customTitle,
     isPinned,
     pinned,
     appNames.length,
@@ -392,13 +437,13 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
                 aria-hidden="true"
               />
 
-              <div className="v2-lk__screen" style={screenStyle}>
-                {image && placedImg ? (
+              <div className={cx('v2-lk__screen', !kioskOn && 'is-off')} style={screenStyle}>
+                {kioskOn && image && placedImg ? (
                   <img className="v2-lk__wallpaper" src={image.src} alt="" style={px(placedImg, scale)} />
                 ) : null}
 
                 {/* Live Android status bar */}
-                {systemInfo ? (
+                {kioskOn && systemInfo ? (
                   <div className="v2-lk__statusbar" style={{ height: statusH }}>
                     <span>9:41</span>
                     <span className="v2-lk__statusicons">
@@ -409,8 +454,13 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
                   </div>
                 ) : null}
 
-                {/* Pinned single-app mode OR launcher grid */}
-                {isPinned ? (
+                {/* Kiosk off OR pinned single-app mode OR launcher grid */}
+                {!kioskOn ? (
+                  <div className="v2-lk__off">
+                    <span className="v2-lk__off-title">{intl.formatMessage(previewMessages.kioskOffTitle)}</span>
+                    <span className="v2-lk__off-sub">{intl.formatMessage(previewMessages.kioskOffSub)}</span>
+                  </div>
+                ) : isPinned ? (
                   <div
                     className="v2-lk__pinned"
                     style={{ top: topInset + 12, bottom: bottomInset + 12 }}
@@ -490,7 +540,7 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
                 )}
 
                 {/* Live Android navigation bar */}
-                {homeAllowed || recentsAllowed ? (
+                {kioskOn && (homeAllowed || recentsAllowed) ? (
                   <div className="v2-lk__navbar" style={{ height: navH }}>
                     <span className="v2-lk__navglyph">◁</span>
                     {homeAllowed ? <span className="v2-lk__navglyph">○</span> : null}
@@ -502,7 +552,11 @@ export function LiveKioskPolicyPreview({ draft, colours, appNames, pinned, image
           </div>
           <span className="v2-lk__caption">
             {shapeLabel} · {orientationLabel}
-            {!exitVisible ? intl.formatMessage(previewMessages.captionTapExit) : ''}
+            {!kioskOn
+              ? intl.formatMessage(previewMessages.captionKioskOff)
+              : !exitVisible
+                ? intl.formatMessage(previewMessages.captionTapExit)
+                : ''}
           </span>
         </div>
 

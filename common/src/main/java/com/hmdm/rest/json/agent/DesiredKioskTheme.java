@@ -20,5 +20,7 @@ public class DesiredKioskTheme {
     private String backgroundColor;
     private String textColor;
     private String iconSize;
+    /** Optional (1.14): custom launcher header text; absent = agent default. */
+    private String title;
     private DesiredKioskBackgroundImage backgroundImage;
 }

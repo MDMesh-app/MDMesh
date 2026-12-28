@@ -185,6 +185,54 @@ const common = defineMessages({
     id: 'api.error.policiesSystemUpdateFreezeTooClose',
     defaultMessage: 'OS update freeze periods must be separated by at least 60 days.',
   },
+  'error.policies.organization.invalid': {
+    id: 'api.error.policiesOrganizationInvalid',
+    defaultMessage: 'Organization policy is not valid.',
+  },
+  'error.policies.organization.unknownKey': {
+    id: 'api.error.policiesOrganizationUnknownKey',
+    defaultMessage: 'Organization policy contains an unrecognized field.',
+  },
+  'error.policies.organization.name.invalid': {
+    id: 'api.error.policiesOrganizationNameInvalid',
+    defaultMessage: 'Organization name must be single-line text without control characters.',
+  },
+  'error.policies.organization.name.tooLong': {
+    id: 'api.error.policiesOrganizationNameTooLong',
+    defaultMessage: 'Organization name must be 128 characters or fewer.',
+  },
+  'error.policies.organization.lockScreenInfo.invalid': {
+    id: 'api.error.policiesOrganizationLockScreenInfoInvalid',
+    defaultMessage: 'Lock-screen text contains invalid control characters.',
+  },
+  'error.policies.organization.lockScreenInfo.tooLong': {
+    id: 'api.error.policiesOrganizationLockScreenInfoTooLong',
+    defaultMessage: 'Lock-screen text must be 256 characters or fewer.',
+  },
+  'error.policies.organization.shortSupportMessage.invalid': {
+    id: 'api.error.policiesOrganizationShortSupportInvalid',
+    defaultMessage: 'Short support message contains invalid control characters.',
+  },
+  'error.policies.organization.shortSupportMessage.tooLong': {
+    id: 'api.error.policiesOrganizationShortSupportTooLong',
+    defaultMessage: 'Short support message must be 200 characters or fewer.',
+  },
+  'error.policies.organization.longSupportMessage.invalid': {
+    id: 'api.error.policiesOrganizationLongSupportInvalid',
+    defaultMessage: 'Long support message contains invalid control characters.',
+  },
+  'error.policies.organization.longSupportMessage.tooLong': {
+    id: 'api.error.policiesOrganizationLongSupportTooLong',
+    defaultMessage: 'Long support message must be 1,000 characters or fewer.',
+  },
+  'error.policies.kioskTitle.invalid': {
+    id: 'api.error.policiesKioskTitleInvalid',
+    defaultMessage: 'Kiosk title must be single-line text without control characters.',
+  },
+  'error.policies.kioskTitle.tooLong': {
+    id: 'api.error.policiesKioskTitleTooLong',
+    defaultMessage: 'Kiosk title must be 80 characters or fewer.',
+  },
   'error.rollout.version.empty': {
     id: 'api.error.rolloutVersionEmpty',
     defaultMessage: 'Enter a target version.',

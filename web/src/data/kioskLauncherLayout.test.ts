@@ -75,6 +75,13 @@ describe('launcherLayout (agent KioskRenderer)', () => {
     });
   });
 
+  it('uses custom title when provided and falls back to MDMesh Kiosk when blank', () => {
+    const custom = launcherLayout({ w: 360, h: 780 }, apps, { iconSize: 'SMALL', exitVisible: false, title: '  Store #42 POS  ' }, measure);
+    expect(custom.header.text).toBe('Store #42 POS');
+    const blank = launcherLayout({ w: 360, h: 780 }, apps, { iconSize: 'SMALL', exitVisible: false, title: '   ' }, measure);
+    expect(blank.header.text).toBe('MDMesh Kiosk');
+  });
+
   it('gives every label of a grid row one plate width: the widest line, at most the cell less 8 dp', () => {
     const l = launcherLayout({ w: 360, h: 780 }, apps, { iconSize: 'SMALL', exitVisible: false }, measure);
     const row0 = l.labelPlates.slice(0, 4);

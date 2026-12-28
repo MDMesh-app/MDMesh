@@ -23,6 +23,25 @@
   align-items: start;
   gap: var(--space-4);
 }
+.v2 .v2-cfged-org-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-4);
+  border-top: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-cfged-org-sub {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+.v2 .v2-cfged-org {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
 .v2 .v2-cfged-labelline {
   display: inline-flex;
   flex-wrap: wrap;

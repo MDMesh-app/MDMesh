@@ -163,6 +163,18 @@ describe('kioskTheme fit and focal point (protocol 1.10)', () => {
     expect(fit).toMatchObject({ fit: 'fit' });
     expect(fit?.focalX).toBeUndefined();
   });
+
+  it('includes trimmed policies.kioskTitle on theme and omits it when blank', async () => {
+    const { kioskTheme } = await import('./kiosk');
+    expect(kioskTheme({ name: 'k', policies: {} })).toBeUndefined();
+    expect(kioskTheme({ name: 'k', policies: { kioskTitle: '   ' } })).toBeUndefined();
+    expect(kioskTheme({ name: 'k', policies: { kioskTitle: '  Store #42 POS  ' } })).toEqual({
+      backgroundColor: undefined,
+      textColor: undefined,
+      iconSize: undefined,
+      title: 'Store #42 POS',
+    });
+  });
 });
 
 describe('the configured kiosk', () => {

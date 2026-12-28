@@ -126,8 +126,44 @@
   "api.error.policiesInvalidValue": {
     "defaultMessage": "Configuration policies contain an invalid policy value."
   },
+  "api.error.policiesKioskTitleInvalid": {
+    "defaultMessage": "Kiosk title must be single-line text without control characters."
+  },
+  "api.error.policiesKioskTitleTooLong": {
+    "defaultMessage": "Kiosk title must be 80 characters or fewer."
+  },
   "api.error.policiesLegacyKey": {
     "defaultMessage": "That policy uses a dedicated configuration field and cannot be set under policies."
+  },
+  "api.error.policiesOrganizationInvalid": {
+    "defaultMessage": "Organization policy is not valid."
+  },
+  "api.error.policiesOrganizationLockScreenInfoInvalid": {
+    "defaultMessage": "Lock-screen text contains invalid control characters."
+  },
+  "api.error.policiesOrganizationLockScreenInfoTooLong": {
+    "defaultMessage": "Lock-screen text must be 256 characters or fewer."
+  },
+  "api.error.policiesOrganizationLongSupportInvalid": {
+    "defaultMessage": "Long support message contains invalid control characters."
+  },
+  "api.error.policiesOrganizationLongSupportTooLong": {
+    "defaultMessage": "Long support message must be 1,000 characters or fewer."
+  },
+  "api.error.policiesOrganizationNameInvalid": {
+    "defaultMessage": "Organization name must be single-line text without control characters."
+  },
+  "api.error.policiesOrganizationNameTooLong": {
+    "defaultMessage": "Organization name must be 128 characters or fewer."
+  },
+  "api.error.policiesOrganizationShortSupportInvalid": {
+    "defaultMessage": "Short support message contains invalid control characters."
+  },
+  "api.error.policiesOrganizationShortSupportTooLong": {
+    "defaultMessage": "Short support message must be 200 characters or fewer."
+  },
+  "api.error.policiesOrganizationUnknownKey": {
+    "defaultMessage": "Organization policy contains an unrecognized field."
   },
   "api.error.policiesSystemUpdateFreezeInvalid": {
     "defaultMessage": "Each freeze period needs valid start and end dates in MM-DD format."
@@ -449,6 +485,27 @@
   "configEditor.kiosk.show": {
     "defaultMessage": "Show them"
   },
+  "configEditor.kiosk.title.help": {
+    "defaultMessage": "Header shown at the top of the kiosk launcher grid (up to 80 characters). Leave blank for “MDMesh Kiosk”."
+  },
+  "configEditor.kiosk.title.invalid": {
+    "defaultMessage": "Kiosk title must be single-line text without control characters."
+  },
+  "configEditor.kiosk.title.invalidTitle": {
+    "defaultMessage": "Check the kiosk title"
+  },
+  "configEditor.kiosk.title.label": {
+    "defaultMessage": "Kiosk title"
+  },
+  "configEditor.kiosk.title.navInvalid": {
+    "defaultMessage": "Check title"
+  },
+  "configEditor.kiosk.title.placeholder": {
+    "defaultMessage": "MDMesh Kiosk"
+  },
+  "configEditor.kiosk.title.tooLong": {
+    "defaultMessage": "Kiosk title must be 80 characters or fewer."
+  },
   "configEditor.kiosk.turnOn": {
     "defaultMessage": "Turn on kiosk mode"
   },
@@ -529,6 +586,69 @@
   },
   "configEditor.network.tethering.more": {
     "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.organization.eyebrow": {
+    "defaultMessage": "Organization and lock-screen text"
+  },
+  "configEditor.organization.invalidBody": {
+    "defaultMessage": "Fix the highlighted organization or lock-screen fields before saving."
+  },
+  "configEditor.organization.invalidTitle": {
+    "defaultMessage": "Check organization text"
+  },
+  "configEditor.organization.lockScreenInfo.help": {
+    "defaultMessage": "Shown on the Android lock screen (up to 256 characters). When set, replaces one-off lock-screen messages on the next configuration sync."
+  },
+  "configEditor.organization.lockScreenInfo.invalid": {
+    "defaultMessage": "Lock-screen text contains invalid control characters."
+  },
+  "configEditor.organization.lockScreenInfo.label": {
+    "defaultMessage": "Lock-screen text"
+  },
+  "configEditor.organization.lockScreenInfo.tooLong": {
+    "defaultMessage": "Lock-screen text must be 256 characters or fewer."
+  },
+  "configEditor.organization.longSupportMessage.help": {
+    "defaultMessage": "Shown on Android’s Device Admin details screen (up to 1,000 characters)."
+  },
+  "configEditor.organization.longSupportMessage.invalid": {
+    "defaultMessage": "Long support message contains invalid control characters."
+  },
+  "configEditor.organization.longSupportMessage.label": {
+    "defaultMessage": "Long support message"
+  },
+  "configEditor.organization.longSupportMessage.tooLong": {
+    "defaultMessage": "Long support message must be 1,000 characters or fewer."
+  },
+  "configEditor.organization.name.help": {
+    "defaultMessage": "Shown in Android’s managed-device disclosure (up to 128 characters)."
+  },
+  "configEditor.organization.name.invalid": {
+    "defaultMessage": "Organization name must be single-line text without control characters."
+  },
+  "configEditor.organization.name.label": {
+    "defaultMessage": "Organization name"
+  },
+  "configEditor.organization.name.tooLong": {
+    "defaultMessage": "Organization name must be 128 characters or fewer."
+  },
+  "configEditor.organization.navInvalid": {
+    "defaultMessage": "Check organization"
+  },
+  "configEditor.organization.shortSupportMessage.help": {
+    "defaultMessage": "Shown when a user taps a setting blocked by your organization (up to 200 characters)."
+  },
+  "configEditor.organization.shortSupportMessage.invalid": {
+    "defaultMessage": "Short support message contains invalid control characters."
+  },
+  "configEditor.organization.shortSupportMessage.label": {
+    "defaultMessage": "Short support message"
+  },
+  "configEditor.organization.shortSupportMessage.tooLong": {
+    "defaultMessage": "Short support message must be 200 characters or fewer."
+  },
+  "configEditor.organization.subtitle": {
+    "defaultMessage": "Shown on Device Owner devices (Android 7+). Clear a field to stop managing it on devices."
   },
   "configEditor.restrictions.usbDebugging.block": {
     "defaultMessage": "Block"
@@ -638,8 +758,26 @@
   "configEditor.updates.window.label": {
     "defaultMessage": "Install window"
   },
+  "configOutcomes.organization": {
+    "defaultMessage": "Organization"
+  },
+  "configOutcomes.organization.lockScreenInfo": {
+    "defaultMessage": "Lock-screen text"
+  },
+  "configOutcomes.organization.longSupportMessage": {
+    "defaultMessage": "Long support message"
+  },
+  "configOutcomes.organization.name": {
+    "defaultMessage": "Organization name"
+  },
+  "configOutcomes.organization.shortSupportMessage": {
+    "defaultMessage": "Short support message"
+  },
   "configOutcomes.systemUpdate": {
     "defaultMessage": "OS updates"
+  },
+  "configOutcomes.unsupported.organizationAgent": {
+    "defaultMessage": "Requires agent 0.7.0 or later."
   },
   "configOutcomes.unsupported.systemUpdateAgent": {
     "defaultMessage": "Requires an agent that supports OS update policies."
@@ -658,6 +796,9 @@
   },
   "configSection.location": {
     "defaultMessage": "Location"
+  },
+  "configSection.organization": {
+    "defaultMessage": "Organization"
   },
   "configSection.policies": {
     "defaultMessage": "Policies"
@@ -703,6 +844,9 @@
   "configs.field.unsetDefault": {
     "defaultMessage": "{option} (default)"
   },
+  "configs.livePreview.caption.kioskOff": {
+    "defaultMessage": "· Kiosk mode off"
+  },
   "configs.livePreview.caption.tapExit": {
     "defaultMessage": "· 7-tap top-right to exit"
   },
@@ -714,6 +858,12 @@
   },
   "configs.livePreview.hardwareLabel": {
     "defaultMessage": "Preview hardware"
+  },
+  "configs.livePreview.kioskOff.sub": {
+    "defaultMessage": "Devices use their own launcher. Kiosk title and appearance apply only while kiosk mode is on."
+  },
+  "configs.livePreview.kioskOff.title": {
+    "defaultMessage": "Kiosk mode is off"
   },
   "configs.livePreview.label": {
     "defaultMessage": "Live kiosk and policy preview"
@@ -769,6 +919,9 @@
   "configs.livePreview.policy.gridCount": {
     "defaultMessage": "{count, plural, one {# app} other {# apps}} in grid"
   },
+  "configs.livePreview.policy.kioskOff": {
+    "defaultMessage": "Kiosk off"
+  },
   "configs.livePreview.policy.launcher": {
     "defaultMessage": "Launcher"
   },
@@ -804,6 +957,15 @@
   },
   "configs.livePreview.policy.suppressed": {
     "defaultMessage": "Suppressed"
+  },
+  "configs.livePreview.policy.title": {
+    "defaultMessage": "Header title"
+  },
+  "configs.livePreview.policy.titleDefault": {
+    "defaultMessage": "Default (MDMesh Kiosk)"
+  },
+  "configs.livePreview.policy.titleUnused": {
+    "defaultMessage": "Not applied (kiosk off)"
   },
   "configs.livePreview.restrictions.bluetooth": {
     "defaultMessage": "Bluetooth blocked"

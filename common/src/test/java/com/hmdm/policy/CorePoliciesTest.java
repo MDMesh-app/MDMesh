@@ -240,6 +240,36 @@ public class CorePoliciesTest {
                         MAPPER.createObjectNode().put("usbDebugging", 1), cfg));
     }
 
+    @Test
+    public void registersOrganizationAndKioskTitleStructuredValidators() {
+        Configuration cfg = new Configuration();
+        ObjectNode raw = MAPPER.createObjectNode();
+        ObjectNode org = raw.putObject("organization");
+        org.put("name", "  Acme Corp  ");
+        org.put("lockScreenInfo", "   ");
+        raw.put("kioskTitle", "  Lobby Kiosk  ");
+
+        ObjectNode out = CorePolicies.validateAndNormalize(raw, cfg);
+        assertEquals("Acme Corp", out.get("organization").get("name").asText());
+        assertFalse(out.get("organization").has("lockScreenInfo"));
+        assertEquals("Lobby Kiosk", out.get("kioskTitle").asText());
+
+        // Empty organization and blank kioskTitle normalize out completely.
+        ObjectNode empty = MAPPER.createObjectNode();
+        empty.putObject("organization");
+        empty.put("kioskTitle", "   ");
+        assertEquals(0, CorePolicies.validateAndNormalize(empty, cfg).size());
+
+        ObjectNode badOrg = MAPPER.createObjectNode();
+        badOrg.putObject("organization").put("unknown", "x");
+        expectValidationError(OrganizationPolicies.ERROR_UNKNOWN_KEY,
+                () -> CorePolicies.validateAndNormalize(badOrg, cfg));
+
+        ObjectNode badTitle = MAPPER.createObjectNode().put("kioskTitle", "Line1\nLine2");
+        expectValidationError(OrganizationPolicies.ERROR_KIOSK_TITLE_INVALID,
+                () -> CorePolicies.validateAndNormalize(badTitle, cfg));
+    }
+
     private static void expectValidationError(String expectedKey, Runnable action) {
         try {
             action.run();

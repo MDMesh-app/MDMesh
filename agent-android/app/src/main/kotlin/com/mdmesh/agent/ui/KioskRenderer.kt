@@ -148,7 +148,8 @@ class KioskRenderer(private val activity: ComponentActivity, private val actions
             grid = cells
             iconPx = v.dp(s.iconSize.dp)
             setPadding(0, v.dp(SPACE_24), 0, v.dp(bottom))
-            val header = v.text(activity.getString(R.string.kiosk_header), TITLE_SP, v.palette.text, true)
+            val headerText = s.title?.takeIf { it.isNotBlank() } ?: activity.getString(R.string.kiosk_header)
+            val header = v.text(headerText, TITLE_SP, v.palette.text, true)
             ViewCompat.setAccessibilityHeading(header, true)
             addView(v.inGutter(header, 0))
             s.missingApp?.let { pkg ->
@@ -289,7 +290,7 @@ class KioskRenderer(private val activity: ComponentActivity, private val actions
 private fun KioskScreen.paneTitle(context: Context): String = when (this) {
     KioskScreen.Idle -> context.getString(R.string.kiosk_idle_subtitle)
     is KioskScreen.Splash -> message(context)
-    is KioskScreen.Grid -> context.getString(R.string.kiosk_header)
+    is KioskScreen.Grid -> title?.takeIf { it.isNotBlank() } ?: context.getString(R.string.kiosk_header)
     is KioskScreen.Hold -> context.getString(R.string.kiosk_hold_title)
 }
 

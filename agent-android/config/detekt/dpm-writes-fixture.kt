@@ -21,6 +21,10 @@ fun calls(dpm: DevicePolicyManager, maybe: DevicePolicyManager?, handle: Handle,
     dpm.setStatusBarDisabled(admin, true) // found
     dpm.setSystemUpdatePolicy(admin, null) // found
     dpm.setGlobalSetting(admin, "adb_enabled", "0") // found
+    dpm.setOrganizationName(admin, "Acme") // found
+    dpm.setDeviceOwnerLockScreenInfo(admin, "info") // found
+    dpm.setShortSupportMessage(admin, "short") // found
+    dpm.setLongSupportMessage(admin, "long") // found
     val camera: (ComponentName, Boolean) -> Unit = dpm::setCameraDisabled // found
     camera(admin, dpm.getCameraDisabled(admin))
 }

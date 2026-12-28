@@ -26,6 +26,8 @@ data class ConfigApplyPayload(
     val appPermissions: List<ConfigAppPermissions>? = null,
     /** (1.14) Present = enforce OS system update policy and optional freeze periods; null = not managed. */
     val systemUpdate: ConfigSystemUpdate? = null,
+    /** (1.14) Present = organization identity, lock-screen text, and support messages; null = not managed. */
+    val organization: ConfigOrganization? = null,
 )
 
 @Serializable
@@ -55,6 +57,14 @@ data class ConfigSystemUpdate(
 data class ConfigFreezePeriod(
     val start: String,
     val end: String,
+)
+
+@Serializable
+data class ConfigOrganization(
+    val name: String? = null,
+    val lockScreenInfo: String? = null,
+    val shortSupportMessage: String? = null,
+    val longSupportMessage: String? = null,
 )
 
 /** JSON-encoded into `CommandResult.detail` (proto/payloads/config-apply-result.schema.json). */

@@ -158,6 +158,45 @@ class DpmWritesTest {
             record("global:$setting=$value")
             if (throwOnGlobalSetting) throw SecurityException("not device owner")
         }
+
+        @Implementation
+        override fun setOrganizationName(admin: ComponentName?, title: CharSequence?) {
+            record("orgName:$title")
+            storedOrgName = title?.toString()
+        }
+
+        @Implementation
+        override fun getOrganizationName(admin: ComponentName?): CharSequence? = storedOrgName
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setDeviceOwnerLockScreenInfo(admin: ComponentName?, info: CharSequence?) {
+            record("lockScreenInfo:$info")
+            storedLockScreenInfo = info?.toString()
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun getDeviceOwnerLockScreenInfo(): CharSequence? = storedLockScreenInfo
+
+        @Implementation
+        override fun setShortSupportMessage(admin: ComponentName?, message: CharSequence?) {
+            record("shortSupport:$message")
+            storedShortSupport = message?.toString()
+        }
+
+        @Implementation
+        override fun getShortSupportMessage(admin: ComponentName?): CharSequence? = storedShortSupport
+
+        @Implementation
+        override fun setLongSupportMessage(admin: ComponentName?, message: CharSequence?) {
+            record("longSupport:$message")
+            storedLongSupport = message?.toString()
+        }
+
+        @Implementation
+        override fun getLongSupportMessage(admin: ComponentName?): CharSequence? = storedLongSupport
+
         private fun record(write: String) {
             writes += write
         }
@@ -175,6 +214,10 @@ class DpmWritesTest {
             var throwOnStatusBar = false
             var storedSystemUpdatePolicy: SystemUpdatePolicy? = null
             var throwOnGlobalSetting = false
+            var storedOrgName: String? = null
+            var storedLockScreenInfo: String? = null
+            var storedShortSupport: String? = null
+            var storedLongSupport: String? = null
         }
     }
 
@@ -200,6 +243,10 @@ class DpmWritesTest {
         Recording.throwOnStatusBar = false
         Recording.storedSystemUpdatePolicy = null
         Recording.throwOnGlobalSetting = false
+        Recording.storedOrgName = null
+        Recording.storedLockScreenInfo = null
+        Recording.storedShortSupport = null
+        Recording.storedLongSupport = null
     }
 
     /** Sets every gated value twice: the writes the second pass makes are the ones a verified level skips. */
@@ -329,6 +376,35 @@ class DpmWritesTest {
         )
         Recording.throwOnGlobalSetting = true
         assertTrue(runCatching { gate.globalSetting("adb_enabled", "0") }.exceptionOrNull() is SecurityException)
+    }
+
+    @Test fun `organization text setters skip identical writes on verified levels and write changes and clears`() {
+        val gate = gate(setOf(SDK))
+        repeat(2) {
+            gate.organizationName("Acme")
+            gate.lockScreenInfo("Call IT")
+            gate.shortSupportMessage("Blocked")
+            gate.longSupportMessage("Contact IT")
+        }
+        gate.organizationName(null)
+        gate.organizationName(null)
+        gate.lockScreenInfo("Updated")
+        gate.shortSupportMessage(null)
+        gate.longSupportMessage(null)
+
+        assertEquals(
+            listOf(
+                "orgName:Acme",
+                "lockScreenInfo:Call IT",
+                "shortSupport:Blocked",
+                "longSupport:Contact IT",
+                "orgName:null",
+                "lockScreenInfo:Updated",
+                "shortSupport:null",
+                "longSupport:null",
+            ),
+            Recording.writes,
+        )
     }
 }
 

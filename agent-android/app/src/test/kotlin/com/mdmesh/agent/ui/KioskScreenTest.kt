@@ -38,4 +38,10 @@ class KioskScreenTest {
         val loaded = loading.copy(apps = emptyList())
         assertEquals(loading, loaded.copy(apps = null))
     }
+
+    @Test fun `a grid title change is distinct from loaded apps`() {
+        val defaultGrid = KioskScreen.Grid(KioskPalette.DEFAULT, KioskExit.VISIBLE, IconSize.SMALL, listOf("a"), null)
+        val titledGrid = defaultGrid.copy(title = "Warehouse POS")
+        org.junit.Assert.assertNotEquals(defaultGrid, titledGrid)
+    }
 }

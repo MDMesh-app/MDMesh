@@ -159,4 +159,17 @@ class KioskAppearanceStressTest : KioskHarness() {
             assertEquals("'${l.label}' laid out at the new paint", lines.joinToString("\n"), l.text.toString())
         }
     }
+
+    @Test fun customKioskTitleRendersAndRestylesInPlaceWithDefaultFallback() {
+        launch(grid)
+        assertNotNull("default header shown when title absent", findText(decor, s(R.string.kiosk_header)))
+
+        change(styled(grid, KioskThemeDto(title = "Store #42 POS")))
+        assertNotNull("custom header rendered", findText(decor, "Store #42 POS"))
+        assertEquals(null, findText(decor, s(R.string.kiosk_header)))
+
+        change(styled(grid, KioskThemeDto(title = "   ")))
+        assertNotNull("blank title falls back to default header", findText(decor, s(R.string.kiosk_header)))
+        assertEquals(null, findText(decor, "Store #42 POS"))
+    }
 }

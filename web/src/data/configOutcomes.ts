@@ -6,18 +6,42 @@ import { CONFIG_FIELDS } from './configFields';
 
 const outcomeMessages = defineMessages<{
   systemUpdateLabel: NoMessageValues;
+  organizationLabel: NoMessageValues;
+  organizationNameLabel: NoMessageValues;
+  organizationLockScreenInfoLabel: NoMessageValues;
+  organizationShortSupportLabel: NoMessageValues;
+  organizationLongSupportLabel: NoMessageValues;
   deviceOwnerRequired: NoMessageValues;
   usbDebuggingAgent: NoMessageValues;
+  organizationAgent: NoMessageValues;
   systemUpdateFreezeAndroid9: { sdkInt: number };
   systemUpdateAgent: NoMessageValues;
 }>({
   systemUpdateLabel: { id: 'configOutcomes.systemUpdate', defaultMessage: 'OS updates' },
+  organizationLabel: { id: 'configOutcomes.organization', defaultMessage: 'Organization' },
+  organizationNameLabel: { id: 'configOutcomes.organization.name', defaultMessage: 'Organization name' },
+  organizationLockScreenInfoLabel: {
+    id: 'configOutcomes.organization.lockScreenInfo',
+    defaultMessage: 'Lock-screen text',
+  },
+  organizationShortSupportLabel: {
+    id: 'configOutcomes.organization.shortSupportMessage',
+    defaultMessage: 'Short support message',
+  },
+  organizationLongSupportLabel: {
+    id: 'configOutcomes.organization.longSupportMessage',
+    defaultMessage: 'Long support message',
+  },
   deviceOwnerRequired: {
     id: 'device.config.unsupported.deviceOwnerRequired',
     defaultMessage: 'Requires Device Owner mode.',
   },
   usbDebuggingAgent: {
     id: 'device.config.unsupported.usbDebuggingAgent',
+    defaultMessage: 'Requires agent 0.7.0 or later.',
+  },
+  organizationAgent: {
+    id: 'configOutcomes.unsupported.organizationAgent',
     defaultMessage: 'Requires agent 0.7.0 or later.',
   },
   systemUpdateFreezeAndroid9: {
@@ -79,6 +103,11 @@ export function outcomeKeyLabel(key: string): string {
   if (k === 'kiosk.guard') return 'Kiosk protection';
   if (k === 'apps' || k === 'applications') return 'Apps';
   if (k === 'systemUpdate') return defaultIntl.formatMessage(outcomeMessages.systemUpdateLabel);
+  if (k === 'organization') return defaultIntl.formatMessage(outcomeMessages.organizationLabel);
+  if (k === 'organization.name') return defaultIntl.formatMessage(outcomeMessages.organizationNameLabel);
+  if (k === 'organization.lockScreenInfo') return defaultIntl.formatMessage(outcomeMessages.organizationLockScreenInfoLabel);
+  if (k === 'organization.shortSupportMessage') return defaultIntl.formatMessage(outcomeMessages.organizationShortSupportLabel);
+  if (k === 'organization.longSupportMessage') return defaultIntl.formatMessage(outcomeMessages.organizationLongSupportLabel);
   const plugin = key.startsWith('policies.') ? PLUGIN_KEY.exec(k) : null;
   if (plugin) return `${plugin[1]}: ${words(plugin[2])}`;
   return FIELD_LABEL.get(k) ?? key;
@@ -122,6 +151,10 @@ export function unsupportedOutcomeReason(
   if (key === 'policies.usbDebugging') {
     if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
     return fmt.formatMessage(outcomeMessages.usbDebuggingAgent);
+  }
+  if (key === 'organization' || key.startsWith('organization.')) {
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
+    return fmt.formatMessage(outcomeMessages.organizationAgent);
   }
   if (key === 'systemUpdate') {
     if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);

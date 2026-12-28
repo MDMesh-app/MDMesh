@@ -101,7 +101,7 @@ export function rowPlates(
 export function launcherLayout(
   window: { w: number; h: number },
   apps: readonly string[],
-  opts: { iconSize?: string | null; exitVisible: boolean; scrollY?: number },
+  opts: { iconSize?: string | null; exitVisible: boolean; scrollY?: number; title?: string | null },
   measure: Measure,
 ): LauncherLayout {
   const { w: W, h: H } = window;
@@ -116,7 +116,8 @@ export function launcherLayout(
   const cellLeft = (col: number) => side + Math.floor((inner - cellW * columns) / 2) + col * cellW;
   const iconStart = cellLeft(0) + Math.floor((cellW - icon) / 2);
 
-  const headerText = 'MDMesh Kiosk';
+  const customTitle = typeof opts.title === 'string' ? opts.title.trim() : '';
+  const headerText = customTitle || 'MDMesh Kiosk';
   const header = {
     x: iconStart,
     y: 24,

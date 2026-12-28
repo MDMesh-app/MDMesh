@@ -7,6 +7,9 @@ import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
 import com.mdmesh.core.testing.FakeRestrictionAccess
 import com.mdmesh.policy.CapabilityRegistry
+import com.mdmesh.policy.PolicyOutcome
+import com.mdmesh.policy.organization.OrganizationControl
+import com.mdmesh.policy.organization.OrganizationField
 import com.mdmesh.policy.wifi.DpmHandle
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -69,6 +72,27 @@ class CapabilityRegistryTest {
         for (key in ALL_8_KEYS) {
             assertFalse("$key requires Device Owner", key in keys)
         }
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun `advertises organization in supportedDeviceKeys only when supported`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val handle = DpmHandle(
+            dpm = app.getSystemService(DevicePolicyManager::class.java),
+            admin = ComponentName(app.packageName, "com.mdmesh.agent.admin.AdminReceiver"),
+            users = app.getSystemService(UserManager::class.java),
+        )
+        var supported = false
+        val control = object : OrganizationControl {
+            override fun isSupported(): Boolean = supported
+            override fun apply(field: OrganizationField, value: String): PolicyOutcome = PolicyOutcome.Applied
+            override fun release(field: OrganizationField): PolicyOutcome = PolicyOutcome.Applied
+        }
+        val reg = CapabilityRegistry(handle, FakeRestrictionAccess(deviceOwner = true), organization = control)
+        assertFalse("organization" in reg.supportedDeviceKeys())
+        supported = true
+        assertTrue("organization" in reg.supportedDeviceKeys())
     }
 
     private companion object {

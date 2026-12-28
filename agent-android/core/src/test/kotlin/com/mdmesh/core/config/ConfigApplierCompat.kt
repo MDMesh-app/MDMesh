@@ -8,6 +8,8 @@ import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.ResolvedToggles
 import com.mdmesh.policy.UnsupportedAppRuntimePermissions
+import com.mdmesh.policy.organization.OrganizationControl
+import com.mdmesh.policy.organization.UnsupportedOrganizationControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
 import com.mdmesh.policy.systemupdate.UnsupportedSystemUpdateControl
 
@@ -24,8 +26,11 @@ fun ConfigApplier(
     userSetup: UserSetup = UserSetup.Complete,
     installs: PendingInstalls = PendingInstalls(),
     systemUpdate: SystemUpdateControl = UnsupportedSystemUpdateControl,
+    organization: OrganizationControl = UnsupportedOrganizationControl,
 ): ConfigApplier = ConfigApplier(
     toggles, kiosk, store,
-    standardSections(setLocationMode, setPowerMode, store, appPermissions, grantLock, installs, systemUpdate),
+    standardSections(
+        setLocationMode, setPowerMode, store, appPermissions, grantLock, installs, systemUpdate, organization,
+    ),
     userSetup,
 )

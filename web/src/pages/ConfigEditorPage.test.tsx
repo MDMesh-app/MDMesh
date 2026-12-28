@@ -368,3 +368,109 @@ describe('Configuration editor: USB debugging (policies.usbDebugging)', () => {
     expect(securityCard.queryByText(/ends active USB and wireless ADB sessions/i)).toBeNull();
   });
 });
+
+describe('Configuration editor: Organization, lock-screen text, and kiosk title', () => {
+  it('edits organization fields, validates oversized input, trims on save, and omits empty organization on clear', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'Warehouse', kioskMode: false, policies: {}, extensions: {} },
+    });
+
+    const identityHeading = await screen.findByRole('heading', { name: 'Identity', level: 2 });
+    await settled();
+    const identityCard = within(identityHeading.closest('section')!);
+
+    const orgName = identityCard.getByLabelText('Organization name');
+    const lockScreen = identityCard.getByLabelText('Lock-screen text');
+    const shortSupport = identityCard.getByLabelText('Short support message');
+    const longSupport = identityCard.getByLabelText('Long support message');
+
+    // Invalid oversized name blocks save and flags the Identity nav entry.
+    fireEvent.change(orgName, { target: { value: 'A'.repeat(129) } });
+    expect(identityCard.getByText('Organization name must be 128 characters or fewer.')).toBeTruthy();
+    expect(navEntry('Identity').textContent).toContain('Check organization');
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+    expect(puts).toHaveLength(0);
+
+    // Valid trimmed values save under policies.organization.
+    fireEvent.change(orgName, { target: { value: '  Acme Fleet  ' } });
+    fireEvent.change(lockScreen, { target: { value: '  Property of Acme\nCall 555-0100  ' } });
+    fireEvent.change(shortSupport, { target: { value: 'Blocked by IT' } });
+    fireEvent.change(longSupport, { target: { value: 'Contact IT support.' } });
+    expect(navEntry('Identity').textContent).toContain('1 changed');
+
+    fireEvent.click(saveBtn);
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].policies).toEqual({
+      organization: {
+        name: 'Acme Fleet',
+        lockScreenInfo: 'Property of Acme\nCall 555-0100',
+        shortSupportMessage: 'Blocked by IT',
+        longSupportMessage: 'Contact IT support.',
+      },
+    });
+    await settled();
+  });
+
+  it('omits policies.organization when all organization sub-fields are cleared', async () => {
+    const { puts } = openEditor({
+      config: {
+        id: 7,
+        name: 'Warehouse',
+        kioskMode: false,
+        policies: { organization: { name: 'Acme Fleet' }, tethering: false },
+        extensions: {},
+      },
+    });
+
+    const identityHeading = await screen.findByRole('heading', { name: 'Identity', level: 2 });
+    await settled();
+    const identityCard = within(identityHeading.closest('section')!);
+
+    fireEvent.change(identityCard.getByLabelText('Organization name'), { target: { value: '   ' } });
+    expect(saveBar()).not.toBeNull();
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].policies).toEqual({ tethering: false });
+    await settled();
+  });
+
+  it('edits kiosk title in Kiosk appearance, updates LiveKioskPolicyPreview live, validates length, and omits when cleared', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'POS', kioskMode: true, password: '482139', policies: {}, extensions: {} },
+    });
+
+    const kioskHeading = await screen.findByRole('heading', { name: 'Kiosk', level: 2 });
+    await settled();
+    const kioskCard = within(kioskHeading.closest('section')!);
+
+    const titleInput = kioskCard.getByLabelText('Kiosk title');
+    expect(kioskCard.getByText('MDMesh Kiosk')).toBeTruthy();
+
+    // Oversized title blocks saving and flags the Kiosk nav item.
+    fireEvent.change(titleInput, { target: { value: 'T'.repeat(81) } });
+    expect(kioskCard.getByText('Kiosk title must be 80 characters or fewer.')).toBeTruthy();
+    expect(navEntry('Kiosk').textContent).toContain('Check title');
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+    expect(puts).toHaveLength(0);
+
+    // Valid title updates live preview immediately and saves trimmed under policies.kioskTitle.
+    fireEvent.change(titleInput, { target: { value: '  Store #42 POS  ' } });
+    expect(kioskCard.getAllByText('Store #42 POS').length).toBeGreaterThanOrEqual(2);
+    expect(navEntry('Kiosk').textContent).toContain('1 changed');
+
+    fireEvent.click(saveBtn);
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].policies).toEqual({ kioskTitle: 'Store #42 POS' });
+    await settled();
+  });
+});

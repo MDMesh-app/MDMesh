@@ -131,6 +131,7 @@ export function KioskBackgroundPreview({
   pinned,
   exitVisible,
   iconSize,
+  title,
   fit = 'fill',
   focal = DEFAULT_FOCAL,
   loadImage = defaultLoadImage,
@@ -152,6 +153,7 @@ export function KioskBackgroundPreview({
   pinned?: string | null;
   exitVisible: boolean;
   iconSize?: string | null;
+  title?: string | null;
   /** Fill (cropped around the focal point) or fit (whole, letterboxed). */
   fit?: FitMode;
   focal?: FocalPoint;
@@ -198,9 +200,9 @@ export function KioskBackgroundPreview({
 
   const layouts = useMemo(() => {
     const out: Record<string, LauncherLayout> = {};
-    for (const v of ALL_VIEWS) out[viewKey(v)] = launcherLayout(viewWindow(v), apps, { iconSize, exitVisible: gridExit }, measureFn);
+    for (const v of ALL_VIEWS) out[viewKey(v)] = launcherLayout(viewWindow(v), apps, { iconSize, exitVisible: gridExit, title }, measureFn);
     return out;
-  }, [apps, iconSize, gridExit, measureFn]);
+  }, [apps, iconSize, gridExit, title, measureFn]);
 
   // The image's cells: read once per image (and background colour), then every view is placed from them.
   const [source, setSource] = useState<{ cells: ImageCells | null; loaded: boolean } | null>(null);
@@ -243,8 +245,8 @@ export function KioskBackgroundPreview({
   if (atEnd && !scrollable) setAtEnd(false);
   const scrolled = atEnd && scrollable;
   const largeLayout = useMemo(
-    () => (scrolled ? launcherLayout(viewWindow(view), apps, { iconSize, exitVisible: gridExit, scrollY: Infinity }, measureFn) : layouts[key]),
-    [scrolled, view, apps, iconSize, gridExit, measureFn, layouts, key],
+    () => (scrolled ? launcherLayout(viewWindow(view), apps, { iconSize, exitVisible: gridExit, scrollY: Infinity, title }, measureFn) : layouts[key]),
+    [scrolled, view, apps, iconSize, gridExit, title, measureFn, layouts, key],
   );
   const largeMeasured = useMemo((): Measured | undefined => {
     if (!scrolled) return measured?.[key];

@@ -8,6 +8,7 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.mdmesh.core.config.ConfigApplier
+import com.mdmesh.core.install.UninstallAppsHoldHealer
 import com.mdmesh.core.kiosk.FakeController
 import com.mdmesh.core.kiosk.FakeGuardDevice
 import com.mdmesh.core.kiosk.FakeHome
@@ -21,6 +22,8 @@ import com.mdmesh.core.telemetry.EventSink
 import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.kiosk.OverlayReads
+import com.mdmesh.policy.RestrictionAccess
+import com.mdmesh.policy.uninstallapps.UninstallAppsHold
 import com.mdmesh.proto.KioskApplyPayload
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -47,6 +50,18 @@ class ConfigReapplyKioskReturnTest {
         if (method.name == "drain") emptyList<Any>() else Unit
     } as EventSink
 
+    private val noOpHealer = UninstallAppsHoldHealer(
+        hold = UninstallAppsHold(),
+        restrictions = object : RestrictionAccess {
+            override fun isDeviceOwner() = false
+            override fun holdsRestriction(key: String) = false
+            override fun addRestriction(key: String) = Unit
+            override fun clearRestriction(key: String) = Unit
+            override fun hasRestriction(key: String) = false
+        },
+        configuredUninstallApps = { null },
+    )
+
     @Test fun `a kiosk saved with lock task off is armed and shown again`() {
         val d = FakeGuardDevice(apps = mutableMapOf("com.a" to emptyList()))
         val home = FakeHome()
@@ -63,7 +78,7 @@ class ConfigReapplyKioskReturnTest {
         val worker = TestListenableWorkerBuilder<ConfigReapplyWorker>(context)
             .setWorkerFactory(object : WorkerFactory() {
                 override fun createWorker(appContext: Context, workerClassName: String, params: WorkerParameters) =
-                    ConfigReapplyWorker(appContext, params, applier, kiosk, stores, events)
+                    ConfigReapplyWorker(appContext, params, applier, kiosk, stores, events, noOpHealer)
             })
             .build()
         assertEquals(ListenableWorker.Result.success(), runBlocking { worker.doWork() })
@@ -82,7 +97,7 @@ class ConfigReapplyKioskReturnTest {
         val worker = TestListenableWorkerBuilder<ConfigReapplyWorker>(context)
             .setWorkerFactory(object : WorkerFactory() {
                 override fun createWorker(appContext: Context, workerClassName: String, params: WorkerParameters) =
-                    ConfigReapplyWorker(appContext, params, applier, kiosk, stores, events)
+                    ConfigReapplyWorker(appContext, params, applier, kiosk, stores, events, noOpHealer)
             })
             .build()
         assertEquals(ListenableWorker.Result.success(), runBlocking { worker.doWork() })

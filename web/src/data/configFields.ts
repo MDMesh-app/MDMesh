@@ -119,7 +119,7 @@ export const GROUP_NOTES: Partial<Record<FieldGroup, string>> = {
   Network:
     'Not managed leaves a setting as it is, except Wi-Fi radio and Location services (it lifts their lock) and Wi-Fi settings, Bluetooth and the cellular and connectivity toggles (agent 0.7.0+: switching from Block lifts the block).',
   Restrictions:
-    'Not managed leaves a setting as it is, except Camera (agent 0.5.0+), and USB storage, Screenshots, Factory reset and Accounts (agent 0.7.0+), where switching from Block lifts the block, and Safe Mode and USB debugging (see their settings).',
+    'Not managed leaves a setting as it is, except Camera (agent 0.5.0+), and USB storage, Screenshots, Factory reset, Accounts, Install unknown apps, App uninstalls, USB data signaling and Device lock screen (agent 0.7.0+), where switching from Block lifts the block, and Safe Mode and USB debugging (see their settings).',
   Enrollment: 'Not sent to devices: the Enroll page puts these in the enrollment QR.',
 };
 
@@ -234,6 +234,61 @@ const USB_DEBUGGING_SEGMENTS: TriSegment[] = [
   { value: false, label: String(usbDebuggingMessages.block.defaultMessage), labelMessage: usbDebuggingMessages.block },
   { value: true, label: String(usbDebuggingMessages.on.defaultMessage), labelMessage: usbDebuggingMessages.on },
 ];
+
+const appHardwareLockdownMessages = defineMessages({
+  installUnknownSourcesLabel: {
+    id: 'configEditor.restrictions.installUnknownSources.label',
+    defaultMessage: 'Install unknown apps',
+  },
+  installUnknownSourcesHelp: {
+    id: 'configEditor.restrictions.installUnknownSources.help',
+    defaultMessage: 'Block stops users sideloading APKs. Managed installs from MDMesh still work.',
+  },
+  installUnknownSourcesMore: {
+    id: 'configEditor.restrictions.installUnknownSources.more',
+    defaultMessage:
+      'Uses Android’s global unknown-sources restriction on Android 10 or later (per-user on Android 7–9). While the device is in kiosk mode, unknown sources stay blocked and Allow is deferred until kiosk ends. Not managed lifts a block this configuration set. Device Owner only.',
+  },
+  uninstallAppsLabel: {
+    id: 'configEditor.restrictions.uninstallApps.label',
+    defaultMessage: 'App uninstalls',
+  },
+  uninstallAppsHelp: {
+    id: 'configEditor.restrictions.uninstallApps.help',
+    defaultMessage: 'Block stops users uninstalling apps. Uninstalls from MDMesh still succeed.',
+  },
+  uninstallAppsMore: {
+    id: 'configEditor.restrictions.uninstallApps.more',
+    defaultMessage:
+      'Prevents users from removing apps on the device. When you uninstall an app from MDMesh, the agent temporarily lifts the block for that uninstall and restores it afterward. Not managed lifts a block this configuration set. Device Owner only.',
+  },
+  usbDataSignalingLabel: {
+    id: 'configEditor.restrictions.usbDataSignaling.label',
+    defaultMessage: 'USB data signaling',
+  },
+  usbDataSignalingHelp: {
+    id: 'configEditor.restrictions.usbDataSignaling.help',
+    defaultMessage: 'Block disables wired USB data, ADB and peripherals; charging continues.',
+  },
+  usbDataSignalingMore: {
+    id: 'configEditor.restrictions.usbDataSignaling.more',
+    defaultMessage:
+      'Requires Android 12 (API 31) or later with USB HAL 1.3 hardware support; devices without it report Not supported. Charging continues over USB while data signaling is disabled. Not managed re-enables USB data signaling. Device Owner only.',
+  },
+  keyguardLabel: {
+    id: 'configEditor.restrictions.keyguard.label',
+    defaultMessage: 'Device lock screen',
+  },
+  keyguardHelp: {
+    id: 'configEditor.restrictions.keyguard.help',
+    defaultMessage: 'Block disables the swipe lock screen when no PIN, pattern or password is set.',
+  },
+  keyguardMore: {
+    id: 'configEditor.restrictions.keyguard.more',
+    defaultMessage:
+      'Android does not allow disabling the lock screen while a PIN, pattern or password is active; on secured devices Block is reported as Deferred until the screen lock is removed. Allow or Not managed re-enables the lock screen. Device Owner only.',
+  },
+});
 export const CONFIG_FIELDS: FieldDef[] = [
   // ── Identity ──────────────────────────────────────────────────────────────
   { key: 'name', label: 'Name', type: 'text', group: 'Identity', metadata: true, help: 'Unique name for this configuration template.' },
@@ -434,6 +489,68 @@ export const CONFIG_FIELDS: FieldDef[] = [
     helpMessage: usbDebuggingMessages.help,
     more: String(usbDebuggingMessages.more.defaultMessage),
     moreMessage: usbDebuggingMessages.more,
+    agent: '0.7.0',
+  },
+  {
+    key: 'installUnknownSources',
+    storage: 'policies',
+    label: String(appHardwareLockdownMessages.installUnknownSourcesLabel.defaultMessage),
+    labelMessage: appHardwareLockdownMessages.installUnknownSourcesLabel,
+    type: 'tri',
+    group: 'Restrictions',
+    enforced: true,
+    segments: ALLOW_BLOCK,
+    help: String(appHardwareLockdownMessages.installUnknownSourcesHelp.defaultMessage),
+    helpMessage: appHardwareLockdownMessages.installUnknownSourcesHelp,
+    more: String(appHardwareLockdownMessages.installUnknownSourcesMore.defaultMessage),
+    moreMessage: appHardwareLockdownMessages.installUnknownSourcesMore,
+    agent: '0.7.0',
+  },
+  {
+    key: 'uninstallApps',
+    storage: 'policies',
+    label: String(appHardwareLockdownMessages.uninstallAppsLabel.defaultMessage),
+    labelMessage: appHardwareLockdownMessages.uninstallAppsLabel,
+    type: 'tri',
+    group: 'Restrictions',
+    enforced: true,
+    segments: ALLOW_BLOCK,
+    help: String(appHardwareLockdownMessages.uninstallAppsHelp.defaultMessage),
+    helpMessage: appHardwareLockdownMessages.uninstallAppsHelp,
+    more: String(appHardwareLockdownMessages.uninstallAppsMore.defaultMessage),
+    moreMessage: appHardwareLockdownMessages.uninstallAppsMore,
+    agent: '0.7.0',
+  },
+  {
+    key: 'usbDataSignaling',
+    storage: 'policies',
+    hazard: 'usb',
+    label: String(appHardwareLockdownMessages.usbDataSignalingLabel.defaultMessage),
+    labelMessage: appHardwareLockdownMessages.usbDataSignalingLabel,
+    type: 'tri',
+    group: 'Restrictions',
+    enforced: true,
+    segments: ALLOW_BLOCK,
+    help: String(appHardwareLockdownMessages.usbDataSignalingHelp.defaultMessage),
+    helpMessage: appHardwareLockdownMessages.usbDataSignalingHelp,
+    more: String(appHardwareLockdownMessages.usbDataSignalingMore.defaultMessage),
+    moreMessage: appHardwareLockdownMessages.usbDataSignalingMore,
+    agent: '0.7.0',
+    minApi: 31,
+  },
+  {
+    key: 'keyguard',
+    storage: 'policies',
+    label: String(appHardwareLockdownMessages.keyguardLabel.defaultMessage),
+    labelMessage: appHardwareLockdownMessages.keyguardLabel,
+    type: 'tri',
+    group: 'Restrictions',
+    enforced: true,
+    segments: ALLOW_BLOCK,
+    help: String(appHardwareLockdownMessages.keyguardHelp.defaultMessage),
+    helpMessage: appHardwareLockdownMessages.keyguardHelp,
+    more: String(appHardwareLockdownMessages.keyguardMore.defaultMessage),
+    moreMessage: appHardwareLockdownMessages.keyguardMore,
     agent: '0.7.0',
   },
   { key: 'camera', label: 'Camera', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK, help: 'Block stops every app using the camera hardware.', more: 'It does not hide camera apps, install one, or remove photos. On agent 0.5.0 or later, Not managed restores access after MDMesh blocked it. On older agents, choose Allow to lift a block.' },

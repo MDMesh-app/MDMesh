@@ -50,6 +50,7 @@ class UserRestrictionsTest {
         assertEquals("no_sms", UserRestrictions.DISALLOW_SMS)
         assertEquals("no_network_reset", UserRestrictions.DISALLOW_NETWORK_RESET)
         assertEquals("no_bluetooth_sharing", UserRestrictions.DISALLOW_BLUETOOTH_SHARING)
+        assertEquals("no_config_date_time", UserRestrictions.DISALLOW_CONFIG_DATE_TIME)
     }
 
     @Test
@@ -63,6 +64,7 @@ class UserRestrictionsTest {
             Triple("sms", UserRestrictions.DISALLOW_SMS, 24),
             Triple("networkReset", UserRestrictions.DISALLOW_NETWORK_RESET, 24),
             Triple("bluetoothSharing", UserRestrictions.DISALLOW_BLUETOOTH_SHARING, 26),
+            Triple("dateTime", UserRestrictions.DISALLOW_CONFIG_DATE_TIME, 28),
         )
         for ((key, restriction, minSdk) in expected) {
             assertTrue("$key is registered in TOGGLE_KEYS", key in UserRestrictions.TOGGLE_KEYS)

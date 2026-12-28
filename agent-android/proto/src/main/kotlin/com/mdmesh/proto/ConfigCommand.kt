@@ -26,6 +26,8 @@ data class ConfigApplyPayload(
     val appPermissions: List<ConfigAppPermissions>? = null,
     /** (1.14) Present = enforce OS system update policy and optional freeze periods; null = not managed. */
     val systemUpdate: ConfigSystemUpdate? = null,
+    /** (1.14) Present = enforce device system and display settings; null = not managed. */
+    val system: ConfigSystemSettings? = null,
 )
 
 @Serializable
@@ -55,6 +57,18 @@ data class ConfigSystemUpdate(
 data class ConfigFreezePeriod(
     val start: String,
     val end: String,
+)
+
+@Serializable
+data class ConfigSystemSettings(
+    @Serializable(with = StrictIntSerializer::class)
+    val screenTimeout: Int? = null,
+    val timeZone: String? = null,
+    val autoTime: Boolean? = null,
+    val autoBrightness: Boolean? = null,
+    @Serializable(with = StrictIntSerializer::class)
+    val brightness: Int? = null,
+    val keepScreenOn: Boolean? = null,
 )
 
 /** JSON-encoded into `CommandResult.detail` (proto/payloads/config-apply-result.schema.json). */

@@ -108,6 +108,7 @@ export const configSectionMessages = defineMessages({
   connectivity: { id: 'configSection.connectivity', defaultMessage: 'Connectivity' },
   appPermissions: { id: 'configSection.appPermissions', defaultMessage: 'App permissions' },
   systemUpdate: { id: 'configSection.systemUpdate', defaultMessage: 'OS updates' },
+  system: { id: 'configSection.system', defaultMessage: 'System and display' },
 });
 
 const configPanelMessages = defineMessages<{

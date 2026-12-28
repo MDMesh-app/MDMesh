@@ -6,12 +6,27 @@ import { CONFIG_FIELDS } from './configFields';
 
 const outcomeMessages = defineMessages<{
   systemUpdateLabel: NoMessageValues;
+  systemLabel: NoMessageValues;
+  systemScreenTimeoutLabel: NoMessageValues;
+  systemTimeZoneLabel: NoMessageValues;
+  systemAutoTimeLabel: NoMessageValues;
+  systemAutoBrightnessLabel: NoMessageValues;
+  systemBrightnessLabel: NoMessageValues;
+  systemKeepScreenOnLabel: NoMessageValues;
   deviceOwnerRequired: NoMessageValues;
   usbDebuggingAgent: NoMessageValues;
   systemUpdateFreezeAndroid9: { sdkInt: number };
   systemUpdateAgent: NoMessageValues;
+  systemSettingsAgent: NoMessageValues;
 }>({
   systemUpdateLabel: { id: 'configOutcomes.systemUpdate', defaultMessage: 'OS updates' },
+  systemLabel: { id: 'configOutcomes.system', defaultMessage: 'System and display' },
+  systemScreenTimeoutLabel: { id: 'configOutcomes.system.screenTimeout', defaultMessage: 'Screen timeout' },
+  systemTimeZoneLabel: { id: 'configOutcomes.system.timeZone', defaultMessage: 'Time zone' },
+  systemAutoTimeLabel: { id: 'configOutcomes.system.autoTime', defaultMessage: 'Automatic time' },
+  systemAutoBrightnessLabel: { id: 'configOutcomes.system.autoBrightness', defaultMessage: 'Adaptive brightness' },
+  systemBrightnessLabel: { id: 'configOutcomes.system.brightness', defaultMessage: 'Screen brightness' },
+  systemKeepScreenOnLabel: { id: 'configOutcomes.system.keepScreenOn', defaultMessage: 'Keep screen on' },
   deviceOwnerRequired: {
     id: 'device.config.unsupported.deviceOwnerRequired',
     defaultMessage: 'Requires Device Owner mode.',
@@ -27,6 +42,10 @@ const outcomeMessages = defineMessages<{
   systemUpdateAgent: {
     id: 'configOutcomes.unsupported.systemUpdateAgent',
     defaultMessage: 'Requires an agent that supports OS update policies.',
+  },
+  systemSettingsAgent: {
+    id: 'configOutcomes.unsupported.systemSettingsAgent',
+    defaultMessage: 'Requires agent 0.7.0 or later.',
   },
 });
 
@@ -79,6 +98,13 @@ export function outcomeKeyLabel(key: string): string {
   if (k === 'kiosk.guard') return 'Kiosk protection';
   if (k === 'apps' || k === 'applications') return 'Apps';
   if (k === 'systemUpdate') return defaultIntl.formatMessage(outcomeMessages.systemUpdateLabel);
+  if (k === 'system') return defaultIntl.formatMessage(outcomeMessages.systemLabel);
+  if (k === 'system.screenTimeout') return defaultIntl.formatMessage(outcomeMessages.systemScreenTimeoutLabel);
+  if (k === 'system.timeZone') return defaultIntl.formatMessage(outcomeMessages.systemTimeZoneLabel);
+  if (k === 'system.autoTime') return defaultIntl.formatMessage(outcomeMessages.systemAutoTimeLabel);
+  if (k === 'system.autoBrightness') return defaultIntl.formatMessage(outcomeMessages.systemAutoBrightnessLabel);
+  if (k === 'system.brightness') return defaultIntl.formatMessage(outcomeMessages.systemBrightnessLabel);
+  if (k === 'system.keepScreenOn') return defaultIntl.formatMessage(outcomeMessages.systemKeepScreenOnLabel);
   const plugin = key.startsWith('policies.') ? PLUGIN_KEY.exec(k) : null;
   if (plugin) return `${plugin[1]}: ${words(plugin[2])}`;
   return FIELD_LABEL.get(k) ?? key;
@@ -107,6 +133,11 @@ const VERSION_GATED_POLICY: Readonly<Record<string, { minApi: number; android: s
   'policies.locationServices': { minApi: 30, android: '11' },
   'policies.airplaneMode': { minApi: 28, android: '9' },
   'policies.bluetoothSharing': { minApi: 26, android: '8.0' },
+  'policies.dateTime': { minApi: 28, android: '9' },
+  'system.screenTimeout': { minApi: 28, android: '9' },
+  'system.timeZone': { minApi: 28, android: '9' },
+  'system.autoBrightness': { minApi: 28, android: '9' },
+  'system.brightness': { minApi: 28, android: '9' },
 };
 
 /**
@@ -131,6 +162,10 @@ export function unsupportedOutcomeReason(
       });
     }
     return fmt.formatMessage(outcomeMessages.systemUpdateAgent);
+  }
+  if (key === 'system' || key === 'system.autoTime' || key === 'system.keepScreenOn') {
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
+    return fmt.formatMessage(outcomeMessages.systemSettingsAgent);
   }
   const gate = VERSION_GATED_POLICY[key];
   if (!gate) return undefined;

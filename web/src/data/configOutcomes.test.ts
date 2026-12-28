@@ -105,4 +105,30 @@ describe('outcomeKeyLabel', () => {
     expect(unsupportedOutcomeReason('policies.usbDebugging', {}))
       .toBe('Requires agent 0.7.0 or later.');
   });
+
+  it('labels dateTime and system sub-key outcomes and explains unsupported reasons', () => {
+    expect(outcomeKeyLabel('policies.dateTime')).toBe('Date and time settings');
+    expect(outcomeKeyLabel('system')).toBe('System and display');
+    expect(outcomeKeyLabel('system.screenTimeout')).toBe('Screen timeout');
+    expect(outcomeKeyLabel('system.timeZone')).toBe('Time zone');
+    expect(outcomeKeyLabel('system.autoTime')).toBe('Automatic time');
+    expect(outcomeKeyLabel('system.autoBrightness')).toBe('Adaptive brightness');
+    expect(outcomeKeyLabel('system.brightness')).toBe('Screen brightness');
+    expect(outcomeKeyLabel('system.keepScreenOn')).toBe('Keep screen on');
+
+    expect(unsupportedOutcomeReason('policies.dateTime', { androidSdkInt: 27, isDeviceOwner: true }))
+      .toBe('Requires Android 9 or later (this device is API 27).');
+    expect(unsupportedOutcomeReason('system.screenTimeout', { androidSdkInt: 27, isDeviceOwner: true }))
+      .toBe('Requires Android 9 or later (this device is API 27).');
+    expect(unsupportedOutcomeReason('system.timeZone', { androidSdkInt: 27, isDeviceOwner: true }))
+      .toBe('Requires Android 9 or later (this device is API 27).');
+    expect(unsupportedOutcomeReason('system.autoBrightness', { androidSdkInt: 27, isDeviceOwner: true }))
+      .toBe('Requires Android 9 or later (this device is API 27).');
+    expect(unsupportedOutcomeReason('system.brightness', { androidSdkInt: 27, isDeviceOwner: true }))
+      .toBe('Requires Android 9 or later (this device is API 27).');
+    expect(unsupportedOutcomeReason('system.autoTime', { androidSdkInt: 27, isDeviceOwner: false }))
+      .toBe('Requires Device Owner mode.');
+    expect(unsupportedOutcomeReason('system.keepScreenOn', { androidSdkInt: 27, isDeviceOwner: true }))
+      .toBe('Requires agent 0.7.0 or later.');
+  });
 });

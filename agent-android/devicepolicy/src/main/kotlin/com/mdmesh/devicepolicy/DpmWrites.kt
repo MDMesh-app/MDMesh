@@ -6,6 +6,7 @@ import android.app.admin.SystemUpdatePolicy
 import android.content.ComponentName
 import android.os.Build
 import android.os.UserManager
+import android.provider.Settings
 
 /**
  * The [DevicePolicyManager] writes the agent can read back, in one place. Each write stores and syncs the device's
@@ -129,6 +130,42 @@ class DpmWrites(
     fun globalSetting(setting: String, value: String) {
         dpm.setGlobalSetting(admin, setting, value)
     }
+
+    /**
+     * Writes a Device-Owner system setting ([DevicePolicyManager.setSystemSetting], API 28+). Below API 28 this is a
+     * no-op; callers gate on API level before invoking.
+     */
+    fun systemSetting(setting: String, value: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Api28SystemSettings.setSystemSetting(dpm, admin, setting, value)
+        }
+    }
+
+    /**
+     * Sets the device timezone via [DevicePolicyManager.setTimeZone] (API 28+). Returns `false` below API 28 or when
+     * Android rejects the timezone ID.
+     */
+    fun timeZone(timeZone: String): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Api28SystemSettings.setTimeZone(dpm, admin, timeZone)
+        } else {
+            false
+        }
+
+    /**
+     * Enables or disables automatic network time. On API 30+ uses [DevicePolicyManager.setAutoTimeEnabled] with
+     * readback skip via [DevicePolicyManager.getAutoTimeEnabled]; on API 24–29 writes [Settings.Global.AUTO_TIME].
+     */
+    fun autoTime(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            write({ Api30AutoTime.getAutoTimeEnabled(dpm, admin) == enabled }) {
+                Api30AutoTime.setAutoTimeEnabled(dpm, admin, enabled)
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            dpm.setGlobalSetting(admin, Settings.Global.AUTO_TIME, if (enabled) "1" else "0")
+        }
+    }
     private inline fun write(isSet: () -> Boolean, set: () -> Unit) {
         if (Build.VERSION.SDK_INT in verifiedLevels && runCatching(isSet).getOrDefault(false)) return
         set()
@@ -158,4 +195,25 @@ private object Api28SystemUpdate {
 
     private fun canonical(month: Int, day: Int): Pair<Int, Int> =
         if (month == FEB && day == FEB_LEAP_DAY) FEB to FEB_NON_LEAP_DAY else month to day
+}
+
+/** Isolated API 28+ DevicePolicyManager setters so API 24–27 runtimes never verify against missing methods. */
+@TargetApi(Build.VERSION_CODES.P)
+private object Api28SystemSettings {
+    fun setSystemSetting(dpm: DevicePolicyManager, admin: ComponentName, setting: String, value: String) {
+        dpm.setSystemSetting(admin, setting, value)
+    }
+
+    fun setTimeZone(dpm: DevicePolicyManager, admin: ComponentName, timeZone: String): Boolean =
+        dpm.setTimeZone(admin, timeZone)
+}
+
+/** Isolated API 30+ automatic time helpers so API 24–29 runtimes never verify against missing methods. */
+@TargetApi(Build.VERSION_CODES.R)
+private object Api30AutoTime {
+    fun getAutoTimeEnabled(dpm: DevicePolicyManager, admin: ComponentName): Boolean = dpm.getAutoTimeEnabled(admin)
+
+    fun setAutoTimeEnabled(dpm: DevicePolicyManager, admin: ComponentName, enabled: Boolean) {
+        dpm.setAutoTimeEnabled(admin, enabled)
+    }
 }

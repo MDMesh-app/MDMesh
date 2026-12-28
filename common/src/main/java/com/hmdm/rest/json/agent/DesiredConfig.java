@@ -41,4 +41,8 @@ public class DesiredConfig {
      * Present (1.14) = Android OS system update policy and optional freeze periods. Absent (null) = not managed.
      */
     private DesiredSystemUpdate systemUpdate;
+    /**
+     * Present (1.14) = device system and display settings. Absent (null) = not managed.
+     */
+    private DesiredSystemSettings system;
 }

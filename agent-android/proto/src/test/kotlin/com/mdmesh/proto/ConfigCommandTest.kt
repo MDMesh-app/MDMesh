@@ -102,4 +102,21 @@ class ConfigCommandTest {
         assertTrue(encoded.contains("\"pendingSystemUpdateAt\":1735689600000"))
         assertTrue(encoded.contains("\"pendingSystemUpdateSecurityPatch\":true"))
     }
+
+    @Test
+    fun `system settings section decodes all sub-keys and defaults to null`() {
+        val json = """{"revision":"r","policies":{"dateTime":false},"system":{"screenTimeout":120,""" +
+            """"timeZone":"UTC","autoTime":true,"autoBrightness":false,"brightness":75,"keepScreenOn":true}}"""
+        val p = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), json)
+        assertEquals(false, p.policies["dateTime"])
+        assertEquals(120, p.system?.screenTimeout)
+        assertEquals("UTC", p.system?.timeZone)
+        assertEquals(true, p.system?.autoTime)
+        assertEquals(false, p.system?.autoBrightness)
+        assertEquals(75, p.system?.brightness)
+        assertEquals(true, p.system?.keepScreenOn)
+
+        val absent = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), """{"revision":"r"}""")
+        assertNull(absent.system)
+    }
 }

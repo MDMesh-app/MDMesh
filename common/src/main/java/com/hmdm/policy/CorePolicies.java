@@ -14,6 +14,7 @@ import com.hmdm.persistence.domain.Configuration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -51,18 +52,27 @@ public final class CorePolicies {
             Arrays.asList(
                     "mobileNetworks", "dataRoaming", "airplaneMode", "tethering",
                     "outgoingCalls", "sms", "networkReset", "bluetoothSharing",
-                    "usbDebugging")));
+                    "usbDebugging", "dateTime")));
 
     /** Structured policy key for Android OS system updates ({@link UpdatePolicies}). */
     public static final String KEY_SYSTEM_UPDATE = "systemUpdate";
+
+    /** Structured policy key for device system and display settings ({@link SystemPolicies}). */
+    public static final String KEY_SYSTEM = "system";
 
     @FunctionalInterface
     interface StructuredValidator {
         JsonNode validate(JsonNode value, Configuration configuration);
     }
 
-    static final Map<String, StructuredValidator> STRUCTURED_VALIDATORS = Collections.unmodifiableMap(
-            Collections.<String, StructuredValidator>singletonMap(KEY_SYSTEM_UPDATE, UpdatePolicies::validateSystemUpdate));
+    static final Map<String, StructuredValidator> STRUCTURED_VALIDATORS = buildStructuredValidators();
+
+    private static Map<String, StructuredValidator> buildStructuredValidators() {
+        Map<String, StructuredValidator> map = new LinkedHashMap<String, StructuredValidator>();
+        map.put(KEY_SYSTEM_UPDATE, UpdatePolicies::validateSystemUpdate);
+        map.put(KEY_SYSTEM, SystemPolicies::validateSystem);
+        return Collections.unmodifiableMap(map);
+    }
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 

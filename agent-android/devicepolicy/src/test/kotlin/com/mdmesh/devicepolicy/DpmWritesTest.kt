@@ -158,6 +158,33 @@ class DpmWritesTest {
             record("global:$setting=$value")
             if (throwOnGlobalSetting) throw SecurityException("not device owner")
         }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setSystemSetting(
+            @Suppress("UNUSED_PARAMETER") admin: ComponentName?,
+            setting: String?,
+            value: String?,
+        ) {
+            record("system:$setting=$value")
+            if (throwOnSystemSetting) throw SecurityException("not device owner")
+        }
+
+        @Implementation
+        override fun setTimeZone(admin: ComponentName?, timeZone: String?): Boolean {
+            record("timeZone:$timeZone")
+            if (throwOnTimeZone) throw SecurityException("not device owner")
+            return !refuseTimeZone
+        }
+
+        @Implementation
+        override fun setAutoTimeEnabled(admin: ComponentName?, enabled: Boolean) {
+            record("autoTime:$enabled")
+            autoTimeEnabled = enabled
+        }
+
+        @Implementation
+        override fun getAutoTimeEnabled(admin: ComponentName?): Boolean = autoTimeEnabled
         private fun record(write: String) {
             writes += write
         }
@@ -175,6 +202,10 @@ class DpmWritesTest {
             var throwOnStatusBar = false
             var storedSystemUpdatePolicy: SystemUpdatePolicy? = null
             var throwOnGlobalSetting = false
+            var throwOnSystemSetting = false
+            var refuseTimeZone = false
+            var throwOnTimeZone = false
+            var autoTimeEnabled = false
         }
     }
 
@@ -200,6 +231,10 @@ class DpmWritesTest {
         Recording.throwOnStatusBar = false
         Recording.storedSystemUpdatePolicy = null
         Recording.throwOnGlobalSetting = false
+        Recording.throwOnSystemSetting = false
+        Recording.refuseTimeZone = false
+        Recording.throwOnTimeZone = false
+        Recording.autoTimeEnabled = false
     }
 
     /** Sets every gated value twice: the writes the second pass makes are the ones a verified level skips. */
@@ -329,6 +364,33 @@ class DpmWritesTest {
         )
         Recording.throwOnGlobalSetting = true
         assertTrue(runCatching { gate.globalSetting("adb_enabled", "0") }.exceptionOrNull() is SecurityException)
+    }
+
+    @Test fun `systemSetting and timeZone write directly and propagate errors`() {
+        val gate = gate(setOf(SDK))
+        gate.systemSetting("screen_off_timeout", "60000")
+        assertTrue(gate.timeZone("UTC"))
+        Recording.refuseTimeZone = true
+        assertFalse(gate.timeZone("UTC"))
+        assertEquals(
+            listOf("system:screen_off_timeout=60000", "timeZone:UTC", "timeZone:UTC"),
+            Recording.writes,
+        )
+        Recording.throwOnSystemSetting = true
+        val systemErr = runCatching { gate.systemSetting("screen_off_timeout", "60000") }.exceptionOrNull()
+        assertTrue(systemErr is SecurityException)
+        Recording.throwOnTimeZone = true
+        val tzErr = runCatching { gate.timeZone("UTC") }.exceptionOrNull()
+        assertTrue(tzErr is SecurityException)
+    }
+
+    @Test fun `autoTime skips identical value on API 30+ verified level and writes when changed`() {
+        val gate = gate(setOf(SDK))
+        gate.autoTime(true)
+        gate.autoTime(true)
+        gate.autoTime(false)
+        gate.autoTime(false)
+        assertEquals(listOf("autoTime:true", "autoTime:false"), Recording.writes)
     }
 }
 

@@ -65,6 +65,8 @@ public class AuditBodyMaskingTest {
         route(ResourceAuditInfo.UPDATE_GROUP, "PUT", "/rest/private/groups");
         route(ResourceAuditInfo.REMOVE_GROUP, "DELETE", "/rest/private/groups/5");
         route(ResourceAuditInfo.REMOVE_DEVICE, "DELETE", "/rest/private/devices/1");
+        route(ResourceAuditInfo.REMOVE_DEVICES, "POST", "/rest/private/devices/deleteBulk");
+        route(ResourceAuditInfo.GROUP_DEVICES, "POST", "/rest/private/devices/groupBulk");
         route(ResourceAuditInfo.REMOVE_CONFIG, "DELETE", "/rest/private/configurations/1");
         route(ResourceAuditInfo.REMOVE_APP, "DELETE", "/rest/private/applications/1");
         route(ResourceAuditInfo.REMOVE_APP_VERSION, "DELETE", "/rest/private/applications/versions/1");
@@ -206,7 +208,8 @@ public class AuditBodyMaskingTest {
                 "86428642864286", "13579135791357", "tok-8", "sec-9", "totp-10", "at-11", "prt-12", "st-13"};
         for (ResourceAuditInfo rule : new ResourceAuditInfo[]{ResourceAuditInfo.UPDATE_APP,
                 ResourceAuditInfo.UPDATE_GROUP, ResourceAuditInfo.UPDATE_DESIGN, ResourceAuditInfo.MINT_ENROLL_TOKEN,
-                ResourceAuditInfo.UPDATE_USER, ResourceAuditInfo.DEVICE_LOCK, ResourceAuditInfo.START_AGENT_ROLLOUT}) {
+                ResourceAuditInfo.UPDATE_USER, ResourceAuditInfo.DEVICE_LOCK, ResourceAuditInfo.START_AGENT_ROLLOUT,
+                ResourceAuditInfo.GROUP_DEVICES}) {
             AuditLogRecord record = audit(rule, body);
             assertNoSecret(record, secrets);
 

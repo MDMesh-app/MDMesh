@@ -11,6 +11,7 @@ import android.os.UserManager
 import android.util.Log
 import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.store.InMemoryConfigStateStore
+import com.mdmesh.core.store.configuredKiosk
 import com.mdmesh.kiosk.KioskGuardControl
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.kiosk.OverlayReads
@@ -275,8 +276,11 @@ class KioskGuard(
         setUninstallBlocked(unblock, false, failures)
         kioskRestrictions.forEach { setRestriction(it, false, failures) }
         val releasedDeferredUnknownSources = restoreKioskHeldPolicies(rec, failures)
-        // Outside [recordLock] so configStore.markStale() never runs inside the guard's monitor.
-        if (releasedDeferredUnknownSources) runCatching(onUnknownSourcesReleased)
+        // Outside [recordLock] so configStore.markStale() never runs inside the guard's monitor, and only when the
+        // stored configuration does not assert kiosk (PIN / kiosk.exit must not re-trigger kiosk reconciliation).
+        if (releasedDeferredUnknownSources && managed.configuredKiosk() == null) {
+            runCatching(onUnknownSourcesReleased)
+        }
         // Forgotten last, and only when everything is back: otherwise the next run finishes it.
         if (failures.isEmpty() && !forget()) failures += "its record could not be cleared"
         if (failures.isEmpty()) info("disarmed")

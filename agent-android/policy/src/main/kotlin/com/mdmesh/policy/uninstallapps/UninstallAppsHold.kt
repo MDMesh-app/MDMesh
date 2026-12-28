@@ -28,6 +28,7 @@ class UninstallAppsHold(
     /** Non-null only while an uninstall in THIS process holds the lift. */
     private var heldAtMs: Long? = null
     private var activeDepth: Int = 0
+    private var wasBlocked: Boolean = false
     private var deferredWhileHeld: Boolean = false
 
     val held: Boolean
@@ -48,9 +49,11 @@ class UninstallAppsHold(
         val at = nowMs()
         if (activeDepth == 0) {
             heldAtMs = at
+            this.wasBlocked = wasBlocked
             deferredWhileHeld = false
             store.saved = SavedUninstallAppsHold(boot = bootId(), atMs = at, wasBlocked = wasBlocked)
-        } else if (wasBlocked && store.saved?.wasBlocked == false) {
+        } else if (wasBlocked && !this.wasBlocked) {
+            this.wasBlocked = true
             store.saved = store.saved?.copy(wasBlocked = true)
         }
         activeDepth++
@@ -60,6 +63,22 @@ class UninstallAppsHold(
     @Synchronized
     fun noteDeferred() {
         if (activeDepth > 0) deferredWhileHeld = true
+    }
+
+    /**
+     * Notes that `uninstallApps` was explicitly allowed or released (`setEnabled(true)` / `release()`) while a hold
+     * is active or awaiting crash-heal, so neither normal completion nor crash-heal re-applies
+     * `DISALLOW_UNINSTALL_APPS`.
+     */
+    @Synchronized
+    fun noteCleared() {
+        wasBlocked = false
+        deferredWhileHeld = false
+        store.saved?.let { saved ->
+            if (saved.wasBlocked) {
+                store.saved = saved.copy(wasBlocked = false)
+            }
+        }
     }
 
     /**
@@ -79,9 +98,9 @@ class UninstallAppsHold(
         }
         else -> {
             val wasDeferred = deferredWhileHeld
-            val wasBlocked = store.saved?.wasBlocked ?: false
+            val blocked = wasBlocked
             clear()
-            ReleaseResult(ended = true, wasDeferred = wasDeferred, wasBlocked = wasBlocked)
+            ReleaseResult(ended = true, wasDeferred = wasDeferred, wasBlocked = blocked)
         }
     }
 
@@ -98,6 +117,7 @@ class UninstallAppsHold(
             store.saved?.also {
                 store.saved = null
                 heldAtMs = null
+                wasBlocked = false
                 deferredWhileHeld = false
             }
         }
@@ -105,6 +125,7 @@ class UninstallAppsHold(
     private fun clear() {
         activeDepth = 0
         heldAtMs = null
+        wasBlocked = false
         deferredWhileHeld = false
         store.saved = null
     }
@@ -141,7 +162,11 @@ class HeldUninstallAppsPolicy(
             hold.noteDeferred()
             PolicyOutcome.Deferred(UNINSTALLING)
         } else {
-            policy.setEnabled(enabled)
+            policy.setEnabled(enabled).also { outcome ->
+                if (enabled && outcome !is PolicyOutcome.Failed) {
+                    hold.noteCleared()
+                }
+            }
         }
 
     companion object {

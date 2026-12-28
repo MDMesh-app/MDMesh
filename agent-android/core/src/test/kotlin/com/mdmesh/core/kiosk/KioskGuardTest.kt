@@ -12,6 +12,8 @@ import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.kiosk.OverlayReads
 import com.mdmesh.policy.PermissionGrantLock
+import com.mdmesh.proto.ConfigApplyPayload
+import com.mdmesh.proto.KioskApplyPayload
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -600,6 +602,42 @@ class KioskGuardTest : GuardTestBase() {
         records.writable = true
         g.disarm()
         assertFalse(reset in d.restrictions)
+    }
+
+    @Test fun `disarm skips onUnknownSourcesReleased when config asserts kiosk and fires it when not`() {
+        val kioskConfig = ConfigApplyPayload(
+            revision = "r1",
+            policies = mapOf("installUnknownSources" to true),
+            kiosk = KioskApplyPayload(mode = "single", pinPackage = "com.kiosk", allowedPackages = listOf("com.kiosk")),
+        )
+        val managedWithKiosk = InMemoryConfigStateStore().apply { save(kioskConfig) }
+        var releasedCallbacks = 0
+        val d1 = device()
+        val g1 = guard(
+            d1,
+            managed = managedWithKiosk,
+            installUnknownSources = true,
+            onUnknownSourcesReleased = { releasedCallbacks++ },
+        )
+        g1.arm(setOf("com.kiosk"))
+        assertEquals(KioskResult.Ok, g1.disarm())
+        assertFalse(unknownSources in d1.restrictions)
+        assertEquals("configured kiosk must not mark stale on PIN/kiosk.exit", 0, releasedCallbacks)
+
+        val managedNoKiosk = InMemoryConfigStateStore().apply {
+            save(ConfigApplyPayload(revision = "r2", policies = mapOf("installUnknownSources" to true), kiosk = null))
+        }
+        val d2 = device()
+        val g2 = guard(
+            d2,
+            managed = managedNoKiosk,
+            installUnknownSources = true,
+            onUnknownSourcesReleased = { releasedCallbacks++ },
+        )
+        g2.arm(setOf("com.kiosk"))
+        assertEquals(KioskResult.Ok, g2.disarm())
+        assertFalse(unknownSources in d2.restrictions)
+        assertEquals("non-kiosk config fires callback to refresh deferred outcome", 1, releasedCallbacks)
     }
 
     @Test fun `not the Device Owner, nothing is done`() {

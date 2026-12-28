@@ -73,10 +73,9 @@ class UninstallAppsPolicyTest {
     }
 
     @Test
-    fun `UninstallAppsHold defers Block while held and lets Allow and release apply`() {
+    fun `UninstallAppsHold defers Block while held and preserves wasBlocked on release`() {
         val store = InMemoryUninstallAppsHoldStore()
-        var now = 1_000L
-        val hold = UninstallAppsHold(store, bootId = { 7L }, nowMs = { now })
+        val hold = UninstallAppsHold(store, bootId = { 7L }, nowMs = { 1_000L })
         val access = FakeAccess()
         val policy = requireNotNull(UninstallAppsPolicyFactory.create(access, hold, sdkInt = 31))
 
@@ -90,10 +89,6 @@ class UninstallAppsPolicyTest {
         assertEquals(PolicyOutcome.Deferred(HeldUninstallAppsPolicy.UNINSTALLING), policy.setEnabled(false))
         assertFalse(UserRestrictions.DISALLOW_UNINSTALL_APPS in access.active)
 
-        // Allow and release still apply immediately.
-        assertEquals(PolicyOutcome.Applied, policy.setEnabled(true))
-        assertEquals(PolicyOutcome.Applied, policy.release())
-
         val released = hold.release()
         assertTrue(released.ended)
         assertTrue(released.wasDeferred)
@@ -104,6 +99,33 @@ class UninstallAppsPolicyTest {
         // Once released, Block applies cleanly.
         assertEquals(PolicyOutcome.Applied, policy.setEnabled(false))
         assertTrue(UserRestrictions.DISALLOW_UNINSTALL_APPS in access.active)
+    }
+
+    @Test
+    fun `Allow and release while held clear wasBlocked and deferredWhileHeld in memory and on disk`() {
+        val store = InMemoryUninstallAppsHoldStore()
+        val hold = UninstallAppsHold(store, bootId = { 7L }, nowMs = { 1_000L })
+        val access = FakeAccess()
+        val policy = requireNotNull(UninstallAppsPolicyFactory.create(access, hold, sdkInt = 31))
+
+        hold.hold(wasBlocked = true)
+        assertEquals(PolicyOutcome.Deferred(HeldUninstallAppsPolicy.UNINSTALLING), policy.setEnabled(false))
+        assertEquals(PolicyOutcome.Applied, policy.release())
+        assertEquals(false, store.saved?.wasBlocked)
+
+        val released = hold.release()
+        assertTrue(released.ended)
+        assertFalse("release while held cleared deferred flag", released.wasDeferred)
+        assertFalse("release while held cleared wasBlocked", released.wasBlocked)
+
+        // Also verify setEnabled(true) clears a pending stale hold from a crashed process.
+        val crashedHold = UninstallAppsHold(store, bootId = { 7L }, nowMs = { 2_000L })
+        crashedHold.hold(wasBlocked = true)
+        val afterRestart = UninstallAppsHold(store, bootId = { 7L }, nowMs = { 3_000L })
+        val restartedPolicy = requireNotNull(UninstallAppsPolicyFactory.create(access, afterRestart, sdkInt = 31))
+        assertEquals(PolicyOutcome.Applied, restartedPolicy.setEnabled(true))
+        assertEquals(false, store.saved?.wasBlocked)
+        assertEquals(false, afterRestart.consumeStaleHold()?.wasBlocked)
     }
 
     @Test

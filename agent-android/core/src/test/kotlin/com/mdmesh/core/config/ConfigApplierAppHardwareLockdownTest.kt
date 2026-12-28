@@ -6,7 +6,6 @@ package com.mdmesh.core.config
 
 import android.content.ComponentName
 import android.content.Context
-import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
 import com.mdmesh.core.command.handlers.AppUninstallHandler
 import com.mdmesh.core.install.InstallOutcome
@@ -19,6 +18,7 @@ import com.mdmesh.core.kiosk.KioskGuard
 import com.mdmesh.core.kiosk.LoggedRecords
 import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.core.store.InMemoryKioskStateStore
+import com.mdmesh.core.store.configuredKiosk
 import com.mdmesh.core.testing.FakeRestrictionAccess
 import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.kiosk.KioskResult
@@ -75,20 +75,30 @@ class ConfigApplierAppHardwareLockdownTest {
         ComponentName("com.mdmesh.agent", "b"),
     ) { false }
 
+    private val unknownSourcesGlobalKey = InstallUnknownSourcesPolicy.restrictionKey(sdkInt = 31)
+
+    private fun kioskDevice() = FakeGuardDevice(
+        apps = mutableMapOf("com.a" to emptyList()),
+        unknownSourcesRestriction = unknownSourcesGlobalKey,
+    )
+
     private fun kioskGuardRig(
         d: FakeGuardDevice,
         store: InMemoryConfigStateStore,
         isLocked: () -> Boolean,
-    ): ConfigApplier {
+    ): Pair<ConfigApplier, KioskApplier> {
         val guard = KioskGuard(
             d,
             LoggedRecords(d),
             "com.mdmesh.agent",
             overlays = OverlayReads.None,
+            managed = store,
             installUnknownSourcesSetting = {
                 (store.delivered ?: store.load())?.policies?.get(InstallUnknownSourcesPolicy.CAPABILITY_KEY)
             },
-            onUnknownSourcesReleased = store::markStale,
+            onUnknownSourcesReleased = {
+                if (store.configuredKiosk() == null) store.markStale()
+            },
             isLockTaskActive = isLocked,
         )
         val kiosk = KioskApplier(
@@ -99,28 +109,30 @@ class ConfigApplierAppHardwareLockdownTest {
             guard = guard,
             isLockTaskActive = isLocked,
         )
+        // Share ONE backing restriction set (`d.restrictions`) and key with FakeGuardDevice.
         val policy = requireNotNull(
             InstallUnknownSourcesPolicyFactory.create(
-                FakeRestrictionAccess(true),
+                FakeRestrictionAccess(deviceOwner = true, held = d.restrictions),
                 guard.unknownSourcesHold,
                 sdkInt = 31,
             ),
         )
-        return ConfigApplier(
+        val applier = ConfigApplier(
             fixedToggles(InstallUnknownSourcesPolicy.CAPABILITY_KEY to policy),
             kiosk,
             {},
             store,
             setPowerMode = {},
         )
+        return applier to kiosk
     }
 
     @Test
-    fun `kiosk armed defers installUnknownSources Allow and marks store stale on disarm`() = runTest {
-        val d = FakeGuardDevice(apps = mutableMapOf("com.a" to emptyList()))
+    fun `kiosk armed defers installUnknownSources Allow and marks store stale when config leaves kiosk`() = runTest {
+        val d = kioskDevice()
         val store = InMemoryConfigStateStore()
         var locked = false
-        val applier = kioskGuardRig(d, store) { locked }
+        val (applier, _) = kioskGuardRig(d, store) { locked }
 
         val kioskPayload = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
         val enterResult = applier.apply(
@@ -135,7 +147,7 @@ class ConfigApplierAppHardwareLockdownTest {
             "entering kiosk with installUnknownSources=true reports deferred",
             enterResult.outcomes["policies.installUnknownSources"].orEmpty().startsWith("deferred"),
         )
-        assertTrue(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES in d.restrictions)
+        assertTrue(unknownSourcesGlobalKey in d.restrictions)
 
         val marksBefore = store.staleMarks
         locked = false
@@ -147,9 +159,69 @@ class ConfigApplierAppHardwareLockdownTest {
             ),
         )
         assertEquals(ConfigOutcome.APPLIED, exitResult.outcomes["policies.installUnknownSources"])
-        assertFalse(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES in d.restrictions)
+        assertFalse(unknownSourcesGlobalKey in d.restrictions)
         assertTrue("disarm released deferred hold and marked store stale", store.staleMarks > marksBefore)
     }
+
+    @Test
+    fun `PIN or kiosk exit on configured kiosk with installUnknownSources Allow does not mark store stale`() = runTest {
+        val d = kioskDevice()
+        val store = InMemoryConfigStateStore()
+        var locked = false
+        val (applier, kiosk) = kioskGuardRig(d, store) { locked }
+
+        val kioskPayload = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
+        applier.apply(
+            ConfigApplyPayload(
+                revision = "r1",
+                policies = mapOf(InstallUnknownSourcesPolicy.CAPABILITY_KEY to true),
+                kiosk = kioskPayload,
+            ),
+        )
+        locked = true
+        assertTrue(unknownSourcesGlobalKey in d.restrictions)
+
+        val marksBefore = store.staleMarks
+        locked = false
+        assertEquals(KioskResult.Ok, kiosk.exit())
+        assertFalse(unknownSourcesGlobalKey in d.restrictions)
+        assertEquals("configured kiosk exit must not mark store stale", marksBefore, store.staleMarks)
+        assertEquals("r1", store.revision())
+    }
+
+    @Test
+    fun `ad-hoc kiosk enter then exit on non-kiosk config with installUnknownSources Allow marks store stale`() =
+        runTest {
+            val d = kioskDevice()
+            val store = InMemoryConfigStateStore()
+            var locked = false
+            val (applier, kiosk) = kioskGuardRig(d, store) { locked }
+
+            val r1 = applier.apply(
+                ConfigApplyPayload(
+                    revision = "r1",
+                    policies = mapOf(InstallUnknownSourcesPolicy.CAPABILITY_KEY to true),
+                    kiosk = null,
+                ),
+            )
+            assertEquals(ConfigOutcome.APPLIED, r1.outcomes["policies.installUnknownSources"])
+            assertFalse(unknownSourcesGlobalKey in d.restrictions)
+
+            val kioskPayload = KioskApplyPayload(
+                mode = "single",
+                pinPackage = "com.a",
+                allowedPackages = listOf("com.a"),
+            )
+            assertEquals(KioskResult.Ok, kiosk.enter(kioskPayload))
+            locked = true
+            assertTrue(unknownSourcesGlobalKey in d.restrictions)
+
+            val marksBefore = store.staleMarks
+            locked = false
+            assertEquals(KioskResult.Ok, kiosk.exit())
+            assertFalse(unknownSourcesGlobalKey in d.restrictions)
+            assertTrue("ad-hoc kiosk exit marks non-kiosk config stale", store.staleMarks > marksBefore)
+        }
 
     @Test
     fun `AppUninstallHandler lifts DISALLOW_UNINSTALL_APPS without holding ConfigApplier mutex and restores after`() =
@@ -259,6 +331,106 @@ class ConfigApplierAppHardwareLockdownTest {
         assertNull("persisted hold cleared", holdStore.saved)
         assertEquals(1L, store.staleMarks)
         assertFalse("second call is a no-op", healer.healIfStale())
+    }
+
+    @Test
+    fun `uninstallApps false to null mid-uninstall does not re-apply block on normal completion`() = runTest {
+        val store = InMemoryConfigStateStore()
+        val restrictions = FakeRestrictionAccess(deviceOwner = true)
+        val holdStore = SharedPrefsUninstallAppsHoldStore(context)
+        val hold = UninstallAppsHold(holdStore, bootId = { 1L }, nowMs = { 10_000L })
+        val policy = requireNotNull(UninstallAppsPolicyFactory.create(restrictions, hold, sdkInt = 31))
+        val applier = ConfigApplier(
+            fixedToggles(UninstallAppsPolicy.CAPABILITY_KEY to policy),
+            plainKiosk(),
+            {},
+            store,
+            setPowerMode = {},
+        )
+
+        applier.apply(
+            ConfigApplyPayload(revision = "r1", policies = mapOf(UninstallAppsPolicy.CAPABILITY_KEY to false)),
+        )
+        assertTrue(restrictions.hasRestriction(UserRestrictions.DISALLOW_UNINSTALL_APPS))
+
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val handler = AppUninstallHandler(
+            uninstall = {
+                started.complete(Unit)
+                finish.await()
+                InstallOutcome.Success
+            },
+            hold = hold,
+            restrictions = restrictions,
+            configuredUninstallApps = {
+                (store.delivered ?: store.load())?.policies?.get(UninstallAppsPolicy.CAPABILITY_KEY)
+            },
+            markConfigStale = store::markStale,
+            exclusive = { block -> applier.exclusive(block) },
+        )
+
+        val job = async { handler.handle(uninstallCmd("com.target.app")) }
+        started.await()
+
+        val r2 = applier.apply(ConfigApplyPayload(revision = "r2", policies = emptyMap()))
+        assertTrue(ConfigApplier.succeeded(r2))
+        assertEquals("r2", store.load()?.revision)
+        assertEquals(false, holdStore.saved?.wasBlocked)
+
+        finish.complete(Unit)
+        assertEquals(CommandStatus.DONE, job.await().status)
+        assertFalse(
+            "false -> null mid-uninstall must not re-apply DISALLOW_UNINSTALL_APPS",
+            restrictions.hasRestriction(UserRestrictions.DISALLOW_UNINSTALL_APPS),
+        )
+        assertNull(holdStore.saved)
+    }
+
+    @Test
+    fun `uninstallApps false to null mid-uninstall does not re-apply block on crash heal`() = runTest {
+        val store = InMemoryConfigStateStore()
+        val restrictions = FakeRestrictionAccess(deviceOwner = true)
+        val holdStore = SharedPrefsUninstallAppsHoldStore(context)
+        val process1Hold = UninstallAppsHold(holdStore, bootId = { 5L }, nowMs = { 20_000L })
+        val policy = requireNotNull(UninstallAppsPolicyFactory.create(restrictions, process1Hold, sdkInt = 31))
+        val applier = ConfigApplier(
+            fixedToggles(UninstallAppsPolicy.CAPABILITY_KEY to policy),
+            plainKiosk(),
+            {},
+            store,
+            setPowerMode = {},
+        )
+
+        applier.apply(
+            ConfigApplyPayload(revision = "r1", policies = mapOf(UninstallAppsPolicy.CAPABILITY_KEY to false)),
+        )
+        // Process 1 lifts block and persists hold before uninstall.
+        process1Hold.hold(wasBlocked = true)
+        restrictions.clearRestriction(UserRestrictions.DISALLOW_UNINSTALL_APPS)
+
+        // Mid-uninstall, Config R2 omits uninstallApps -> release() updates persisted hold to wasBlocked=false.
+        val r2 = applier.apply(ConfigApplyPayload(revision = "r2", policies = emptyMap()))
+        assertTrue(ConfigApplier.succeeded(r2))
+        assertEquals(false, holdStore.saved?.wasBlocked)
+
+        // Process 1 dies; Process 2 boots and runs startup healer against the same disk store + saved R2.
+        val process2Hold = UninstallAppsHold(holdStore, bootId = { 5L }, nowMs = { 25_000L })
+        val healer = UninstallAppsHoldHealer(
+            hold = process2Hold,
+            restrictions = restrictions,
+            configuredUninstallApps = {
+                (store.delivered ?: store.load())?.policies?.get(UninstallAppsPolicy.CAPABILITY_KEY)
+            },
+            markConfigStale = store::markStale,
+        )
+
+        assertTrue(healer.healIfStale())
+        assertFalse(
+            "crash-heal must not re-apply DISALLOW_UNINSTALL_APPS after false -> null",
+            restrictions.hasRestriction(UserRestrictions.DISALLOW_UNINSTALL_APPS),
+        )
+        assertNull(holdStore.saved)
     }
 
     @Test

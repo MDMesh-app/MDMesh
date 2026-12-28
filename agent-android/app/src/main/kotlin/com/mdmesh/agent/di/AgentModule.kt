@@ -209,7 +209,9 @@ object AgentModule {
             installUnknownSourcesSetting = {
                 configured()?.policies?.get(InstallUnknownSourcesPolicy.CAPABILITY_KEY)
             },
-            onUnknownSourcesReleased = configStore::markStale,
+            onUnknownSourcesReleased = {
+                if (configStore.configuredKiosk() == null) configStore.markStale()
+            },
             isLockTaskActive = { controller.isLocked(context) },
         )
     }

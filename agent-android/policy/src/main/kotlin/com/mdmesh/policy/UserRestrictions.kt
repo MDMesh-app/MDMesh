@@ -61,6 +61,11 @@ object UserRestrictions {
     const val DISALLOW_CHANGE_WIFI_STATE = "no_change_wifi_state"
 
     /**
+     * API 21. Used by the `usbDebugging` policy (not by [forKey]: it also manages `ADB_ENABLED` / `adb_wifi_enabled`).
+     */
+    const val DISALLOW_DEBUGGING_FEATURES = "no_debugging_features"
+
+    /**
      * The capability keys that are a [UserRestrictionToggle], with the setting's name for outcome reasons. Their
      * restrictions have no other writer: never one that another policy, the kiosk or the wipe also sets.
      */

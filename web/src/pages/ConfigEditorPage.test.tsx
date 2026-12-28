@@ -186,3 +186,104 @@ describe('Configuration editor: Follow latest app versions (autoUpdate)', () => 
     expect(toggle.disabled).toBe(true);
   });
 });
+
+describe('Configuration editor: USB debugging (policies.usbDebugging)', () => {
+  it('shows the adb hazard banner only on Block, saves policies.usbDebugging: false, and clears it on Not managed', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'Warehouse', kioskMode: false, policies: {}, extensions: {} },
+    });
+
+    const securityHeading = await screen.findByRole('heading', { name: 'Security and restrictions', level: 2 });
+    await settled();
+    const securityCard = within(securityHeading.closest('section')!);
+    const group = securityCard.getByRole('radiogroup', { name: 'USB debugging' });
+
+    // Not managed by default: no hazard banner and no kiosk warning.
+    expect(within(group).getByRole('radio', { name: 'Not managed' }).getAttribute('aria-checked')).toBe('true');
+    expect(securityCard.queryByText(/ends active USB and wireless ADB sessions/i)).toBeNull();
+    expect(securityCard.queryByText(/On with kiosk mode/i)).toBeNull();
+
+    // Selecting Block shows the adb hazard banner and marks Security dirty.
+    fireEvent.click(within(group).getByRole('radio', { name: 'Block' }));
+    expect(securityCard.getByText(/ends active USB and wireless ADB sessions/i)).toBeTruthy();
+    expect(securityCard.queryByText(/On with kiosk mode/i)).toBeNull();
+    expect(navEntry('Security').textContent).toContain('1 changed');
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].policies).toEqual({ usbDebugging: false });
+    await settled();
+  });
+
+  it('clears policies.usbDebugging when switching from managed back to Not managed', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'Warehouse', kioskMode: false, policies: { usbDebugging: false }, extensions: {} },
+    });
+
+    const securityHeading = await screen.findByRole('heading', { name: 'Security and restrictions', level: 2 });
+    await settled();
+    const securityCard = within(securityHeading.closest('section')!);
+    const group = securityCard.getByRole('radiogroup', { name: 'USB debugging' });
+
+    expect(within(group).getByRole('radio', { name: 'Block' }).getAttribute('aria-checked')).toBe('true');
+    expect(securityCard.getByText(/ends active USB and wireless ADB sessions/i)).toBeTruthy();
+
+    fireEvent.click(within(group).getByRole('radio', { name: 'Not managed' }));
+    expect(securityCard.queryByText(/ends active USB and wireless ADB sessions/i)).toBeNull();
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].policies).toEqual({});
+    await settled();
+  });
+
+  it('shows the inline kiosk warning only when kioskMode is true and usbDebugging is On, and saves policies.usbDebugging: true', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'Kiosk', kioskMode: true, password: '482139', policies: {}, extensions: {} },
+    });
+
+    const securityHeading = await screen.findByRole('heading', { name: 'Security and restrictions', level: 2 });
+    await settled();
+    const securityCard = within(securityHeading.closest('section')!);
+    const group = securityCard.getByRole('radiogroup', { name: 'USB debugging' });
+
+    expect(securityCard.queryByText(/On with kiosk mode/i)).toBeNull();
+
+    fireEvent.click(within(group).getByRole('radio', { name: 'On' }));
+    expect(
+      securityCard.getByText(
+        /On with kiosk mode: a computer this device trusted before kiosk started can leave the kiosk\./,
+      ),
+    ).toBeTruthy();
+    expect(securityCard.queryByText(/ends active USB and wireless ADB sessions/i)).toBeNull();
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].policies).toEqual({ usbDebugging: true });
+    await settled();
+  });
+
+  it('does not show the kiosk warning when usbDebugging is On and kioskMode is off', async () => {
+    openEditor({
+      config: { id: 7, name: 'Test Bench', kioskMode: false, policies: { usbDebugging: true }, extensions: {} },
+    });
+
+    const securityHeading = await screen.findByRole('heading', { name: 'Security and restrictions', level: 2 });
+    await settled();
+    const securityCard = within(securityHeading.closest('section')!);
+    const group = securityCard.getByRole('radiogroup', { name: 'USB debugging' });
+
+    expect(within(group).getByRole('radio', { name: 'On' }).getAttribute('aria-checked')).toBe('true');
+    expect(securityCard.queryByText(/On with kiosk mode/i)).toBeNull();
+    expect(securityCard.queryByText(/ends active USB and wireless ADB sessions/i)).toBeNull();
+  });
+});

@@ -69,6 +69,20 @@ A device that is installing the app at the time, as a new device does, waits for
 later). Once its installs end, it applies those rules and reports at its next check-in, so the rules show as applied,
 or failed if the install failed.
 
+## USB debugging
+
+Under **Security and restrictions**, **USB debugging** (Device Owner only, agent 0.7.0 or later) offers **Not managed**,
+**Block** and **On** (see [Configuration settings](CONFIGURATION_SETTINGS.md#usb-debugging)):
+
+- **Block** ends active USB and wireless ADB sessions immediately (including on emulators). Block makes Developer
+  options unusable; the device may still report them switched on.
+- **On** is for test devices: any computer this device has trusted gets a shell. When kiosk mode is also on, a computer
+  trusted before kiosk started can leave the kiosk; in lock task, new computers can only be trusted during setup or
+  after a PIN exit.
+- **Not managed**: switching back to Not managed turns USB and wireless debugging off (and clears the restriction), so
+  wireless debugging turned on during an **On** window never survives release. Devices never managed by USB debugging
+  are untouched.
+
 ## Templates and copies
 
 The built-in templates (marked **Built-in**) are view only. Use **Duplicate to edit** to make an editable copy.

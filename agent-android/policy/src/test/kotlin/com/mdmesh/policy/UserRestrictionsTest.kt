@@ -41,6 +41,7 @@ class UserRestrictionsTest {
         assertEquals("no_safe_boot", UserRestrictions.DISALLOW_SAFE_BOOT)
         assertEquals("no_config_location", UserRestrictions.DISALLOW_CONFIG_LOCATION)
         assertEquals("no_modify_accounts", UserRestrictions.DISALLOW_MODIFY_ACCOUNTS)
+        assertEquals("no_debugging_features", UserRestrictions.DISALLOW_DEBUGGING_FEATURES)
     }
 
     @Test
@@ -110,7 +111,7 @@ class UserRestrictionsTest {
     fun `every toggle key has both rows, and no restriction another MDMesh feature writes`() {
         val others = UserRestrictions.forKey("factoryReset")!! + UserRestrictions.forKey("safeBoot")!! +
             UserRestrictions.DISALLOW_CONFIG_LOCATION + UserRestrictions.DISALLOW_CHANGE_WIFI_STATE +
-            UserRestrictions.DISALLOW_CONFIG_WIFI
+            UserRestrictions.DISALLOW_CONFIG_WIFI + UserRestrictions.DISALLOW_DEBUGGING_FEATURES
         for (key in UserRestrictions.TOGGLE_KEYS.keys) {
             val restrictions = requireNotNull(UserRestrictions.forKey(key)) { "$key has no forKey row" }
             requireNotNull(UserRestrictions.minSdkForKey(key)) { "$key has no minSdkForKey row" }

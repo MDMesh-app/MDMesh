@@ -13,6 +13,9 @@ import com.mdmesh.policy.safeboot.SafeBootPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicyFactory
 import com.mdmesh.policy.screenshots.ScreenshotsPolicy
 import com.mdmesh.policy.screenshots.ScreenshotsPolicyFactory
+import com.mdmesh.policy.usbdebugging.UsbDebuggingPolicy
+import com.mdmesh.policy.usbdebugging.UsbDebuggingPolicyFactory
+import com.mdmesh.policy.usbdebugging.UsbDebuggingSettings
 import com.mdmesh.policy.wifi.DpmHandle
 import com.mdmesh.policy.wifi.WifiPolicy
 import com.mdmesh.policy.wifi.WifiPolicyFactory
@@ -36,6 +39,7 @@ import com.mdmesh.policy.wifi.WifiRadioPolicyFactory
  * its factory probe here. The `:core` module wraps this together with app-mgmt,
  * remote-control, and OEM probes to build the full matrix.
  */
+@Suppress("LongParameterList") // One optional surface per policy family keeps CapabilityRegistry testable.
 class CapabilityRegistry(
     private val handle: DpmHandle,
     /** For the [UserRestrictionToggle]s; shared with `device.wipe`. */
@@ -48,6 +52,8 @@ class CapabilityRegistry(
     private val wipeHold: FactoryResetWipeHold = FactoryResetWipeHold(),
     /** Holds Factory reset: Block on while the device is in kiosk (the kiosk guard). */
     private val kioskHold: FactoryResetKioskHold = FactoryResetKioskHold.None,
+    /** Global settings surface for `usbDebugging`; null leaves that key unadvertised. */
+    private val usbDebuggingSettings: UsbDebuggingSettings? = null,
 ) {
 
     /** Probe errors, logged once per key and error class per interval, plus the recovery. */
@@ -73,6 +79,9 @@ class CapabilityRegistry(
             FactoryResetPolicy.CAPABILITY_KEY to { FactoryResetPolicyFactory.create(handle, wipeHold, kioskHold) },
             SafeBootPolicy.CAPABILITY_KEY to { SafeBootPolicyFactory.create(handle) },
             restrictionToggle("modifyAccounts"),
+            UsbDebuggingPolicy.CAPABILITY_KEY to {
+                UsbDebuggingPolicyFactory.create(restrictions, usbDebuggingSettings)
+            },
             WifiRadioPolicy.CAPABILITY_KEY to { WifiRadioPolicyFactory.create(handle, wifiRadio, wifiRadioState) },
         ),
         onProbeError = probeLog::failed,

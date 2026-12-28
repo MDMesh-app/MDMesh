@@ -47,7 +47,8 @@ public final class CorePolicies {
      * Registered core boolean policy keys stored inside {@code configurations.policies}. Keys are added here
      * only when their end-to-end enforcement ships so operators cannot persist unimplemented keys.
      */
-    public static final Set<String> BOOLEAN_KEYS = Collections.emptySet();
+    public static final Set<String> BOOLEAN_KEYS = Collections.unmodifiableSet(new LinkedHashSet<String>(
+            Collections.singletonList("usbDebugging")));
 
     @FunctionalInterface
     interface StructuredValidator {

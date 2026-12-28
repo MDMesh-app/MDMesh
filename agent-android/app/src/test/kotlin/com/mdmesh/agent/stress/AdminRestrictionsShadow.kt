@@ -27,7 +27,7 @@ open class AdminRestrictionsShadow : ShadowDevicePolicyManager() {
         val KEYS = listOf(
             UserManager.DISALLOW_APPS_CONTROL, UserManager.DISALLOW_CREATE_WINDOWS, UserManager.DISALLOW_FACTORY_RESET,
             UserManager.DISALLOW_SAFE_BOOT, UserManager.DISALLOW_ADJUST_VOLUME,
-            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY,
+            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY, UserManager.DISALLOW_DEBUGGING_FEATURES,
         )
     }
 }

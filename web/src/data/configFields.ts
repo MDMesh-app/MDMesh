@@ -34,6 +34,8 @@ export interface FieldOption {
 export interface TriSegment {
   value: boolean | null;
   label: string;
+  /** Translatable segment label descriptor; when set, the editor formats this via react-intl. */
+  labelMessage?: MessageDescriptor;
 }
 
 export type FieldStorage = 'column' | 'policies';
@@ -115,7 +117,7 @@ export const GROUP_NOTES: Partial<Record<FieldGroup, string>> = {
   Network:
     'Not managed leaves a setting as it is, except Wi-Fi radio and Location services (it lifts their lock) and Wi-Fi settings and Bluetooth (agent 0.7.0+: switching from Block lifts the block).',
   Restrictions:
-    'Not managed leaves a setting as it is, except Camera (agent 0.5.0+), and USB storage, Screenshots, Factory reset and Accounts (agent 0.7.0+), where switching from Block lifts the block, and Safe Mode (see its setting).',
+    'Not managed leaves a setting as it is, except Camera (agent 0.5.0+), and USB storage, Screenshots, Factory reset and Accounts (agent 0.7.0+), where switching from Block lifts the block, and Safe Mode and USB debugging (see their settings).',
   Enrollment: 'Not sent to devices: the Enroll page puts these in the enrollment QR.',
 };
 
@@ -131,6 +133,28 @@ const autoUpdateMessages = defineMessages({
       'When a new version of an assigned app is uploaded in Apps or added via the API, this configuration moves to it and wakes its devices. Existing pinned versions also move to the latest version when turned on.',
   },
 });
+
+const usbDebuggingMessages = defineMessages({
+  label: { id: 'configEditor.restrictions.usbDebugging.label', defaultMessage: 'USB debugging' },
+  help: {
+    id: 'configEditor.restrictions.usbDebugging.help',
+    defaultMessage: 'On is for test devices: any computer this device has trusted gets a shell.',
+  },
+  more: {
+    id: 'configEditor.restrictions.usbDebugging.more',
+    defaultMessage:
+      'Block disables USB and wireless debugging and ends active ADB sessions. Block also makes Developer options unusable, though the device may still report them switched on. Switching back to Not managed lifts the block and turns USB and wireless debugging off. Device Owner only.',
+  },
+  notManaged: { id: 'configEditor.restrictions.usbDebugging.notManaged', defaultMessage: 'Not managed' },
+  block: { id: 'configEditor.restrictions.usbDebugging.block', defaultMessage: 'Block' },
+  on: { id: 'configEditor.restrictions.usbDebugging.on', defaultMessage: 'On' },
+});
+
+const USB_DEBUGGING_SEGMENTS: TriSegment[] = [
+  { value: null, label: String(usbDebuggingMessages.notManaged.defaultMessage), labelMessage: usbDebuggingMessages.notManaged },
+  { value: false, label: String(usbDebuggingMessages.block.defaultMessage), labelMessage: usbDebuggingMessages.block },
+  { value: true, label: String(usbDebuggingMessages.on.defaultMessage), labelMessage: usbDebuggingMessages.on },
+];
 
 export const CONFIG_FIELDS: FieldDef[] = [
   // ── Identity ──────────────────────────────────────────────────────────────
@@ -196,6 +220,22 @@ export const CONFIG_FIELDS: FieldDef[] = [
   { key: 'disableFactoryReset', wire: 'factoryReset', label: 'Factory reset', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK_INVERTED, help: 'Block prevents a factory reset from Settings. A factory reset sent from the console lifts the block first.', more: `${NOT_MANAGED_LIFTS_MORE} A device in kiosk (agent 0.6.0 or later) stays blocked until kiosk ends; the result shown for Allow refreshes with the next configuration change. Agents before 0.5.1 wipe without lifting it, and some devices then stop in recovery. Before wiping one of those, set this to Allow and sync.` },
   { key: 'disableScreenshots', wire: 'screenshots', label: 'Screenshots', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK_INVERTED, help: 'Block prevents screenshots and screen recording.', more: NOT_MANAGED_LIFTS_MORE },
   { key: 'usbStorage', label: 'USB storage', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK, help: 'Block stops USB file transfer and mounting external storage.', more: NOT_MANAGED_LIFTS_MORE },
+  {
+    key: 'usbDebugging',
+    storage: 'policies',
+    hazard: 'adb',
+    label: String(usbDebuggingMessages.label.defaultMessage),
+    labelMessage: usbDebuggingMessages.label,
+    type: 'tri',
+    group: 'Restrictions',
+    enforced: true,
+    segments: USB_DEBUGGING_SEGMENTS,
+    help: String(usbDebuggingMessages.help.defaultMessage),
+    helpMessage: usbDebuggingMessages.help,
+    more: String(usbDebuggingMessages.more.defaultMessage),
+    moreMessage: usbDebuggingMessages.more,
+    agent: '0.7.0',
+  },
   { key: 'camera', label: 'Camera', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK, help: 'Block stops every app using the camera hardware.', more: 'It does not hide camera apps, install one, or remove photos. On agent 0.5.0 or later, Not managed restores access after MDMesh blocked it. On older agents, choose Allow to lift a block.' },
   { key: 'modifyAccounts', label: 'Accounts', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK, help: 'Block stops adding and removing accounts, a second Google account included.', more: 'Accounts already on the device stay, and their apps keep working. Block also stops signing in to a new account in apps such as the Play Store. An app that manages its own accounts can still add them itself. Not managed lifts a block this configuration set. Device Owner only.', agent: '0.7.0' },
   { key: 'blockStatusBar', label: 'Lock status bar', type: 'switch', group: 'Restrictions', help: 'Kept only for the legacy launcher. In kiosk, Notifications set to Block keeps the notification shade closed.' },

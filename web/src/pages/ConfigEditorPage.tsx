@@ -161,6 +161,11 @@ const qrUnchecked = defineMessage<{ keys: string }>({
   defaultMessage:
     "{keys}: added to the code as typed. MDMesh doesn't know these entries, so it can't check them: a wrong name or value can stop the device's setup.",
 });
+const usbDebuggingKioskWarn = defineMessage({
+  id: 'configEditor.restrictions.usbDebugging.kioskOnWarning',
+  defaultMessage:
+    'On with kiosk mode: a computer this device trusted before kiosk started can leave the kiosk. In lock task, new computers can only be trusted during setup or after a PIN exit.',
+});
 
 /** Configuration editor; `:id` is a configuration id or "new" (optionally `?from=<id>`). */
 export function ConfigEditorPage() {
@@ -365,7 +370,7 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = 
     'iconSize',
   ],
   network: ['wifi', 'wifiRadio', 'bluetooth', 'locationServices', 'requestUpdates', 'connectivityMode'],
-  security: ['camera', 'modifyAccounts', 'usbStorage', 'disableScreenshots', 'disableFactoryReset', 'disableSafeBoot'],
+  security: ['camera', 'modifyAccounts', 'usbStorage', 'usbDebugging', 'disableScreenshots', 'disableFactoryReset', 'disableSafeBoot'],
   enrollment: ['wifiSSID', 'wifiPassword', 'wifiSecurityType', 'qrParameters'],
 };
 for (const [sec, items] of Object.entries(LAYOUT) as Array<[keyof typeof LAYOUT, Item[]]>) {
@@ -780,8 +785,10 @@ function Editor({
       else if (notes.length) qrNote = { tone: 'warn', text: notes.join(' ') };
     }
     // The PIN callout asks for a new PIN, which a disabled row (kiosk off) cannot take; the nav still flags it.
+    const fieldValue = readConfigField(draft, def);
     const showPinWarn = key === 'password' && pinWarn != null && (readOnly || !off);
-    const showHazard = def.hazard != null && !off;
+    const showHazard = def.hazard != null && !off && (def.hazard !== 'adb' || fieldValue === false);
+    const showUsbDebuggingKioskWarn = key === 'usbDebugging' && !off && kioskOn && fieldValue === true;
     const below = showPinWarn ? (
       <Callout tone={pinProblem ? 'alert' : 'warn'} icon={<IconWarning size={16} />}>
         {pinWarn}
@@ -789,6 +796,10 @@ function Editor({
     ) : qrNote ? (
       <Callout tone={qrNote.tone} icon={<IconWarning size={16} />}>
         {qrNote.text}
+      </Callout>
+    ) : showUsbDebuggingKioskWarn ? (
+      <Callout tone="warn" icon={<IconWarning size={16} />}>
+        {intl.formatMessage(usbDebuggingKioskWarn)}
       </Callout>
     ) : null;
     return (

@@ -338,6 +338,7 @@ const STATES = [
   // ---- enroll ----
   { name: 'enroll', route: '/enroll' },
   { name: 'enroll-token', route: '/enroll', setup: (p) => click(p, 'tab', 'Token') },
+  { name: 'enroll-adb', route: '/enroll', setup: (p) => click(p, 'tab', 'ADB') },
   { name: 'enroll-fullscreen', route: '/enroll', setup: (p) => click(p, 'button', 'Full screen') },
   {
     // Devices enrolled while the page is open, one in each state (#188): setting up, online, silent, offline.

@@ -1554,6 +1554,93 @@
   "devices.views.title": {
     "defaultMessage": "Saved views"
   },
+  "enroll.adb.copied": {
+    "defaultMessage": "Copied"
+  },
+  "enroll.adb.copiedLive": {
+    "defaultMessage": "Copied to the clipboard"
+  },
+  "enroll.adb.copy": {
+    "defaultMessage": "Copy"
+  },
+  "enroll.adb.copyAll": {
+    "defaultMessage": "Copy all commands"
+  },
+  "enroll.adb.copyAll.toastBody": {
+    "defaultMessage": "All three ADB enrollment commands copied to clipboard."
+  },
+  "enroll.adb.copyAll.toastTitle": {
+    "defaultMessage": "Commands copied"
+  },
+  "enroll.adb.copyAll.unavailableBody": {
+    "defaultMessage": "Copy each command above instead."
+  },
+  "enroll.adb.copyAll.unavailableLive": {
+    "defaultMessage": "Clipboard unavailable. Copy each command above instead."
+  },
+  "enroll.adb.copyAll.unavailableTitle": {
+    "defaultMessage": "Clipboard unavailable"
+  },
+  "enroll.adb.copyStep.aria": {
+    "defaultMessage": "{action}: {step}"
+  },
+  "enroll.adb.copyStep.toastBody": {
+    "defaultMessage": "{step} command copied to clipboard."
+  },
+  "enroll.adb.copyStep.toastTitle": {
+    "defaultMessage": "Command copied"
+  },
+  "enroll.adb.expected.hint": {
+    "defaultMessage": "Step 3 prints {enrolling} when the agent accepts the enrollment. A {dropped} with no {dataField} means Android dropped the broadcast (check that the app is installed, the package and full class name match, and {flag} is included). Other non-zero results report why it stopped ({notDeviceOwner}, missing or invalid arguments, {alreadyEnrolled}, or {busy})."
+  },
+  "enroll.adb.expected.title": {
+    "defaultMessage": "Expected broadcast output"
+  },
+  "enroll.adb.expired": {
+    "defaultMessage": "This token has expired."
+  },
+  "enroll.adb.intro": {
+    "defaultMessage": "For devices without a QR scanner (such as an AOSP board, signage player, or emulator). Start with a fresh or factory-reset device with no accounts, turn on USB debugging, and run these commands in order."
+  },
+  "enroll.adb.makingToken": {
+    "defaultMessage": "Making a token"
+  },
+  "enroll.adb.manualLive": {
+    "defaultMessage": "Selected. Press Control+C to copy."
+  },
+  "enroll.adb.newToken": {
+    "defaultMessage": "New token"
+  },
+  "enroll.adb.noToken": {
+    "defaultMessage": "No token yet."
+  },
+  "enroll.adb.pressCtrlC": {
+    "defaultMessage": "Press Ctrl+C"
+  },
+  "enroll.adb.step1.download": {
+    "defaultMessage": "Download agent APK"
+  },
+  "enroll.adb.step1.title": {
+    "defaultMessage": "Install the agent APK"
+  },
+  "enroll.adb.step2.title": {
+    "defaultMessage": "Grant Device Owner"
+  },
+  "enroll.adb.step3.title": {
+    "defaultMessage": "Trigger enrollment"
+  },
+  "enroll.adb.usbDebugging.block": {
+    "defaultMessage": "{name} blocks USB debugging once applied: active ADB sessions disconnect immediately and cannot reconnect over USB."
+  },
+  "enroll.adb.usbDebugging.on": {
+    "defaultMessage": "{name} keeps USB debugging on after enrollment. Use this for test devices rather than production fleets."
+  },
+  "enroll.adb.usbDebugging.unknown": {
+    "defaultMessage": "Choose a configuration above to see its USB debugging policy. Turn USB debugging off on the device after enrolling unless the configuration blocks it."
+  },
+  "enroll.adb.usbDebugging.unmanaged": {
+    "defaultMessage": "USB debugging is not managed by {name}, so it stays in its current state after enrollment. Turn USB debugging off on the device, or set USB debugging to Block in this configuration for production fleets."
+  },
   "enroll.config.noServerDefault": {
     "defaultMessage": "No server default"
   },
@@ -1562,6 +1649,9 @@
   },
   "enroll.config.serverSetting": {
     "defaultMessage": "Use the server default"
+  },
+  "enroll.method.adb": {
+    "defaultMessage": "ADB"
   },
   "enroll.setup.hiddenWifi": {
     "defaultMessage": "hidden Wi-Fi"

@@ -7,6 +7,8 @@ import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.organization.OrganizationControl
 import com.mdmesh.policy.organization.UnsupportedOrganizationControl
+import com.mdmesh.policy.systemsettings.SystemSettingsControl
+import com.mdmesh.policy.systemsettings.UnsupportedSystemSettingsControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
 import com.mdmesh.policy.systemupdate.UnsupportedSystemUpdateControl
 import com.mdmesh.proto.ConfigApplyPayload
@@ -124,12 +126,14 @@ fun standardSections(
     installs: PendingInstalls,
     systemUpdate: SystemUpdateControl = UnsupportedSystemUpdateControl,
     organization: OrganizationControl = UnsupportedOrganizationControl,
+    systemSettings: SystemSettingsControl = UnsupportedSystemSettingsControl,
 ): List<ConfigSection> = listOf(
     LocationSection(setLocationMode),
     ConnectivitySection(setPowerMode),
     AppPermissionsSection(store, appPermissions, grantLock, installs),
     SystemUpdateSection(systemUpdate),
     OrganizationSection(organization),
+    SystemSettingsSection(systemSettings),
 )
 
 /**

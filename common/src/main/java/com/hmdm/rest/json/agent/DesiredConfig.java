@@ -46,4 +46,8 @@ public class DesiredConfig {
      * Absent (null) = not managed.
      */
     private DesiredOrganization organization;
+    /**
+     * Present (1.14) = device system and display settings. Absent (null) = not managed.
+     */
+    private DesiredSystemSettings system;
 }

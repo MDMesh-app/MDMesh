@@ -70,7 +70,9 @@ public final class ConfigSections {
             new Section<>(DesiredConfigBuilder.KEY_SYSTEM_UPDATE, DesiredConfigBuilder.SYSTEM_UPDATE_CAPABILITY,
                     DesiredConfig::getSystemUpdate, DesiredConfig::setSystemUpdate),
             new Section<>(DesiredConfigBuilder.KEY_ORGANIZATION, DesiredConfigBuilder.ORGANIZATION_CAPABILITY,
-                    DesiredConfig::getOrganization, DesiredConfig::setOrganization)));
+                    DesiredConfig::getOrganization, DesiredConfig::setOrganization),
+            new Section<>(DesiredConfigBuilder.KEY_SYSTEM, DesiredConfigBuilder.SYSTEM_SETTINGS_CAPABILITY,
+                    DesiredConfig::getSystem, DesiredConfig::setSystem)));
 
     private ConfigSections() {}
 

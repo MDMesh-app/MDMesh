@@ -1,6 +1,15 @@
 package com.mdmesh.proto
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Payload of `config.apply` (proto/payloads/config-apply.schema.json): the server-computed desired state of the
@@ -28,6 +37,8 @@ data class ConfigApplyPayload(
     val systemUpdate: ConfigSystemUpdate? = null,
     /** (1.14) Present = organization identity, lock-screen text, and support messages; null = not managed. */
     val organization: ConfigOrganization? = null,
+    /** (1.14) Present = enforce device system and display settings; null = not managed. */
+    val system: ConfigSystemSettings? = null,
 )
 
 @Serializable
@@ -65,6 +76,66 @@ data class ConfigOrganization(
     val lockScreenInfo: String? = null,
     val shortSupportMessage: String? = null,
     val longSupportMessage: String? = null,
+)
+
+internal object StrictBooleanSerializer : KSerializer<Boolean> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("StrictBoolean", PrimitiveKind.BOOLEAN)
+
+    override fun serialize(encoder: Encoder, value: Boolean) {
+        encoder.encodeBoolean(value)
+    }
+
+    override fun deserialize(decoder: Decoder): Boolean {
+        if (decoder !is JsonDecoder) {
+            return decoder.decodeBoolean()
+        }
+        val element = decoder.decodeJsonElement()
+        val parsed = if (element is JsonPrimitive && !element.isString) {
+            when (element.content) {
+                "true" -> true
+                "false" -> false
+                else -> null
+            }
+        } else {
+            null
+        }
+        return parsed ?: throw SerializationException("Expected JSON boolean, got $element")
+    }
+}
+
+internal object StrictStringSerializer : KSerializer<String> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("StrictString", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: String) {
+        encoder.encodeString(value)
+    }
+
+    override fun deserialize(decoder: Decoder): String {
+        if (decoder !is JsonDecoder) {
+            return decoder.decodeString()
+        }
+        val element = decoder.decodeJsonElement()
+        if (element is JsonPrimitive && element.isString) {
+            return element.content
+        }
+        throw SerializationException("Expected JSON string, got $element")
+    }
+}
+
+@Serializable
+data class ConfigSystemSettings(
+    @Serializable(with = StrictIntSerializer::class)
+    val screenTimeout: Int? = null,
+    @Serializable(with = StrictStringSerializer::class)
+    val timeZone: String? = null,
+    @Serializable(with = StrictBooleanSerializer::class)
+    val autoTime: Boolean? = null,
+    @Serializable(with = StrictBooleanSerializer::class)
+    val autoBrightness: Boolean? = null,
+    @Serializable(with = StrictIntSerializer::class)
+    val brightness: Int? = null,
+    @Serializable(with = StrictBooleanSerializer::class)
+    val keepScreenOn: Boolean? = null,
 )
 
 /** JSON-encoded into `CommandResult.detail` (proto/payloads/config-apply-result.schema.json). */

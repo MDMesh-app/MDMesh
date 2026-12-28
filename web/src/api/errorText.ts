@@ -233,6 +233,34 @@ const common = defineMessages({
     id: 'api.error.policiesKioskTitleTooLong',
     defaultMessage: 'Kiosk title must be 80 characters or fewer.',
   },
+  'error.policies.system.invalid': {
+    id: 'api.error.policiesSystemInvalid',
+    defaultMessage: 'System and display settings are not valid.',
+  },
+  'error.policies.system.screenTimeout.invalid': {
+    id: 'api.error.policiesSystemScreenTimeoutInvalid',
+    defaultMessage: 'Screen timeout must be between 15 and 3,600 seconds.',
+  },
+  'error.policies.system.timeZone.invalid': {
+    id: 'api.error.policiesSystemTimeZoneInvalid',
+    defaultMessage: 'Enter a valid IANA time zone (for example, UTC or America/New_York).',
+  },
+  'error.policies.system.autoTime.invalid': {
+    id: 'api.error.policiesSystemAutoTimeInvalid',
+    defaultMessage: 'Automatic time must be on or off.',
+  },
+  'error.policies.system.autoBrightness.invalid': {
+    id: 'api.error.policiesSystemAutoBrightnessInvalid',
+    defaultMessage: 'Adaptive brightness must be on or off.',
+  },
+  'error.policies.system.brightness.invalid': {
+    id: 'api.error.policiesSystemBrightnessInvalid',
+    defaultMessage: 'Screen brightness must be between 0% and 100%.',
+  },
+  'error.policies.system.keepScreenOn.invalid': {
+    id: 'api.error.policiesSystemKeepScreenOnInvalid',
+    defaultMessage: 'Keep screen on while plugged in must be on or off.',
+  },
   'error.rollout.version.empty': {
     id: 'api.error.rolloutVersionEmpty',
     defaultMessage: 'Enter a target version.',

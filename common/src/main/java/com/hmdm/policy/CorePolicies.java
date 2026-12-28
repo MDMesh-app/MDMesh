@@ -53,7 +53,8 @@ public final class CorePolicies {
                     "mobileNetworks", "dataRoaming", "airplaneMode", "tethering",
                     "outgoingCalls", "sms", "networkReset", "bluetoothSharing",
                     "usbDebugging",
-                    "installUnknownSources", "uninstallApps", "usbDataSignaling", "keyguard")));
+                    "installUnknownSources", "uninstallApps", "usbDataSignaling", "keyguard",
+                    "dateTime")));
 
     /** Structured policy key for Android OS system updates ({@link UpdatePolicies}). */
     public static final String KEY_SYSTEM_UPDATE = "systemUpdate";
@@ -61,6 +62,9 @@ public final class CorePolicies {
     public static final String KEY_ORGANIZATION = "organization";
     /** Structured policy key for custom kiosk launcher header title ({@link OrganizationPolicies}). */
     public static final String KEY_KIOSK_TITLE = "kioskTitle";
+
+    /** Structured policy key for device system and display settings ({@link SystemPolicies}). */
+    public static final String KEY_SYSTEM = "system";
 
     @FunctionalInterface
     interface StructuredValidator {
@@ -73,6 +77,7 @@ public final class CorePolicies {
         m.put(KEY_SYSTEM_UPDATE, UpdatePolicies::validateSystemUpdate);
         m.put(KEY_ORGANIZATION, OrganizationPolicies::validateOrganization);
         m.put(KEY_KIOSK_TITLE, OrganizationPolicies::validateKioskTitle);
+        m.put(KEY_SYSTEM, SystemPolicies::validateSystem);
         STRUCTURED_VALIDATORS = Collections.unmodifiableMap(m);
     }
 

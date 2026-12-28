@@ -229,6 +229,19 @@ const usbDebuggingMessages = defineMessages({
   on: { id: 'configEditor.restrictions.usbDebugging.on', defaultMessage: 'On' },
 });
 
+const dateTimeMessages = defineMessages({
+  label: { id: 'configEditor.restrictions.dateTime.label', defaultMessage: 'Date and time settings' },
+  help: {
+    id: 'configEditor.restrictions.dateTime.help',
+    defaultMessage: 'Block prevents users from changing the device clock or time zone. Requires Android 9 or later.',
+  },
+  more: {
+    id: 'configEditor.restrictions.dateTime.more',
+    defaultMessage:
+      'Needs a Device Owner device on Android 9 (API 28) or later; older devices report it unsupported. Keep Automatic time enabled or ensure NTP works so the clock does not drift and break TLS connections. Not managed lifts a block this configuration set.',
+  },
+});
+
 const USB_DEBUGGING_SEGMENTS: TriSegment[] = [
   { value: null, label: String(usbDebuggingMessages.notManaged.defaultMessage), labelMessage: usbDebuggingMessages.notManaged },
   { value: false, label: String(usbDebuggingMessages.block.defaultMessage), labelMessage: usbDebuggingMessages.block },
@@ -555,6 +568,23 @@ export const CONFIG_FIELDS: FieldDef[] = [
   },
   { key: 'camera', label: 'Camera', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK, help: 'Block stops every app using the camera hardware.', more: 'It does not hide camera apps, install one, or remove photos. On agent 0.5.0 or later, Not managed restores access after MDMesh blocked it. On older agents, choose Allow to lift a block.' },
   { key: 'modifyAccounts', label: 'Accounts', type: 'tri', group: 'Restrictions', enforced: true, segments: ALLOW_BLOCK, help: 'Block stops adding and removing accounts, a second Google account included.', more: 'Accounts already on the device stay, and their apps keep working. Block also stops signing in to a new account in apps such as the Play Store. An app that manages its own accounts can still add them itself. Not managed lifts a block this configuration set. Device Owner only.', agent: '0.7.0' },
+  {
+    key: 'dateTime',
+    storage: 'policies',
+    hazard: 'clock',
+    label: String(dateTimeMessages.label.defaultMessage),
+    labelMessage: dateTimeMessages.label,
+    type: 'tri',
+    group: 'Restrictions',
+    enforced: true,
+    segments: ALLOW_BLOCK,
+    help: String(dateTimeMessages.help.defaultMessage),
+    helpMessage: dateTimeMessages.help,
+    more: String(dateTimeMessages.more.defaultMessage),
+    moreMessage: dateTimeMessages.more,
+    agent: '0.7.0',
+    minApi: 28,
+  },
   { key: 'blockStatusBar', label: 'Lock status bar', type: 'switch', group: 'Restrictions', help: 'Kept only for the legacy launcher. In kiosk, Notifications set to Block keeps the notification shade closed.' },
   { key: 'lockVolume', label: 'Lock volume (legacy)', type: 'tri', group: 'Restrictions', help: 'Legacy launcher blocked volume changes.' },
   { key: 'allowedClasses', label: 'Allowed app classes', type: 'text', group: 'Restrictions', help: 'Legacy launcher allowlist of settings screens.' },

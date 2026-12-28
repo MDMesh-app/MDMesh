@@ -18,6 +18,8 @@ import com.mdmesh.policy.safeboot.SafeBootPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicyFactory
 import com.mdmesh.policy.screenshots.ScreenshotsPolicy
 import com.mdmesh.policy.screenshots.ScreenshotsPolicyFactory
+import com.mdmesh.policy.systemsettings.SystemSettingsControl
+import com.mdmesh.policy.systemsettings.UnsupportedSystemSettingsControl
 import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
 import com.mdmesh.policy.uninstallapps.UninstallAppsHold
@@ -73,6 +75,8 @@ class CapabilityRegistry(
     private val systemUpdate: SystemUpdateControl = DpmSystemUpdateControl(handle),
     /** Organization identity, lock-screen text, and support messages (`config.apply.organization`). */
     private val organization: OrganizationControl = DpmOrganizationControl(handle),
+    /** System and display settings surface (`config.apply.system`). */
+    private val systemSettings: SystemSettingsControl = UnsupportedSystemSettingsControl,
     /** Global settings surface for `usbDebugging`; null leaves that key unadvertised. */
     private val usbDebuggingSettings: UsbDebuggingSettings? = null,
     /** Holds Install unknown apps: Block on while the device is in kiosk (the kiosk guard). */
@@ -89,6 +93,9 @@ class CapabilityRegistry(
 
     @Volatile
     private var organizationSupportedOnce = false
+
+    @Volatile
+    private var systemSettingsSupportedOnce = false
 
     /** Probe errors, logged once per key and error class per interval, plus the recovery. */
     private val probeLog = ProbeErrorLog { message, error ->
@@ -121,6 +128,7 @@ class CapabilityRegistry(
             restrictionToggle("sms"),
             restrictionToggle("networkReset"),
             restrictionToggle("bluetoothSharing"),
+            restrictionToggle("dateTime"),
             UsbDebuggingPolicy.CAPABILITY_KEY to {
                 UsbDebuggingPolicyFactory.create(restrictions, usbDebuggingSettings)
             },
@@ -166,6 +174,9 @@ class CapabilityRegistry(
         if (isSystemUpdateSupported()) {
             add(SystemUpdateControl.CAPABILITY_KEY)
         }
+        if (isSystemSettingsSupported()) {
+            add(SystemSettingsControl.CAPABILITY_KEY)
+        }
     }
 
     private fun isSystemUpdateSupported(): Boolean = runCatching { systemUpdate.isSupported() }.fold(
@@ -177,6 +188,18 @@ class CapabilityRegistry(
         onFailure = { error ->
             probeLog.failed(SystemUpdateControl.CAPABILITY_KEY, error)
             systemUpdateSupportedOnce
+        },
+    )
+
+    private fun isSystemSettingsSupported(): Boolean = runCatching { systemSettings.isSupported() }.fold(
+        onSuccess = { supported ->
+            probeLog.recovered(SystemSettingsControl.CAPABILITY_KEY)
+            if (supported) systemSettingsSupportedOnce = true
+            supported
+        },
+        onFailure = { error ->
+            probeLog.failed(SystemSettingsControl.CAPABILITY_KEY, error)
+            systemSettingsSupportedOnce
         },
     )
 

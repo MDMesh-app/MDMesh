@@ -107,6 +107,8 @@ import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
 import com.mdmesh.policy.keyguard.DpmKeyguardControl
 import com.mdmesh.policy.organization.DpmOrganizationControl
 import com.mdmesh.policy.organization.OrganizationControl
+import com.mdmesh.policy.systemsettings.DpmSystemSettingsControl
+import com.mdmesh.policy.systemsettings.SystemSettingsControl
 import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
 import com.mdmesh.policy.uninstallapps.SharedPrefsUninstallAppsHoldStore
@@ -171,6 +173,13 @@ object AgentModule {
 
     @Provides
     @Singleton
+    fun provideSystemSettingsControl(
+        @ApplicationContext context: Context,
+        handle: DpmHandle,
+    ): SystemSettingsControl = DpmSystemSettingsControl(handle, context.contentResolver)
+
+    @Provides
+    @Singleton
     @Suppress("LongParameterList") // Hilt's explicit bindings keep this wiring auditable.
     fun provideCapabilityRegistry(
         @ApplicationContext context: Context,
@@ -180,6 +189,7 @@ object AgentModule {
         guard: KioskGuard,
         systemUpdate: SystemUpdateControl,
         organization: OrganizationControl,
+        systemSettings: SystemSettingsControl,
         uninstallAppsHold: UninstallAppsHold,
     ): CapabilityRegistry =
         CapabilityRegistry(
@@ -187,6 +197,7 @@ object AgentModule {
             kioskHold = guard,
             systemUpdate = systemUpdate,
             organization = organization,
+            systemSettings = systemSettings,
             usbDebuggingSettings = AndroidUsbDebuggingSettings(context.contentResolver, handle.writes),
             unknownSourcesKioskHold = guard.unknownSourcesHold,
             uninstallAppsHold = uninstallAppsHold,
@@ -625,6 +636,7 @@ object AgentModule {
         installs: PendingInstalls,
         systemUpdate: SystemUpdateControl,
         organization: OrganizationControl,
+        systemSettings: SystemSettingsControl,
     ): ConfigApplier = ConfigApplier(
         registry::togglePolicies,
         kiosk,
@@ -638,6 +650,7 @@ object AgentModule {
             installs,
             systemUpdate,
             organization,
+            systemSettings,
         ),
         userSetup,
     )

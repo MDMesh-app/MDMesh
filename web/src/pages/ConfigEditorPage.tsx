@@ -92,12 +92,19 @@ import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
 import { AssignedApps } from './configurations/AssignedApps';
 import { SystemUpdateSection } from './configurations/SystemUpdateSection';
+import { SystemSettingsControls } from './configurations/SystemSettingsControls';
 import {
   readSystemUpdatePolicy,
   systemUpdateChanged,
   validateSystemUpdatePolicy,
   writeSystemUpdatePolicy,
 } from '../data/systemUpdatePolicy';
+import {
+  readSystemSettingsPolicy,
+  systemSettingsChanged,
+  validateSystemSettingsPolicy,
+  writeSystemSettingsPolicy,
+} from '../data/systemSettingsPolicy';
 import {
   kioskTitleChanged,
   organizationFieldChanged,
@@ -187,6 +194,14 @@ const updatesInvalid = defineMessages({
   toastBody: {
     id: 'configEditor.updates.invalidBody',
     defaultMessage: 'Fix the OS update window or freeze periods before saving.',
+  },
+});
+const systemInvalid = defineMessages({
+  navMeta: { id: 'configEditor.system.navInvalid', defaultMessage: 'Check system' },
+  toastTitle: { id: 'configEditor.system.invalidTitle', defaultMessage: 'Check system and display settings' },
+  toastBody: {
+    id: 'configEditor.system.invalidBody',
+    defaultMessage: 'Fix the highlighted system or display values before saving.',
   },
 });
 const organizationMessages = defineMessages({
@@ -544,9 +559,11 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = 
   ],
   enrollment: ['wifiSSID', 'wifiPassword', 'wifiSecurityType', 'qrParameters'],
 };
+// `dateTime` is rendered inside SystemSettingsControls under the "Date and time" sub-group of Security.
+const CUSTOM_PLACED_FIELDS: ReadonlySet<string> = new Set(['dateTime']);
 for (const [sec, items] of Object.entries(LAYOUT) as Array<[keyof typeof LAYOUT, Item[]]>) {
   const placed = new Set(items.filter((i): i is string => typeof i === 'string'));
-  for (const f of PRIMARY_FIELDS) if (sectionOf(f) === sec && !placed.has(f.key)) items.push(f.key);
+  for (const f of PRIMARY_FIELDS) if (sectionOf(f) === sec && !placed.has(f.key) && !CUSTOM_PLACED_FIELDS.has(f.key)) items.push(f.key);
 }
 
 /** Kiosk rows whose control is wide (long or three choices, a field with a button): it goes under the label, as the
@@ -613,6 +630,7 @@ function changedKeys(before: Configuration, after: Configuration): Set<string> {
   if (systemUpdateChanged(before, after)) out.add('systemUpdate');
   if (organizationPolicyChanged(before, after)) out.add('organization');
   if (kioskTitleChanged(before, after)) out.add('kioskTitle');
+  if (systemSettingsChanged(before, after)) out.add('system');
   return out;
 }
 
@@ -759,6 +777,7 @@ function Editor({
       else if (k === 'systemUpdate') n += sec === 'updates' ? 1 : 0;
       else if (k === 'organization') n += sec === 'identity' ? 1 : 0;
       else if (k === 'kioskTitle') n += sec === 'kiosk' ? 1 : 0;
+      else if (k === 'system') n += sec === 'security' ? 1 : 0;
       else if (k === 'backgroundImageFileId') n += sec === 'kiosk' ? 1 : 0;
       else if (FIELD[k] && sectionOf(FIELD[k]) === sec) n++;
     }
@@ -770,6 +789,13 @@ function Editor({
     [systemUpdateDraft],
   );
   const systemUpdateInvalid = !readOnly && !systemUpdateValidation.valid;
+  const systemSettingsDraft = readSystemSettingsPolicy(draft);
+  const systemSettingsBaseline = readSystemSettingsPolicy(baseline);
+  const systemSettingsValidation = useMemo(
+    () => validateSystemSettingsPolicy(systemSettingsDraft),
+    [systemSettingsDraft],
+  );
+  const systemSettingsInvalid = !readOnly && !systemSettingsValidation.valid;
   const organizationDraft = readOrganizationPolicy(draft);
   const organizationValidation = useMemo(
     () => validateOrganizationPolicy(organizationDraft),
@@ -823,7 +849,12 @@ function Editor({
             : 'default',
     },
     network: { meta: changedLabel(changedIn('network')) },
-    security: { meta: changedLabel(changedIn('security')) },
+    security: {
+      meta: systemSettingsInvalid
+        ? intl.formatMessage(systemInvalid.navMeta)
+        : changedLabel(changedIn('security')),
+      metaTone: systemSettingsInvalid ? 'alert' : 'default',
+    },
     enrollment: { meta: changedLabel(changedIn('enrollment')) },
     headwind: { meta: hwChanged ? changedLabel(hwChanged) : String(LEGACY_FIELDS.length) },
   };
@@ -928,6 +959,11 @@ function Editor({
       scrollToProblem(document.getElementById('updates'));
       return;
     }
+    if (!systemSettingsValidation.valid) {
+      saving.fail(intl.formatMessage(systemInvalid.toastTitle), intl.formatMessage(systemInvalid.toastBody));
+      scrollToProblem(document.getElementById('security'));
+      return;
+    }
     // The Extra QR parameters are stored as one JSON object: typed text that can't be read as one isn't saved.
     if (qrEdited && storedQrParameters(draft.qrParameters) == null) {
       saving.fail(intl.formatMessage(qrInvalid.toastTitle), intl.formatMessage(qrInvalid.toastBody));
@@ -971,6 +1007,9 @@ function Editor({
       }
       if (readKioskTitle(draft) !== null || changed.has('kioskTitle')) {
         toSave = writeKioskTitle(toSave, kioskTitleValidation.normalized);
+      }
+      if (systemSettingsDraft != null || changed.has('system')) {
+        toSave = writeSystemSettingsPolicy(toSave, systemSettingsValidation.normalized);
       }
       await saveConfiguration({ ...toSave, name, qrParameters, extensions: baseline.extensions }, host.changed);
       // A new configuration has no devices yet.
@@ -1132,7 +1171,7 @@ function Editor({
     // The PIN callout asks for a new PIN, which a disabled row (kiosk off) cannot take; the nav still flags it.
     const fieldValue = readConfigField(draft, def);
     const showPinWarn = key === 'password' && pinWarn != null && (readOnly || !off);
-    const showHazard = def.hazard != null && !off && ((def.hazard !== 'adb' && def.hazard !== 'usb') || fieldValue === false);
+    const showHazard = def.hazard != null && !off && ((def.hazard !== 'adb' && def.hazard !== 'usb' && def.hazard !== 'clock') || fieldValue === false);
     const showUsbDebuggingKioskWarn = key === 'usbDebugging' && !off && kioskOn && fieldValue === true;
     const below = showPinWarn ? (
       <Callout tone={pinProblem ? 'alert' : 'warn'} icon={<IconWarning size={16} />}>
@@ -1431,7 +1470,22 @@ function Editor({
   const section = (id: 'kiosk' | 'network' | 'security' | 'enrollment', title: string) => (
     <Card as="section" id={id} padding="rows" aria-labelledby={`${ids}-${id}-h`}>
       <CardHeader titleId={`${ids}-${id}-h`} title={title} subtitle={SECTION_SUB[id]} spacing={12} />
-      {id === 'kiosk' ? kioskBody : renderItems(LAYOUT[id])}
+      {id === 'kiosk' ? (
+        kioskBody
+      ) : id === 'security' ? (
+        <>
+          {renderItems(LAYOUT.security)}
+          <SystemSettingsControls
+            value={systemSettingsDraft}
+            baseline={systemSettingsBaseline}
+            readOnly={readOnly}
+            dateTimeRow={row('dateTime')}
+            onChange={(next) => setDraft((d) => writeSystemSettingsPolicy(d, next))}
+          />
+        </>
+      ) : (
+        renderItems(LAYOUT[id])
+      )}
     </Card>
   );
 

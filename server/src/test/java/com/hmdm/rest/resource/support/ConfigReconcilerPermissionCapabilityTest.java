@@ -344,4 +344,70 @@ public class ConfigReconcilerPermissionCapabilityTest {
                 Fakes.noExtensionPoints());
         assertEquals(ConfigReconciler.Retry.IN_SYNC, capableReconciler.retryNow(device(), 1000L));
     }
+
+    @Test
+    public void systemSettingsWithheldWhenCapabilityAbsentReportsUnsupportedAndSectionsUnsupportedRetry() {
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode policies = mapper.createObjectNode();
+        policies.putObject("system")
+                .put("screenTimeout", 120)
+                .put("keepScreenOn", true);
+
+        Configuration configuration = new Configuration();
+        configuration.setId(7);
+        configuration.setCustomerId(1);
+        configuration.setPolicies(policies);
+        Application app = new Application();
+        app.setId(4);
+        app.setPkg("org.example.camera");
+        app.setAction(DesiredConfigBuilder.ACTION_INSTALL);
+
+        ConfigReconciler probe = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
+                null, Fakes.noExtensionPoints());
+
+        DesiredConfig full = probe.statusDocument(device());
+        assertEquals(Integer.valueOf(120), full.getSystem().getScreenTimeout());
+        assertEquals(Boolean.TRUE, full.getSystem().getKeepScreenOn());
+
+        DesiredConfig sentToOld = probe.currentDocument(device(), OLD_AGENT);
+        assertNull("agents lacking policy.systemSettings must not receive system", sentToOld.getSystem());
+        assertNotEquals(full.getRevision(), sentToOld.getRevision());
+
+        String appliedWithoutSystem = sentToOld.getRevision();
+        List<String> unsupported = ConfigReconciler.unsupportedSections(full, OLD_AGENT, appliedWithoutSystem);
+        assertEquals(Collections.singletonList("system"), unsupported);
+
+        String currentStatusRev = probe.currentRevision(device(), OLD_AGENT);
+        assertEquals(full.getRevision(), currentStatusRev);
+        assertEquals(
+                ConfigSyncState.State.SECTIONS_UNSUPPORTED,
+                ConfigSyncState.classify(
+                        7, false, true, unsupported, currentStatusRev,
+                        appliedWithoutSystem, "done", null, false));
+
+        ConfigReconciler oldReconciler = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
+                deviceThatApplied("{\"device\":[\"configApply\"]}", appliedWithoutSystem),
+                Fakes.noExtensionPoints());
+        assertEquals(ConfigReconciler.Retry.SECTIONS_UNSUPPORTED, oldReconciler.retryNow(device(), 1000L));
+
+        Set<String> capableTokens = new java.util.HashSet<String>(Arrays.asList(
+                DesiredConfigBuilder.CAPABILITY,
+                DesiredConfigBuilder.APP_PERMISSIONS_CAPABILITY,
+                DesiredConfigBuilder.SYSTEM_SETTINGS_CAPABILITY));
+        DesiredConfig sentToCapable = probe.currentDocument(device(), capableTokens);
+        assertEquals(Integer.valueOf(120), sentToCapable.getSystem().getScreenTimeout());
+        assertEquals(full.getRevision(), sentToCapable.getRevision());
+        assertEquals(Collections.<String>emptyList(),
+                ConfigReconciler.unsupportedSections(full, capableTokens, full.getRevision()));
+
+        ConfigReconciler capableReconciler = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
+                deviceThatApplied(
+                        "{\"device\":[\"configApply\"],\"appManagement\":[\"runtimePermissions\"],\"policy\":[\"systemSettings\"]}",
+                        full.getRevision()),
+                Fakes.noExtensionPoints());
+        assertEquals(ConfigReconciler.Retry.IN_SYNC, capableReconciler.retryNow(device(), 1000L));
+    }
 }

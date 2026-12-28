@@ -2,11 +2,7 @@ package com.mdmesh.proto
 
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -33,28 +29,13 @@ class DailyTimeWindowTest {
         return Json.parseToJsonElement(File(root, path).readText()).jsonObject
     }
 
-    private fun isValidStrictElement(element: JsonElement): Boolean {
-        val obj = element as? JsonObject
-        val primitivesValid = obj != null &&
-            isUnquotedPrimitive(obj["startMinute"]) &&
-            isUnquotedPrimitive(obj["endMinute"]) &&
-            hasValidRawDays(obj["days"])
-        return primitivesValid && try {
-            strictJson.decodeFromJsonElement(DailyTimeWindow.serializer(), element).isValid()
-        } catch (_: SerializationException) {
-            false
-        } catch (_: IllegalArgumentException) {
-            false
-        }
+    private fun decodesValid(json: Json, raw: String): Boolean = try {
+        json.decodeFromString(DailyTimeWindow.serializer(), raw).isValid()
+    } catch (_: SerializationException) {
+        false
+    } catch (_: IllegalArgumentException) {
+        false
     }
-
-    private fun isUnquotedPrimitive(element: JsonElement?): Boolean =
-        element is JsonPrimitive && !element.isString
-
-    private fun hasValidRawDays(element: JsonElement?): Boolean =
-        element == null || element is JsonNull || (
-            element is JsonArray && element.all { isUnquotedPrimitive(it) }
-            )
 
     @Test
     fun `valid vectors decode and pass isValid`() {
@@ -63,23 +44,30 @@ class DailyTimeWindowTest {
         for (entry in valid) {
             val obj = entry.jsonObject
             val name = obj.getValue("name").jsonPrimitive.content
-            val input = obj.getValue("input")
-            val fromProtocol = ProtocolJson.json.decodeFromJsonElement(DailyTimeWindow.serializer(), input)
-            val fromStrict = strictJson.decodeFromJsonElement(DailyTimeWindow.serializer(), input)
+            val raw = obj.getValue("input").toString()
+            val fromProtocol = ProtocolJson.json.decodeFromString(DailyTimeWindow.serializer(), raw)
+            val fromStrict = strictJson.decodeFromString(DailyTimeWindow.serializer(), raw)
             assertEquals(name, fromStrict, fromProtocol)
             assertTrue("$name should be valid", fromProtocol.isValid())
         }
     }
 
     @Test
-    fun `invalid vectors are rejected`() {
+    fun `invalid vectors are rejected by strict json and production ProtocolJson`() {
         val invalid = loadVectors().getValue("invalid").jsonArray
         assertTrue(invalid.isNotEmpty())
         for (entry in invalid) {
             val obj = entry.jsonObject
             val name = obj.getValue("name").jsonPrimitive.content
-            val input = obj.getValue("input")
-            assertFalse("$name should be invalid", isValidStrictElement(input))
+            val raw = obj.getValue("input").toString()
+            assertFalse("$name should be rejected by strict Json", decodesValid(strictJson, raw))
+            if (name == "extra-unknown-key") {
+                val decoded = ProtocolJson.json.decodeFromString(DailyTimeWindow.serializer(), raw)
+                assertTrue("$name is intentionally accepted by forward-compatible ProtocolJson", decoded.isValid())
+                assertEquals(DailyTimeWindow(60, 120, null), decoded)
+            } else {
+                assertFalse("$name should be rejected by ProtocolJson", decodesValid(ProtocolJson.json, raw))
+            }
         }
     }
 
@@ -90,9 +78,9 @@ class DailyTimeWindowTest {
         for (entry in cases) {
             val obj = entry.jsonObject
             val name = obj.getValue("name").jsonPrimitive.content
-            val window = ProtocolJson.json.decodeFromJsonElement(
+            val window = ProtocolJson.json.decodeFromString(
                 DailyTimeWindow.serializer(),
-                obj.getValue("window"),
+                obj.getValue("window").toString(),
             )
             val day = obj.getValue("day").jsonPrimitive.int
             val minute = obj.getValue("minute").jsonPrimitive.int

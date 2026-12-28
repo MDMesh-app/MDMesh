@@ -67,11 +67,47 @@ describe('TimeWindowInput', () => {
     expect(normalizedCall).toEqual({ startMinute: 540, endMinute: 1020 });
     expect('days' in normalizedCall).toBe(false);
 
-    // Deselecting the sole remaining day is ignored so days never becomes empty.
+    // Deselecting the sole remaining day is marked aria-disabled (focusable) and ignored so days never becomes empty.
     onChange.mockClear();
     rerender(<TimeWindowInput value={{ startMinute: 540, endMinute: 1020, days: [1] }} onChange={onChange} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Monday' }));
+    const soleMonday = screen.getByRole<HTMLButtonElement>('button', { name: 'Monday' });
+    expect(soleMonday.getAttribute('aria-disabled')).toBe('true');
+    expect(soleMonday.disabled).toBe(false);
+    fireEvent.click(soleMonday);
     expect(onChange).not.toHaveBeenCalled();
+
+    // Explicit all-7-days array also displays the every-day label.
+    rerender(
+      <TimeWindowInput
+        value={{ startMinute: 540, endMinute: 1020, days: [1, 2, 3, 4, 5, 6, 7] }}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByText('Applies every day')).toBeTruthy();
+  });
+
+  it('only sets aria-describedby on the wrapper when aria-labelledby gives it role=group', () => {
+    const { container, rerender } = render(
+      <TimeWindowInput
+        value={{ startMinute: 480, endMinute: 1020 }}
+        onChange={() => {}}
+        aria-describedby="ext-help"
+      />,
+    );
+    const wrapper = container.querySelector('.v2-timewindow')!;
+    expect(wrapper.getAttribute('role')).toBeNull();
+    expect(wrapper.getAttribute('aria-describedby')).toBeNull();
+
+    rerender(
+      <TimeWindowInput
+        value={{ startMinute: 480, endMinute: 1020 }}
+        onChange={() => {}}
+        aria-labelledby="ext-label"
+        aria-describedby="ext-help"
+      />,
+    );
+    expect(wrapper.getAttribute('role')).toBe('group');
+    expect(wrapper.getAttribute('aria-describedby')).toBe('ext-help');
   });
 
   it('hides the weekday group when showDays is false and disables all controls when disabled', () => {
@@ -82,8 +118,11 @@ describe('TimeWindowInput', () => {
     expect(screen.queryByRole('group', { name: 'Days of week' })).toBeNull();
 
     rerender(<TimeWindowInput value={{ startMinute: 480, endMinute: 1020 }} onChange={onChange} disabled />);
-    expect(screen.getByLabelText<HTMLInputElement>('Start').disabled).toBe(true);
-    expect(screen.getByLabelText<HTMLInputElement>('End').disabled).toBe(true);
+    const start = screen.getByLabelText<HTMLInputElement>('Start');
+    const end = screen.getByLabelText<HTMLInputElement>('End');
+    expect(start.disabled).toBe(true);
+    expect(end.disabled).toBe(true);
+    fireEvent.change(start, { target: { value: '09:00' } });
     const monday = screen.getByRole<HTMLButtonElement>('button', { name: 'Monday' });
     expect(monday.disabled).toBe(true);
     fireEvent.click(monday);

@@ -75,12 +75,12 @@
   transition-timing-function: var(--ease);
 }
 
-.v2 .v2-timewindow__day:not(.is-selected, :disabled):hover {
+.v2 .v2-timewindow__day:not(.is-selected, :disabled, [aria-disabled='true']):hover {
   color: var(--ink);
   background: var(--hover);
 }
 
-.v2 .v2-timewindow__day:not(:disabled):active {
+.v2 .v2-timewindow__day:not(.is-selected, :disabled, [aria-disabled='true']):active {
   background: var(--pressed);
 }
 
@@ -89,6 +89,10 @@
   box-shadow: var(--elev-1);
   color: var(--ink);
   font-weight: var(--weight-medium);
+}
+
+.v2 .v2-timewindow__day[aria-disabled='true'] {
+  cursor: default;
 }
 
 .v2 .v2-timewindow__day:focus-visible {

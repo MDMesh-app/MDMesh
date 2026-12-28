@@ -98,6 +98,7 @@ export function TimeWindowInput({
     .join(' ') || undefined;
 
   function handleTimeChange(part: 'startMinute' | 'endMinute', raw: string) {
+    if (disabled) return;
     const parsed = parseTimeValue(raw);
     if (parsed == null) return;
     onChange({ ...value, [part]: parsed });
@@ -127,7 +128,7 @@ export function TimeWindowInput({
       id={id}
       role={labelledBy ? 'group' : undefined}
       aria-labelledby={labelledBy}
-      aria-describedby={describedBy}
+      aria-describedby={labelledBy ? describedBy : undefined}
       className={cx('v2-timewindow', className)}
     >
       <div className="v2-timewindow__times">
@@ -179,11 +180,13 @@ export function TimeWindowInput({
           >
             {ISO_WEEKDAYS.map((day) => {
               const pressed = activeSet.has(day);
+              const onlySelected = pressed && activeSet.size === 1;
               return (
                 <button
                   key={day}
                   type="button"
                   aria-pressed={pressed}
+                  aria-disabled={onlySelected || undefined}
                   aria-label={intl.formatMessage(DAY_MESSAGES[day].full)}
                   disabled={disabled}
                   onClick={() => toggleDay(day)}
@@ -194,7 +197,7 @@ export function TimeWindowInput({
               );
             })}
           </div>
-          {value.days == null ? (
+          {activeSet.size === ISO_WEEKDAYS.length ? (
             <span className="v2-timewindow__meta">{intl.formatMessage(messages.everyDay)}</span>
           ) : null}
         </div>

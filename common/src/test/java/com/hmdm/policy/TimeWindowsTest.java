@@ -50,6 +50,8 @@ public class TimeWindowsTest {
             DailyTimeWindow reparsed = TimeWindows.parse(json);
             assertEquals(name + ": reparsed startMinute", parsed.startMinute(), reparsed.startMinute());
             assertEquals(name + ": reparsed endMinute", parsed.endMinute(), reparsed.endMinute());
+            assertEquals(name + ": reparsed days", parsed.days(), reparsed.days());
+            assertEquals(name + ": round-trip", parsed, reparsed);
         }
     }
 

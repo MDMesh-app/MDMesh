@@ -19,6 +19,7 @@
     { "name": "equal-max", "input": { "startMinute": 1439, "endMinute": 1439 } },
     { "name": "start-negative", "input": { "startMinute": -1, "endMinute": 60 } },
     { "name": "start-too-large", "input": { "startMinute": 1440, "endMinute": 60 } },
+    { "name": "start-int32-overflow", "input": { "startMinute": 2147483648, "endMinute": 60 } },
     { "name": "end-negative", "input": { "startMinute": 60, "endMinute": -1 } },
     { "name": "end-too-large", "input": { "startMinute": 60, "endMinute": 1440 } },
     { "name": "start-float", "input": { "startMinute": 12.5, "endMinute": 60 } },

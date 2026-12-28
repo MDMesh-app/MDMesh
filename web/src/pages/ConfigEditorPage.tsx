@@ -23,6 +23,7 @@ import {
 import { getSyncSummary, type ConfigSyncSummary } from '../api/configSync';
 import {
   CONFIG_FIELDS,
+  deepEqual,
   GROUP_NOTES,
   GROUP_ORDER,
   LEGACY_FIELDS,
@@ -416,13 +417,7 @@ function appPermissionsSignature(c: Configuration): string {
 }
 
 function sameFieldValue(f: FieldDef, a: unknown, b: unknown): boolean {
-  const na = normField(f, a);
-  const nb = normField(f, b);
-  if (na === nb) return true;
-  if (na != null && nb != null && typeof na === 'object' && typeof nb === 'object') {
-    return JSON.stringify(na) === JSON.stringify(nb);
-  }
-  return false;
+  return deepEqual(normField(f, a), normField(f, b));
 }
 
 function changedKeys(before: Configuration, after: Configuration): Set<string> {

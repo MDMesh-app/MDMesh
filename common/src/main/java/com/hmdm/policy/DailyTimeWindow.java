@@ -52,7 +52,9 @@ public final class DailyTimeWindow {
                     throw new ValidationException(CorePolicies.ERROR_INVALID_VALUE);
                 }
             }
-            this.days = Collections.unmodifiableList(new ArrayList<Integer>(seen));
+            List<Integer> sorted = new ArrayList<Integer>(seen);
+            Collections.sort(sorted);
+            this.days = Collections.unmodifiableList(sorted);
         }
         this.startMinute = startMinute;
         this.endMinute = endMinute;

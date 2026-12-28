@@ -315,3 +315,27 @@ export function writeConfigField<T extends ConfigLike>(
   }
   return { ...config, [field.key]: value };
 }
+
+/**
+ * Recursive structural equality for JSON-like configuration values: arrays preserve order, plain
+ * objects compare own keys ignoring key order (JSONB returns keys sorted by length then name),
+ * and `undefined` properties are treated as absent. Pure.
+ */
+export function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a == null || b == null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((item, i) => deepEqual(item, b[i]));
+  }
+  const objA = a as Record<string, unknown>;
+  const objB = b as Record<string, unknown>;
+  const keysA = Object.keys(objA).filter((k) => objA[k] !== undefined);
+  const keysB = Object.keys(objB).filter((k) => objB[k] !== undefined);
+  if (keysA.length !== keysB.length) return false;
+  for (const k of keysA) {
+    if (!Object.prototype.hasOwnProperty.call(objB, k) || objB[k] === undefined) return false;
+    if (!deepEqual(objA[k], objB[k])) return false;
+  }
+  return true;
+}

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CONFIG_FIELDS, readConfigField, writeConfigField } from './configFields';
+import { CONFIG_FIELDS, deepEqual, readConfigField, writeConfigField } from './configFields';
 import type { Configuration } from '../api/configurations';
 
 describe('Factory reset field', () => {
@@ -137,5 +137,29 @@ describe('readConfigField and writeConfigField', () => {
     expect(readConfigField(empty, field)).toBeUndefined();
     const written = writeConfigField(empty, field, false);
     expect(written.policies).toEqual({ debugging: false });
+  });
+});
+
+describe('deepEqual', () => {
+  it('treats reordered object keys as equal so JSONB key ordering does not leave forms dirty', () => {
+    expect(
+      deepEqual(
+        { days: [1, 2], endMinute: 1020, startMinute: 480 },
+        { startMinute: 480, endMinute: 1020, days: [1, 2] },
+      ),
+    ).toBe(true);
+    expect(
+      deepEqual(
+        { startMinute: 480, endMinute: 1020, days: undefined },
+        { endMinute: 1020, startMinute: 480 },
+      ),
+    ).toBe(true);
+  });
+
+  it('preserves array order and detects value or nested differences', () => {
+    expect(deepEqual({ days: [1, 2] }, { days: [2, 1] })).toBe(false);
+    expect(deepEqual({ startMinute: 480, endMinute: 1020 }, { startMinute: 480, endMinute: 1080 })).toBe(false);
+    expect(deepEqual({ a: { x: 1, y: 2 } }, { a: { y: 2, x: 1 } })).toBe(true);
+    expect(deepEqual([1, 2], { 0: 1, 1: 2 })).toBe(false);
   });
 });

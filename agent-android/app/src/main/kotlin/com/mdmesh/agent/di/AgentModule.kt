@@ -103,6 +103,8 @@ import com.mdmesh.policy.RestrictionAccess
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
+import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
+import com.mdmesh.policy.systemupdate.SystemUpdateControl
 import com.mdmesh.policy.usbdebugging.AndroidUsbDebuggingSettings
 import com.mdmesh.policy.wifi.AndroidWifiRadio
 import com.mdmesh.policy.wifi.DpmHandle
@@ -150,16 +152,24 @@ object AgentModule {
 
     @Provides
     @Singleton
+    fun provideSystemUpdateControl(handle: DpmHandle): SystemUpdateControl =
+        DpmSystemUpdateControl(handle)
+
+    @Provides
+    @Singleton
+    @Suppress("LongParameterList") // Hilt's explicit bindings keep this wiring auditable.
     fun provideCapabilityRegistry(
         @ApplicationContext context: Context,
         handle: DpmHandle,
         restrictions: RestrictionAccess,
         wipeHold: FactoryResetWipeHold,
         guard: KioskGuard,
+        systemUpdate: SystemUpdateControl,
     ): CapabilityRegistry =
         CapabilityRegistry(
             handle, restrictions, AndroidWifiRadio.from(context), SharedPrefsWifiRadioOffState(context), wipeHold,
             kioskHold = guard,
+            systemUpdate = systemUpdate,
             usbDebuggingSettings = AndroidUsbDebuggingSettings(context.contentResolver, handle.writes),
         )
 
@@ -542,8 +552,10 @@ object AgentModule {
         grantLock: PermissionGrantLock,
         userSetup: AndroidUserSetup,
         installs: PendingInstalls,
+        systemUpdate: SystemUpdateControl,
     ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, store,
-        standardSections(location::set, power::set, store, appPermissions, grantLock, installs), userSetup)
+        standardSections(location::set, power::set, store, appPermissions, grantLock, installs, systemUpdate),
+        userSetup)
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides

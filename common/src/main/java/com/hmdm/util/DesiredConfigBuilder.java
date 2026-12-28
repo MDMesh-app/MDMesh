@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hmdm.extension.ConfigurationExtensions;
 import com.hmdm.extension.DesiredConfigContributor;
 import com.hmdm.policy.CorePolicies;
+import com.hmdm.policy.UpdatePolicies;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.RequestUpdatesType;
@@ -17,6 +18,7 @@ import com.hmdm.rest.json.agent.DesiredKioskFeatures;
 import com.hmdm.rest.json.agent.DesiredKioskTheme;
 import com.hmdm.rest.json.agent.DesiredLocation;
 import com.hmdm.rest.json.agent.DesiredAppPermissions;
+import com.hmdm.rest.json.agent.DesiredSystemUpdate;
 import com.hmdm.persistence.domain.ManagedAppPermission;
 
 import java.nio.charset.StandardCharsets;
@@ -47,9 +49,12 @@ public final class DesiredConfigBuilder {
     public static final String CAPABILITY = "device.configApply";
     /** Agent support token for the optional per-app runtime permission document section. */
     public static final String APP_PERMISSIONS_CAPABILITY = "app.runtimePermissions";
+    /** Agent support token for the optional Android OS system update document section. */
+    public static final String SYSTEM_UPDATE_CAPABILITY = "policy.systemUpdatePolicy";
     public static final String POLICY_PREFIX = "policies.";
     public static final String KEY_KIOSK = "kiosk";
     public static final String KEY_LOCATION = "location";
+    public static final String KEY_SYSTEM_UPDATE = "systemUpdate";
     public static final String CONNECTIVITY_ADAPTIVE = "adaptive";
     public static final String CONNECTIVITY_ALWAYS_ON = "alwaysOn";
     /** {@code configurationApplications.action} meaning "install this app". */
@@ -86,6 +91,7 @@ public final class DesiredConfigBuilder {
             d.setConnectivity(c);
         }
         d.setAppPermissions(appPermissions(cfg, appList));
+        d.setSystemUpdate(systemUpdate(cfg));
         // Last, once core's sections are built from cfg, so a contributor can't change them.
         contribute(policies, cfg, Collections.unmodifiableList(appList), contributors);
         d.setRevision(revision(d));
@@ -111,6 +117,19 @@ public final class DesiredConfigBuilder {
             value.setPackageName(entry.getKey()); value.setPermissions(entry.getValue()); result.add(value);
         }
         return result;
+    }
+
+    /**
+     * Projects {@code configurations.policies["systemUpdate"]} only. Never reads legacy Headwind
+     * {@code systemUpdateType}/{@code systemUpdateFrom}/{@code systemUpdateTo} columns so existing
+     * configurations keep zero revision drift.
+     */
+    private static DesiredSystemUpdate systemUpdate(Configuration cfg) {
+        ObjectNode policies = cfg.getPolicies();
+        if (policies == null) {
+            return null;
+        }
+        return UpdatePolicies.toDesired(policies.get(CorePolicies.KEY_SYSTEM_UPDATE));
     }
 
     /**

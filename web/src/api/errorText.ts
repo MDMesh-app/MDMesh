@@ -149,6 +149,42 @@ const common = defineMessages({
     id: 'api.error.policiesInvalidValue',
     defaultMessage: 'Configuration policies contain an invalid policy value.',
   },
+  'error.policies.systemUpdate.invalid': {
+    id: 'api.error.policiesSystemUpdateInvalid',
+    defaultMessage: 'OS update policy is not valid.',
+  },
+  'error.policies.systemUpdate.policy.invalid': {
+    id: 'api.error.policiesSystemUpdatePolicyInvalid',
+    defaultMessage: 'Choose Automatic, Windowed, or Postpone for the OS update policy.',
+  },
+  'error.policies.systemUpdate.window.required': {
+    id: 'api.error.policiesSystemUpdateWindowRequired',
+    defaultMessage: 'Windowed OS updates require both a start time and an end time.',
+  },
+  'error.policies.systemUpdate.window.forbidden': {
+    id: 'api.error.policiesSystemUpdateWindowForbidden',
+    defaultMessage: 'Install window times can only be set when the OS update policy is Windowed.',
+  },
+  'error.policies.systemUpdate.window.invalid': {
+    id: 'api.error.policiesSystemUpdateWindowInvalid',
+    defaultMessage: 'OS update window start and end times must be different valid times of day.',
+  },
+  'error.policies.systemUpdate.freezePeriods.tooMany': {
+    id: 'api.error.policiesSystemUpdateFreezeTooMany',
+    defaultMessage: 'You can define at most 10 OS update freeze periods.',
+  },
+  'error.policies.systemUpdate.freezePeriods.invalid': {
+    id: 'api.error.policiesSystemUpdateFreezeInvalid',
+    defaultMessage: 'Each freeze period needs valid start and end dates in MM-DD format.',
+  },
+  'error.policies.systemUpdate.freezePeriods.tooLong': {
+    id: 'api.error.policiesSystemUpdateFreezeTooLong',
+    defaultMessage: 'Each OS update freeze period can be at most 90 days long.',
+  },
+  'error.policies.systemUpdate.freezePeriods.tooClose': {
+    id: 'api.error.policiesSystemUpdateFreezeTooClose',
+    defaultMessage: 'OS update freeze periods must be separated by at least 60 days.',
+  },
   'error.rollout.version.empty': {
     id: 'api.error.rolloutVersionEmpty',
     defaultMessage: 'Enter a target version.',

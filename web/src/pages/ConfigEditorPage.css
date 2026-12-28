@@ -408,3 +408,63 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
 }
+
+/* OS system update freeze periods */
+.v2 .v2-cfged-freeze {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+}
+.v2 .v2-cfged-freeze__empty {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+.v2 .v2-cfged-freeze__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.v2 .v2-cfged-freeze__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.v2 .v2-cfged-freeze__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.v2 .v2-cfged-freeze__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.v2 .v2-cfged-freeze__lbl {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+.v2 .v2-cfged-freeze__input {
+  width: 96px;
+  font-family: var(--font-mono);
+}
+.v2 .v2-cfged-freeze__sep {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-sm);
+  color: var(--secondary);
+}
+.v2 .v2-cfged-freeze__error {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--alert-ink);
+}
+.v2 .v2-cfged-freeze__actions {
+  display: flex;
+  align-items: center;
+}

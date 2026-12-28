@@ -2,10 +2,13 @@ package com.mdmesh.devicepolicy
 
 import android.app.Application
 import android.app.admin.DevicePolicyManager
+import android.app.admin.FreezePeriod
+import android.app.admin.SystemUpdatePolicy
 import android.content.ComponentName
 import android.os.Bundle
 import android.os.Process
 import android.os.UserManager
+import java.time.MonthDay
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,6 +140,15 @@ class DpmWritesTest {
         }
 
         @Implementation
+        override fun setSystemUpdatePolicy(admin: ComponentName?, policy: SystemUpdatePolicy?) {
+            record("systemUpdate")
+            storedSystemUpdatePolicy = policy
+        }
+
+        @Implementation
+        override fun getSystemUpdatePolicy(): SystemUpdatePolicy? = storedSystemUpdatePolicy
+
+        @Implementation
         @Suppress("ProtectedMemberInFinalClass")
         protected fun setGlobalSetting(
             @Suppress("UNUSED_PARAMETER") admin: ComponentName?,
@@ -146,7 +158,6 @@ class DpmWritesTest {
             record("global:$setting=$value")
             if (throwOnGlobalSetting) throw SecurityException("not device owner")
         }
-
         private fun record(write: String) {
             writes += write
         }
@@ -162,6 +173,7 @@ class DpmWritesTest {
             var refuseGrants = false
             var refuseStatusBar = false
             var throwOnStatusBar = false
+            var storedSystemUpdatePolicy: SystemUpdatePolicy? = null
             var throwOnGlobalSetting = false
         }
     }
@@ -186,6 +198,7 @@ class DpmWritesTest {
         Recording.refuseGrants = false
         Recording.refuseStatusBar = false
         Recording.throwOnStatusBar = false
+        Recording.storedSystemUpdatePolicy = null
         Recording.throwOnGlobalSetting = false
     }
 
@@ -284,6 +297,25 @@ class DpmWritesTest {
         )
         Recording.throwOnStatusBar = true
         assertTrue(runCatching { gate.statusBarDisabled(false) }.exceptionOrNull() is SecurityException)
+    }
+
+    @Test fun `systemUpdatePolicy skips identical policy on a verified level and writes when changed or cleared`() {
+        val gate = gate(setOf(SDK))
+        val first = SystemUpdatePolicy.createWindowedInstallPolicy(120, 300).apply {
+            setFreezePeriods(listOf(FreezePeriod(MonthDay.of(11, 20), MonthDay.of(12, 31))))
+        }
+        val identical = SystemUpdatePolicy.createWindowedInstallPolicy(120, 300).apply {
+            setFreezePeriods(listOf(FreezePeriod(MonthDay.of(11, 20), MonthDay.of(12, 31))))
+        }
+        val differentWindow = SystemUpdatePolicy.createWindowedInstallPolicy(180, 360)
+
+        gate.systemUpdatePolicy(first)
+        gate.systemUpdatePolicy(identical)
+        gate.systemUpdatePolicy(differentWindow)
+        gate.systemUpdatePolicy(null)
+        gate.systemUpdatePolicy(null)
+
+        assertEquals(listOf("systemUpdate", "systemUpdate", "systemUpdate"), Recording.writes)
     }
 
     @Test fun `globalSetting always writes directly even on a verified level and propagates errors`() {

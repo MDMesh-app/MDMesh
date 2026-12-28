@@ -17,7 +17,7 @@ setting.
   <img src="readme/page-configuration-light.webp" alt="The configuration editor: its sections on the left, then the name, the apps to install and the kiosk switch">
 </picture>
 
-<a id="what-a-configuration-contains"></a>The editor has these sections: **Identity**, **Apps**, **Kiosk**, **Network**, **Security**, **Enrollment** and
+<a id="what-a-configuration-contains"></a>The editor has these sections: **Identity**, **Apps**, **Updates**, **Kiosk**, **Network**, **Security**, **Enrollment** and
 **Legacy launcher settings**. A setting you change is marked **Changed** until you save.
 
 Under **Network**, configurations (agent 0.7.0 or later, Device Owner) can also allow or block **Mobile network
@@ -74,6 +74,27 @@ While an app with permission rules isn't installed yet, the device reports the c
 A device that is installing the app at the time, as a new device does, waits for the install instead (agent 0.7.0 or
 later). Once its installs end, it applies those rules and reports at its next check-in, so the rules show as applied,
 or failed if the install failed.
+
+## OS updates
+
+In the **Updates** section, **OS update policy** controls how Android handles over-the-air OS updates on Device Owner
+devices (agent 0.7.0 or later):
+
+| Policy | What happens |
+|---|---|
+| **Not managed** | Leaves unmanaged devices untouched; clears any update policy MDMesh previously set. |
+| **Automatic** | Installs OS updates as soon as they arrive. |
+| **Windowed** | Installs OS updates during a daily local time window (overnight windows such as 23:00 to 02:00 are supported). |
+| **Postpone (30 days)** | Postpones OS updates for up to 30 days. |
+
+When **OS update policy** is managed, you can also add up to 10 **Freeze periods** (`MM-DD` start and end dates,
+each at most 90 days long and separated by at least 60 days, including across year end) during which Android holds OS
+updates. Freeze periods require Android 9 or later; devices on Android 8 and earlier report `Not supported` rather than
+dropping freeze windows.
+
+On a device's **Telemetry** tab under **Security**, MDMesh shows the security patch staleness (**Current** under 90
+days, **Stale** from 90 to 179 days, **Overdue** at 180 days or more) and any pending OS update reported by Device
+Owner devices on Android 8 or later.
 
 ## USB debugging
 

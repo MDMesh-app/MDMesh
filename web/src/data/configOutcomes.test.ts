@@ -86,6 +86,17 @@ describe('outcomeKeyLabel', () => {
       .toBe('Requires Device Owner mode.');
   });
 
+  it('labels systemUpdate as OS updates and explains unsupported outcomes', () => {
+    expect(outcomeKeyLabel('systemUpdate')).toBe('OS updates');
+    expect(classifyOutcome('systemUpdate', 'applied')).toMatchObject({ label: 'OS updates', kind: 'applied' });
+    expect(unsupportedOutcomeReason('systemUpdate', { androidSdkInt: 27, isDeviceOwner: true }))
+      .toBe('Freeze periods require Android 9 or later (this device is API 27).');
+    expect(unsupportedOutcomeReason('systemUpdate', { androidSdkInt: 34, isDeviceOwner: false }))
+      .toBe('Requires Device Owner mode.');
+    expect(unsupportedOutcomeReason('systemUpdate', { androidSdkInt: 34, isDeviceOwner: true }))
+      .toBe('Requires an agent that supports OS update policies.');
+  });
+
   it('distinguishes non-DO mode from an older agent for USB debugging', () => {
     expect(unsupportedOutcomeReason('policies.usbDebugging', { androidSdkInt: 34, isDeviceOwner: false }))
       .toBe('Requires Device Owner mode.');

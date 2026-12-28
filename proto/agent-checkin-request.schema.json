@@ -15,7 +15,21 @@
       "items": { "$ref": "command-result.schema.json" }
     },
     "state": { "type": "object", "additionalProperties": true, "description": "Compact device-state snapshot (AgentDeviceStateDto): battery, charging, locked, kioskActive, androidRelease, lastBootAt, and optional fields such as agentVersion and powerMode." },
-    "telemetry": { "type": "object", "additionalProperties": true, "description": "Full device census (TelemetrySnapshot); supersedes state." },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Full device census (TelemetrySnapshot); supersedes state.",
+      "properties": {
+        "security": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "pendingSystemUpdateAt": { "type": ["integer", "null"], "description": "1.14 (API 26+, Device Owner): epoch ms when a pending OS system update was first received by the device, or null when none is pending." },
+            "pendingSystemUpdateSecurityPatch": { "type": ["boolean", "null"], "description": "1.14 (API 26+, Device Owner): true if the pending OS update is a security patch, false if not, null if unknown or no update is pending." }
+          }
+        }
+      }
+    },
     "events": { "type": "array", "items": { "type": "object", "additionalProperties": true }, "description": "Buffered lifecycle events (TelemetryEventDto) flushed on this check-in, oldest first. The response's eventsAccepted (protocol 1.12) says how many the server consumed; a server without it stores the first 100 and drops the rest, so send at most 100 until a response carries it. A type outside ^[A-Za-z0-9._-]{1,64}$ is skipped." },
     "hardwareId": { "type": "string", "description": "The same stable, permission-free device id as on enroll, so an enrolled device can backfill it." }
   }

@@ -193,6 +193,26 @@ public class CorePoliciesTest {
     }
 
     @Test
+    public void registersSystemUpdateStructuredValidator() {
+        Configuration cfg = new Configuration();
+        ObjectNode raw = MAPPER.createObjectNode();
+        ObjectNode su = raw.putObject("systemUpdate");
+        su.put("policy", "windowed").put("windowStart", 120).put("windowEnd", 300);
+        su.putArray("freezePeriods");
+
+        ObjectNode normalized = CorePolicies.validateAndNormalize(raw, cfg);
+        assertEquals("windowed", normalized.get("systemUpdate").get("policy").asText());
+        assertEquals(120, normalized.get("systemUpdate").get("windowStart").asInt());
+        assertEquals(300, normalized.get("systemUpdate").get("windowEnd").asInt());
+        assertFalse(normalized.get("systemUpdate").has("freezePeriods"));
+
+        ObjectNode invalidSu = MAPPER.createObjectNode();
+        invalidSu.putObject("systemUpdate").put("policy", "windowed");
+        expectValidationError(UpdatePolicies.ERROR_WINDOW_REQUIRED,
+                () -> CorePolicies.validateAndNormalize(invalidSu, cfg));
+    }
+
+    @Test
     public void usbDebuggingIsRegisteredAndValidated() {
         assertTrue(CorePolicies.BOOLEAN_KEYS.contains("usbDebugging"));
         Configuration cfg = new Configuration();

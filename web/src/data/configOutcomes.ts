@@ -1,9 +1,17 @@
 // config.apply outcomes (the agent's per-key result in a command's `detail`): labels, classification and the one-line
 // summary. Shared by the device page's configuration panel and the command history wording (deviceActivity.ts).
-import { defineMessages, type IntlShape } from 'react-intl';
+import { createIntl, createIntlCache, defineMessages, type IntlShape, type NoMessageValues } from 'react-intl';
+import { SOURCE_LOCALE } from '../i18n/locales';
 import { CONFIG_FIELDS } from './configFields';
 
-const unsupportedMessages = defineMessages({
+const outcomeMessages = defineMessages<{
+  systemUpdateLabel: NoMessageValues;
+  deviceOwnerRequired: NoMessageValues;
+  usbDebuggingAgent: NoMessageValues;
+  systemUpdateFreezeAndroid9: { sdkInt: number };
+  systemUpdateAgent: NoMessageValues;
+}>({
+  systemUpdateLabel: { id: 'configOutcomes.systemUpdate', defaultMessage: 'OS updates' },
   deviceOwnerRequired: {
     id: 'device.config.unsupported.deviceOwnerRequired',
     defaultMessage: 'Requires Device Owner mode.',
@@ -12,8 +20,17 @@ const unsupportedMessages = defineMessages({
     id: 'device.config.unsupported.usbDebuggingAgent',
     defaultMessage: 'Requires agent 0.7.0 or later.',
   },
+  systemUpdateFreezeAndroid9: {
+    id: 'configOutcomes.unsupported.systemUpdateFreezeAndroid9',
+    defaultMessage: 'Freeze periods require Android 9 or later (this device is API {sdkInt}).',
+  },
+  systemUpdateAgent: {
+    id: 'configOutcomes.unsupported.systemUpdateAgent',
+    defaultMessage: 'Requires an agent that supports OS update policies.',
+  },
 });
 
+const defaultIntl = createIntl({ locale: SOURCE_LOCALE, defaultLocale: SOURCE_LOCALE }, createIntlCache());
 /** A field's label by the key its outcome carries. */
 const FIELD_LABEL = new Map(CONFIG_FIELDS.map((f) => [f.wire ?? f.policyKey ?? f.key, f.label]));
 
@@ -61,6 +78,7 @@ export function outcomeKeyLabel(key: string): string {
   const k = key.startsWith('policies.') ? key.slice('policies.'.length) : key;
   if (k === 'kiosk.guard') return 'Kiosk protection';
   if (k === 'apps' || k === 'applications') return 'Apps';
+  if (k === 'systemUpdate') return defaultIntl.formatMessage(outcomeMessages.systemUpdateLabel);
   const plugin = key.startsWith('policies.') ? PLUGIN_KEY.exec(k) : null;
   if (plugin) return `${plugin[1]}: ${words(plugin[2])}`;
   return FIELD_LABEL.get(k) ?? key;
@@ -100,15 +118,23 @@ export function unsupportedOutcomeReason(
   context: OutcomeDeviceContext,
   intl?: IntlShape,
 ): string | undefined {
-  const format = (m: (typeof unsupportedMessages)[keyof typeof unsupportedMessages]) =>
-    intl ? intl.formatMessage(m) : String(m.defaultMessage);
+  const fmt = intl ?? defaultIntl;
   if (key === 'policies.usbDebugging') {
-    if (context.isDeviceOwner === false) return format(unsupportedMessages.deviceOwnerRequired);
-    return format(unsupportedMessages.usbDebuggingAgent);
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
+    return fmt.formatMessage(outcomeMessages.usbDebuggingAgent);
+  }
+  if (key === 'systemUpdate') {
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
+    if (context.androidSdkInt != null && context.androidSdkInt < 28) {
+      return fmt.formatMessage(outcomeMessages.systemUpdateFreezeAndroid9, {
+        sdkInt: context.androidSdkInt,
+      });
+    }
+    return fmt.formatMessage(outcomeMessages.systemUpdateAgent);
   }
   const gate = VERSION_GATED_POLICY[key];
   if (!gate) return undefined;
-  if (context.isDeviceOwner === false) return format(unsupportedMessages.deviceOwnerRequired);
+  if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
   if (context.androidSdkInt != null && context.androidSdkInt < gate.minApi) {
     return `Requires Android ${gate.android} or later (this device is API ${context.androidSdkInt}).`;
   }

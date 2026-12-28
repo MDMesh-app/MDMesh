@@ -722,6 +722,40 @@ public class DesiredConfigBuilderTest {
     }
 
     @Test
+    public void systemUpdate_projects_only_from_policies_and_ignores_legacy_columns() {
+        ObjectMapper mapper = new ObjectMapper();
+
+        // Legacy Headwind columns alone must NEVER emit systemUpdate or drift revision.
+        Configuration legacyOnly = policiesConfig();
+        legacyOnly.setSystemUpdateType(2);
+        legacyOnly.setSystemUpdateFrom("02:00");
+        legacyOnly.setSystemUpdateTo("05:00");
+        legacyOnly.setPolicies(mapper.createObjectNode());
+        DesiredConfig dLegacy = build(legacyOnly, Collections.<Application>emptyList());
+        assertNull(dLegacy.getSystemUpdate());
+        assertEquals(resource("desired-config-policies.json"), DesiredConfigBuilder.canonicalJson(dLegacy));
+        assertEquals(resource("desired-config-policies.sha256"), dLegacy.getRevision());
+
+        // Structured policies.systemUpdate projects cleanly into DesiredConfig.systemUpdate.
+        Configuration withUpdate = policiesConfig();
+        ObjectNode policies = mapper.createObjectNode();
+        ObjectNode su = policies.putObject("systemUpdate");
+        su.put("policy", "windowed").put("windowStart", 120).put("windowEnd", 300);
+        su.putArray("freezePeriods").addObject().put("start", "11-20").put("end", "12-31");
+        withUpdate.setPolicies(policies);
+
+        DesiredConfig dWithUpdate = build(withUpdate, Collections.<Application>emptyList());
+        assertNotNull(dWithUpdate.getSystemUpdate());
+        assertEquals("windowed", dWithUpdate.getSystemUpdate().getPolicy());
+        assertEquals(Integer.valueOf(120), dWithUpdate.getSystemUpdate().getWindowStart());
+        assertEquals(Integer.valueOf(300), dWithUpdate.getSystemUpdate().getWindowEnd());
+        assertEquals(1, dWithUpdate.getSystemUpdate().getFreezePeriods().size());
+        assertEquals("11-20", dWithUpdate.getSystemUpdate().getFreezePeriods().get(0).getStart());
+        assertEquals("12-31", dWithUpdate.getSystemUpdate().getFreezePeriods().get(0).getEnd());
+        assertNotEquals(resource("desired-config-policies.sha256"), dWithUpdate.getRevision());
+    }
+
+    @Test
     public void cellular_and_connectivity_policies_project_when_set_and_omit_when_absent() {
         ObjectMapper mapper = new ObjectMapper();
         List<String> keys = Arrays.asList(

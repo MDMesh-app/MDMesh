@@ -1,6 +1,8 @@
 package com.mdmesh.devicepolicy
 
+import android.annotation.TargetApi
 import android.app.admin.DevicePolicyManager
+import android.app.admin.SystemUpdatePolicy
 import android.content.ComponentName
 import android.os.Build
 import android.os.UserManager
@@ -100,13 +102,33 @@ class DpmWrites(
     fun statusBarDisabled(disabled: Boolean): Boolean = dpm.setStatusBarDisabled(admin, disabled)
 
     /**
+     * Sets or clears ([policy] = null) the Device Owner system update policy. [SystemUpdatePolicy] does not override
+     * `equals`, so readback compares policy type, install window, and (API 28+) freeze periods structurally.
+     */
+    fun systemUpdatePolicy(policy: SystemUpdatePolicy?) {
+        write({ sameSystemUpdatePolicy(dpm.systemUpdatePolicy, policy) }) {
+            dpm.setSystemUpdatePolicy(admin, policy)
+        }
+    }
+
+    private fun sameSystemUpdatePolicy(current: SystemUpdatePolicy?, desired: SystemUpdatePolicy?): Boolean =
+        when {
+            current == null || desired == null -> current == null && desired == null
+            current.policyType != desired.policyType -> false
+            current.policyType == SystemUpdatePolicy.TYPE_INSTALL_WINDOWED &&
+                (current.installWindowStart != desired.installWindowStart ||
+                    current.installWindowEnd != desired.installWindowEnd) -> false
+            else -> Build.VERSION.SDK_INT < Build.VERSION_CODES.P ||
+                Api28SystemUpdate.freezePairs(current) == Api28SystemUpdate.freezePairs(desired)
+        }
+
+    /**
      * Writes a Device-Owner global setting ([DevicePolicyManager.setGlobalSetting]). Android exposes no DPM getter
      * (settings are read through ContentResolver), so every call writes directly.
      */
     fun globalSetting(setting: String, value: String) {
         dpm.setGlobalSetting(admin, setting, value)
     }
-
     private inline fun write(isSet: () -> Boolean, set: () -> Unit) {
         if (Build.VERSION.SDK_INT in verifiedLevels && runCatching(isSet).getOrDefault(false)) return
         set()
@@ -120,4 +142,20 @@ class DpmWrites(
          */
         val VERIFIED_LEVELS: Set<Int> = (30..36).toSet()
     }
+}
+
+/** Isolated API 28+ reader so API 24-27 runtimes never load FreezePeriod or java.time.MonthDay. */
+@TargetApi(Build.VERSION_CODES.P)
+private object Api28SystemUpdate {
+    private const val FEB = 2
+    private const val FEB_LEAP_DAY = 29
+    private const val FEB_NON_LEAP_DAY = 28
+
+    fun freezePairs(policy: SystemUpdatePolicy): Set<Pair<Pair<Int, Int>, Pair<Int, Int>>> =
+        policy.freezePeriods.map { fp ->
+            canonical(fp.start.monthValue, fp.start.dayOfMonth) to canonical(fp.end.monthValue, fp.end.dayOfMonth)
+        }.toSet()
+
+    private fun canonical(month: Int, day: Int): Pair<Int, Int> =
+        if (month == FEB && day == FEB_LEAP_DAY) FEB to FEB_NON_LEAP_DAY else month to day
 }

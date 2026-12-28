@@ -1,0 +1,201 @@
+{
+  "$comment": "Shared Android OS system update policy vectors, version 1. Tested by server (UpdatePoliciesTest), agent-android (SystemUpdateControlTest), and console (systemUpdatePolicy.test.ts). Canonical shape: { policy: 'automatic'|'windowed'|'postpone', windowStart?: 0..1439 (windowed only, != windowEnd), windowEnd?: 0..1439 (windowed only, != windowStart), freezePeriods?: array (max 10) of { start: 'MM-DD', end: 'MM-DD' } (each <= 90 days inclusive, >= 60 days separation including year-wrap, strict non-whitespace MM-DD) }.",
+  "version": 1,
+  "valid": [
+    { "name": "automatic-minimal", "input": { "policy": "automatic" } },
+    { "name": "postpone-minimal", "input": { "policy": "postpone" } },
+    { "name": "automatic-empty-freeze-periods", "input": { "policy": "automatic", "freezePeriods": [] } },
+    { "name": "automatic-null-freeze-periods", "input": { "policy": "automatic", "freezePeriods": null } },
+    { "name": "automatic-null-window-fields", "input": { "policy": "automatic", "windowStart": null, "windowEnd": null } },
+    { "name": "windowed-same-day", "input": { "policy": "windowed", "windowStart": 120, "windowEnd": 300 } },
+    { "name": "windowed-overnight-wrap", "input": { "policy": "windowed", "windowStart": 1380, "windowEnd": 120 } },
+    { "name": "windowed-boundary-0-to-1439", "input": { "policy": "windowed", "windowStart": 0, "windowEnd": 1439 } },
+    { "name": "windowed-boundary-1439-to-0", "input": { "policy": "windowed", "windowStart": 1439, "windowEnd": 0 } },
+    { "name": "single-freeze-period", "input": { "policy": "automatic", "freezePeriods": [{ "start": "11-20", "end": "12-31" }] } },
+    { "name": "single-day-freeze-period", "input": { "policy": "postpone", "freezePeriods": [{ "start": "07-04", "end": "07-04" }] } },
+    { "name": "freeze-exact-90-days", "input": { "policy": "automatic", "freezePeriods": [{ "start": "01-01", "end": "03-31" }] } },
+    { "name": "freeze-year-wrap-valid", "input": { "policy": "windowed", "windowStart": 60, "windowEnd": 180, "freezePeriods": [{ "start": "11-20", "end": "01-15" }] } },
+    { "name": "freeze-year-wrap-exact-90-days", "input": { "policy": "automatic", "freezePeriods": [{ "start": "11-01", "end": "01-29" }] } },
+    { "name": "freeze-leap-day-start", "input": { "policy": "automatic", "freezePeriods": [{ "start": "02-29", "end": "03-15" }] } },
+    { "name": "freeze-leap-day-end", "input": { "policy": "automatic", "freezePeriods": [{ "start": "02-28", "end": "02-29" }] } },
+    { "name": "freeze-leap-day-year-wrap", "input": { "policy": "automatic", "freezePeriods": [{ "start": "12-15", "end": "02-29" }] } },
+    {
+      "name": "freeze-two-periods-exact-60-day-gap",
+      "input": {
+        "policy": "automatic",
+        "freezePeriods": [
+          { "start": "01-01", "end": "01-10" },
+          { "start": "03-12", "end": "03-20" }
+        ]
+      }
+    },
+    {
+      "name": "freeze-unsorted-exact-60-day-wrap-gap",
+      "input": {
+        "policy": "automatic",
+        "freezePeriods": [
+          { "start": "12-20", "end": "12-31" },
+          { "start": "03-02", "end": "03-10" }
+        ]
+      }
+    },
+    {
+      "name": "freeze-wrapping-plus-normal-exact-60-day-gap",
+      "input": {
+        "policy": "automatic",
+        "freezePeriods": [
+          { "start": "12-15", "end": "01-10" },
+          { "start": "03-12", "end": "04-10" }
+        ]
+      }
+    },
+    {
+      "name": "freeze-five-periods-max-packing",
+      "input": {
+        "policy": "automatic",
+        "freezePeriods": [
+          { "start": "01-01", "end": "01-01" },
+          { "start": "03-03", "end": "03-03" },
+          { "start": "05-03", "end": "05-03" },
+          { "start": "07-03", "end": "07-03" },
+          { "start": "09-02", "end": "09-02" }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    { "name": "unknown-policy", "input": { "policy": "manual" } },
+    { "name": "missing-policy", "input": {} },
+    { "name": "policy-not-string", "input": { "policy": 1 } },
+    { "name": "unknown-top-level-key", "input": { "policy": "automatic", "extra": true } },
+    { "name": "windowed-missing-both", "input": { "policy": "windowed" } },
+    { "name": "windowed-missing-start", "input": { "policy": "windowed", "windowEnd": 300 } },
+    { "name": "windowed-missing-end", "input": { "policy": "windowed", "windowStart": 120 } },
+    { "name": "windowed-equal-start-end", "input": { "policy": "windowed", "windowStart": 120, "windowEnd": 120 } },
+    { "name": "windowed-start-negative", "input": { "policy": "windowed", "windowStart": -1, "windowEnd": 300 } },
+    { "name": "windowed-end-too-large", "input": { "policy": "windowed", "windowStart": 120, "windowEnd": 1440 } },
+    { "name": "windowed-start-float", "input": { "policy": "windowed", "windowStart": 120.5, "windowEnd": 300 } },
+    { "name": "windowed-start-string", "input": { "policy": "windowed", "windowStart": "120", "windowEnd": 300 } },
+    { "name": "automatic-with-both-window-fields", "input": { "policy": "automatic", "windowStart": 120, "windowEnd": 300 } },
+    { "name": "automatic-with-window-start-only", "input": { "policy": "automatic", "windowStart": 120 } },
+    { "name": "postpone-with-window-end-only", "input": { "policy": "postpone", "windowEnd": 300 } },
+    { "name": "postpone-with-both-window-fields", "input": { "policy": "postpone", "windowStart": 0, "windowEnd": 60 } },
+    { "name": "freeze-leading-whitespace", "input": { "policy": "automatic", "freezePeriods": [{ "start": " 11-20", "end": "12-31" }] } },
+    { "name": "freeze-trailing-whitespace", "input": { "policy": "automatic", "freezePeriods": [{ "start": "11-20", "end": "12-31 " }] } },
+    { "name": "freeze-padded-whitespace", "input": { "policy": "automatic", "freezePeriods": [{ "start": " 01-01 ", "end": "01-10" }] } },
+    { "name": "freeze-short-month", "input": { "policy": "automatic", "freezePeriods": [{ "start": "1-05", "end": "01-10" }] } },
+    { "name": "freeze-slash-separator", "input": { "policy": "automatic", "freezePeriods": [{ "start": "11/20", "end": "12/31" }] } },
+    { "name": "freeze-impossible-feb-30", "input": { "policy": "automatic", "freezePeriods": [{ "start": "02-30", "end": "03-05" }] } },
+    { "name": "freeze-impossible-apr-31", "input": { "policy": "automatic", "freezePeriods": [{ "start": "04-31", "end": "05-05" }] } },
+    { "name": "freeze-impossible-month-13", "input": { "policy": "automatic", "freezePeriods": [{ "start": "13-01", "end": "12-31" }] } },
+    { "name": "freeze-impossible-day-00", "input": { "policy": "automatic", "freezePeriods": [{ "start": "01-00", "end": "01-10" }] } },
+    { "name": "freeze-91-days-too-long", "input": { "policy": "automatic", "freezePeriods": [{ "start": "01-01", "end": "04-01" }] } },
+    { "name": "freeze-year-wrap-91-days-too-long", "input": { "policy": "automatic", "freezePeriods": [{ "start": "11-01", "end": "01-30" }] } },
+    { "name": "freeze-leap-day-backwards-02-29-to-02-28", "input": { "policy": "automatic", "freezePeriods": [{ "start": "02-29", "end": "02-28" }] } },
+    {
+      "name": "freeze-gap-59-days-too-close",
+      "input": {
+        "policy": "automatic",
+        "freezePeriods": [
+          { "start": "01-01", "end": "01-10" },
+          { "start": "03-11", "end": "03-20" }
+        ]
+      }
+    },
+    {
+      "name": "freeze-wrap-gap-59-days-too-close",
+      "input": {
+        "policy": "automatic",
+        "freezePeriods": [
+          { "start": "03-01", "end": "03-10" },
+          { "start": "12-20", "end": "12-31" }
+        ]
+      }
+    },
+    {
+      "name": "freeze-wrapping-and-normal-after-59-days",
+      "input": {
+        "policy": "automatic",
+        "freezePeriods": [
+          { "start": "12-15", "end": "01-10" },
+          { "start": "03-11", "end": "04-10" }
+        ]
+      }
+    },
+    {
+      "name": "freeze-wrapping-and-normal-before-59-days",
+      "input": {
+        "policy": "automatic",
+        "freezePeriods": [
+          { "start": "12-15", "end": "01-10" },
+          { "start": "10-10", "end": "10-16" }
+        ]
+      }
+    },
+    {
+      "name": "freeze-overlapping-periods",
+      "input": {
+        "policy": "automatic",
+        "freezePeriods": [
+          { "start": "03-01", "end": "03-20" },
+          { "start": "03-10", "end": "03-25" }
+        ]
+      }
+    },
+    {
+      "name": "freeze-contained-period",
+      "input": {
+        "policy": "automatic",
+        "freezePeriods": [
+          { "start": "03-01", "end": "03-30" },
+          { "start": "03-05", "end": "03-15" }
+        ]
+      }
+    },
+    {
+      "name": "freeze-duplicate-period",
+      "input": {
+        "policy": "automatic",
+        "freezePeriods": [
+          { "start": "03-01", "end": "03-15" },
+          { "start": "03-01", "end": "03-15" }
+        ]
+      }
+    },
+    {
+      "name": "freeze-two-wrapping-periods",
+      "input": {
+        "policy": "automatic",
+        "freezePeriods": [
+          { "start": "12-01", "end": "01-10" },
+          { "start": "12-15", "end": "01-20" }
+        ]
+      }
+    },
+    {
+      "name": "freeze-too-many-11-periods",
+      "input": {
+        "policy": "automatic",
+        "freezePeriods": [
+          { "start": "01-01", "end": "01-02" },
+          { "start": "02-01", "end": "02-02" },
+          { "start": "03-01", "end": "03-02" },
+          { "start": "04-01", "end": "04-02" },
+          { "start": "05-01", "end": "05-02" },
+          { "start": "06-01", "end": "06-02" },
+          { "start": "07-01", "end": "07-02" },
+          { "start": "08-01", "end": "08-02" },
+          { "start": "09-01", "end": "09-02" },
+          { "start": "10-01", "end": "10-02" },
+          { "start": "11-01", "end": "11-02" }
+        ]
+      }
+    },
+    { "name": "freeze-not-array", "input": { "policy": "automatic", "freezePeriods": "11-20" } },
+    { "name": "freeze-item-unknown-key", "input": { "policy": "automatic", "freezePeriods": [{ "start": "11-20", "end": "12-31", "label": "holiday" }] } },
+    { "name": "freeze-item-missing-end", "input": { "policy": "automatic", "freezePeriods": [{ "start": "11-20" }] } },
+    { "name": "root-null", "input": null },
+    { "name": "root-array", "input": ["automatic"] },
+    { "name": "root-string", "input": "automatic" }
+  ]
+}

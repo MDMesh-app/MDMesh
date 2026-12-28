@@ -90,6 +90,13 @@ import { NoAccess } from '../ext/hosts/RoutePage';
 import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
 import { AssignedApps } from './configurations/AssignedApps';
+import { SystemUpdateSection } from './configurations/SystemUpdateSection';
+import {
+  readSystemUpdatePolicy,
+  systemUpdateChanged,
+  validateSystemUpdatePolicy,
+  writeSystemUpdatePolicy,
+} from '../data/systemUpdatePolicy';
 import { KioskBackgroundField, KioskBackgroundHow, hostedPath, useKioskBackgroundInfo } from './configurations/KioskBackground';
 import { KioskBackgroundPreview } from './configurations/KioskPreview';
 import { LiveKioskPolicyPreview } from './configurations/LiveKioskPolicyPreview';
@@ -156,6 +163,15 @@ const kioskFold = defineMessages({
   show: { id: 'configEditor.kiosk.show', defaultMessage: 'Show them' },
   hide: { id: 'configEditor.kiosk.hide', defaultMessage: 'Hide them' },
 });
+const updatesInvalid = defineMessages({
+  navMeta: { id: 'configEditor.updates.navInvalid', defaultMessage: 'Check updates' },
+  toastTitle: { id: 'configEditor.updates.invalidTitle', defaultMessage: 'Check OS updates' },
+  toastBody: {
+    id: 'configEditor.updates.invalidBody',
+    defaultMessage: 'Fix the OS update window or freeze periods before saving.',
+  },
+});
+
 const qrUnchecked = defineMessage<{ keys: string }>({
   id: 'configEditor.enrollment.qrUnchecked',
   defaultMessage:
@@ -326,7 +342,7 @@ function EditorLoader({ id, from }: { id: string; from: string | null }) {
 
 // ---- section layout ----------------------------------------------------------------------------------------------
 
-type SectionId = 'identity' | 'apps' | 'kiosk' | 'network' | 'security' | 'enrollment' | 'headwind';
+type SectionId = 'identity' | 'apps' | 'updates' | 'kiosk' | 'network' | 'security' | 'enrollment' | 'headwind';
 
 const FIELD: Record<string, FieldDef> = Object.fromEntries(CONFIG_FIELDS.map((f) => [f.key, f]));
 const LEGACY_KEYS: ReadonlySet<string> = new Set(LEGACY_FIELDS.map((f) => f.key));
@@ -463,6 +479,7 @@ function changedKeys(before: Configuration, after: Configuration): Set<string> {
     || norm(before.backgroundImageFocalY) !== norm(after.backgroundImageFocalY)) out.add('backgroundImageFileId');
   if (appsSignature(before) !== appsSignature(after)) out.add('applications');
   if (appPermissionsSignature(before) !== appPermissionsSignature(after)) out.add('managedAppPermissions');
+  if (systemUpdateChanged(before, after)) out.add('systemUpdate');
   return out;
 }
 
@@ -597,17 +614,30 @@ function Editor({
     let n = 0;
     for (const k of changed) {
       if (k === 'applications') n += sec === 'apps' ? 1 : 0;
+      else if (k === 'systemUpdate') n += sec === 'updates' ? 1 : 0;
       else if (k === 'backgroundImageFileId') n += sec === 'kiosk' ? 1 : 0;
       else if (FIELD[k] && sectionOf(FIELD[k]) === sec) n++;
     }
     return readOnly ? 0 : n;
   };
+  const systemUpdateDraft = readSystemUpdatePolicy(draft);
+  const systemUpdateValidation = useMemo(
+    () => validateSystemUpdatePolicy(systemUpdateDraft),
+    [systemUpdateDraft],
+  );
+  const systemUpdateInvalid = !readOnly && !systemUpdateValidation.valid;
   const kioskChanged = changedIn('kiosk');
   const appsChanged = changedIn('apps');
   const hwChanged = changedIn('headwind');
   const coreMeta: Record<CoreConfigSection, ConfigSectionMeta> = {
     identity: { meta: changedLabel(changedIn('identity')) },
     apps: { meta: appsChanged ? changedLabel(appsChanged) : String(allowed.length) },
+    updates: {
+      meta: systemUpdateInvalid
+        ? intl.formatMessage(updatesInvalid.navMeta)
+        : changedLabel(changedIn('updates')),
+      metaTone: systemUpdateInvalid ? 'alert' : 'default',
+    },
     kiosk: {
       meta: pinProblem
         ? 'Check PIN'
@@ -701,6 +731,11 @@ function Editor({
       scrollToProblem(document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-password"]`) ?? document.getElementById('kiosk'));
       return;
     }
+    if (!systemUpdateValidation.valid) {
+      saving.fail(intl.formatMessage(updatesInvalid.toastTitle), intl.formatMessage(updatesInvalid.toastBody));
+      scrollToProblem(document.getElementById('updates'));
+      return;
+    }
     // The Extra QR parameters are stored as one JSON object: typed text that can't be read as one isn't saved.
     if (qrEdited && storedQrParameters(draft.qrParameters) == null) {
       saving.fail(intl.formatMessage(qrInvalid.toastTitle), intl.formatMessage(qrInvalid.toastBody));
@@ -735,7 +770,11 @@ function Editor({
       // unreadable text for the Enroll page to leave out and say so.
       const qrObject = qrEdited || !String(draft.qrParameters ?? '').trim().startsWith('{') ? storedQrParameters(draft.qrParameters) : null;
       const qrParameters = qrObject == null ? draft.qrParameters : qrObject || null;
-      await saveConfiguration({ ...draft, name, qrParameters, extensions: baseline.extensions }, host.changed);
+      const toSave =
+        systemUpdateDraft != null || changed.has('systemUpdate')
+          ? writeSystemUpdatePolicy(draft, systemUpdateValidation.normalized)
+          : draft;
+      await saveConfiguration({ ...toSave, name, qrParameters, extensions: baseline.extensions }, host.changed);
       // A new configuration has no devices yet.
       if (isNew) toast.push('ok', 'Configuration created', name);
       else toast.push('ok', 'Configuration saved', intl.formatMessage(configReachMessages.saved, { name }));
@@ -1334,6 +1373,14 @@ function Editor({
           </p>
         </Disclosure>
       </Card>
+    ),
+    updates: (
+      <SystemUpdateSection
+        value={systemUpdateDraft}
+        changed={changed.has('systemUpdate')}
+        readOnly={readOnly}
+        onChange={(next) => setDraft((d) => writeSystemUpdatePolicy(d, next))}
+      />
     ),
     kiosk: section('kiosk', 'Kiosk'),
     network: section('network', 'Network'),

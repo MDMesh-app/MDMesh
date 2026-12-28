@@ -1,5 +1,7 @@
 package com.hmdm.rest.resource.support;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.Application;
@@ -12,6 +14,7 @@ import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.testsupport.Fakes;
 import com.hmdm.testsupport.Fakes.FakeMapper;
 import com.hmdm.util.ConfigSections;
+import com.hmdm.util.ConfigSyncState;
 import com.hmdm.util.DesiredConfigBuilder;
 import org.junit.Test;
 
@@ -208,5 +211,71 @@ public class ConfigReconcilerPermissionCapabilityTest {
                 Fakes.noExtensionPoints());
         assertEquals(ConfigReconciler.Retry.SECTIONS_UNSUPPORTED,
                 mixedReconciler.retryNow(device(), 1000L, mixed));
+    }
+
+    @Test
+    public void systemUpdateWithheldThroughAllSectionsReportsUnsupportedAndSectionsUnsupportedRetry() {
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode policies = mapper.createObjectNode();
+        policies.putObject("systemUpdate")
+                .put("policy", "windowed")
+                .put("windowStart", 120)
+                .put("windowEnd", 300);
+
+        Configuration configuration = new Configuration();
+        configuration.setId(7);
+        configuration.setCustomerId(1);
+        configuration.setPolicies(policies);
+        Application app = new Application();
+        app.setId(4);
+        app.setPkg("org.example.camera");
+        app.setAction(DesiredConfigBuilder.ACTION_INSTALL);
+
+        ConfigReconciler probe = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
+                null, Fakes.noExtensionPoints());
+
+        DesiredConfig full = probe.statusDocument(device());
+        assertEquals("windowed", full.getSystemUpdate().getPolicy());
+
+        DesiredConfig sentToOld = probe.currentDocument(device(), OLD_AGENT);
+        assertNull("agents lacking policy.systemUpdatePolicy must not receive systemUpdate", sentToOld.getSystemUpdate());
+        assertNotEquals(full.getRevision(), sentToOld.getRevision());
+
+        String appliedWithoutSystemUpdate = sentToOld.getRevision();
+        List<String> unsupported = ConfigReconciler.unsupportedSections(full, OLD_AGENT, appliedWithoutSystemUpdate);
+        assertEquals(Collections.singletonList("systemUpdate"), unsupported);
+
+        String currentStatusRev = probe.currentRevision(device(), OLD_AGENT);
+        assertEquals(full.getRevision(), currentStatusRev);
+        assertEquals(
+                ConfigSyncState.State.SECTIONS_UNSUPPORTED,
+                ConfigSyncState.classify(
+                        7, false, true, unsupported, currentStatusRev,
+                        appliedWithoutSystemUpdate, "done", null, false));
+
+        ConfigReconciler oldReconciler = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
+                deviceThatApplied("{\"device\":[\"configApply\"]}", appliedWithoutSystemUpdate),
+                Fakes.noExtensionPoints());
+        assertEquals(ConfigReconciler.Retry.SECTIONS_UNSUPPORTED, oldReconciler.retryNow(device(), 1000L));
+
+        Set<String> capableTokens = new java.util.HashSet<String>(Arrays.asList(
+                DesiredConfigBuilder.CAPABILITY,
+                DesiredConfigBuilder.APP_PERMISSIONS_CAPABILITY,
+                DesiredConfigBuilder.SYSTEM_UPDATE_CAPABILITY));
+        DesiredConfig sentToCapable = probe.currentDocument(device(), capableTokens);
+        assertEquals("windowed", sentToCapable.getSystemUpdate().getPolicy());
+        assertEquals(full.getRevision(), sentToCapable.getRevision());
+        assertEquals(Collections.<String>emptyList(),
+                ConfigReconciler.unsupportedSections(full, capableTokens, full.getRevision()));
+
+        ConfigReconciler capableReconciler = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
+                deviceThatApplied(
+                        "{\"device\":[\"configApply\"],\"appManagement\":[\"runtimePermissions\"],\"policy\":[\"systemUpdatePolicy\"]}",
+                        full.getRevision()),
+                Fakes.noExtensionPoints());
+        assertEquals(ConfigReconciler.Retry.IN_SYNC, capableReconciler.retryNow(device(), 1000L));
     }
 }

@@ -26,6 +26,7 @@
         "camera": {"type":"boolean", "description":"false = disable all camera access"},
         "modifyAccounts": {"type":"boolean", "description":"1.13: false = block adding and removing accounts"},
         "usbStorage": {"type":"boolean"},
+        "usbDebugging": {"type":"boolean", "description":"1.14: Device Owner only; false = block debugging (DISALLOW_DEBUGGING_FEATURES), true = turn USB debugging on (ADB_ENABLED=1); omitting after managing clears the restriction and turns USB and wireless debugging off"},
         "screenshots": {"type":"boolean"},
         "factoryReset": {"type":"boolean"},
         "safeBoot": {"type":"boolean"}

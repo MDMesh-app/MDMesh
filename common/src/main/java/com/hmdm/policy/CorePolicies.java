@@ -50,7 +50,8 @@ public final class CorePolicies {
     public static final Set<String> BOOLEAN_KEYS = Collections.unmodifiableSet(new LinkedHashSet<String>(
             Arrays.asList(
                     "mobileNetworks", "dataRoaming", "airplaneMode", "tethering",
-                    "outgoingCalls", "sms", "networkReset", "bluetoothSharing")));
+                    "outgoingCalls", "sms", "networkReset", "bluetoothSharing",
+                    "usbDebugging")));
 
     @FunctionalInterface
     interface StructuredValidator {

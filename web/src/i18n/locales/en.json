@@ -503,6 +503,27 @@
   "configEditor.network.tethering.more": {
     "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
   },
+  "configEditor.restrictions.usbDebugging.block": {
+    "defaultMessage": "Block"
+  },
+  "configEditor.restrictions.usbDebugging.help": {
+    "defaultMessage": "On is for test devices: any computer this device has trusted gets a shell."
+  },
+  "configEditor.restrictions.usbDebugging.kioskOnWarning": {
+    "defaultMessage": "On with kiosk mode: a computer this device trusted before kiosk started can leave the kiosk. In lock task, new computers can only be trusted during setup or after a PIN exit."
+  },
+  "configEditor.restrictions.usbDebugging.label": {
+    "defaultMessage": "USB debugging"
+  },
+  "configEditor.restrictions.usbDebugging.more": {
+    "defaultMessage": "Block disables USB and wireless debugging and ends active ADB sessions. Block also makes Developer options unusable, though the device may still report them switched on. Switching back to Not managed lifts the block and turns USB and wireless debugging off. Device Owner only."
+  },
+  "configEditor.restrictions.usbDebugging.notManaged": {
+    "defaultMessage": "Not managed"
+  },
+  "configEditor.restrictions.usbDebugging.on": {
+    "defaultMessage": "On"
+  },
   "configSection.appPermissions": {
     "defaultMessage": "App permissions"
   },
@@ -839,6 +860,12 @@
   },
   "device.config.sectionsUnsupported.title": {
     "defaultMessage": "Some configuration sections not applied"
+  },
+  "device.config.unsupported.deviceOwnerRequired": {
+    "defaultMessage": "Requires Device Owner mode."
+  },
+  "device.config.unsupported.usbDebuggingAgent": {
+    "defaultMessage": "Requires agent 0.7.0 or later."
   },
   "device.config.wiped.text": {
     "defaultMessage": "This device erased itself and can no longer report whether <b>{name}</b> is applied."
@@ -2398,7 +2425,7 @@
     "defaultMessage": "Outside check-in window — wakes at next scheduled opening."
   },
   "ui.policyHazard.adb": {
-    "defaultMessage": "Blocking USB debugging prevents ADB recovery over USB. Make sure another recovery path works before saving."
+    "defaultMessage": "Blocking USB debugging immediately ends active USB and wireless ADB sessions (including on emulators) and prevents ADB recovery over USB. Make sure another recovery path works before saving."
   },
   "ui.policyHazard.clock": {
     "defaultMessage": "Wrong device time breaks HTTPS certificates and stops devices from checking in to the server."

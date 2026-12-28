@@ -757,4 +757,30 @@ public class DesiredConfigBuilderTest {
         assertNotEquals(blockedDoc.getRevision(), allowedDoc.getRevision());
         assertNotEquals(baseline.getRevision(), allowedDoc.getRevision());
     }
+
+    @Test
+    public void usb_debugging_projects_from_policies_jsonb_with_zero_drift_when_absent() {
+        ObjectMapper mapper = new ObjectMapper();
+        DesiredConfig unmanaged = build(policiesConfig(), Collections.<Application>emptyList());
+        assertFalse("absent usbDebugging is omitted", unmanaged.getPolicies().containsKey("usbDebugging"));
+
+        Configuration empty = policiesConfig();
+        empty.setPolicies(mapper.createObjectNode());
+        DesiredConfig emptyDoc = build(empty, Collections.<Application>emptyList());
+        assertFalse(emptyDoc.getPolicies().containsKey("usbDebugging"));
+        assertEquals("empty {} policies keeps revision byte-identical", unmanaged.getRevision(), emptyDoc.getRevision());
+
+        Configuration blocked = policiesConfig();
+        blocked.setPolicies(mapper.createObjectNode().put("usbDebugging", false));
+        DesiredConfig blockedDoc = build(blocked, Collections.<Application>emptyList());
+        assertEquals(Boolean.FALSE, blockedDoc.getPolicies().get("usbDebugging"));
+        assertNotEquals(unmanaged.getRevision(), blockedDoc.getRevision());
+
+        Configuration on = policiesConfig();
+        on.setPolicies(mapper.createObjectNode().put("usbDebugging", true));
+        DesiredConfig onDoc = build(on, Collections.<Application>emptyList());
+        assertEquals(Boolean.TRUE, onDoc.getPolicies().get("usbDebugging"));
+        assertNotEquals(unmanaged.getRevision(), onDoc.getRevision());
+        assertNotEquals(blockedDoc.getRevision(), onDoc.getRevision());
+    }
 }

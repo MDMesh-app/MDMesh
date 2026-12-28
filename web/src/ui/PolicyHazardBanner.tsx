@@ -7,7 +7,7 @@ const hazardMessages = defineMessages({
   adb: {
     id: 'ui.policyHazard.adb',
     defaultMessage:
-      'Blocking USB debugging prevents ADB recovery over USB. Make sure another recovery path works before saving.',
+      'Blocking USB debugging immediately ends active USB and wireless ADB sessions (including on emulators) and prevents ADB recovery over USB. Make sure another recovery path works before saving.',
   },
   usb: {
     id: 'ui.policyHazard.usb',

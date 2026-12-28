@@ -136,6 +136,17 @@ class DpmWritesTest {
             return !refuseStatusBar
         }
 
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setGlobalSetting(
+            @Suppress("UNUSED_PARAMETER") admin: ComponentName?,
+            setting: String?,
+            value: String?,
+        ) {
+            record("global:$setting=$value")
+            if (throwOnGlobalSetting) throw SecurityException("not device owner")
+        }
+
         private fun record(write: String) {
             writes += write
         }
@@ -151,6 +162,7 @@ class DpmWritesTest {
             var refuseGrants = false
             var refuseStatusBar = false
             var throwOnStatusBar = false
+            var throwOnGlobalSetting = false
         }
     }
 
@@ -174,6 +186,7 @@ class DpmWritesTest {
         Recording.refuseGrants = false
         Recording.refuseStatusBar = false
         Recording.throwOnStatusBar = false
+        Recording.throwOnGlobalSetting = false
     }
 
     /** Sets every gated value twice: the writes the second pass makes are the ones a verified level skips. */
@@ -271,6 +284,19 @@ class DpmWritesTest {
         )
         Recording.throwOnStatusBar = true
         assertTrue(runCatching { gate.statusBarDisabled(false) }.exceptionOrNull() is SecurityException)
+    }
+
+    @Test fun `globalSetting always writes directly even on a verified level and propagates errors`() {
+        val gate = gate(setOf(SDK))
+        gate.globalSetting("adb_enabled", "1")
+        gate.globalSetting("adb_enabled", "1")
+        gate.globalSetting("adb_enabled", "0")
+        assertEquals(
+            listOf("global:adb_enabled=1", "global:adb_enabled=1", "global:adb_enabled=0"),
+            Recording.writes,
+        )
+        Recording.throwOnGlobalSetting = true
+        assertTrue(runCatching { gate.globalSetting("adb_enabled", "0") }.exceptionOrNull() is SecurityException)
     }
 }
 

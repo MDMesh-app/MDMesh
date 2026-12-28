@@ -68,6 +68,7 @@ const textValue = (v: string, stored: unknown) => (v === '' && stored == null ? 
 
 /** The control for one configuration field, by its configFields type. */
 export function FieldControl({ def, value, stored, onChange, disabled, labelId, helpId, apps = [], assigned = [], tone }: ControlProps) {
+  const intl = useIntl();
   const aria = { 'aria-labelledby': labelId, 'aria-describedby': helpId };
   switch (def.type) {
     case 'switch':
@@ -92,7 +93,10 @@ export function FieldControl({ def, value, stored, onChange, disabled, labelId, 
       return (
         <TriState
           {...aria}
-          segments={def.segments ?? DEFAULT_SEGMENTS}
+          segments={(def.segments ?? DEFAULT_SEGMENTS).map((s) => ({
+            value: s.value,
+            label: s.labelMessage ? intl.formatMessage(s.labelMessage) : s.label,
+          }))}
           value={(value as boolean | null | undefined) ?? null}
           onChange={onChange}
           disabled={disabled}

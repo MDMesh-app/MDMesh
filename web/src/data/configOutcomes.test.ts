@@ -4,10 +4,17 @@ import { classifyOutcome, outcomeKeyLabel, unsupportedOutcomeReason } from './co
 describe('outcomeKeyLabel', () => {
   it('names core’s keys after their configuration fields', () => {
     expect(outcomeKeyLabel('policies.usbStorage')).toBe('USB storage');
+    expect(outcomeKeyLabel('policies.usbDebugging')).toBe('USB debugging');
     expect(outcomeKeyLabel('kiosk')).toBe('Kiosk mode');
     expect(outcomeKeyLabel('kiosk.guard')).toBe('Kiosk protection');
     expect(outcomeKeyLabel('location')).toBe('Location reporting');
     expect(outcomeKeyLabel('connectivity')).toBe('Connectivity');
+    expect(classifyOutcome('policies.usbDebugging', 'failed: adb_enabled stayed 1')).toMatchObject({
+      label: 'USB debugging',
+      kind: 'failed',
+      text: 'Failed',
+      reason: 'adb_enabled stayed 1',
+    });
   });
 
   it('names an inverted policy by its field, though its key is not the field’s', () => {
@@ -77,5 +84,14 @@ describe('outcomeKeyLabel', () => {
       .toBe('Requires Android 8.0 or later (this device is API 25).');
     expect(unsupportedOutcomeReason('policies.bluetoothSharing', { androidSdkInt: 26, isDeviceOwner: false }))
       .toBe('Requires Device Owner mode.');
+  });
+
+  it('distinguishes non-DO mode from an older agent for USB debugging', () => {
+    expect(unsupportedOutcomeReason('policies.usbDebugging', { androidSdkInt: 34, isDeviceOwner: false }))
+      .toBe('Requires Device Owner mode.');
+    expect(unsupportedOutcomeReason('policies.usbDebugging', { androidSdkInt: 34, isDeviceOwner: true }))
+      .toBe('Requires agent 0.7.0 or later.');
+    expect(unsupportedOutcomeReason('policies.usbDebugging', {}))
+      .toBe('Requires agent 0.7.0 or later.');
   });
 });

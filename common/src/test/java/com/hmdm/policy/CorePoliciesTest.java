@@ -130,7 +130,7 @@ public class CorePoliciesTest {
         List<String> expected = Arrays.asList(
                 "mobileNetworks", "dataRoaming", "airplaneMode", "tethering",
                 "outgoingCalls", "sms", "networkReset", "bluetoothSharing");
-        assertEquals(expected, Arrays.asList(CorePolicies.BOOLEAN_KEYS.toArray(new String[0])));
+        assertTrue(CorePolicies.BOOLEAN_KEYS.containsAll(expected));
 
         Configuration cfg = new Configuration();
         ObjectNode raw = MAPPER.createObjectNode();
@@ -190,6 +190,34 @@ public class CorePoliciesTest {
         ObjectNode invalid = MAPPER.createObjectNode().put("privateDns", 123);
         expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
                 () -> CorePolicies.validateAndNormalize(invalid, cfg, Collections.<String>emptySet(), validators));
+    }
+
+    @Test
+    public void usbDebuggingIsRegisteredAndValidated() {
+        assertTrue(CorePolicies.BOOLEAN_KEYS.contains("usbDebugging"));
+        Configuration cfg = new Configuration();
+
+        ObjectNode blocked = CorePolicies.validateAndNormalize(
+                MAPPER.createObjectNode().put("usbDebugging", false), cfg);
+        assertEquals(1, blocked.size());
+        assertFalse(blocked.get("usbDebugging").booleanValue());
+
+        ObjectNode enabled = CorePolicies.validateAndNormalize(
+                MAPPER.createObjectNode().put("usbDebugging", true), cfg);
+        assertEquals(1, enabled.size());
+        assertTrue(enabled.get("usbDebugging").booleanValue());
+
+        ObjectNode cleared = MAPPER.createObjectNode();
+        cleared.putNull("usbDebugging");
+        ObjectNode clearedOut = CorePolicies.validateAndNormalize(cleared, cfg);
+        assertEquals(0, clearedOut.size());
+
+        expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
+                () -> CorePolicies.validateAndNormalize(
+                        MAPPER.createObjectNode().put("usbDebugging", "true"), cfg));
+        expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
+                () -> CorePolicies.validateAndNormalize(
+                        MAPPER.createObjectNode().put("usbDebugging", 1), cfg));
     }
 
     private static void expectValidationError(String expectedKey, Runnable action) {

@@ -73,6 +73,31 @@ describe('Cellular and connectivity policy fields', () => {
   });
 });
 
+describe('USB debugging field', () => {
+  const field = CONFIG_FIELDS.find((f) => f.key === 'usbDebugging');
+
+  it('stores in configurations.policies with adb hazard, Not managed / Block / On choices, and concise help', () => {
+    expect(field).toBeDefined();
+    expect(field?.storage).toBe('policies');
+    expect(field?.hazard).toBe('adb');
+    expect(field?.group).toBe('Restrictions');
+    expect(field?.type).toBe('tri');
+    expect(field?.enforced).toBe(true);
+    expect(field?.agent).toBe('0.7.0');
+    expect(field?.label).toBe('USB debugging');
+    expect(field?.help.length).toBeLessThanOrEqual(80);
+    expect(field?.help).toContain('On is for test devices');
+    expect(field?.segments?.map((s) => [s.label, s.value])).toEqual([
+      ['Not managed', null],
+      ['Block', false],
+      ['On', true],
+    ]);
+    expect(field?.labelMessage?.id).toBe('configEditor.restrictions.usbDebugging.label');
+    expect(field?.helpMessage?.id).toBe('configEditor.restrictions.usbDebugging.help');
+    expect(field?.moreMessage?.id).toBe('configEditor.restrictions.usbDebugging.more');
+  });
+});
+
 describe('Follow latest app versions field', () => {
   const field = CONFIG_FIELDS.find((f) => f.key === 'autoUpdate');
 
@@ -110,6 +135,7 @@ describe('wire keys', () => {
 
   it('include the policy keys of fields saved under their own name', () => {
     expect(sent).toContain('modifyAccounts');
+    expect(sent).toContain('usbDebugging');
     for (const key of [
       'mobileNetworks',
       'dataRoaming',

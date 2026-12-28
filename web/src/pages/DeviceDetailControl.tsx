@@ -192,10 +192,10 @@ export function ConfigPanel({
     return Object.entries(parsed.outcomes).map(([k, v]) => {
       const outcome = classifyOutcome(k, String(v));
       return outcome.kind === 'unsupported'
-        ? { ...outcome, reason: unsupportedOutcomeReason(outcome.key, { androidSdkInt, isDeviceOwner }) }
+        ? { ...outcome, reason: unsupportedOutcomeReason(outcome.key, { androidSdkInt, isDeviceOwner }, intl) }
         : outcome;
     });
-  }, [status?.lastCommand?.detail, status?.currentRevision, status?.state, androidSdkInt, isDeviceOwner]);
+  }, [status?.lastCommand?.detail, status?.currentRevision, status?.state, androidSdkInt, isDeviceOwner, intl]);
   const cfgId = status?.configurationId ?? null;
   const name = configName ?? 'Its configuration';
   const strongName = <strong>{name}</strong>;

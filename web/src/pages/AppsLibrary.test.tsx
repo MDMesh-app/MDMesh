@@ -27,6 +27,7 @@ const link = (id: number, configurationName: string) => ({ id, configurationId: 
 function open(
   links: (appId: number) => unknown = () => [],
   versions: (appId: number) => unknown = () => [],
+  appDetail: (appId: number) => unknown = (id) => [SCANNER, LEGACY].find((a) => a.id === id) ?? null,
 ) {
   let library = [SCANNER, LEGACY];
   const fetch = stubApi((path, init) => {
@@ -35,6 +36,8 @@ function open(
     if (p.startsWith('/applications/configurations/')) return links(Number(p.split('/').pop()));
     const versionsMatch = /^\/applications\/(\d+)\/versions$/.exec(p);
     if (versionsMatch) return versions(Number(versionsMatch[1]));
+    const appMatch = /^\/applications\/(\d+)$/.exec(p);
+    if (appMatch && (!init?.method || init.method === 'GET')) return appDetail(Number(appMatch[1]));
     if (p === '/applications/1' && init?.method === 'DELETE') library = library.filter((a) => a.id !== 1);
     return null;
   });
@@ -277,6 +280,59 @@ describe('Library cells', () => {
     expect(secondDialog.contains(document.activeElement)).toBe(true);
 
     fireEvent.click(within(secondDialog).getByText('Close'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await settled();
+  });
+
+  it('refreshes latestVersion when opening versions so a newly uploaded version sorts first and carries the Latest badge', async () => {
+    open(
+      () => [],
+      (id) =>
+        id === 1
+          ? [
+              { id: 11, applicationId: 1, version: '1.0', versionCode: 10, url: 'https://cdn.example.com/scanner-1.0.apk', apkHash: 'a'.repeat(64) },
+              { id: 12, applicationId: 1, version: '1.1', versionCode: 11, url: 'https://cdn.example.com/scanner-1.1.apk', apkHash: 'b'.repeat(64) },
+            ]
+          : [],
+      (id) => (id === 1 ? { ...SCANNER, version: '1.1', latestVersion: 12 } : LEGACY),
+    );
+    await loaded();
+
+    const row = within(main().getByText('com.acme.scanner').closest('tr')!);
+    fireEvent.click(row.getByRole('button', { name: '1.0, view versions for Scanner' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Versions of Scanner' }, LOAD));
+    const items = await dialog.findAllByRole('listitem', undefined, LOAD);
+    expect(items.map((li) => li.textContent)).toEqual(['1.1Latestcode 11', '1.0code 10']);
+
+    fireEvent.click(dialog.getByText('Close'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await settled();
+  });
+
+  it('falls back to the cached latestVersion when refreshing application metadata fails', async () => {
+    open(
+      () => [],
+      (id) =>
+        id === 1
+          ? [
+              { id: 10, applicationId: 1, version: '0.9', versionCode: 9, url: 'https://cdn.example.com/scanner-0.9.apk', apkHash: 'a'.repeat(64) },
+              { id: 11, applicationId: 1, version: '1.0', versionCode: 10, url: 'https://cdn.example.com/scanner-1.0.apk', apkHash: 'b'.repeat(64) },
+            ]
+          : [],
+      () => {
+        throw new Error('down');
+      },
+    );
+    await loaded();
+
+    const row = within(main().getByText('com.acme.scanner').closest('tr')!);
+    fireEvent.click(row.getByRole('button', { name: '1.0, view versions for Scanner' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Versions of Scanner' }, LOAD));
+    const items = await dialog.findAllByRole('listitem', undefined, LOAD);
+    expect(dialog.queryByRole('alert')).toBeNull();
+    expect(items.map((li) => li.textContent)).toEqual(['1.0Latestcode 10', '0.9code 9']);
+
+    fireEvent.click(dialog.getByText('Close'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await settled();
   });

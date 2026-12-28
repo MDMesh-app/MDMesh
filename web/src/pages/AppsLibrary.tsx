@@ -3,6 +3,7 @@ import { FormattedMessage, defineMessages, useIntl, type NoMessageValues } from 
 import {
   deleteApplication,
   getAppConfigLinks,
+  getApplication,
   getVersions,
   setVersionSha256,
   type Application,
@@ -725,6 +726,7 @@ function VersionsDialog({
 }) {
   const intl = useIntl();
   const [versions, setVersions] = useState<ApplicationVersion[] | null>(null);
+  const [latestVersionId, setLatestVersionId] = useState<number | undefined>(app.latestVersion);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -733,9 +735,11 @@ function VersionsDialog({
     let cancelled = false;
     setVersions(null);
     setError(null);
-    getVersions(app.id)
-      .then((list) => {
-        if (!cancelled) setVersions(list);
+    Promise.all([getVersions(app.id), getApplication(app.id).catch(() => null)])
+      .then(([list, freshApp]) => {
+        if (cancelled) return;
+        setLatestVersionId(freshApp?.latestVersion ?? app.latestVersion);
+        setVersions(list);
       })
       .catch((e) => {
         if (!cancelled) setError(errorText(e));
@@ -743,17 +747,17 @@ function VersionsDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, app.id, attempt]);
+  }, [open, app.id, app.latestVersion, attempt]);
 
   const ordered = useMemo(() => {
     if (!versions) return [];
     return [...versions].sort((a, b) => {
-      const aLatest = a.id === app.latestVersion ? 1 : 0;
-      const bLatest = b.id === app.latestVersion ? 1 : 0;
+      const aLatest = a.id === latestVersionId ? 1 : 0;
+      const bLatest = b.id === latestVersionId ? 1 : 0;
       if (aLatest !== bLatest) return bLatest - aLatest;
       return (b.versionCode ?? 0) - (a.versionCode ?? 0) || b.id - a.id;
     });
-  }, [versions, app.latestVersion]);
+  }, [versions, latestVersionId]);
 
   return (
     <Modal
@@ -795,7 +799,7 @@ function VersionsDialog({
               <li key={v.id} className="v2-apps-versions__item">
                 <span className="v2-apps-versions__main">
                   <span className="v2-apps-versions__ver">{v.version || '—'}</span>
-                  {v.id === app.latestVersion ? (
+                  {v.id === latestVersionId ? (
                     <Badge tone="ok" size="xs">
                       {intl.formatMessage(messages.versionsLatest)}
                     </Badge>

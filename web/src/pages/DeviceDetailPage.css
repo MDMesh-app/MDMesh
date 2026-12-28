@@ -445,6 +445,9 @@
   line-height: var(--lh-meta);
   color: var(--secondary);
 }
+.v2 .v2-device-cmds {
+  container: v2-device-cmds / inline-size;
+}
 .v2 .v2-device-cmds__empty {
   border-top: var(--hairline) solid var(--line-soft);
 }
@@ -478,6 +481,58 @@
 }
 .v2 .v2-device-cmds__actions {
   white-space: nowrap;
+}
+/* Narrow commands card (phones): stack each row into Command over Status/When/Action so expiry and Cancel/Re-send
+   never clip off the right edge. */
+@container v2-device-cmds (width < 560px) {
+  .v2 .v2-device-cmds .v2-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .v2 .v2-device-cmds .v2-table,
+  .v2 .v2-device-cmds .v2-table tbody {
+    display: block;
+    width: 100%;
+  }
+  .v2 .v2-device-cmds .v2-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    height: auto;
+    padding: var(--space-3) var(--card-pad);
+  }
+  .v2 .v2-device-cmds .v2-table tbody td {
+    padding: 0;
+    width: auto;
+    white-space: normal;
+  }
+  .v2 .v2-device-cmds .v2-table tbody td.v2-device-cmds__cmd {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .v2 .v2-device-cmds__status {
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+  }
+  .v2 .v2-device-cmds .v2-table tbody td.v2-device-cmds__when {
+    justify-self: end;
+    font-size: var(--text-meta);
+    line-height: var(--lh-meta);
+  }
+  .v2 .v2-device-cmds .v2-table tbody td.v2-device-cmds__actions {
+    grid-column: 1 / -1;
+    justify-self: start;
+    text-align: left;
+  }
+  .v2 .v2-device-cmds .v2-table tbody td.v2-device-cmds__actions:empty {
+    display: none;
+  }
 }
 .v2 .v2-device-evdetail {
   color: var(--secondary);

@@ -45,7 +45,7 @@ function SimInventoryLabel({ sim, index }: { sim: SimRecord; index: number }) {
   const kind = intl.formatMessage(
     sim.embedded === true ? SIM_MESSAGES.esim : sim.embedded === false ? SIM_MESSAGES.physical : SIM_MESSAGES.unknownType,
   );
-  return intl.formatMessage(SIM_VALUES.label, { slot, carrier, kind });
+  return <span className="v2-siminv__label">{intl.formatMessage(SIM_VALUES.label, { slot, carrier, kind })}</span>;
 }
 
 function SimInventoryIccid({ iccid }: { iccid: unknown }) {

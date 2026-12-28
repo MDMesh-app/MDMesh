@@ -220,7 +220,14 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  max-width: 100%;
+  min-width: 0;
   white-space: nowrap;
+}
+.v2 .v2-devices-agent > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .v2 .v2-devices-empty {
   padding: var(--space-2) var(--space-6) var(--space-6);
@@ -304,6 +311,9 @@
 }
 .v2 .v2-devices-card__facts dd {
   margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }

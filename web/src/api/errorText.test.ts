@@ -79,6 +79,18 @@ describe('apiErrorText', () => {
     expect(apiErrorText(refused('error.configuration.qr.invalid'))).toBe(
       'Extra QR parameters must be a valid JSON object.',
     );
+    expect(apiErrorText(refused('error.policies.tooLarge'))).toBe(
+      'Configuration policies exceed the 32 KB limit.',
+    );
+    expect(apiErrorText(refused('error.policies.legacyKey'))).toBe(
+      'That policy uses a dedicated configuration field and cannot be set under policies.',
+    );
+    expect(apiErrorText(refused('error.policies.unknownKey'))).toBe(
+      'Configuration policies contain an unrecognized policy key.',
+    );
+    expect(apiErrorText(refused('error.policies.invalidValue'))).toBe(
+      'Configuration policies contain an invalid policy value.',
+    );
     expect(apiErrorText(refused('error.rollout.versionCode.invalid'))).toBe(
       'Version code must be a positive integer.',
     );

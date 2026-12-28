@@ -247,6 +247,10 @@ const retryMessages = defineMessages({
     id: 'device.retryApply.appPermissionsUnsupported',
     defaultMessage: 'The device applied all but the app permission rules, which its agent can’t apply. Sending it again changes nothing.',
   },
+  sectionsUnsupported: {
+    id: 'device.retryApply.sectionsUnsupported',
+    defaultMessage: 'The device applied all it supports, except sections its agent can’t apply. Sending it again changes nothing.',
+  },
 });
 
 const configAppsMessages = defineMessages<{ someNotQueued: NoMessageValues; notQueued: { failed: number } }>({
@@ -675,6 +679,8 @@ export function DeviceDetailPage() {
         toast.push('warn', 'Not sent', result === 'unsupported' ? 'The device’s agent is too old for configurations.' : 'The device has no configuration.');
       else if (result === 'appPermissionsUnsupported')
         toast.push('warn', intl.formatMessage(retryMessages.notSent), intl.formatMessage(retryMessages.appPermissionsUnsupported));
+      else if (result === 'sectionsUnsupported')
+        toast.push('warn', intl.formatMessage(retryMessages.notSent), intl.formatMessage(retryMessages.sectionsUnsupported));
       else if (result === 'buildFailed')
         toast.push('err', intl.formatMessage(retryMessages.notSent), intl.formatMessage(retryMessages.buildFailed));
       else if (connected === false) toast.push('warn', ...notConnected(intl, number, 'command', powerMode));

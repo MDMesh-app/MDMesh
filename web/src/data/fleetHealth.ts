@@ -38,6 +38,7 @@ export function issueKind(v: SyncVerdict | null | undefined): IssueKind | null {
         return 'failed';
       case 'out_of_sync':
       case 'app_permissions_unsupported':
+      case 'sections_unsupported':
         return 'outOfSync';
       case 'unsupported':
         return 'agentTooOld';

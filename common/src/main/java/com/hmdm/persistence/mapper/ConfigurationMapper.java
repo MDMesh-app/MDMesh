@@ -154,6 +154,8 @@ public interface ConfigurationMapper {
             "backgroundImageFit=#{backgroundImageFit}, " +
             "backgroundImageFocalX=#{backgroundImageFocalX}, " +
             "backgroundImageFocalY=#{backgroundImageFocalY}, " +
+            // Left out (null), the stored policies stay: an older client can't wipe them.
+            "policies=COALESCE(CAST(#{policies} AS jsonb), policies), " +
             // Left out (null), the stored extensions stay: a client that doesn't know them can't wipe them.
             "extensions=COALESCE(CAST(#{extensions} AS jsonb), extensions) " +
             "WHERE id=#{id}"})

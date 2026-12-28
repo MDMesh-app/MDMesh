@@ -162,6 +162,51 @@ public class AuditBodyMaskingTest {
         assertEquals("<1 entries>", body.get("name").asText());
     }
 
+    @Test
+    public void aConfigurationSaveRecordsPoliciesObjectAndMasksNestedSecrets() throws IOException, ServletException {
+        AuditLogRecord record = audit(ResourceAuditInfo.UPDATE_CONFIG,
+                "{\"id\":4,\"name\":\"Retail\",\"policies\":{\"debugging\":false,"
+                        + "\"nested\":{\"mode\":\"strict\",\"apiToken\":\"secret-tok-1\","
+                        + "\"proxyUrl\":\"https://user:url-secret-2@proxy.example/pac\"}},"
+                        + "\"extensions\":{\"acme\":{\"x\":1}}}");
+        assertNoSecret(record, "secret-tok-1", "url-secret-2");
+
+        JsonNode body = storedBody(record);
+        JsonNode policies = body.get("policies");
+        assertTrue("policies is recorded as an object, not a count marker", policies.isObject());
+        assertFalse(policies.get("debugging").asBoolean());
+        assertEquals("strict", policies.get("nested").get("mode").asText());
+        assertEquals("******", policies.get("nested").get("apiToken").asText());
+        assertEquals("https://******@proxy.example/pac", policies.get("nested").get("proxyUrl").asText());
+        assertEquals("<1 entries>", body.get("extensions").asText());
+
+        JsonNode nullPolicies = storedBody(audit(ResourceAuditInfo.UPDATE_CONFIG, "{\"id\":4,\"policies\":null}"));
+        assertTrue(nullPolicies.get("policies").isNull());
+
+        JsonNode arrayPolicies = storedBody(audit(ResourceAuditInfo.UPDATE_CONFIG, "{\"id\":4,\"policies\":[1,2]}"));
+        assertEquals("<2 items>", arrayPolicies.get("policies").asText());
+    }
+
+    @Test
+    public void aConfigurationSaveMasksSecretsInsideNestedArraysOfObjectsInPolicies() throws IOException, ServletException {
+        AuditLogRecord record = audit(ResourceAuditInfo.UPDATE_CONFIG,
+                "{\"id\":4,\"name\":\"Corp\",\"policies\":{\"networks\":["
+                        + "{\"ssid\":\"CorpWiFi\",\"passphrase\":\"wifi-pass-1\",\"privateKey\":\"pem-key-2\"},"
+                        + "{\"ssid\":\"BranchWiFi\",\"password\":\"branch-pass-3\",\"autoJoin\":true}"
+                        + "]}}");
+        assertNoSecret(record, "wifi-pass-1", "pem-key-2", "branch-pass-3");
+
+        JsonNode networks = storedBody(record).get("policies").get("networks");
+        assertTrue(networks.isArray());
+        assertEquals(2, networks.size());
+        assertEquals("CorpWiFi", networks.get(0).get("ssid").asText());
+        assertEquals("******", networks.get(0).get("passphrase").asText());
+        assertEquals("******", networks.get(0).get("privateKey").asText());
+        assertEquals("BranchWiFi", networks.get(1).get("ssid").asText());
+        assertEquals("******", networks.get(1).get("password").asText());
+        assertTrue(networks.get(1).get("autoJoin").asBoolean());
+    }
+
     // ------------------------------------------------------------------------------------------------------ devices
 
     @Test

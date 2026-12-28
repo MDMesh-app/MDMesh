@@ -1,0 +1,164 @@
+/*
+ * Copyright (C) 2026 the MDMesh contributors. Licensed under the Apache License, Version 2.0.
+ */
+
+package com.hmdm.policy;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
+import com.hmdm.persistence.ValidationException;
+import com.hmdm.persistence.domain.Configuration;
+import org.junit.Test;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+public class CorePoliciesTest {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    @Test
+    public void nullReturnsNullAndEmptyObjectReturnsEmptyObject() {
+        Configuration cfg = new Configuration();
+        assertNull(CorePolicies.validateAndNormalize(null, cfg));
+
+        ObjectNode empty = MAPPER.createObjectNode();
+        ObjectNode out = CorePolicies.validateAndNormalize(empty, cfg);
+        assertNotNull(out);
+        assertEquals(0, out.size());
+    }
+
+    @Test
+    public void rejectsAllLegacyColumnKeysEvenWithNullValue() {
+        assertEquals(10, CorePolicies.LEGACY_COLUMN_KEYS.size());
+        Configuration cfg = new Configuration();
+        for (String legacyKey : CorePolicies.LEGACY_COLUMN_KEYS) {
+            ObjectNode withBool = MAPPER.createObjectNode().put(legacyKey, true);
+            expectValidationError(CorePolicies.ERROR_LEGACY_KEY,
+                    () -> CorePolicies.validateAndNormalize(withBool, cfg));
+
+            ObjectNode withNull = MAPPER.createObjectNode();
+            withNull.putNull(legacyKey);
+            expectValidationError(CorePolicies.ERROR_LEGACY_KEY,
+                    () -> CorePolicies.validateAndNormalize(withNull, cfg));
+        }
+    }
+
+    @Test
+    public void rejectsUnknownKeys() {
+        ObjectNode raw = MAPPER.createObjectNode().put("unimplementedKey", true);
+        expectValidationError(CorePolicies.ERROR_UNKNOWN_KEY,
+                () -> CorePolicies.validateAndNormalize(raw, new Configuration()));
+    }
+
+    @Test
+    public void rejectsPayloadsExceeding32KiB() {
+        StringBuilder sb = new StringBuilder(CorePolicies.MAX_BYTES + 16);
+        for (int i = 0; i < CorePolicies.MAX_BYTES + 16; i++) {
+            sb.append('a');
+        }
+        ObjectNode raw = MAPPER.createObjectNode().put("big", sb.toString());
+        expectValidationError(CorePolicies.ERROR_TOO_LARGE,
+                () -> CorePolicies.validateAndNormalize(raw, new Configuration()));
+    }
+
+    @Test
+    public void rejectsNulBytesInKeysStringsAndNestedArrays() {
+        Configuration cfg = new Configuration();
+        Set<String> bools = Collections.singleton("flag");
+        Map<String, CorePolicies.StructuredValidator> validators = Collections.singletonMap("nested", (v, c) -> v);
+
+        ObjectNode badKey = MAPPER.createObjectNode().put("fl\0ag", true);
+        expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
+                () -> CorePolicies.validateAndNormalize(badKey, cfg, bools, validators));
+
+        ObjectNode badVal = MAPPER.createObjectNode();
+        badVal.putObject("nested").put("host", "dns\0.example.com");
+        expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
+                () -> CorePolicies.validateAndNormalize(badVal, cfg, bools, validators));
+
+        ObjectNode badArray = MAPPER.createObjectNode();
+        ArrayNode arr = badArray.putArray("nested");
+        arr.add("ok");
+        arr.add("bad\0item");
+        expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
+                () -> CorePolicies.validateAndNormalize(badArray, cfg, bools, validators));
+    }
+
+    @Test
+    public void validatesBooleanKeysAndStripsNullValues() {
+        Configuration cfg = new Configuration();
+        Set<String> bools = new HashSet<String>();
+        bools.add("debugging");
+        bools.add("tethering");
+
+        ObjectNode raw = MAPPER.createObjectNode();
+        raw.put("debugging", false);
+        raw.putNull("tethering");
+
+        ObjectNode out = CorePolicies.validateAndNormalize(raw, cfg, bools, Collections.<String, CorePolicies.StructuredValidator>emptyMap());
+        assertEquals(1, out.size());
+        assertFalse(out.get("debugging").booleanValue());
+        assertFalse(out.has("tethering"));
+
+        ObjectNode wrongType = MAPPER.createObjectNode().put("debugging", "false");
+        expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
+                () -> CorePolicies.validateAndNormalize(wrongType, cfg, bools, Collections.<String, CorePolicies.StructuredValidator>emptyMap()));
+
+        ObjectNode numeric = MAPPER.createObjectNode().put("debugging", 1);
+        expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
+                () -> CorePolicies.validateAndNormalize(numeric, cfg, bools, Collections.<String, CorePolicies.StructuredValidator>emptyMap()));
+    }
+
+    @Test
+    public void delegatesStructuredValidatorsAndStripsNulls() {
+        Configuration cfg = new Configuration();
+        Map<String, CorePolicies.StructuredValidator> validators = new HashMap<String, CorePolicies.StructuredValidator>();
+        validators.put("privateDns", (JsonNode value, Configuration c) -> {
+            if (!value.isTextual()) {
+                throw new ValidationException(CorePolicies.ERROR_INVALID_VALUE);
+            }
+            String trimmed = value.asText().trim();
+            return trimmed.isEmpty() ? null : TextNode.valueOf(trimmed);
+        });
+
+        ObjectNode raw = MAPPER.createObjectNode().put("privateDns", "  dns.example.com  ");
+        ObjectNode out = CorePolicies.validateAndNormalize(raw, cfg, Collections.<String>emptySet(), validators);
+        assertEquals("dns.example.com", out.get("privateDns").asText());
+
+        ObjectNode blank = MAPPER.createObjectNode().put("privateDns", "   ");
+        ObjectNode blankOut = CorePolicies.validateAndNormalize(blank, cfg, Collections.<String>emptySet(), validators);
+        assertEquals(0, blankOut.size());
+
+        ObjectNode explicitNull = MAPPER.createObjectNode();
+        explicitNull.putNull("privateDns");
+        ObjectNode nullOut = CorePolicies.validateAndNormalize(explicitNull, cfg, Collections.<String>emptySet(), validators);
+        assertEquals(0, nullOut.size());
+
+        ObjectNode invalid = MAPPER.createObjectNode().put("privateDns", 123);
+        expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
+                () -> CorePolicies.validateAndNormalize(invalid, cfg, Collections.<String>emptySet(), validators));
+    }
+
+    private static void expectValidationError(String expectedKey, Runnable action) {
+        try {
+            action.run();
+            fail("Expected ValidationException(" + expectedKey + ")");
+        } catch (ValidationException e) {
+            assertEquals(expectedKey, e.getErrorKey());
+        }
+    }
+}

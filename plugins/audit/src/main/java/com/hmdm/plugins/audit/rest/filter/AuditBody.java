@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -71,7 +72,7 @@ enum AuditBody {
     CONFIGURATION {
         @Override
         JsonNode record(JsonNode body) {
-            return body.isObject() ? allowed((ObjectNode) body, CONFIGURATION_FIELDS) : null;
+            return body.isObject() ? allowed((ObjectNode) body, CONFIGURATION_FIELDS, CONFIGURATION_OBJECT_FIELDS) : null;
         }
     },
 
@@ -79,7 +80,7 @@ enum AuditBody {
     DEVICE {
         @Override
         JsonNode record(JsonNode body) {
-            return body.isObject() ? allowed((ObjectNode) body, DEVICE_FIELDS) : null;
+            return body.isObject() ? allowed((ObjectNode) body, DEVICE_FIELDS, Collections.emptySet()) : null;
         }
     };
 
@@ -148,6 +149,12 @@ enum AuditBody {
             "backgroundImageSha256", "backgroundImageFit", "backgroundImageFocalX", "backgroundImageFocalY",
             "backgroundImageAction", "iconSize", "desktopHeader", "desktopHeaderTemplate", "displayStatus", "baseUrl",
             "defaultFilePath", "filesToRemove"));
+
+    /**
+     * Configuration object fields audited recursively through {@link #maskSecrets} instead of being collapsed to a
+     * count marker.
+     */
+    private static final Set<String> CONFIGURATION_OBJECT_FIELDS = Collections.singleton("policies");
 
     /** A device's fields that hold no secret: what the console's bulk move ({ids, configurationId}) sends, and more. */
     private static final Set<String> DEVICE_FIELDS = new HashSet<>(Arrays.asList(
@@ -437,17 +444,20 @@ enum AuditBody {
                 || key.startsWith("x-goog-") || ("key".equals(key) && !valueIsWord);
     }
 
-    /** The fields of {@code body} in {@code allowed} that are a value or a list of values, a marker for the rest. */
-    private static ObjectNode allowed(ObjectNode body, Set<String> allowed) {
+    /** The fields of {@code body} in {@code allowed} (values) or {@code allowedObjects} (objects), markers for the rest. */
+    private static ObjectNode allowed(ObjectNode body, Set<String> allowed, Set<String> allowedObjects) {
         ObjectNode stored = MAPPER.createObjectNode();
         Iterator<Map.Entry<String, JsonNode>> fields = body.fields();
         while (fields.hasNext()) {
             Map.Entry<String, JsonNode> field = fields.next();
+            String key = field.getKey();
             JsonNode value = field.getValue();
-            if (allowed.contains(field.getKey()) && !isSecretKey(field.getKey()) && holdsValuesOnly(value)) {
-                stored.set(field.getKey(), maskSecrets(value));
+            if (allowed.contains(key) && !isSecretKey(key) && holdsValuesOnly(value)) {
+                stored.set(key, maskSecrets(value));
+            } else if (allowedObjects.contains(key) && !isSecretKey(key) && (value.isObject() || value.isNull())) {
+                stored.set(key, maskSecrets(value.deepCopy()));
             } else {
-                stored.set(field.getKey(), marker(value));
+                stored.set(key, marker(value));
             }
         }
         return stored;

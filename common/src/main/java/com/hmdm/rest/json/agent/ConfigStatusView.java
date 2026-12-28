@@ -8,6 +8,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.List;
+
 /**
  * Desired-state configuration status for a single device: the configuration's current revision vs.
  * the revision the agent last reported as applied.
@@ -30,6 +32,10 @@ public class ConfigStatusView {
      * False otherwise.
      */
     private boolean appPermissionsUnsupported;
+    /**
+     * Non-empty sections withheld because the device's agent lacks their capability (absent when none).
+     */
+    private List<String> unsupportedSections;
     private LastCommand lastCommand;
     /**
      * The kiosk background image the device's configuration specifies ({@code kiosk.theme.backgroundImage} of the

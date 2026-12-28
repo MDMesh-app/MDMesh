@@ -133,6 +133,22 @@ const common = defineMessages({
     id: 'api.error.configurationUpdateTimeInvalid',
     defaultMessage: 'Enter a valid time in HH:MM format.',
   },
+  'error.policies.tooLarge': {
+    id: 'api.error.policiesTooLarge',
+    defaultMessage: 'Configuration policies exceed the 32 KB limit.',
+  },
+  'error.policies.legacyKey': {
+    id: 'api.error.policiesLegacyKey',
+    defaultMessage: 'That policy uses a dedicated configuration field and cannot be set under policies.',
+  },
+  'error.policies.unknownKey': {
+    id: 'api.error.policiesUnknownKey',
+    defaultMessage: 'Configuration policies contain an unrecognized policy key.',
+  },
+  'error.policies.invalidValue': {
+    id: 'api.error.policiesInvalidValue',
+    defaultMessage: 'Configuration policies contain an invalid policy value.',
+  },
   'error.rollout.version.empty': {
     id: 'api.error.rolloutVersionEmpty',
     defaultMessage: 'Enter a target version.',

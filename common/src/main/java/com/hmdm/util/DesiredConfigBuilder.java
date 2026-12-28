@@ -1,8 +1,11 @@
 package com.hmdm.util;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hmdm.extension.ConfigurationExtensions;
 import com.hmdm.extension.DesiredConfigContributor;
+import com.hmdm.policy.CorePolicies;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.RequestUpdatesType;
@@ -148,6 +151,15 @@ public final class DesiredConfigBuilder {
         putIfManaged(p, "screenshots", cfg.getDisableScreenshots() == null ? null : !cfg.getDisableScreenshots());
         putIfManaged(p, "factoryReset", cfg.getDisableFactoryReset() == null ? null : !cfg.getDisableFactoryReset());
         putIfManaged(p, "safeBoot", safeBootAllowed(cfg));
+        ObjectNode extra = cfg.getPolicies();
+        if (extra != null && !CorePolicies.BOOLEAN_KEYS.isEmpty()) {
+            for (String key : CorePolicies.BOOLEAN_KEYS) {
+                JsonNode v = extra.get(key);
+                if (v != null && v.isBoolean()) {
+                    putIfManaged(p, key, v.booleanValue());
+                }
+            }
+        }
         return p;
     }
 

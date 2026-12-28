@@ -58,6 +58,7 @@ describe('issueKind with canonical state', () => {
     expect(issueKind({ tone: 'alert', label: 'Apply failed', state: 'apply_failed' })).toBe('failed');
     expect(issueKind({ tone: 'warn', label: 'Out of sync', state: 'out_of_sync' })).toBe('outOfSync');
     expect(issueKind({ tone: 'warn', label: 'Out of sync', state: 'app_permissions_unsupported' })).toBe('outOfSync');
+    expect(issueKind({ tone: 'warn', label: 'Out of sync', state: 'sections_unsupported' })).toBe('outOfSync');
     expect(issueKind({ tone: 'warn', label: 'Agent too old', state: 'unsupported' })).toBe('agentTooOld');
     expect(issueKind({ tone: 'warn', label: 'In sync (some settings deferred)', state: 'in_sync_deferred' })).toBe('deferred');
     expect(issueKind({ tone: 'warn', label: DEVICE_RESET_LABEL, state: 'device_reset' })).toBe('reset');

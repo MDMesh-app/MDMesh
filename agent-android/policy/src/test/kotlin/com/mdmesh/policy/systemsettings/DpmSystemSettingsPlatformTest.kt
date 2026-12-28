@@ -168,7 +168,7 @@ class DpmSystemSettingsPlatformTest {
             systemSettings = control,
         )
         val keys = registry.supportedPolicyKeys()
-        assertTrue("system.settings advertised on API 27", SystemSettingsControl.CAPABILITY_KEY in keys)
+        assertTrue("systemSettings advertised on API 27", SystemSettingsControl.CAPABILITY_KEY in keys)
         assertFalse("dateTime requires API 28+", "dateTime" in keys)
     }
 

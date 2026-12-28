@@ -104,7 +104,7 @@
     "system": {
       "type": "object",
       "additionalProperties": false,
-      "description": "1.14 (agent 0.7.0): Device system and display settings (Device Owner, gated on policy.system.settings). Each sub-key is optional; absent means unmanaged. screenTimeout, timeZone, autoBrightness, and brightness require Android 9+ (API 28); autoTime and keepScreenOn work on API 24+.",
+      "description": "1.14 (agent 0.7.0): Device system and display settings (Device Owner, gated on policy.systemSettings). Each sub-key is optional; absent means unmanaged. screenTimeout, timeZone, autoBrightness, and brightness require Android 9+ (API 28); autoTime and keepScreenOn work on API 24+.",
       "properties": {
         "screenTimeout": { "type": "integer", "minimum": 15, "maximum": 3600, "description": "Screen sleep timeout in seconds (15..3600); applied in milliseconds via Settings.System.SCREEN_OFF_TIMEOUT (API 28+)." },
         "timeZone": { "type": "string", "description": "IANA timezone ID (e.g. UTC, America/New_York); applied via DevicePolicyManager.setTimeZone (API 28+)." },

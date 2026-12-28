@@ -58,7 +58,7 @@ public final class DesiredConfigBuilder {
     /** Agent support token for the optional organization identity and lock-screen text section. */
     public static final String ORGANIZATION_CAPABILITY = "device.organization";
     /** Agent support token for the optional device system and display settings document section. */
-    public static final String SYSTEM_SETTINGS_CAPABILITY = "policy.system.settings";
+    public static final String SYSTEM_SETTINGS_CAPABILITY = "policy.systemSettings";
     public static final String POLICY_PREFIX = "policies.";
     public static final String KEY_KIOSK = "kiosk";
     public static final String KEY_LOCATION = "location";

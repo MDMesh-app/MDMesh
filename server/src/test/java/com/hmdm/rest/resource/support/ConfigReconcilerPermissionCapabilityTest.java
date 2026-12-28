@@ -371,7 +371,7 @@ public class ConfigReconcilerPermissionCapabilityTest {
         assertEquals(Boolean.TRUE, full.getSystem().getKeepScreenOn());
 
         DesiredConfig sentToOld = probe.currentDocument(device(), OLD_AGENT);
-        assertNull("agents lacking policy.system.settings must not receive system", sentToOld.getSystem());
+        assertNull("agents lacking policy.systemSettings must not receive system", sentToOld.getSystem());
         assertNotEquals(full.getRevision(), sentToOld.getRevision());
 
         String appliedWithoutSystem = sentToOld.getRevision();
@@ -405,7 +405,7 @@ public class ConfigReconcilerPermissionCapabilityTest {
         ConfigReconciler capableReconciler = new ConfigReconciler(
                 new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
                 deviceThatApplied(
-                        "{\"device\":[\"configApply\"],\"appManagement\":[\"runtimePermissions\"],\"policy\":[\"system.settings\"]}",
+                        "{\"device\":[\"configApply\"],\"appManagement\":[\"runtimePermissions\"],\"policy\":[\"systemSettings\"]}",
                         full.getRevision()),
                 Fakes.noExtensionPoints());
         assertEquals(ConfigReconciler.Retry.IN_SYNC, capableReconciler.retryNow(device(), 1000L));

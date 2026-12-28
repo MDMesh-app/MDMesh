@@ -31,7 +31,7 @@ interface SystemSettingsControl {
     fun releaseKeepScreenOn(): PolicyOutcome
 
     companion object {
-        const val CAPABILITY_KEY = "system.settings"
+        const val CAPABILITY_KEY = "systemSettings"
         const val MIN_SCREEN_TIMEOUT_SECONDS = 15
         const val MAX_SCREEN_TIMEOUT_SECONDS = 3600
         const val MIN_BRIGHTNESS_PERCENT = 0

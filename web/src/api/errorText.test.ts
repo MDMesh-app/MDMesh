@@ -116,6 +116,40 @@ describe('apiErrorText', () => {
     expect(apiErrorText(refused('error.policies.systemUpdate.freezePeriods.tooClose'))).toBe(
       'OS update freeze periods must be separated by at least 60 days.',
     );
+    expect(apiErrorText(refused('error.policies.organization.invalid'))).toBe('Organization policy is not valid.');
+    expect(apiErrorText(refused('error.policies.organization.unknownKey'))).toBe(
+      'Organization policy contains an unrecognized field.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.name.invalid'))).toBe(
+      'Organization name must be single-line text without control characters.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.name.tooLong'))).toBe(
+      'Organization name must be 128 characters or fewer.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.lockScreenInfo.invalid'))).toBe(
+      'Lock-screen text contains invalid control characters.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.lockScreenInfo.tooLong'))).toBe(
+      'Lock-screen text must be 256 characters or fewer.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.shortSupportMessage.invalid'))).toBe(
+      'Short support message contains invalid control characters.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.shortSupportMessage.tooLong'))).toBe(
+      'Short support message must be 200 characters or fewer.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.longSupportMessage.invalid'))).toBe(
+      'Long support message contains invalid control characters.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.longSupportMessage.tooLong'))).toBe(
+      'Long support message must be 1,000 characters or fewer.',
+    );
+    expect(apiErrorText(refused('error.policies.kioskTitle.invalid'))).toBe(
+      'Kiosk title must be single-line text without control characters.',
+    );
+    expect(apiErrorText(refused('error.policies.kioskTitle.tooLong'))).toBe(
+      'Kiosk title must be 80 characters or fewer.',
+    );
     expect(apiErrorText(refused('error.policies.passwordPolicy.invalid'))).toBe('Password policy is not valid.');
     expect(apiErrorText(refused('error.policies.passwordPolicy.complexity.invalid'))).toBe(
       'Choose None, Low, Medium, or High for required passcode complexity.',

@@ -12,6 +12,8 @@ import com.mdmesh.policy.keyguard.KeyguardPolicy
 import com.mdmesh.policy.keyguard.KeyguardPolicyFactory
 import com.mdmesh.policy.location.LocationServicesPolicy
 import com.mdmesh.policy.location.LocationServicesPolicyFactory
+import com.mdmesh.policy.organization.DpmOrganizationControl
+import com.mdmesh.policy.organization.OrganizationControl
 import com.mdmesh.policy.password.DpmPasswordPolicyControl
 import com.mdmesh.policy.password.PasswordPolicyControl
 import com.mdmesh.policy.privatedns.DpmPrivateDnsControl
@@ -73,6 +75,8 @@ class CapabilityRegistry(
     private val kioskHold: FactoryResetKioskHold = FactoryResetKioskHold.None,
     /** OS system update policy surface (`config.apply.systemUpdate`). */
     private val systemUpdate: SystemUpdateControl = DpmSystemUpdateControl(handle),
+    /** Organization identity, lock-screen text, and support messages (`config.apply.organization`). */
+    private val organization: OrganizationControl = DpmOrganizationControl(handle),
     /** Global settings surface for `usbDebugging`; null leaves that key unadvertised. */
     private val usbDebuggingSettings: UsbDebuggingSettings? = null,
     /** Holds Install unknown apps: Block on while the device is in kiosk (the kiosk guard). */
@@ -90,6 +94,9 @@ class CapabilityRegistry(
 ) {
     @Volatile
     private var systemUpdateSupportedOnce = false
+
+    @Volatile
+    private var organizationSupportedOnce = false
 
     @Volatile
     private var passwordPolicySupportedOnce = false
@@ -197,6 +204,28 @@ class CapabilityRegistry(
         onFailure = { error ->
             probeLog.failed(SystemUpdateControl.CAPABILITY_KEY, error)
             systemUpdateSupportedOnce
+        },
+    )
+
+    /**
+     * Dynamically probed `capabilities.device` keys (flattened to `device.<key>` by the server).
+     * Each entry corresponds to a row in `proto/registry.md` § device.
+     */
+    fun supportedDeviceKeys(): List<String> = buildList {
+        if (isOrganizationSupported()) {
+            add(OrganizationControl.CAPABILITY_KEY)
+        }
+    }
+
+    private fun isOrganizationSupported(): Boolean = runCatching { organization.isSupported() }.fold(
+        onSuccess = { supported ->
+            probeLog.recovered(OrganizationControl.CAPABILITY_KEY)
+            if (supported) organizationSupportedOnce = true
+            supported
+        },
+        onFailure = { error ->
+            probeLog.failed(OrganizationControl.CAPABILITY_KEY, error)
+            organizationSupportedOnce
         },
     )
 

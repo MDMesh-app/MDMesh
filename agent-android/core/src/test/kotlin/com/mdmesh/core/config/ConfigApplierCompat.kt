@@ -8,6 +8,8 @@ import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.ResolvedToggles
 import com.mdmesh.policy.UnsupportedAppRuntimePermissions
+import com.mdmesh.policy.organization.OrganizationControl
+import com.mdmesh.policy.organization.UnsupportedOrganizationControl
 import com.mdmesh.policy.password.PasswordPolicyControl
 import com.mdmesh.policy.password.UnsupportedPasswordPolicyControl
 import com.mdmesh.policy.privatedns.PrivateDnsControl
@@ -28,6 +30,7 @@ fun ConfigApplier(
     userSetup: UserSetup = UserSetup.Complete,
     installs: PendingInstalls = PendingInstalls(),
     systemUpdate: SystemUpdateControl = UnsupportedSystemUpdateControl,
+    organization: OrganizationControl = UnsupportedOrganizationControl,
     passwordPolicy: PasswordPolicyControl = UnsupportedPasswordPolicyControl,
     privateDns: PrivateDnsControl = UnsupportedPrivateDnsControl,
     privateDnsRetry: PrivateDnsRetryScheduler = PrivateDnsRetryScheduler.NoOp,
@@ -41,6 +44,7 @@ fun ConfigApplier(
         grantLock,
         installs,
         systemUpdate,
+        organization,
         passwordPolicy,
         privateDns,
     ),

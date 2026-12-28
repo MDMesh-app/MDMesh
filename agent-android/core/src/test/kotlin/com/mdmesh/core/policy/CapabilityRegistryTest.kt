@@ -7,8 +7,11 @@ import android.os.UserManager
 import androidx.test.core.app.ApplicationProvider
 import com.mdmesh.core.testing.FakeRestrictionAccess
 import com.mdmesh.policy.CapabilityRegistry
+import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.keyguard.KeyguardControl
 import com.mdmesh.policy.keyguard.KeyguardPolicy
+import com.mdmesh.policy.organization.OrganizationControl
+import com.mdmesh.policy.organization.OrganizationField
 import com.mdmesh.policy.password.PasswordPolicyControl
 import com.mdmesh.policy.privatedns.PrivateDnsControl
 import com.mdmesh.policy.uninstallapps.UninstallAppsPolicy
@@ -157,6 +160,27 @@ class CapabilityRegistryTest {
             assertFalse("$key requires Device Owner", key in keys)
         }
         assertFalse("privateDns requires Device Owner", PrivateDnsControl.CAPABILITY_KEY in reg.supportedNetworkKeys())
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun `advertises organization in supportedDeviceKeys only when supported`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val handle = DpmHandle(
+            dpm = app.getSystemService(DevicePolicyManager::class.java),
+            admin = ComponentName(app.packageName, "com.mdmesh.agent.admin.AdminReceiver"),
+            users = app.getSystemService(UserManager::class.java),
+        )
+        var supported = false
+        val control = object : OrganizationControl {
+            override fun isSupported(): Boolean = supported
+            override fun apply(field: OrganizationField, value: String): PolicyOutcome = PolicyOutcome.Applied
+            override fun release(field: OrganizationField): PolicyOutcome = PolicyOutcome.Applied
+        }
+        val reg = CapabilityRegistry(handle, FakeRestrictionAccess(deviceOwner = true), organization = control)
+        assertFalse("organization" in reg.supportedDeviceKeys())
+        supported = true
+        assertTrue("organization" in reg.supportedDeviceKeys())
     }
 
     private companion object {

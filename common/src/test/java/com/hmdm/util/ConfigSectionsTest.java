@@ -116,6 +116,7 @@ public class ConfigSectionsTest {
         cfg.setConnectivityMode(DesiredConfigBuilder.CONNECTIVITY_ALWAYS_ON);
         ObjectNode policies = MAPPER.createObjectNode();
         policies.putObject("systemUpdate").put("policy", "automatic");
+        policies.putObject("organization").put("name", "Acme");
         policies.putObject("passwordPolicy").put("complexity", "medium").put("maxTimeToLockSec", 120);
         policies.putObject("privateDns").put("mode", "hostname").put("host", "dns.quad9.net").put("lock", true);
         cfg.setPolicies(policies);

@@ -57,8 +57,10 @@ export interface LauncherCell {
 
 export interface LauncherLayout {
   window: { w: number; h: number };
-  header: Box & { text: string; size: number };
-  headerPlate: Box;
+  /** Null when `title === ""` (explicitly hidden header). */
+  header: (Box & { text: string; size: number }) | null;
+  /** Null when `header` is hidden. */
+  headerPlate: Box | null;
   columns: number;
   cells: LauncherCell[];
   /** One per cell, same order. */
@@ -101,7 +103,7 @@ export function rowPlates(
 export function launcherLayout(
   window: { w: number; h: number },
   apps: readonly string[],
-  opts: { iconSize?: string | null; exitVisible: boolean; scrollY?: number },
+  opts: { iconSize?: string | null; exitVisible: boolean; scrollY?: number; title?: string | null },
   measure: Measure,
 ): LauncherLayout {
   const { w: W, h: H } = window;
@@ -116,16 +118,22 @@ export function launcherLayout(
   const cellLeft = (col: number) => side + Math.floor((inner - cellW * columns) / 2) + col * cellW;
   const iconStart = cellLeft(0) + Math.floor((cellW - icon) / 2);
 
-  const headerText = 'MDMesh Kiosk';
-  const header = {
-    x: iconStart,
-    y: 24,
-    w: Math.min(measure(headerText, TITLE_SP, 500), W - 2 * iconStart),
-    h: lineHeight(TITLE_SP),
-    text: headerText,
-    size: TITLE_SP,
-  };
-  const headerPlate = { x: header.x - PLATE_PAD_X, y: header.y - PLATE_PAD_Y, w: header.w + 2 * PLATE_PAD_X, h: header.h + 2 * PLATE_PAD_Y };
+  const hideHeader = typeof opts.title === 'string' && opts.title.trim() === '';
+  const customTitle = typeof opts.title === 'string' ? opts.title.trim() : '';
+  const headerText = customTitle || 'MDMesh Kiosk';
+  const header = hideHeader
+    ? null
+    : {
+        x: iconStart,
+        y: 24,
+        w: Math.min(measure(headerText, TITLE_SP, 500), W - 2 * iconStart),
+        h: lineHeight(TITLE_SP),
+        text: headerText,
+        size: TITLE_SP,
+      };
+  const headerPlate = header
+    ? { x: header.x - PLATE_PAD_X, y: header.y - PLATE_PAD_Y, w: header.w + 2 * PLATE_PAD_X, h: header.h + 2 * PLATE_PAD_Y }
+    : null;
 
   // The plate is at most the cell less the gap, and the text box is the plate less its padding.
   const plateMax = cellW - PLATE_GAP;
@@ -136,7 +144,7 @@ export function launcherLayout(
     const lines = cachedLabelLines(measure, LABEL_SP, 400, name, labelW, LABEL_LINES);
     return { name, lines, dir: labelDirection(capLabel(name)), lineWidth: Math.min(labelW, Math.max(0, ...lines.map(measureLabel))) };
   });
-  const gridY = header.y + header.h + 8;
+  const gridY = header ? header.y + header.h + 8 : 24;
   const cells: LauncherCell[] = [];
   let rowY = gridY;
   for (let r = 0; r * columns < laid.length; r++) {
@@ -193,8 +201,8 @@ export function launcherLayout(
   const shift = Math.min(Math.max(0, opts.scrollY ?? 0), maxScroll);
   if (shift > 0) {
     const up = <B extends Box>(b: B): B => ({ ...b, y: b.y - shift });
-    header.y -= shift;
-    Object.assign(headerPlate, up(headerPlate));
+    if (header) header.y -= shift;
+    if (headerPlate) Object.assign(headerPlate, up(headerPlate));
     cells.forEach((c) => {
       c.y -= shift;
       c.icon = up(c.icon);
@@ -210,7 +218,7 @@ export function launcherLayout(
     return bottom > top ? { x: b.x, y: top, w: b.w, h: bottom - top } : null;
   };
   const elements: LegibilityElement[] = [];
-  const headerBox = onScreen(headerPlate);
+  const headerBox = headerPlate ? onScreen(headerPlate) : null;
   if (headerBox) elements.push({ id: 'header', kind: 'text', box: headerBox });
   labelPlates.forEach((p, i) => {
     const box = onScreen(p);

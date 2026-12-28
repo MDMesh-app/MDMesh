@@ -8,6 +8,8 @@ function appsKey(c: Configuration): string {
 
 /**
  * Keys whose change will re-enter/exit kiosk on the configuration's devices. Pure.
+ * Appearance-only fields (colors, icon size, background image, and `policies.kioskTitle`) are intentionally
+ * omitted here because the agent's launcher redraws theme changes in place without re-entering lock task.
  * `before` must be the loaded baseline INCLUDING its `applications` — never the
  * list-endpoint row, which omits `applications` entirely and would make every
  * save look like an apps change.

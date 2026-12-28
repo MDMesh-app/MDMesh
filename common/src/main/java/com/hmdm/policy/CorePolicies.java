@@ -57,6 +57,10 @@ public final class CorePolicies {
 
     /** Structured policy key for Android OS system updates ({@link UpdatePolicies}). */
     public static final String KEY_SYSTEM_UPDATE = "systemUpdate";
+    /** Structured policy key for organization identity, lock-screen text, and support messages ({@link OrganizationPolicies}). */
+    public static final String KEY_ORGANIZATION = "organization";
+    /** Structured policy key for custom kiosk launcher header title ({@link OrganizationPolicies}). */
+    public static final String KEY_KIOSK_TITLE = "kioskTitle";
     /** Structured policy key for screen-lock password complexity and lock timeout ({@link PasswordPolicies}). */
     public static final String KEY_PASSWORD_POLICY = "passwordPolicy";
     /** Structured policy key for global Private DNS ({@link PrivateDnsPolicies}). */
@@ -68,10 +72,11 @@ public final class CorePolicies {
     }
 
     static final Map<String, StructuredValidator> STRUCTURED_VALIDATORS;
-
     static {
         Map<String, StructuredValidator> validators = new LinkedHashMap<String, StructuredValidator>();
         validators.put(KEY_SYSTEM_UPDATE, UpdatePolicies::validateSystemUpdate);
+        validators.put(KEY_ORGANIZATION, OrganizationPolicies::validateOrganization);
+        validators.put(KEY_KIOSK_TITLE, OrganizationPolicies::validateKioskTitle);
         validators.put(KEY_PASSWORD_POLICY, PasswordPolicies::validatePasswordPolicy);
         validators.put(KEY_PRIVATE_DNS, PrivateDnsPolicies::validatePrivateDns);
         STRUCTURED_VALIDATORS = Collections.unmodifiableMap(validators);

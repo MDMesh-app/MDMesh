@@ -27,6 +27,7 @@ class CapabilityCollector(
     private val oem: () -> OemCapability,
     private val deviceOwnerAppManagementKeys: List<String> = emptyList(),
     private val deviceActionKeys: List<String> = emptyList(),
+    private val deviceKeys: () -> List<String> = { emptyList() },
     private val networkKeys: () -> List<String> = { emptyList() },
     private val buildInfo: BuildInfo = BuildInfo.fromAndroid(),
 ) : CapabilitySource {
@@ -54,7 +55,7 @@ class CapabilityCollector(
                 policy = policyKeys(),
                 network = networkKeys(),
                 appManagement = if (deviceOwner) deviceOwnerAppManagementKeys else emptyList(),
-                device = deviceActionKeys,
+                device = (deviceActionKeys + deviceKeys()).distinct(),
                 remoteControl = remoteControl(),
                 oem = oem(),
             ),

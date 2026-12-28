@@ -108,6 +108,8 @@ import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
 import com.mdmesh.policy.keyguard.DpmKeyguardControl
+import com.mdmesh.policy.organization.DpmOrganizationControl
+import com.mdmesh.policy.organization.OrganizationControl
 import com.mdmesh.policy.password.DpmPasswordPolicyControl
 import com.mdmesh.policy.password.PasswordPolicyControl
 import com.mdmesh.policy.privatedns.DpmPrivateDnsControl
@@ -171,6 +173,11 @@ object AgentModule {
 
     @Provides
     @Singleton
+    fun provideOrganizationControl(handle: DpmHandle): OrganizationControl =
+        DpmOrganizationControl(handle)
+
+    @Provides
+    @Singleton
     fun providePasswordPolicyControl(handle: DpmHandle): PasswordPolicyControl =
         DpmPasswordPolicyControl(handle)
 
@@ -189,6 +196,7 @@ object AgentModule {
         wipeHold: FactoryResetWipeHold,
         guard: KioskGuard,
         systemUpdate: SystemUpdateControl,
+        organization: OrganizationControl,
         uninstallAppsHold: UninstallAppsHold,
         passwordPolicy: PasswordPolicyControl,
         privateDns: PrivateDnsControl,
@@ -197,6 +205,7 @@ object AgentModule {
             handle, restrictions, AndroidWifiRadio.from(context), SharedPrefsWifiRadioOffState(context), wipeHold,
             kioskHold = guard,
             systemUpdate = systemUpdate,
+            organization = organization,
             usbDebuggingSettings = AndroidUsbDebuggingSettings(context.contentResolver, handle.writes),
             unknownSourcesKioskHold = guard.unknownSourcesHold,
             uninstallAppsHold = uninstallAppsHold,
@@ -338,6 +347,7 @@ object AgentModule {
             // the server's capability gate won't queue an app.install we can't perform.
             deviceOwnerAppManagementKeys = AppManagement.DEVICE_OWNER_KEYS,
             deviceActionKeys = DeviceAction.ADVERTISED_KEYS,
+            deviceKeys = registry::supportedDeviceKeys,
             networkKeys = registry::supportedNetworkKeys,
         )
     }
@@ -637,6 +647,7 @@ object AgentModule {
         userSetup: AndroidUserSetup,
         installs: PendingInstalls,
         systemUpdate: SystemUpdateControl,
+        organization: OrganizationControl,
         passwordPolicy: PasswordPolicyControl,
         privateDns: PrivateDnsControl,
     ): ConfigApplier = ConfigApplier(
@@ -651,6 +662,7 @@ object AgentModule {
             grantLock,
             installs,
             systemUpdate,
+            organization,
             passwordPolicy,
             privateDns,
         ),

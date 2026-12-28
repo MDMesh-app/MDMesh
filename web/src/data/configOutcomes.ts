@@ -6,10 +6,17 @@ import { CONFIG_FIELDS } from './configFields';
 
 const outcomeMessages = defineMessages<{
   systemUpdateLabel: NoMessageValues;
+  organizationLabel: NoMessageValues;
+  organizationNameLabel: NoMessageValues;
+  organizationLockScreenInfoLabel: NoMessageValues;
+  organizationShortSupportLabel: NoMessageValues;
+  organizationLongSupportLabel: NoMessageValues;
   passwordPolicyLabel: NoMessageValues;
   privateDnsLabel: NoMessageValues;
   deviceOwnerRequired: NoMessageValues;
   usbDebuggingAgent: NoMessageValues;
+  organizationAgent: NoMessageValues;
+  organizationNameAndroid8: { sdkInt: number };
   agent070Required: NoMessageValues;
   usbDataSignalingHalOrAgent: NoMessageValues;
   usbDataSignalingApi: { sdk: number };
@@ -23,6 +30,20 @@ const outcomeMessages = defineMessages<{
   uninstallAppsInProgress: NoMessageValues;
 }>({
   systemUpdateLabel: { id: 'configOutcomes.systemUpdate', defaultMessage: 'OS updates' },
+  organizationLabel: { id: 'configOutcomes.organization', defaultMessage: 'Organization' },
+  organizationNameLabel: { id: 'configOutcomes.organization.name', defaultMessage: 'Organization name' },
+  organizationLockScreenInfoLabel: {
+    id: 'configOutcomes.organization.lockScreenInfo',
+    defaultMessage: 'Lock-screen text',
+  },
+  organizationShortSupportLabel: {
+    id: 'configOutcomes.organization.shortSupportMessage',
+    defaultMessage: 'Short support message',
+  },
+  organizationLongSupportLabel: {
+    id: 'configOutcomes.organization.longSupportMessage',
+    defaultMessage: 'Long support message',
+  },
   passwordPolicyLabel: { id: 'configOutcomes.passwordPolicy', defaultMessage: 'Password policy' },
   privateDnsLabel: { id: 'configOutcomes.privateDns', defaultMessage: 'Private DNS' },
   deviceOwnerRequired: {
@@ -32,6 +53,14 @@ const outcomeMessages = defineMessages<{
   usbDebuggingAgent: {
     id: 'device.config.unsupported.usbDebuggingAgent',
     defaultMessage: 'Requires agent 0.7.0 or later.',
+  },
+  organizationAgent: {
+    id: 'configOutcomes.unsupported.organizationAgent',
+    defaultMessage: 'Requires agent 0.7.0 or later.',
+  },
+  organizationNameAndroid8: {
+    id: 'configOutcomes.unsupported.organizationNameAndroid8',
+    defaultMessage: 'Requires Android 8.0 or later (this device is API {sdkInt}).',
   },
   agent070Required: {
     id: 'device.config.unsupported.agent070Required',
@@ -128,6 +157,11 @@ export function outcomeKeyLabel(key: string): string {
   if (k === 'kiosk.guard') return 'Kiosk protection';
   if (k === 'apps' || k === 'applications') return 'Apps';
   if (k === 'systemUpdate') return defaultIntl.formatMessage(outcomeMessages.systemUpdateLabel);
+  if (k === 'organization') return defaultIntl.formatMessage(outcomeMessages.organizationLabel);
+  if (k === 'organization.name') return defaultIntl.formatMessage(outcomeMessages.organizationNameLabel);
+  if (k === 'organization.lockScreenInfo') return defaultIntl.formatMessage(outcomeMessages.organizationLockScreenInfoLabel);
+  if (k === 'organization.shortSupportMessage') return defaultIntl.formatMessage(outcomeMessages.organizationShortSupportLabel);
+  if (k === 'organization.longSupportMessage') return defaultIntl.formatMessage(outcomeMessages.organizationLongSupportLabel);
   if (k === 'passwordPolicy') return defaultIntl.formatMessage(outcomeMessages.passwordPolicyLabel);
   if (k === 'privateDns') return defaultIntl.formatMessage(outcomeMessages.privateDnsLabel);
   const plugin = key.startsWith('policies.') ? PLUGIN_KEY.exec(k) : null;
@@ -173,6 +207,13 @@ export function unsupportedOutcomeReason(
   if (key === 'policies.usbDebugging') {
     if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
     return fmt.formatMessage(outcomeMessages.usbDebuggingAgent);
+  }
+  if (key === 'organization' || key.startsWith('organization.')) {
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
+    if (key === 'organization.name' && context.androidSdkInt != null && context.androidSdkInt < 26) {
+      return fmt.formatMessage(outcomeMessages.organizationNameAndroid8, { sdkInt: context.androidSdkInt });
+    }
+    return fmt.formatMessage(outcomeMessages.organizationAgent);
   }
   if (key === 'systemUpdate') {
     if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);

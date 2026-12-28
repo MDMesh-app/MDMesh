@@ -21,6 +21,10 @@ fun calls(dpm: DevicePolicyManager, maybe: DevicePolicyManager?, handle: Handle,
     dpm.setStatusBarDisabled(admin, true) // found
     dpm.setSystemUpdatePolicy(admin, null) // found
     dpm.setGlobalSetting(admin, "adb_enabled", "0") // found
+    dpm.setOrganizationName(admin, "Acme") // found
+    dpm.setDeviceOwnerLockScreenInfo(admin, "info") // found
+    dpm.setShortSupportMessage(admin, "short") // found
+    dpm.setLongSupportMessage(admin, "long") // found
     dpm.setUsbDataSignalingEnabled(false) // found
     dpm.setKeyguardDisabled(admin, true) // found
     dpm.setRequiredPasswordComplexity(0) // found

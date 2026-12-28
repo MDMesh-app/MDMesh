@@ -99,7 +99,15 @@ class ConfigSectionContractTest {
     @Test fun `the sections run in the proto ledger order`() {
         val sections = standardSections({}, {}, store, permissions, PermissionGrantLock(), PendingInstalls())
         assertEquals(
-            listOf("location", "connectivity", "appPermissions", "systemUpdate", "passwordPolicy", "privateDns"),
+            listOf(
+                "location",
+                "connectivity",
+                "appPermissions",
+                "systemUpdate",
+                "organization",
+                "passwordPolicy",
+                "privateDns",
+            ),
             sections.map { it.name },
         )
     }

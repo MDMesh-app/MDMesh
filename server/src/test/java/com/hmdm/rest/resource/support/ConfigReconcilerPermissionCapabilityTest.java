@@ -280,6 +280,72 @@ public class ConfigReconcilerPermissionCapabilityTest {
     }
 
     @Test
+    public void organizationWithheldWhenDeviceOrganizationCapabilityAbsentReportsUnsupported() {
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode policies = mapper.createObjectNode();
+        policies.putObject("organization")
+                .put("name", "Acme Corp")
+                .put("lockScreenInfo", "Property of Acme");
+
+        Configuration configuration = new Configuration();
+        configuration.setId(7);
+        configuration.setCustomerId(1);
+        configuration.setPolicies(policies);
+        Application app = new Application();
+        app.setId(4);
+        app.setPkg("org.example.camera");
+        app.setAction(DesiredConfigBuilder.ACTION_INSTALL);
+
+        ConfigReconciler probe = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
+                null, Fakes.noExtensionPoints());
+
+        DesiredConfig full = probe.statusDocument(device());
+        assertEquals("Acme Corp", full.getOrganization().getName());
+        assertEquals("Property of Acme", full.getOrganization().getLockScreenInfo());
+
+        DesiredConfig sentToOld = probe.currentDocument(device(), OLD_AGENT);
+        assertNull("agents lacking device.organization must not receive organization", sentToOld.getOrganization());
+        assertNotEquals(full.getRevision(), sentToOld.getRevision());
+
+        String appliedWithoutOrganization = sentToOld.getRevision();
+        List<String> unsupported = ConfigReconciler.unsupportedSections(full, OLD_AGENT, appliedWithoutOrganization);
+        assertEquals(Collections.singletonList("organization"), unsupported);
+
+        String currentStatusRev = probe.currentRevision(device(), OLD_AGENT);
+        assertEquals(full.getRevision(), currentStatusRev);
+        assertEquals(
+                ConfigSyncState.State.SECTIONS_UNSUPPORTED,
+                ConfigSyncState.classify(
+                        7, false, true, unsupported, currentStatusRev,
+                        appliedWithoutOrganization, "done", null, false));
+
+        ConfigReconciler oldReconciler = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
+                deviceThatApplied("{\"device\":[\"configApply\"]}", appliedWithoutOrganization),
+                Fakes.noExtensionPoints());
+        assertEquals(ConfigReconciler.Retry.SECTIONS_UNSUPPORTED, oldReconciler.retryNow(device(), 1000L));
+
+        Set<String> capableTokens = new java.util.HashSet<String>(Arrays.asList(
+                DesiredConfigBuilder.CAPABILITY,
+                DesiredConfigBuilder.APP_PERMISSIONS_CAPABILITY,
+                DesiredConfigBuilder.ORGANIZATION_CAPABILITY));
+        DesiredConfig sentToCapable = probe.currentDocument(device(), capableTokens);
+        assertEquals("Acme Corp", sentToCapable.getOrganization().getName());
+        assertEquals(full.getRevision(), sentToCapable.getRevision());
+        assertEquals(Collections.<String>emptyList(),
+                ConfigReconciler.unsupportedSections(full, capableTokens, full.getRevision()));
+
+        ConfigReconciler capableReconciler = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), Collections.<ManagedAppPermission>emptyList()),
+                deviceThatApplied(
+                        "{\"device\":[\"configApply\",\"organization\"],\"appManagement\":[\"runtimePermissions\"]}",
+                        full.getRevision()),
+                Fakes.noExtensionPoints());
+        assertEquals(ConfigReconciler.Retry.IN_SYNC, capableReconciler.retryNow(device(), 1000L));
+    }
+
+    @Test
     public void passwordPolicyWithheldThroughAllSectionsReportsUnsupportedAndSectionsUnsupportedRetry() {
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode policies = mapper.createObjectNode();

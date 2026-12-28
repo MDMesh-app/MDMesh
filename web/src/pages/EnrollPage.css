@@ -200,8 +200,16 @@
   color: var(--text);
 }
 .v2 .v2-enroll__adbdownload {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-xs);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
+}
+@media (max-width: 860px) {
+  .v2 .v2-enroll__adbdownload {
+    min-height: var(--touch);
+  }
 }
 .v2 .v2-enroll__adbcode {
   margin: 0;

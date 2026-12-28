@@ -203,4 +203,97 @@ describe('Enroll: ADB tab', () => {
     expect(main.getByRole('tabpanel').querySelectorAll('pre code')).toHaveLength(0);
     await settled();
   });
+
+  it('announces an honest fallback instead of Press Ctrl+C when Copy all commands fails clipboard access', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+    });
+
+    serve([{ id: 4, name: 'Default', policies: {} }]);
+    const main = await page();
+    fireEvent.click(main.getByRole('tab', { name: 'ADB' }));
+
+    const copyAll = await main.findByRole('button', { name: 'Copy all commands' }, LOAD);
+    fireEvent.click(copyAll);
+
+    await waitFor(() => {
+      const liveRegion = main.getByRole('tabpanel').querySelector('.v2-enroll__adbactions [aria-live="polite"]');
+      expect(liveRegion?.textContent).toBe('Clipboard unavailable. Copy each command above instead.');
+    }, LOAD);
+    expect(main.queryByRole('button', { name: 'Press Ctrl+C' })).toBeNull();
+    expect(screen.getAllByText('Clipboard unavailable').length).toBeGreaterThan(0);
+
+    await settled();
+  });
+
+  it('keeps the New token button mounted and focused across expired -> busy -> ready transitions', async () => {
+    let mintCount = 0;
+    let releaseSecondMint = () => {};
+    const secondMintHeld = new Promise<void>((resolve) => {
+      releaseSecondMint = resolve;
+    });
+
+    const fetchMock = stubApi();
+    fetchMock.mockImplementation(async (input, init) => {
+      const p = new URL(String(input), 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/configurations/search') {
+        return new Response(
+          JSON.stringify({ status: 'OK', message: null, data: [{ id: 4, name: 'Default', policies: {} }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (p === '/settings/newDevices') {
+        return new Response(
+          JSON.stringify({ status: 'OK', message: null, data: { available: true, configurationId: 4, name: 'Default' } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (p === '/agent/v1/token' && init?.method === 'POST') {
+        mintCount += 1;
+        if (mintCount === 1) {
+          return new Response(
+            JSON.stringify({ status: 'OK', message: null, data: { token: 'expired-tok', expiresAt: Date.now() - 1000 } }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        await secondMintHeld;
+        return new Response(
+          JSON.stringify({ status: 'OK', message: null, data: { token: 'fresh-tok', expiresAt: Date.now() + 3600_000 } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ status: 'OK', message: null, data: null }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    renderInConsole(<AppRoutes />, { path: '/enroll' });
+    const main = await page();
+    fireEvent.click(main.getByRole('tab', { name: 'ADB' }));
+    await waitFor(() => expect(main.getByText('This token has expired.')).toBeTruthy(), LOAD);
+
+    const newTokenBtn = main.getByRole('button', { name: 'New token' });
+    newTokenBtn.focus();
+    expect(document.activeElement).toBe(newTokenBtn);
+
+    fireEvent.click(newTokenBtn);
+    try {
+      // While the second mint is in flight (busy === true), the exact same button element stays mounted and focused.
+      await waitFor(() => expect(newTokenBtn.getAttribute('aria-disabled')).toBe('true'), LOAD);
+      expect(newTokenBtn.classList.contains('is-pending')).toBe(true);
+      expect(document.body.contains(newTokenBtn)).toBe(true);
+      expect(document.activeElement).toBe(newTokenBtn);
+    } finally {
+      releaseSecondMint();
+    }
+    await waitFor(() => {
+      expect(main.getByRole('tabpanel').textContent).toContain("'fresh-tok'");
+    }, LOAD);
+    expect(document.body.contains(newTokenBtn)).toBe(true);
+    expect(document.activeElement).toBe(newTokenBtn);
+
+    await settled();
+  });
 });

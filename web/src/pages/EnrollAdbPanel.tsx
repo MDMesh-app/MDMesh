@@ -74,6 +74,18 @@ const messages = defineMessages({
     id: 'enroll.adb.copyAll.toastBody',
     defaultMessage: 'All three ADB enrollment commands copied to clipboard.',
   },
+  copyAllUnavailableTitle: {
+    id: 'enroll.adb.copyAll.unavailableTitle',
+    defaultMessage: 'Clipboard unavailable',
+  },
+  copyAllUnavailableBody: {
+    id: 'enroll.adb.copyAll.unavailableBody',
+    defaultMessage: 'Copy each command above instead.',
+  },
+  copyAllUnavailableLive: {
+    id: 'enroll.adb.copyAll.unavailableLive',
+    defaultMessage: 'Clipboard unavailable. Copy each command above instead.',
+  },
   copyStepToastTitle: {
     id: 'enroll.adb.copyStep.toastTitle',
     defaultMessage: 'Command copied',
@@ -134,6 +146,7 @@ const usbUnmanagedMessage = defineMessage<{ name: string }>({
 });
 
 type CopyState = 'idle' | 'copied' | 'manual';
+type CopyAllState = 'idle' | 'copied' | 'unavailable';
 
 interface CommandStepProps {
   index: number;
@@ -235,7 +248,7 @@ export function EnrollAdbPanel({
 }: EnrollAdbPanelProps) {
   const intl = useIntl();
   const toast = useToast();
-  const [copyAllState, setCopyAllState] = useState<CopyState>('idle');
+  const [copyAllState, setCopyAllState] = useState<CopyAllState>('idle');
 
   useEffect(() => {
     if (copyAllState === 'idle') return;
@@ -269,7 +282,12 @@ export function EnrollAdbPanel({
         intl.formatMessage(messages.copyAllToastBody),
       );
     } catch {
-      setCopyAllState('manual');
+      setCopyAllState('unavailable');
+      toast.push(
+        'warn',
+        intl.formatMessage(messages.copyAllUnavailableTitle),
+        intl.formatMessage(messages.copyAllUnavailableBody),
+      );
     }
   };
 
@@ -301,99 +319,91 @@ export function EnrollAdbPanel({
       <p className="v2-enroll__note">{intl.formatMessage(messages.intro)}</p>
 
       {commands ? (
-        <>
-          <ol className="v2-enroll__adbsteps">
-            <CommandStep
-              index={1}
-              title={step1Title}
-              command={commands.install}
-              extra={
-                !noAgent ? (
-                  <a className="v2-enroll__adbdownload" href={apkUrl} download={DEFAULT_APK_FILENAME}>
-                    {intl.formatMessage(messages.step1Download)}
-                  </a>
-                ) : null
-              }
-              onCopied={() =>
-                toast.push(
-                  'ok',
-                  intl.formatMessage(messages.copyStepToastTitle),
-                  intl.formatMessage(copyStepToastBody, { step: step1Title }),
-                )
-              }
-            />
-            <CommandStep
-              index={2}
-              title={step2Title}
-              command={commands.setDeviceOwner}
-              onCopied={() =>
-                toast.push(
-                  'ok',
-                  intl.formatMessage(messages.copyStepToastTitle),
-                  intl.formatMessage(copyStepToastBody, { step: step2Title }),
-                )
-              }
-            />
-            <CommandStep
-              index={3}
-              title={step3Title}
-              command={commands.broadcast}
-              onCopied={() =>
-                toast.push(
-                  'ok',
-                  intl.formatMessage(messages.copyStepToastTitle),
-                  intl.formatMessage(copyStepToastBody, { step: step3Title }),
-                )
-              }
-            />
-          </ol>
-
-          <div className="v2-enroll__adbactions">
-            <Button
-              icon={copyAllState === 'copied' ? <IconCheck size={14} /> : <IconCopy size={14} />}
-              onClick={() => void copyAll()}
-            >
-              {copyAllState === 'copied'
-                ? intl.formatMessage(messages.copied)
-                : copyAllState === 'manual'
-                  ? intl.formatMessage(messages.pressCtrlC)
-                  : intl.formatMessage(messages.copyAll)}
-            </Button>
-            <Button
-              icon={<IconSync size={14} />}
-              onClick={onNewToken}
-              pending={busy}
-              pendingLabel={intl.formatMessage(messages.makingToken)}
-            >
-              {intl.formatMessage(messages.newToken)}
-            </Button>
-            <span className="v2-visually-hidden" aria-live="polite">
-              {copyAllState === 'copied' ? intl.formatMessage(messages.copiedLive) : ''}
-            </span>
-          </div>
-        </>
+        <ol className="v2-enroll__adbsteps">
+          <CommandStep
+            index={1}
+            title={step1Title}
+            command={commands.install}
+            extra={
+              !noAgent ? (
+                <a className="v2-enroll__adbdownload" href={apkUrl} download={DEFAULT_APK_FILENAME}>
+                  {intl.formatMessage(messages.step1Download)}
+                </a>
+              ) : null
+            }
+            onCopied={() =>
+              toast.push(
+                'ok',
+                intl.formatMessage(messages.copyStepToastTitle),
+                intl.formatMessage(copyStepToastBody, { step: step1Title }),
+              )
+            }
+          />
+          <CommandStep
+            index={2}
+            title={step2Title}
+            command={commands.setDeviceOwner}
+            onCopied={() =>
+              toast.push(
+                'ok',
+                intl.formatMessage(messages.copyStepToastTitle),
+                intl.formatMessage(copyStepToastBody, { step: step2Title }),
+              )
+            }
+          />
+          <CommandStep
+            index={3}
+            title={step3Title}
+            command={commands.broadcast}
+            onCopied={() =>
+              toast.push(
+                'ok',
+                intl.formatMessage(messages.copyStepToastTitle),
+                intl.formatMessage(copyStepToastBody, { step: step3Title }),
+              )
+            }
+          />
+        </ol>
       ) : busy ? (
         <div role="status" className="v2-enroll__tokenwait">
           <Skeleton height="control" />
           <span className="v2-visually-hidden">{intl.formatMessage(messages.makingToken)}</span>
         </div>
       ) : (
-        <>
-          <span className="v2-enroll__tokenwait" role="status">
-            {expired ? intl.formatMessage(messages.expired) : intl.formatMessage(messages.noToken)}
-          </span>
-          <div className="v2-enroll__adbactions">
-            <Button
-              icon={<IconSync size={14} />}
-              onClick={onNewToken}
-              pending={busy}
-              pendingLabel={intl.formatMessage(messages.makingToken)}
-            >
-              {intl.formatMessage(messages.newToken)}
-            </Button>
-          </div>
-        </>
+        <span className="v2-enroll__tokenwait" role="status">
+          {expired ? intl.formatMessage(messages.expired) : intl.formatMessage(messages.noToken)}
+        </span>
       )}
+
+      <div className="v2-enroll__adbactions">
+        {commands ? (
+          <Button
+            key="copy-all"
+            icon={copyAllState === 'copied' ? <IconCheck size={14} /> : <IconCopy size={14} />}
+            onClick={() => void copyAll()}
+          >
+            {copyAllState === 'copied'
+              ? intl.formatMessage(messages.copied)
+              : intl.formatMessage(messages.copyAll)}
+          </Button>
+        ) : null}
+        <Button
+          key="new-token"
+          icon={<IconSync size={14} />}
+          onClick={onNewToken}
+          pending={busy}
+          pendingLabel={intl.formatMessage(messages.makingToken)}
+        >
+          {intl.formatMessage(messages.newToken)}
+        </Button>
+        <span className="v2-visually-hidden" aria-live="polite">
+          {copyAllState === 'copied'
+            ? intl.formatMessage(messages.copiedLive)
+            : copyAllState === 'unavailable'
+              ? intl.formatMessage(messages.copyAllUnavailableLive)
+              : ''}
+        </span>
+      </div>
 
       <div className="v2-enroll__adbhint">
         <span className="v2-enroll__adbhinttitle">{intl.formatMessage(messages.expectedTitle)}</span>

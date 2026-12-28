@@ -1572,6 +1572,15 @@
   "enroll.adb.copyAll.toastTitle": {
     "defaultMessage": "Commands copied"
   },
+  "enroll.adb.copyAll.unavailableBody": {
+    "defaultMessage": "Copy each command above instead."
+  },
+  "enroll.adb.copyAll.unavailableLive": {
+    "defaultMessage": "Clipboard unavailable. Copy each command above instead."
+  },
+  "enroll.adb.copyAll.unavailableTitle": {
+    "defaultMessage": "Clipboard unavailable"
+  },
   "enroll.adb.copyStep.aria": {
     "defaultMessage": "{action}: {step}"
   },

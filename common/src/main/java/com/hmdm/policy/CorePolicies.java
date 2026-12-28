@@ -51,7 +51,8 @@ public final class CorePolicies {
             Arrays.asList(
                     "mobileNetworks", "dataRoaming", "airplaneMode", "tethering",
                     "outgoingCalls", "sms", "networkReset", "bluetoothSharing",
-                    "usbDebugging")));
+                    "usbDebugging",
+                    "installUnknownSources", "uninstallApps", "usbDataSignaling", "keyguard")));
 
     @FunctionalInterface
     interface StructuredValidator {

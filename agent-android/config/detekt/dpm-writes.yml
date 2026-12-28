@@ -30,3 +30,7 @@ style:
         reason: 'use DpmWrites.statusBarDisabled'
       - value: 'android.app.admin.DevicePolicyManager.setGlobalSetting'
         reason: 'use DpmWrites.globalSetting'
+      - value: 'android.app.admin.DevicePolicyManager.setUsbDataSignalingEnabled'
+        reason: 'use DpmWrites.usbDataSignalingEnabled'
+      - value: 'android.app.admin.DevicePolicyManager.setKeyguardDisabled'
+        reason: 'use DpmWrites.keyguardDisabled'

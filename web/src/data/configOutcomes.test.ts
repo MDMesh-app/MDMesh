@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyOutcome, outcomeKeyLabel, unsupportedOutcomeReason } from './configOutcomes';
+import { classifyOutcome, deferredOutcomeReason, outcomeKeyLabel, unsupportedOutcomeReason } from './configOutcomes';
 
 describe('outcomeKeyLabel', () => {
   it('names core’s keys after their configuration fields', () => {
@@ -93,5 +93,45 @@ describe('outcomeKeyLabel', () => {
       .toBe('Requires agent 0.7.0 or later.');
     expect(unsupportedOutcomeReason('policies.usbDebugging', {}))
       .toBe('Requires agent 0.7.0 or later.');
+  });
+
+  it('names and explains unsupported and deferred outcomes for the 4 app and hardware lockdown policies', () => {
+    expect(outcomeKeyLabel('policies.installUnknownSources')).toBe('Install unknown apps');
+    expect(outcomeKeyLabel('policies.uninstallApps')).toBe('App uninstalls');
+    expect(outcomeKeyLabel('policies.usbDataSignaling')).toBe('USB data signaling');
+    expect(outcomeKeyLabel('policies.keyguard')).toBe('Device lock screen');
+
+    expect(unsupportedOutcomeReason('policies.usbDataSignaling', { androidSdkInt: 30, isDeviceOwner: true }))
+      .toBe('Requires Android 12 or later (this device is API 30).');
+    expect(unsupportedOutcomeReason('policies.usbDataSignaling', { androidSdkInt: 31, isDeviceOwner: true }))
+      .toBe('Requires Android 12 with USB HAL 1.3 and agent 0.7.0 or later.');
+    expect(unsupportedOutcomeReason('policies.usbDataSignaling', { androidSdkInt: 34, isDeviceOwner: false }))
+      .toBe('Requires Device Owner mode.');
+
+    for (const key of ['policies.installUnknownSources', 'policies.uninstallApps', 'policies.keyguard']) {
+      expect(unsupportedOutcomeReason(key, { androidSdkInt: 34, isDeviceOwner: false }))
+        .toBe('Requires Device Owner mode.');
+      expect(unsupportedOutcomeReason(key, { androidSdkInt: 34, isDeviceOwner: true }))
+        .toBe('Requires agent 0.7.0 or later.');
+    }
+
+    expect(
+      deferredOutcomeReason(
+        'policies.keyguard',
+        'Lock screen stays enabled while a PIN, pattern, or password is set.',
+      ),
+    ).toBe('Lock screen stays enabled while a PIN, pattern, or password is set.');
+    expect(
+      deferredOutcomeReason(
+        'policies.installUnknownSources',
+        'Unknown sources stay blocked while the device is in kiosk mode.',
+      ),
+    ).toBe('Unknown sources stay blocked while the device is in kiosk mode.');
+    expect(
+      deferredOutcomeReason(
+        'policies.uninstallApps',
+        'A managed app uninstall is under way.',
+      ),
+    ).toBe('Deferred while a managed app uninstall is under way.');
   });
 });

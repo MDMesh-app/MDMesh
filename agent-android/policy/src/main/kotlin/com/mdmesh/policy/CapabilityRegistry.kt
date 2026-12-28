@@ -7,12 +7,25 @@ import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetKioskHold
 import com.mdmesh.policy.factoryreset.FactoryResetPolicyFactory
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
+import com.mdmesh.policy.keyguard.KeyguardControl
+import com.mdmesh.policy.keyguard.KeyguardPolicy
+import com.mdmesh.policy.keyguard.KeyguardPolicyFactory
 import com.mdmesh.policy.location.LocationServicesPolicy
 import com.mdmesh.policy.location.LocationServicesPolicyFactory
 import com.mdmesh.policy.safeboot.SafeBootPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicyFactory
 import com.mdmesh.policy.screenshots.ScreenshotsPolicy
 import com.mdmesh.policy.screenshots.ScreenshotsPolicyFactory
+import com.mdmesh.policy.uninstallapps.UninstallAppsHold
+import com.mdmesh.policy.uninstallapps.UninstallAppsPolicy
+import com.mdmesh.policy.uninstallapps.UninstallAppsPolicyFactory
+import com.mdmesh.policy.unknownsources.InstallUnknownSourcesPolicy
+import com.mdmesh.policy.unknownsources.InstallUnknownSourcesPolicyFactory
+import com.mdmesh.policy.unknownsources.UnknownSourcesKioskHold
+import com.mdmesh.policy.usbdata.DpmUsbDataSignalingControl
+import com.mdmesh.policy.usbdata.UsbDataSignalingControl
+import com.mdmesh.policy.usbdata.UsbDataSignalingPolicy
+import com.mdmesh.policy.usbdata.UsbDataSignalingPolicyFactory
 import com.mdmesh.policy.usbdebugging.UsbDebuggingPolicy
 import com.mdmesh.policy.usbdebugging.UsbDebuggingPolicyFactory
 import com.mdmesh.policy.usbdebugging.UsbDebuggingSettings
@@ -54,6 +67,14 @@ class CapabilityRegistry(
     private val kioskHold: FactoryResetKioskHold = FactoryResetKioskHold.None,
     /** Global settings surface for `usbDebugging`; null leaves that key unadvertised. */
     private val usbDebuggingSettings: UsbDebuggingSettings? = null,
+    /** Holds Install unknown apps: Block on while the device is in kiosk (the kiosk guard). */
+    private val unknownSourcesKioskHold: UnknownSourcesKioskHold = UnknownSourcesKioskHold.None,
+    /** Holds App uninstalls: Block off while an MDMesh-initiated `app.uninstall` runs. */
+    private val uninstallAppsHold: UninstallAppsHold = UninstallAppsHold(),
+    /** Platform surface for `usbDataSignaling` (API 31+ with USB HAL 1.3). */
+    private val usbDataSignalingControl: UsbDataSignalingControl = DpmUsbDataSignalingControl(handle),
+    /** Platform surface for `keyguard`; null leaves that key unadvertised. */
+    private val keyguardControl: KeyguardControl? = null,
 ) {
 
     /** Probe errors, logged once per key and error class per interval, plus the recovery. */
@@ -89,6 +110,18 @@ class CapabilityRegistry(
             restrictionToggle("bluetoothSharing"),
             UsbDebuggingPolicy.CAPABILITY_KEY to {
                 UsbDebuggingPolicyFactory.create(restrictions, usbDebuggingSettings)
+            },
+            InstallUnknownSourcesPolicy.CAPABILITY_KEY to {
+                InstallUnknownSourcesPolicyFactory.create(restrictions, unknownSourcesKioskHold)
+            },
+            UninstallAppsPolicy.CAPABILITY_KEY to {
+                UninstallAppsPolicyFactory.create(restrictions, uninstallAppsHold)
+            },
+            UsbDataSignalingPolicy.CAPABILITY_KEY to {
+                UsbDataSignalingPolicyFactory.create(usbDataSignalingControl)
+            },
+            KeyguardPolicy.CAPABILITY_KEY to {
+                KeyguardPolicyFactory.create(keyguardControl)
             },
             WifiRadioPolicy.CAPABILITY_KEY to { WifiRadioPolicyFactory.create(handle, wifiRadio, wifiRadioState) },
         ),

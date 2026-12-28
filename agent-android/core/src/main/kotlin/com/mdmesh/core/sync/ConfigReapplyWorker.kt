@@ -9,6 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.mdmesh.core.config.ConfigApplier
+import com.mdmesh.core.install.UninstallAppsHoldHealer
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.store.AgentDataStores
 import com.mdmesh.core.telemetry.EventSink
@@ -29,6 +30,7 @@ import kotlinx.coroutines.CancellationException
  * [KioskApplier] serializes that with kiosk enter/exit, so a concurrent config.apply or kiosk.enter keeps its lock.
  */
 @HiltWorker
+@Suppress("LongParameterList") // Hilt @AssistedInject binds each boot re-apply collaborator explicitly.
 class ConfigReapplyWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
@@ -36,12 +38,15 @@ class ConfigReapplyWorker @AssistedInject constructor(
     private val kiosk: KioskApplier,
     private val stores: AgentDataStores,
     private val events: EventSink,
+    private val uninstallAppsHoldHealer: UninstallAppsHoldHealer,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val failures = ReapplySteps(events).run(
             "storage check" to suspend {
                 stores.check().takeIf { it.isNotEmpty() }?.joinToString()
             },
+            // A managed app uninstall killed mid-flight would otherwise leave DISALLOW_UNINSTALL_APPS lifted.
+            "stale uninstall hold" to suspend { uninstallAppsHoldHealer.healIfStale(); null },
             // An on-device or remote exit cut off by a reboot is finished first, so the re-apply below doesn't build
             // on it.
             "interrupted kiosk exit" to suspend { kiosk.resumeInterruptedExit(); null },

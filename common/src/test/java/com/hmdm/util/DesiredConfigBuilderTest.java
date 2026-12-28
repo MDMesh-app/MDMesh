@@ -783,4 +783,45 @@ public class DesiredConfigBuilderTest {
         assertNotEquals(unmanaged.getRevision(), onDoc.getRevision());
         assertNotEquals(blockedDoc.getRevision(), onDoc.getRevision());
     }
+
+    @Test
+    public void app_and_hardware_lockdown_policies_project_with_zero_drift_when_absent() {
+        ObjectMapper mapper = new ObjectMapper();
+        List<String> keys = Arrays.asList(
+                "installUnknownSources", "uninstallApps", "usbDataSignaling", "keyguard");
+        DesiredConfig baseline = build(policiesConfig(), Collections.<Application>emptyList());
+        for (String key : keys) {
+            assertFalse("unmanaged " + key + " must be omitted", baseline.getPolicies().containsKey(key));
+        }
+
+        Configuration empty = policiesConfig();
+        empty.setPolicies(mapper.createObjectNode());
+        DesiredConfig emptyDoc = build(empty, Collections.<Application>emptyList());
+        assertEquals("empty {} policies keeps revision byte-identical", baseline.getRevision(), emptyDoc.getRevision());
+
+        Configuration blocked = policiesConfig();
+        ObjectNode blockedPolicies = mapper.createObjectNode();
+        for (String key : keys) {
+            blockedPolicies.put(key, false);
+        }
+        blocked.setPolicies(blockedPolicies);
+        DesiredConfig blockedDoc = build(blocked, Collections.<Application>emptyList());
+        for (String key : keys) {
+            assertEquals(key, Boolean.FALSE, blockedDoc.getPolicies().get(key));
+        }
+        assertNotEquals(baseline.getRevision(), blockedDoc.getRevision());
+
+        Configuration allowed = policiesConfig();
+        ObjectNode allowedPolicies = mapper.createObjectNode();
+        for (String key : keys) {
+            allowedPolicies.put(key, true);
+        }
+        allowed.setPolicies(allowedPolicies);
+        DesiredConfig allowedDoc = build(allowed, Collections.<Application>emptyList());
+        for (String key : keys) {
+            assertEquals(key, Boolean.TRUE, allowedDoc.getPolicies().get(key));
+        }
+        assertNotEquals(blockedDoc.getRevision(), allowedDoc.getRevision());
+        assertNotEquals(baseline.getRevision(), allowedDoc.getRevision());
+    }
 }

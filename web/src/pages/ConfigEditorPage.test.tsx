@@ -325,3 +325,48 @@ describe('Configuration editor: USB debugging (policies.usbDebugging)', () => {
     expect(securityCard.queryByText(/ends active USB and wireless ADB sessions/i)).toBeNull();
   });
 });
+
+describe('Configuration editor: app and hardware lockdown policies', () => {
+  it('renders all 4 fields, shows the usb hazard banner only on Block, persists to policies, and clears on Not managed', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'Hardened', kioskMode: false, policies: { uninstallApps: false }, extensions: {} },
+    });
+
+    const securityHeading = await screen.findByRole('heading', { name: 'Security and restrictions', level: 2 });
+    await settled();
+    const securityCard = within(securityHeading.closest('section')!);
+
+    expect(securityCard.getByText('Android 12+')).toBeTruthy();
+
+    const usbDataGroup = securityCard.getByRole('radiogroup', { name: 'USB data signaling' });
+    expect(securityCard.queryByText(/cuts off wired file transfer, ADB, and USB peripherals/i)).toBeNull();
+
+    // Selecting Block on USB data signaling reveals the usb hazard banner (charging continues).
+    fireEvent.click(within(usbDataGroup).getByRole('radio', { name: 'Block' }));
+    expect(securityCard.getByText(/cuts off wired file transfer, ADB, and USB peripherals.*charging continues/i)).toBeTruthy();
+
+    // Switching to Allow hides the usb hazard banner.
+    fireEvent.click(within(usbDataGroup).getByRole('radio', { name: 'Allow' }));
+    expect(securityCard.queryByText(/cuts off wired file transfer, ADB, and USB peripherals/i)).toBeNull();
+
+    // Block USB data signaling, Install unknown apps, and Device lock screen; release App uninstalls to Not managed.
+    fireEvent.click(within(usbDataGroup).getByRole('radio', { name: 'Block' }));
+    fireEvent.click(within(securityCard.getByRole('radiogroup', { name: 'Install unknown apps' })).getByRole('radio', { name: 'Block' }));
+    fireEvent.click(within(securityCard.getByRole('radiogroup', { name: 'Device lock screen' })).getByRole('radio', { name: 'Block' }));
+    fireEvent.click(within(securityCard.getByRole('radiogroup', { name: 'App uninstalls' })).getByRole('radio', { name: 'Not managed' }));
+
+    expect(navEntry('Security').textContent).toContain('4 changed');
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].policies).toEqual({
+      usbDataSignaling: false,
+      installUnknownSources: false,
+      keyguard: false,
+    });
+    await settled();
+  });
+});

@@ -50,6 +50,9 @@ class UserRestrictionsTest {
         assertEquals("no_sms", UserRestrictions.DISALLOW_SMS)
         assertEquals("no_network_reset", UserRestrictions.DISALLOW_NETWORK_RESET)
         assertEquals("no_bluetooth_sharing", UserRestrictions.DISALLOW_BLUETOOTH_SHARING)
+        assertEquals("no_install_unknown_sources", UserRestrictions.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+        assertEquals("no_install_unknown_sources_globally", UserRestrictions.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY)
+        assertEquals("no_uninstall_apps", UserRestrictions.DISALLOW_UNINSTALL_APPS)
     }
 
     @Test
@@ -138,7 +141,10 @@ class UserRestrictionsTest {
     fun `every toggle key has both rows, and no restriction another MDMesh feature writes`() {
         val others = UserRestrictions.forKey("factoryReset")!! + UserRestrictions.forKey("safeBoot")!! +
             UserRestrictions.DISALLOW_CONFIG_LOCATION + UserRestrictions.DISALLOW_CHANGE_WIFI_STATE +
-            UserRestrictions.DISALLOW_CONFIG_WIFI + UserRestrictions.DISALLOW_DEBUGGING_FEATURES
+            UserRestrictions.DISALLOW_CONFIG_WIFI + UserRestrictions.DISALLOW_DEBUGGING_FEATURES +
+            UserRestrictions.DISALLOW_INSTALL_UNKNOWN_SOURCES +
+            UserRestrictions.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY +
+            UserRestrictions.DISALLOW_UNINSTALL_APPS
         for (key in UserRestrictions.TOGGLE_KEYS.keys) {
             val restrictions = requireNotNull(UserRestrictions.forKey(key)) { "$key has no forKey row" }
             requireNotNull(UserRestrictions.minSdkForKey(key)) { "$key has no minSdkForKey row" }

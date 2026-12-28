@@ -107,6 +107,24 @@ class DpmWrites(
         dpm.setGlobalSetting(admin, setting, value)
     }
 
+    /**
+     * Enables or disables USB data signaling (API 31+, requires USB HAL 1.3). Below API 31 this does nothing.
+     */
+    fun usbDataSignalingEnabled(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            write({ dpm.isUsbDataSignalingEnabled() == enabled }) {
+                dpm.setUsbDataSignalingEnabled(enabled)
+            }
+        }
+    }
+
+    /**
+     * Disable ([disabled] = true) or re-enable the keyguard (lock screen). Android exposes no getter for this flag, so
+     * every call writes directly and returns whether Android accepted it (returns false when a secure screen lock is
+     * configured and [disabled] is true).
+     */
+    fun keyguardDisabled(disabled: Boolean): Boolean = dpm.setKeyguardDisabled(admin, disabled)
+
     private inline fun write(isSet: () -> Boolean, set: () -> Unit) {
         if (Build.VERSION.SDK_INT in verifiedLevels && runCatching(isSet).getOrDefault(false)) return
         set()

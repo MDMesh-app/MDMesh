@@ -1,6 +1,6 @@
 // config.apply outcomes (the agent's per-key result in a command's `detail`): labels, classification and the one-line
 // summary. Shared by the device page's configuration panel and the command history wording (deviceActivity.ts).
-import { defineMessages, type IntlShape } from 'react-intl';
+import { defineMessage, defineMessages, type IntlShape } from 'react-intl';
 import { CONFIG_FIELDS } from './configFields';
 
 const unsupportedMessages = defineMessages({
@@ -11,6 +11,34 @@ const unsupportedMessages = defineMessages({
   usbDebuggingAgent: {
     id: 'device.config.unsupported.usbDebuggingAgent',
     defaultMessage: 'Requires agent 0.7.0 or later.',
+  },
+  agent070Required: {
+    id: 'device.config.unsupported.agent070Required',
+    defaultMessage: 'Requires agent 0.7.0 or later.',
+  },
+  usbDataSignalingHalOrAgent: {
+    id: 'device.config.unsupported.usbDataSignalingHalOrAgent',
+    defaultMessage: 'Requires Android 12 with USB HAL 1.3 and agent 0.7.0 or later.',
+  },
+});
+
+const usbDataSignalingApiMessage = defineMessage<{ sdk: number }>({
+  id: 'device.config.unsupported.usbDataSignalingApi',
+  defaultMessage: 'Requires Android 12 or later (this device is API {sdk}).',
+});
+
+const deferredMessages = defineMessages({
+  keyguardDeviceSecure: {
+    id: 'device.config.deferred.keyguardDeviceSecure',
+    defaultMessage: 'Lock screen stays enabled while a PIN, pattern, or password is set.',
+  },
+  installUnknownSourcesInKiosk: {
+    id: 'device.config.deferred.installUnknownSourcesInKiosk',
+    defaultMessage: 'Unknown sources stay blocked while the device is in kiosk mode.',
+  },
+  uninstallAppsInProgress: {
+    id: 'device.config.deferred.uninstallAppsInProgress',
+    defaultMessage: 'Deferred while a managed app uninstall is under way.',
   },
 });
 
@@ -106,6 +134,23 @@ export function unsupportedOutcomeReason(
     if (context.isDeviceOwner === false) return format(unsupportedMessages.deviceOwnerRequired);
     return format(unsupportedMessages.usbDebuggingAgent);
   }
+  if (key === 'policies.usbDataSignaling') {
+    if (context.isDeviceOwner === false) return format(unsupportedMessages.deviceOwnerRequired);
+    if (context.androidSdkInt != null && context.androidSdkInt < 31) {
+      return intl
+        ? intl.formatMessage(usbDataSignalingApiMessage, { sdk: context.androidSdkInt })
+        : String(usbDataSignalingApiMessage.defaultMessage).replace('{sdk}', String(context.androidSdkInt));
+    }
+    return format(unsupportedMessages.usbDataSignalingHalOrAgent);
+  }
+  if (
+    key === 'policies.installUnknownSources' ||
+    key === 'policies.uninstallApps' ||
+    key === 'policies.keyguard'
+  ) {
+    if (context.isDeviceOwner === false) return format(unsupportedMessages.deviceOwnerRequired);
+    return format(unsupportedMessages.agent070Required);
+  }
   const gate = VERSION_GATED_POLICY[key];
   if (!gate) return undefined;
   if (context.isDeviceOwner === false) return format(unsupportedMessages.deviceOwnerRequired);
@@ -113,6 +158,26 @@ export function unsupportedOutcomeReason(
     return `Requires Android ${gate.android} or later (this device is API ${context.androidSdkInt}).`;
   }
   return `Requires an agent that supports ${outcomeKeyLabel(key)}.`;
+}
+
+/** Localizes well-known agent deferral reasons for core policies while preserving unknown wire reasons verbatim. */
+export function deferredOutcomeReason(
+  key: string,
+  reason: string | undefined,
+  intl?: IntlShape,
+): string | undefined {
+  const format = (m: (typeof deferredMessages)[keyof typeof deferredMessages]) =>
+    intl ? intl.formatMessage(m) : String(m.defaultMessage);
+  if (key === 'policies.keyguard' && reason && /pin, pattern, or password|secure/i.test(reason)) {
+    return format(deferredMessages.keyguardDeviceSecure);
+  }
+  if (key === 'policies.installUnknownSources' && reason && /kiosk/i.test(reason)) {
+    return format(deferredMessages.installUnknownSourcesInKiosk);
+  }
+  if (key === 'policies.uninstallApps' && reason && /uninstall/i.test(reason)) {
+    return format(deferredMessages.uninstallAppsInProgress);
+  }
+  return reason;
 }
 
 /** Classify one outcome string from `lastCommand.detail` (proto config-apply-result). */

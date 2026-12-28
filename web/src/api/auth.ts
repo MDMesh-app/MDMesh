@@ -1,4 +1,11 @@
 import SparkMD5 from 'spark-md5';
+import {
+  AUTH_VERSION_V1,
+  AUTH_VERSION_V2,
+  getNegotiatedAuthVersion,
+  resetAuthVersionForTests,
+  setNegotiatedAuthVersion,
+} from './authVersion';
 import { ApiError, apiClient } from './client';
 
 // Endpoints (see server: com.hmdm.rest.resource.AuthResource):
@@ -11,47 +18,7 @@ import { ApiError, apiClient } from './client';
 // If `/public/auth/options` responds without `authVersion` (an older pre-v2 server during a rolling transition), the
 // console falls back to the legacy v1 upper-case MD5 hex wire format.
 
-export const AUTH_VERSION_V1 = 1;
-export const AUTH_VERSION_V2 = 2;
-
-const AUTH_VERSION_STORAGE_KEY = 'hmdm.auth.version';
-
-function loadStoredAuthVersion(): 1 | 2 | null {
-  try {
-    const raw = sessionStorage.getItem(AUTH_VERSION_STORAGE_KEY);
-    if (raw === '1') return AUTH_VERSION_V1;
-    if (raw === '2') return AUTH_VERSION_V2;
-  } catch {
-    /* sessionStorage may be unavailable; non-fatal */
-  }
-  return null;
-}
-
-let negotiatedAuthVersion: 1 | 2 | null = loadStoredAuthVersion();
-
-function setNegotiatedAuthVersion(version: 1 | 2): void {
-  negotiatedAuthVersion = version;
-  try {
-    sessionStorage.setItem(AUTH_VERSION_STORAGE_KEY, String(version));
-  } catch {
-    /* non-fatal */
-  }
-}
-
-/** The negotiated wire auth version (defaults to Auth v2 until an older server explicitly omits `authVersion`). */
-export function getNegotiatedAuthVersion(): 1 | 2 {
-  return negotiatedAuthVersion ?? AUTH_VERSION_V2;
-}
-
-/** Clears cached auth-version negotiation state between unit tests (see test/dom.ts). */
-export function resetAuthVersionForTests(): void {
-  negotiatedAuthVersion = null;
-  try {
-    sessionStorage.removeItem(AUTH_VERSION_STORAGE_KEY);
-  } catch {
-    /* non-fatal */
-  }
-}
+export { AUTH_VERSION_V1, AUTH_VERSION_V2, getNegotiatedAuthVersion, resetAuthVersionForTests };
 
 /** Subset of the user object returned on successful login (UserView). */
 export interface AuthUser {

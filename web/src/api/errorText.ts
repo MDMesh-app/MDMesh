@@ -41,6 +41,174 @@ const common = defineMessages({
     id: 'api.error.commandInvalid',
     defaultMessage: 'The command was incomplete, so it wasn’t queued. Reload the page and try again.',
   },
+  'error.agent.command.notFound': {
+    id: 'api.error.commandNotFound',
+    defaultMessage: 'The server no longer has this command.',
+  },
+  'error.agent.command.notPending': {
+    id: 'api.error.commandNotPending',
+    defaultMessage: 'This command is no longer pending — it was already delivered or finished.',
+  },
+  'error.agent.sync.invalidMode': {
+    id: 'api.error.syncInvalidMode',
+    defaultMessage: 'The sync mode isn’t recognized. Reload the page and try again.',
+  },
+  'error.agent.sync.invalidTarget': {
+    id: 'api.error.syncInvalidTarget',
+    defaultMessage: 'Select devices or a configuration to sync, then try again.',
+  },
+  'error.agent.sync.tooMany': {
+    id: 'api.error.syncTooMany',
+    defaultMessage: 'You can sync at most 1,000 devices at once. Narrow the selection and try again.',
+  },
+  'error.application.name.empty': {
+    id: 'api.error.applicationNameEmpty',
+    defaultMessage: 'Enter an application name.',
+  },
+  'error.application.name.tooLong': {
+    id: 'api.error.applicationNameTooLong',
+    defaultMessage: 'Application name must be 500 characters or fewer.',
+  },
+  'error.application.pkg.invalid': {
+    id: 'api.error.applicationPkgInvalid',
+    defaultMessage: 'Enter a valid Android package name (for example, com.example.app).',
+  },
+  'error.application.url.invalid': {
+    id: 'api.error.applicationUrlInvalid',
+    defaultMessage: 'Enter a valid http:// or https:// URL.',
+  },
+  'error.application.version.empty': {
+    id: 'api.error.applicationVersionEmpty',
+    defaultMessage: 'Enter an application version.',
+  },
+  'error.application.version.invalid': {
+    id: 'api.error.applicationVersionInvalid',
+    defaultMessage: 'Application version contains invalid characters.',
+  },
+  'error.application.version.tooLong': {
+    id: 'api.error.applicationVersionTooLong',
+    defaultMessage: 'Version name must be 50 characters or fewer.',
+  },
+  'error.application.not.found': {
+    id: 'api.error.applicationNotFound',
+    defaultMessage: 'That application no longer exists.',
+  },
+  'error.application.version.not.found': {
+    id: 'api.error.applicationVersionNotFound',
+    defaultMessage: 'That application version no longer exists.',
+  },
+  'error.application.version.last': {
+    id: 'api.error.applicationVersionLast',
+    defaultMessage: 'This is the only version of the application. Delete the application instead.',
+  },
+  'error.application.config.reference.exists': {
+    id: 'api.error.applicationConfigReferenceExists',
+    defaultMessage: 'This application version is still used by one or more configurations.',
+  },
+  'error.application.sha256.invalid': {
+    id: 'api.error.applicationSha256Invalid',
+    defaultMessage: 'SHA-256 must be 64 hexadecimal characters.',
+  },
+  'error.duplicate.application': {
+    id: 'api.error.duplicateApplication',
+    defaultMessage: 'An application with this package name already exists.',
+  },
+  'error.configuration.name.empty': {
+    id: 'api.error.configurationNameEmpty',
+    defaultMessage: 'Enter a configuration name.',
+  },
+  'error.configuration.name.tooLong': {
+    id: 'api.error.configurationNameTooLong',
+    defaultMessage: 'Configuration name must be 100 characters or fewer.',
+  },
+  'error.configuration.qr.invalid': {
+    id: 'api.error.configurationQrInvalid',
+    defaultMessage: 'Extra QR parameters must be a valid JSON object.',
+  },
+  'error.configuration.wifi.security.invalid': {
+    id: 'api.error.configurationWifiSecurityInvalid',
+    defaultMessage: 'Choose a supported Wi-Fi security type (NONE, WPA, WEP, or EAP).',
+  },
+  'error.configuration.updateTime.invalid': {
+    id: 'api.error.configurationUpdateTimeInvalid',
+    defaultMessage: 'Enter a valid time in HH:MM format.',
+  },
+  'error.rollout.version.empty': {
+    id: 'api.error.rolloutVersionEmpty',
+    defaultMessage: 'Enter a target version.',
+  },
+  'error.rollout.version.tooLong': {
+    id: 'api.error.rolloutVersionTooLong',
+    defaultMessage: 'Target version must be 64 characters or fewer.',
+  },
+  'error.rollout.package.invalid': {
+    id: 'api.error.rolloutPackageInvalid',
+    defaultMessage: 'Enter a valid Android package name.',
+  },
+  'error.rollout.versionCode.invalid': {
+    id: 'api.error.rolloutVersionCodeInvalid',
+    defaultMessage: 'Version code must be a positive integer.',
+  },
+  'error.user.login.tooLong': {
+    id: 'api.error.userLoginTooLong',
+    defaultMessage: 'Username must be 30 characters or fewer.',
+  },
+  'error.user.name.tooLong': {
+    id: 'api.error.userNameTooLong',
+    defaultMessage: 'Name must be 50 characters or fewer.',
+  },
+  'error.user.email.invalid': {
+    id: 'api.error.userEmailInvalid',
+    defaultMessage: 'Enter a valid email address.',
+  },
+  'error.group.name.empty': {
+    id: 'api.error.groupNameEmpty',
+    defaultMessage: 'Enter a group name.',
+  },
+  'error.group.name.tooLong': {
+    id: 'api.error.groupNameTooLong',
+    defaultMessage: 'Group name must be 100 characters or fewer.',
+  },
+  'error.icon.name.empty': {
+    id: 'api.error.iconNameEmpty',
+    defaultMessage: 'Enter an icon name.',
+  },
+  'error.icon.name.tooLong': {
+    id: 'api.error.iconNameTooLong',
+    defaultMessage: 'Icon name must be 64 characters or fewer.',
+  },
+  'error.file.apk.invalid': {
+    id: 'api.error.fileApkInvalid',
+    defaultMessage: 'That file is not a valid Android APK.',
+  },
+  'error.file.url.empty': {
+    id: 'api.error.fileUrlEmpty',
+    defaultMessage: 'Enter a valid file URL.',
+  },
+  'error.device.limit.exceeded': {
+    id: 'api.error.deviceLimitExceeded',
+    defaultMessage: 'Device limit reached for this account.',
+  },
+  'error.auth.invalid': {
+    id: 'api.error.authInvalid',
+    defaultMessage: 'Wrong username or password.',
+  },
+  'error.password.reset.unavailable': {
+    id: 'api.error.passwordResetUnavailable',
+    defaultMessage: 'Password recovery is not configured on this server.',
+  },
+  'error.params.invalid': {
+    id: 'api.error.paramsInvalid',
+    defaultMessage: 'The request parameters are not valid.',
+  },
+  'error.user.remove.self': {
+    id: 'api.error.userRemoveSelf',
+    defaultMessage: 'You can’t delete your own account.',
+  },
+  'error.user.not.found': {
+    id: 'api.error.userNotFound',
+    defaultMessage: 'This account no longer exists. Reload the page.',
+  },
   // The client's own reasons (api/client.ts).
   [UNREACHABLE]: { id: 'api.error.unreachable', defaultMessage: 'The server can’t be reached.' },
   [REFUSED]: { id: 'api.error.refused', defaultMessage: 'The server turned the request down.' },

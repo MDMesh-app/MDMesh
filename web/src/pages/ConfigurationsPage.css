@@ -136,6 +136,9 @@
 .v2 .v2-configs-sync__text.is-warn {
   color: var(--warn-ink);
 }
+.v2 .v2-configs-sync__text.is-alert {
+  color: var(--alert-ink);
+}
 .v2 .v2-configs-sync__text.is-idle {
   color: var(--secondary);
 }

@@ -8,11 +8,13 @@ import com.hmdm.notification.AgentWakeHub;
 import com.hmdm.persistence.DeviceDAO;
 import com.hmdm.persistence.DeviceGoneException;
 import com.hmdm.persistence.RolloutDAO;
+import com.hmdm.persistence.ValidationException;
 import com.hmdm.persistence.domain.AgentRollout;
 import com.hmdm.persistence.domain.RolloutDeviceRow;
 import com.hmdm.rest.json.Response;
 import com.hmdm.rest.resource.support.RolloutRequeuer;
 import com.hmdm.security.SecurityContext;
+import com.hmdm.util.InputValidation;
 import com.hmdm.util.RolloutProgress;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
@@ -134,9 +136,23 @@ public class RolloutResource {
         if (!customerId.isPresent()) {
             return Response.PERMISSION_DENIED();
         }
-        if (body == null || isBlank(body.getTargetVersion()) || isBlank(body.getPackageName())
-                || body.getApkVersionCode() == null) {
+        if (body == null) {
             return Response.ERROR("error.rollout.invalid");
+        }
+        final String targetVersion;
+        final String packageName;
+        final int apkVersionCode;
+        try {
+            targetVersion = InputValidation.requireNonBlank(
+                    body.getTargetVersion(), InputValidation.MAX_ROLLOUT_VERSION,
+                    "error.rollout.version.empty", "error.rollout.version.tooLong");
+            packageName = InputValidation.requireAndroidPackage(
+                    body.getPackageName(), InputValidation.MAX_ROLLOUT_PACKAGE, false,
+                    "error.rollout.package.invalid");
+            apkVersionCode = InputValidation.requirePositiveInt(
+                    body.getApkVersionCode(), "error.rollout.versionCode.invalid");
+        } catch (ValidationException e) {
+            return Response.ERROR(e.getErrorKey());
         }
         // Require a full SHA-256 — the device verifies the APK against it; never roll out unverified.
         if (body.getApkSha256() == null || !body.getApkSha256().matches("[0-9a-fA-F]{64}")) {
@@ -152,7 +168,7 @@ public class RolloutResource {
         // Build the APK URL server-side from THIS deployment's base URL — the client never supplies a
         // host, so a rollout cannot be pointed at an attacker-controlled APK (the mirror is at
         // /update/agent.apk, proxied to the supervisor by Caddy).
-        String apkUrl = baseUrl.replaceAll("/+$", "") + "/update/agent.apk?v=" + body.getApkVersionCode();
+        String apkUrl = baseUrl.replaceAll("/+$", "") + "/update/agent.apk?v=" + apkVersionCode;
 
         // The canary set: only device numbers of this customer that the user may access. Nothing is created
         // when none is left.
@@ -169,11 +185,11 @@ public class RolloutResource {
         long now = System.currentTimeMillis();
         AgentRollout r = new AgentRollout();
         r.setCustomerId(cust);
-        r.setTargetVersion(body.getTargetVersion());
-        r.setPackageName(body.getPackageName());
+        r.setTargetVersion(targetVersion);
+        r.setPackageName(packageName);
         r.setApkUrl(apkUrl);
         r.setApkSha256(body.getApkSha256());
-        r.setApkVersionCode(body.getApkVersionCode());
+        r.setApkVersionCode(apkVersionCode);
         r.setStage("canary");
         r.setCreatedAt(now);
         r.setUpdatedAt(now);

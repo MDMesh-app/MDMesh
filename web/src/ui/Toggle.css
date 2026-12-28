@@ -30,9 +30,15 @@
   padding: var(--indicator);
   border-radius: var(--radius-full);
   background: var(--switch-off);
-  transition-property: background-color;
-  transition-duration: var(--dur-micro);
-  transition-timing-function: var(--ease);
+  box-shadow: var(--elev-switch-track);
+  transition-property: background-color, box-shadow;
+  transition-duration: var(--dur-glide);
+  transition-timing-function: var(--ease-spring);
+}
+@media (hover: hover) {
+  .v2 .v2-toggle:hover:not(:disabled, [aria-disabled='true'], .is-on) .v2-toggle__track {
+    background: var(--switch-off-hover);
+  }
 }
 .v2 .v2-toggle__knob {
   width: var(--space-3);
@@ -41,9 +47,15 @@
   background: var(--switch-off-knob);
   box-shadow: var(--elev-1);
   transform: translateX(0);
-  transition-property: transform;
-  transition-duration: var(--dur-micro);
-  transition-timing-function: var(--ease);
+  transition-property: transform, background-color;
+  transition-duration: var(--dur-glide);
+  transition-timing-function: var(--ease-spring);
+}
+.v2 .v2-toggle:active:not(:disabled, [aria-disabled='true']) .v2-toggle__knob {
+  transform: translateX(0) scale(var(--toggle-knob-press));
+}
+.v2 .v2-toggle.is-on:active:not(:disabled, [aria-disabled='true']) .v2-toggle__knob {
+  transform: translateX(var(--space-3)) scale(var(--toggle-knob-press));
 }
 .v2 .v2-toggle.is-on .v2-toggle__track {
   background: var(--switch-on);

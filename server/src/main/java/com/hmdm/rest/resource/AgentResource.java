@@ -28,6 +28,7 @@ import com.hmdm.rest.json.agent.AgentEnrollResponse;
 import com.hmdm.rest.json.agent.AgentProtocol;
 import com.hmdm.rest.json.agent.AgentTelemetryEvent;
 import com.hmdm.util.AgentCapabilityTokens;
+import com.hmdm.util.AgentTelemetrySanitizer;
 import com.hmdm.util.CryptoUtil;
 import com.hmdm.util.WindowLimiter;
 import com.hmdm.util.DesiredConfigBuilder;
@@ -47,6 +48,7 @@ import javax.ws.rs.POST;
 import javax.ws.rs.Path;
 import javax.ws.rs.Produces;
 import javax.ws.rs.core.MediaType;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -97,7 +99,6 @@ public class AgentResource {
     private static final int MAX_ANDROID_RELEASE_CHARS = 32;
     private static final int MAX_AGENT_VERSION_CHARS = 64;
     private static final int MAX_POWER_MODE_CHARS = 16;
-    private static final int MAX_TELEMETRY_CHARS = 256 * 1024;
     /**
      * device_state.reportedImeis: the first 4 identity.imei strings of 1-32 printable ASCII characters (one IMEI per
      * SIM slot). The update that added the column fills it from stored telemetry by the same rules.
@@ -141,8 +142,6 @@ public class AgentResource {
     // batches of 24 (96 px PNG, base64), well under 1 MiB even for incompressible icons. A larger detail is not
     // stored (cut JSON would be useless); the command is marked failed with a short note instead.
     static final int MAX_RESULT_DETAIL_CHARS = 2 * 1024 * 1024;
-    // Location provider names as Android reports them ("gps", "network", "fused", ...). Fits device_location.provider.
-    private static final java.util.regex.Pattern PROVIDER_NAME = java.util.regex.Pattern.compile("[A-Za-z0-9_.-]{1,32}");
 
     private UnsecureDAO unsecureDAO;
     private AgentEnrollmentTokenDAO tokenDAO;
@@ -153,11 +152,13 @@ public class AgentResource {
     private com.hmdm.rest.resource.support.InstallHashes installHashes;
     private com.hmdm.rest.resource.support.KioskLockoutAlert kioskLockoutAlert;
     private AgentEnrollmentDAO enrollments;
+    private final Clock clock;
 
     /**
      * <p>A constructor required by Swagger.</p>
      */
     public AgentResource() {
+        this.clock = Clock.systemUTC();
     }
 
     @Inject
@@ -170,6 +171,20 @@ public class AgentResource {
                          com.hmdm.rest.resource.support.InstallHashes installHashes,
                          com.hmdm.rest.resource.support.KioskLockoutAlert kioskLockoutAlert,
                          AgentEnrollmentDAO enrollments) {
+        this(unsecureDAO, tokenDAO, commandDAO, configReconciler, appReconciler, rolloutRequeuer,
+                installHashes, kioskLockoutAlert, enrollments, Clock.systemUTC());
+    }
+
+    AgentResource(UnsecureDAO unsecureDAO,
+                  AgentEnrollmentTokenDAO tokenDAO,
+                  AgentCommandDAO commandDAO,
+                  com.hmdm.rest.resource.support.ConfigReconciler configReconciler,
+                  com.hmdm.rest.resource.support.AppReconciler appReconciler,
+                  com.hmdm.rest.resource.support.RolloutRequeuer rolloutRequeuer,
+                  com.hmdm.rest.resource.support.InstallHashes installHashes,
+                  com.hmdm.rest.resource.support.KioskLockoutAlert kioskLockoutAlert,
+                  AgentEnrollmentDAO enrollments,
+                  Clock clock) {
         this.unsecureDAO = unsecureDAO;
         this.tokenDAO = tokenDAO;
         this.commandDAO = commandDAO;
@@ -179,6 +194,7 @@ public class AgentResource {
         this.installHashes = installHashes;
         this.kioskLockoutAlert = kioskLockoutAlert;
         this.enrollments = enrollments;
+        this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
     // =================================================================================================================
@@ -384,7 +400,7 @@ public class AgentResource {
 
         // Before any result is recorded: a config.apply delivered before this moment and still open afterwards is
         // one the agent is not running (ConfigReconciler).
-        long receivedAt = System.currentTimeMillis();
+        long receivedAt = clock.millis();
 
         if (device.getWipedAt() != null && receivedAt - device.getWipedAt() > WIPE_GRACE_MS
                 && commandDAO.clearWipedBefore(deviceNumber, receivedAt - WIPE_GRACE_MS)) {
@@ -422,33 +438,39 @@ public class AgentResource {
                     MAX_ANDROID_RELEASE_CHARS);
             DeviceState row = new DeviceState();
             row.setDeviceNumber(deviceNumber);
-            row.setBattery(s.getBattery());
+            row.setBattery(AgentTelemetrySanitizer.sanitizeBattery(s.getBattery()));
             row.setCharging(s.getCharging());
             row.setLocked(s.getLocked());
             row.setKioskActive(s.getKioskActive());
             row.setAndroidRelease(androidRelease);
-            row.setLastBootAt(s.getLastBootAt());
+            row.setLastBootAt(AgentTelemetrySanitizer.sanitizeTimestamp(s.getLastBootAt(), receivedAt, false));
             row.setAgentVersion(agentVersion);
             row.setPowerMode(storable("Device " + deviceNumber, "powerMode", s.getPowerMode(), MAX_POWER_MODE_CHARS));
             row.setAppliedConfigRevision(appliedRevision);
             row.setAppliedConfigAt(null);
+            // Extract IMEIs from the raw telemetry before NUL stripping (an IMEI with NUL is invalid, not repaired).
+            JsonNode rawTel = request.getTelemetry();
+            row.setReportedImeis(reportedImeis(rawTel));
+            // Normalize NUL characters in keys and values BEFORE writing server-owned fields or enforcing Do not track,
+            // so key collisions (e.g. "publicIp\0", "dynamic\0", "location\0") cannot overwrite publicIp or bypass privacy policy.
+            JsonNode tel = AgentTelemetrySanitizer.stripNul(rawTel);
             // The server (not the device) knows the public IP — inject it into the census JSON.
-            JsonNode tel = request.getTelemetry();
             if (tel != null && tel.isObject()) {
-                ((com.fasterxml.jackson.databind.node.ObjectNode) tel).put("publicIp", clientIp(httpRequest));
+                String ip = clientIp(httpRequest);
+                if (ip != null) {
+                    ((com.fasterxml.jackson.databind.node.ObjectNode) tel).put("publicIp", ip);
+                } else {
+                    ((com.fasterxml.jackson.databind.node.ObjectNode) tel).remove("publicIp");
+                }
             }
             dropLocationWhenNotTracked(device, tel);
-            dropUnknownLocationProvider(tel);
-            // An authenticated device can still be hostile/buggy: cap the stored blob so a single
-            // client can't bloat device_state via the 5s foreground poll.
-            String telJson = tel == null ? null : tel.toString();
-            if (telJson != null && telJson.length() > MAX_TELEMETRY_CHARS) {
-                logger.warn("Device {} telemetry oversized ({} chars) — dropped", deviceNumber, telJson.length());
-                telJson = null;
+            AgentTelemetrySanitizer.SanitizedTelemetry sanitized =
+                    AgentTelemetrySanitizer.sanitizeNormalizedTelemetry(tel, receivedAt);
+            if (sanitized.isOversized()) {
+                logger.warn("Device {} telemetry oversized ({} chars) — dropped", deviceNumber, sanitized.getRawLength());
             }
-            row.setTelemetry(telJson);
-            row.setReportedImeis(reportedImeis(tel));
-            row.setUpdatedAt(System.currentTimeMillis());
+            row.setTelemetry(sanitized.getTelemetryJson());
+            row.setUpdatedAt(clock.millis());
             unlessRefused(deviceNumber, "state", () -> commandDAO.upsertState(row));
             // Mirror the Android version into the device row (infojson) so the device LIST — which
             // reads infojson->>'androidVersion', not the state table — shows it.
@@ -456,12 +478,12 @@ public class AgentResource {
                 unlessRefused(deviceNumber, "androidRelease",
                         () -> commandDAO.updateAndroidVersion(deviceNumber, androidRelease));
             }
-            // Append the reported location (dynamic.location) to the device's breadcrumb trail.
-            recordLocation(deviceNumber, tel);
+            // Append the validated location (dynamic.location) to the device's breadcrumb trail.
+            sanitized.getLocation().ifPresent(loc -> recordLocation(deviceNumber, loc));
         }
 
         int eventsAccepted = ingestEvents(device, request.getEvents(),
-                AgentProtocol.atLeast(request.getProtocolVersion(), 1, 12));
+                AgentProtocol.atLeast(request.getProtocolVersion(), 1, 12), receivedAt);
 
         // Ack results from previously-delivered commands.
         int resultsAccepted = 0;
@@ -523,7 +545,8 @@ public class AgentResource {
         // expires held back by the gate says which capability it waited for.
         Set<String> deviceTokens = AgentCapabilityTokens.flatten(
                 capsJson != null ? capsJson : commandDAO.getDeviceCapabilities(deviceNumber));
-        commandDAO.expireStale(deviceNumber, 60L * 60L * 1000L, 6L * 60L * 60L * 1000L, deviceTokens);
+        commandDAO.expireStale(deviceNumber, AgentCommandDAO.DEFAULT_PENDING_TTL_MS,
+                AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS, deviceTokens);
         long now = System.currentTimeMillis();
 
         String configAgentVersion = null;
@@ -650,7 +673,7 @@ public class AgentResource {
      * an enclosing transaction, where the first refused row would fail every later one (SQL state 25P02, read here as a
      * lost database).</p>
      */
-    private int ingestEvents(Device device, List<AgentTelemetryEvent> events, boolean countsAccepted) {
+    private int ingestEvents(Device device, List<AgentTelemetryEvent> events, boolean countsAccepted, long now) {
         if (events == null) {
             return 0;
         }
@@ -675,7 +698,7 @@ public class AgentResource {
                 consumable = i;
                 break;
             }
-            batch.add(eventRow(deviceNumber, e));
+            batch.add(eventRow(deviceNumber, e, now));
             positions.add(i);
         }
         if (invalid > 0) {
@@ -732,8 +755,8 @@ public class AgentResource {
         return consumable;
     }
 
-    /** The row for a validated event: the device's timestamp (now if it sent none), the detail cut and NUL-free. */
-    private static DeviceEvent eventRow(String deviceNumber, AgentTelemetryEvent e) {
+    /** The row for a validated event: the device's timestamp (clamped via sanitizer), the detail cut and NUL-free. */
+    private static DeviceEvent eventRow(String deviceNumber, AgentTelemetryEvent e, long now) {
         String detail = e.getDetail();
         if (detail != null && detail.length() > MAX_EVENT_DETAIL_CHARS) {
             detail = detail.substring(0, MAX_EVENT_DETAIL_CHARS);
@@ -741,7 +764,7 @@ public class AgentResource {
         DeviceEvent row = new DeviceEvent();
         row.setDeviceNumber(deviceNumber);
         row.setType(e.getType());
-        row.setTs(e.getTs() == null ? System.currentTimeMillis() : e.getTs());
+        row.setTs(AgentTelemetrySanitizer.sanitizeTimestamp(e.getTs(), now, true));
         row.setDetail(withoutNul(detail));
         return row;
     }
@@ -883,7 +906,7 @@ public class AgentResource {
         wire.setType(stored.getType());
         wire.setRequiresCapability(stored.getRequiresCapability());
         if (stored.getCreatedAt() != null) {
-            wire.setIssuedAt(String.valueOf(stored.getCreatedAt()));
+            wire.setIssuedAt(java.time.Instant.ofEpochMilli(stored.getCreatedAt()).toString());
         }
         wire.setPayload(parsePayload(stored.getPayload()));
         return wire;
@@ -955,17 +978,6 @@ public class AgentResource {
         }
     }
 
-    /** Keep dynamic.location.provider in the stored telemetry only when it is a plain provider name. */
-    private static void dropUnknownLocationProvider(JsonNode tel) {
-        JsonNode loc = tel == null ? null : tel.path("dynamic").path("location");
-        if (loc == null || !loc.isObject() || !loc.hasNonNull("provider")) {
-            return;
-        }
-        if (!PROVIDER_NAME.matcher(loc.get("provider").asText()).matches()) {
-            ((com.fasterxml.jackson.databind.node.ObjectNode) loc).remove("provider");
-        }
-    }
-
     /**
      * The IMEIs this check-in's telemetry reports, for the device search; null when there are none. Read from the
      * telemetry as sent, so a device whose snapshot is too large to store is still found by its IMEI.
@@ -987,31 +999,21 @@ public class AgentResource {
         return found.isEmpty() ? null : found.toArray(new String[0]);
     }
 
-    /** Pull dynamic.location out of the telemetry JSON and append it to the device's trail. */
-    private void recordLocation(String deviceNumber, JsonNode tel) {
-        if (tel == null) {
-            return;
-        }
-        JsonNode loc = tel.path("dynamic").path("location");
-        if (loc.isMissingNode() || loc.isNull() || !loc.hasNonNull("lat") || !loc.hasNonNull("lon")) {
-            return;
-        }
+    /** Append a sanitized location fix to the device's breadcrumb trail. */
+    private void recordLocation(String deviceNumber, AgentTelemetrySanitizer.SanitizedLocation loc) {
         try {
             com.hmdm.persistence.domain.DeviceLocation row = new com.hmdm.persistence.domain.DeviceLocation();
             row.setDeviceNumber(deviceNumber);
-            row.setLat(loc.get("lat").asDouble());
-            row.setLon(loc.get("lon").asDouble());
-            if (loc.hasNonNull("accuracyM")) {
-                row.setAccuracy((float) loc.get("accuracyM").asDouble());
+            row.setLat(loc.getLat());
+            row.setLon(loc.getLon());
+            if (loc.getAccuracyM() != null) {
+                row.setAccuracy(loc.getAccuracyM());
             }
-            if (loc.hasNonNull("provider")) {
-                // Android provider names ("gps", "network", "fused", ...); anything else is dropped, never stored.
-                String provider = loc.get("provider").asText();
-                if (PROVIDER_NAME.matcher(provider).matches()) {
-                    row.setProvider(provider);
-                }
+            if (loc.getProvider() != null) {
+                row.setProvider(loc.getProvider());
             }
-            row.setCapturedAt(loc.hasNonNull("capturedAt") ? loc.get("capturedAt").asLong() : System.currentTimeMillis());
+            row.setCapturedAt(loc.getCapturedAt());
+            row.setCapturedAtClamped(loc.isCapturedAtClamped());
             commandDAO.recordLocation(row);
         } catch (DeviceGoneException e) {
             throw e;

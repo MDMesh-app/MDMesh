@@ -212,8 +212,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, [timedIds, expire]);
   const more = toasts.length - shown.length;
 
-  // Toasts that just left the view play their exit (fade and drop) where they were, then go. They are hidden from
-  // assistive tech and take no input meanwhile; the list, its focus handling and the live regions never see them.
+  // Toasts that just left the view play their exit (fade, glide, and slot collapse) where they were, then go. They
+  // are hidden from assistive tech and take no input meanwhile; the list, its focus handling and the live regions
+  // never see them. A toast replaced in place by a repeat (count incremented) is not leaving — no ghost duplicate.
   // Only where motion is welcome: with reduced motion (or no motion at all) a toast goes at once.
   const motion = useMediaQuery(MOTION_QUERY);
   const [leaving, setLeaving] = useState<Array<{ toast: Toast; at: number }>>([]);
@@ -225,7 +226,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     if (!motion) return;
     const gone = before
       .map((toast, at) => ({ toast, at }))
-      .filter(({ toast }) => !toasts.some((t) => t.id === toast.id));
+      .filter(
+        ({ toast }) =>
+          !toasts.some((t) => t.id === toast.id) &&
+          !shown.some((t) => t.kind === toast.kind && t.title === toast.title && t.body === toast.body),
+      );
     if (gone.length === 0) return;
     setLeaving((l) => [...l, ...gone]);
     const ids = gone.map((g) => g.toast.id);
@@ -239,20 +244,33 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const renderLeaving = (t: Toast) => (
     <div
       key={`leaving-${t.id}`}
-      className={`toast ${t.kind}`}
+      className="toast-slot"
       data-state="closed"
       aria-hidden="true"
       inert
-      onAnimationEnd={() => dropLeaving(t.id)}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget) dropLeaving(t.id);
+      }}
     >
-      <span className="t-ic">{t.kind === 'ok' ? <CheckMark /> : t.kind === 'warn' ? <BangMark /> : <CrossMark />}</span>
-      <div className="t-main">
-        <div className="t-title">{t.title}</div>
-        {t.body && <div className="t-body">{t.body}</div>}
+      <div className="toast-slot__inner">
+        <div className={`toast ${t.kind}`} data-state="closed">
+          <span className="t-ic">{t.kind === 'ok' ? <CheckMark /> : t.kind === 'warn' ? <BangMark /> : <CrossMark />}</span>
+          <div className="t-main">
+            <div className="t-title">
+              {t.title}
+              {t.count > 1 ? (
+                <span className="t-count">
+                  <span aria-hidden="true">×{t.count}</span>
+                </span>
+              ) : null}
+            </div>
+            {t.body && <div className="t-body">{t.body}</div>}
+          </div>
+          <span className="t-close">
+            <CrossMark />
+          </span>
+        </div>
       </div>
-      <span className="t-close">
-        <CrossMark />
-      </span>
     </div>
   );
   // Shown toasts, with any leaving ones back at the place they left.
@@ -260,33 +278,35 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   for (const { toast, at } of leaving) stack.splice(Math.min(at, stack.length), 0, { toast, gone: true });
 
   const render = (t: Toast) => (
-    <div key={t.id} data-toast={t.id} className={`toast ${t.kind}`}>
-      <span className="t-ic" aria-hidden="true">
-        {t.kind === 'ok' ? <CheckMark /> : t.kind === 'warn' ? <BangMark /> : <CrossMark />}
-      </span>
-      <div className="t-main">
-        <div className="t-title" id={`toast-${t.id}`}>
-          {t.title}
-          {t.count > 1 ? (
-            <span className="t-count">
-              <span aria-hidden="true"> ×{t.count}</span>
-              <span className="v2-visually-hidden"> ({t.count} times)</span>
-            </span>
-          ) : null}
+    <ToastSlot key={t.id} motion={motion} repeat={t.count > 1}>
+      <div data-toast={t.id} data-repeat={t.count > 1 ? 'true' : undefined} className={`toast ${t.kind}`}>
+        <span className="t-ic" aria-hidden="true">
+          {t.kind === 'ok' ? <CheckMark /> : t.kind === 'warn' ? <BangMark /> : <CrossMark />}
+        </span>
+        <div className="t-main">
+          <div className="t-title" id={`toast-${t.id}`}>
+            {t.title}
+            {t.count > 1 ? (
+              <span className="t-count">
+                <span aria-hidden="true">×{t.count}</span>
+                <span className="v2-visually-hidden"> ({t.count} times)</span>
+              </span>
+            ) : null}
+          </div>
+          {t.body && <div className="t-body">{t.body}</div>}
         </div>
-        {t.body && <div className="t-body">{t.body}</div>}
+        {/* detail 0: a click from the keyboard (Enter, Space), not a pointer. */}
+        <button
+          type="button"
+          className="t-close"
+          aria-label="Dismiss"
+          aria-describedby={`toast-${t.id}`}
+          onClick={(e) => dismiss([t.id], e.detail === 0)}
+        >
+          <CrossMark />
+        </button>
       </div>
-      {/* detail 0: a click from the keyboard (Enter, Space), not a pointer. */}
-      <button
-        type="button"
-        className="t-close"
-        aria-label="Dismiss"
-        aria-describedby={`toast-${t.id}`}
-        onClick={(e) => dismiss([t.id], e.detail === 0)}
-      >
-        <CrossMark />
-      </button>
-    </div>
+    </ToastSlot>
   );
 
   return (
@@ -334,6 +354,27 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         </div>
       </section>
     </Ctx.Provider>
+  );
+}
+
+/** Smoothly expands a newly arriving toast's row so existing toasts glide up rather than snap, then unclips shadows. */
+function ToastSlot({ motion, repeat, children }: { motion: boolean; repeat: boolean; children: ReactNode }) {
+  const [entering, setEntering] = useState(() => motion && !repeat);
+  useEffect(() => {
+    if (!entering) return;
+    const t = window.setTimeout(() => setEntering(false), LEAVE_MS);
+    return () => window.clearTimeout(t);
+  }, [entering]);
+  return (
+    <div
+      className={entering ? 'toast-slot is-entering' : 'toast-slot'}
+      data-repeat={repeat ? 'true' : undefined}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget) setEntering(false);
+      }}
+    >
+      <div className="toast-slot__inner">{children}</div>
+    </div>
   );
 }
 

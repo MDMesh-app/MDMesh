@@ -83,10 +83,21 @@ class CommandDispatcher(
     private fun isExpired(command: CommandEnvelope): Boolean {
         val ttl = command.ttlSeconds ?: return false
         if (ttl <= 0) return false
-        val issuedAtEpoch = runCatching {
-            java.time.Instant.parse(command.issuedAt).epochSecond
-        }.getOrNull() ?: return false
+        val issuedAtEpoch = parseIssuedAtEpochSeconds(command.issuedAt) ?: return false
         return nowEpochSeconds() - issuedAtEpoch > ttl
+    }
+
+    /**
+     * Parses `issuedAt` as ISO-8601 (`Instant.parse`, protocol contract since 0.7.0) and falls back
+     * to legacy numeric epoch-millis strings sent by older servers.
+     */
+    private fun parseIssuedAtEpochSeconds(issuedAt: String): Long? {
+        val raw = issuedAt.trim()
+        if (raw.isEmpty()) return null
+        return runCatching { java.time.Instant.parse(raw).epochSecond }.getOrNull()
+            ?: raw.toLongOrNull()?.let { millis ->
+                runCatching { java.time.Instant.ofEpochMilli(millis).epochSecond }.getOrNull()
+            }
     }
 
     companion object {

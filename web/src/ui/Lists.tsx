@@ -1,8 +1,8 @@
-import { useRef, type Key, type ReactNode } from 'react';
+import { useRef, type Key, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { StatusPill, StatusText, type StatusKind, type StatusShape, type StatusTone } from './Status';
 import { cx } from './cx';
-import { scrollStopProps, useScrollStop } from './Table';
+import { isRowClick, scrollStopProps, useScrollStop } from './Table';
 import './Table.css';
 import './Lists.css';
 
@@ -25,23 +25,48 @@ export interface AttentionItem {
 }
 
 /** Rows: 12px vertical padding, 24px outer edges, #EEF0F3 rules; scrolls sideways under 600px. */
-export function AttentionList({ items, 'aria-label': ariaLabel }: { items: ReadonlyArray<AttentionItem>; 'aria-label'?: string }) {
+export function AttentionList({
+  items,
+  'aria-label': ariaLabel,
+  activeKey,
+  onRowClick,
+}: {
+  items: ReadonlyArray<AttentionItem>;
+  'aria-label'?: string;
+  activeKey?: Key | null;
+  onRowClick?: (item: AttentionItem, event: MouseEvent<HTMLTableRowElement>) => void;
+}) {
+  const hasActions = items.some((it) => it.action != null);
   return (
     <div className="v2-tablewrap">
-      <table className="v2-attn" aria-label={ariaLabel}>
+      <table className={cx('v2-attn', onRowClick && 'v2-attn--rowclick')} aria-label={ariaLabel}>
         <tbody>
-          {items.map((it) => (
-            <tr key={it.key}>
-              <td className="v2-attn__device">{it.device}</td>
-              <td className="v2-attn__reason">
-                <StatusText variant="reason" tone={it.tone} shape={it.shape}>
-                  {it.reason}
-                </StatusText>
-              </td>
-              <td className="v2-attn__when">{it.when}</td>
-              <td className="v2-attn__action">{it.action}</td>
-            </tr>
-          ))}
+          {items.map((it) => {
+            const active = activeKey != null && activeKey === it.key;
+            return (
+              <tr
+                key={it.key}
+                data-active-row={active ? 'true' : undefined}
+                className={cx(active && 'is-active')}
+                onClick={
+                  onRowClick
+                    ? (e) => {
+                        if (isRowClick(e)) onRowClick(it, e);
+                      }
+                    : undefined
+                }
+              >
+                <td className="v2-attn__device">{it.device}</td>
+                <td className="v2-attn__reason">
+                  <StatusText variant="reason" tone={it.tone} shape={it.shape}>
+                    {it.reason}
+                  </StatusText>
+                </td>
+                <td className="v2-attn__when">{it.when}</td>
+                {hasActions ? <td className="v2-attn__action">{it.action}</td> : null}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

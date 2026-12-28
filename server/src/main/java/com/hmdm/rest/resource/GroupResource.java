@@ -28,8 +28,11 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.MediaType;
 
 import com.hmdm.persistence.UserDAO;
+import com.hmdm.persistence.ValidationException;
 import com.hmdm.rest.json.LookupItem;
 import com.hmdm.security.SecurityContext;
+import com.hmdm.security.SecurityException;
+import com.hmdm.util.InputValidation;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import io.swagger.annotations.ApiParam;
@@ -135,21 +138,37 @@ public class GroupResource {
                     SecurityContext.get().getCurrentUserName());
             return Response.PERMISSION_DENIED();
         }
-        Group dbGroup = this.groupDAO.getGroupByName(group.getName());
-        if (dbGroup != null && !dbGroup.getId().equals(group.getId())) {
-            return Response.DUPLICATE_ENTITY("error.duplicate.group");
-        } else {
-            if (group.getId() == null) {
-                this.groupDAO.insertGroup(group);
-                if (!SecurityContext.get().getCurrentUser().get().isAllDevicesAvailable()) {
-                    // User should get permissions to view and edit a group he created
-                    userDAO.grantOwnAccessToNewGroup(group.getId());
-                }
+        if (group == null) {
+            return Response.ERROR("error.group.name.empty");
+        }
+        try {
+            group.setName(InputValidation.requireNonBlank(
+                    group.getName(), InputValidation.MAX_GROUP_NAME,
+                    "error.group.name.empty", "error.group.name.tooLong"));
+            Group dbGroup = this.groupDAO.getGroupByName(group.getName());
+            if (dbGroup != null && !dbGroup.getId().equals(group.getId())) {
+                return Response.DUPLICATE_ENTITY("error.duplicate.group");
             } else {
-                this.groupDAO.updateGroup(group);
-            }
+                if (group.getId() == null) {
+                    this.groupDAO.insertGroup(group);
+                    if (!SecurityContext.get().getCurrentUser().get().isAllDevicesAvailable()) {
+                        // User should get permissions to view and edit a group he created
+                        userDAO.grantOwnAccessToNewGroup(group.getId());
+                    }
+                } else {
+                    this.groupDAO.updateGroup(group);
+                }
 
-            return Response.OK();
+                return Response.OK();
+            }
+        } catch (ValidationException e) {
+            return Response.ERROR(e.getErrorKey());
+        } catch (SecurityException e) {
+            log.error("Prohibited to update group #{} by current user", group.getId(), e);
+            return Response.PERMISSION_DENIED();
+        } catch (Exception e) {
+            log.error("Failed to save device group", e);
+            return Response.INTERNAL_ERROR();
         }
     }
 

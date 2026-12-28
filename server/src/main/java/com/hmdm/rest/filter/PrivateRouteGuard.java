@@ -11,6 +11,7 @@
 package com.hmdm.rest.filter;
 
 import com.hmdm.security.SecurityContext;
+import io.swagger.jaxrs.listing.ApiListingResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,6 +19,8 @@ import javax.annotation.Priority;
 import javax.ws.rs.Priorities;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
+import javax.ws.rs.container.ResourceInfo;
+import javax.ws.rs.core.Context;
 import javax.ws.rs.core.PathSegment;
 import javax.ws.rs.core.Response;
 import javax.ws.rs.ext.Provider;
@@ -40,13 +43,21 @@ public class PrivateRouteGuard implements ContainerRequestFilter {
 
     private static final Logger logger = LoggerFactory.getLogger(PrivateRouteGuard.class);
 
+    @Context
+    private ResourceInfo resourceInfo;
+
     @Override
     public void filter(ContainerRequestContext request) {
-        if (isPrivate(request) && !signedIn()) {
-            logger.debug("Refused {} {}: a private route with no signed-in user", request.getMethod(),
+        if ((isPrivate(request) || isSwagger(resourceInfo)) && !signedIn()) {
+            logger.debug("Refused {} {}: a protected route with no signed-in user", request.getMethod(),
                     request.getUriInfo().getPath(false));
             request.abortWith(Response.status(Response.Status.FORBIDDEN).build());
         }
+    }
+
+    /** True when Jersey matched Swagger's listing resource (registered only when {@code swagger.enabled=1}). */
+    static boolean isSwagger(ResourceInfo info) {
+        return info != null && ApiListingResource.class.equals(info.getResourceClass());
     }
 
     /** True when any segment of the routed path (decoded, without its path parameters) is {@code private}. */

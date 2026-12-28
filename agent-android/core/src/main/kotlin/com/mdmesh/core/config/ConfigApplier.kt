@@ -326,7 +326,10 @@ class ConfigApplier(
         val r = when {
             desiredKiosk != null -> kiosk.enter(desiredKiosk)
             previousConfigHadKiosk && kiosk.isPersisted() -> kiosk.exit()
-            else -> return null
+            else -> {
+                if (!kiosk.isPersisted()) kiosk.releaseStaleStatusBar()
+                return null
+            }
         }
         return when (r) {
             KioskResult.Ok -> ConfigOutcome.APPLIED

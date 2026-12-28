@@ -76,6 +76,13 @@ class LockTaskKioskController(private val writes: DpmWrites) : KioskController {
         }
     }
 
+    override fun setStatusBarDisabled(disabled: Boolean): KioskResult {
+        if (!dpm.isDeviceOwnerApp(admin.packageName)) return KioskResult.Unsupported
+        return runGuarded {
+            check(writes.statusBarDisabled(disabled)) { "setStatusBarDisabled($disabled) refused" }
+        }
+    }
+
     override fun isLocked(context: Context): Boolean = LockTask.locked(context)
 
     // Any failure, the Device Owner check's included, is unknown (null), never "nothing allowed".

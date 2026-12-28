@@ -45,6 +45,17 @@ export interface ApplicationVersion {
   parts?: string;
 }
 
+export interface SaveApplicationVersionRequest {
+  id?: number;
+  applicationId: number;
+  version: string;
+  versionCode?: number;
+  url?: string;
+  /** Split-bundle parts JSON string, or explicit `null` to clear prior split parts when replacing with a single APK. */
+  parts?: string | null;
+  sha256?: string;
+}
+
 // ApplicationConfigurationLink — the app↔configuration matrix.
 // action: 0 = hide, 1 = install, 2 = remove.
 export interface AppConfigLink {
@@ -79,12 +90,34 @@ export async function saveAndroidApplication(app: Partial<Application>): Promise
   return apiClient.put<Application>('/private/applications/android', app);
 }
 
+/** Add a new version (id absent) or update an existing version of a Library application. */
+export async function saveApplicationVersion(v: SaveApplicationVersionRequest): Promise<ApplicationVersion | null> {
+  return apiClient.put<ApplicationVersion | null>('/private/applications/versions', v);
+}
+
 export async function listApplications(value?: string): Promise<Application[]> {
   const v = value?.trim();
   const path = v
     ? `/private/applications/search/${encodeURIComponent(v)}`
     : '/private/applications/search';
   return apiClient.get<Application[]>(path);
+}
+
+/**
+ * Find the current tenant's own Android app in the Library by exact package name.
+ * Excludes master `commonApplication` entries (so non-master tenants can override them),
+ * system apps, and web-app shortcuts.
+ */
+export async function findCustomerAppByPkg(pkg: string): Promise<Application | undefined> {
+  const target = pkg.trim();
+  if (!target) return undefined;
+  const apps = await listApplications(target);
+  if (!Array.isArray(apps)) return undefined;
+  return apps.find((a) => a.pkg === target && !a.commonApplication && !a.system && (a.type ?? 'app') === 'app');
+}
+
+export async function getApplication(appId: number): Promise<Application> {
+  return apiClient.get<Application>(`/private/applications/${appId}`);
 }
 
 export async function getVersions(appId: number): Promise<ApplicationVersion[]> {

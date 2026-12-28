@@ -30,8 +30,10 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -140,6 +142,13 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
             application.setVersion(String.valueOf(application.getVersionCode()));
         }
 
+        // Validate fields independent of APK analysis before moving/deleting any file in served storage.
+        application.setSha256(InputValidation.optionalSha256(
+                application.getSha256(), "error.application.sha256.invalid"));
+        application.setParts(InputValidation.optionalParts(
+                application.getParts(), "error.params.invalid",
+                "error.application.url.invalid", "error.application.sha256.invalid"));
+
         // If an APK-file was set for new app then make the file available in Files area and parse the app parameters
         // from it (package ID, version)
         final String filePath = application.getFilePath();
@@ -166,6 +175,9 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
 
                 application.setPkg(apkFileDetails.getPkg());
                 application.setVersion(apkFileDetails.getVersion());
+                if (application.getVersion() == null || application.getVersion().trim().isEmpty()) {
+                    application.setVersion(String.valueOf(application.getVersionCode()));
+                }
                 application.setRequestedPermissions(encodeRequestedPermissions(apkFileDetails.getRequestedPermissions()));
                 // APK architecture is determined on a previous step, and can be overridden by user's request
                 //application.setArch(apkFileDetails.getArch());
@@ -174,6 +186,25 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
                 throw new DAOException("Could not move the uploaded .apk-file");
             }
         }
+
+        application.setName(InputValidation.requireNonBlank(
+                application.getName(), InputValidation.MAX_APP_NAME,
+                "error.application.name.empty", "error.application.name.tooLong"));
+        application.setPkg(InputValidation.requireAndroidPackage(
+                application.getPkg(), InputValidation.MAX_APP_PKG,
+                application.isSystem(), "error.application.pkg.invalid"));
+        application.setVersion(InputValidation.requireNoControlChars(
+                application.getVersion(), InputValidation.MAX_APP_VERSION,
+                "error.application.version.empty", "error.application.version.tooLong",
+                "error.application.version.invalid"));
+        application.setUrl(InputValidation.optionalHttpUrl(
+                application.getUrl(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+        application.setUrlArmeabi(InputValidation.optionalHttpUrl(
+                application.getUrlArmeabi(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+        application.setUrlArm64(InputValidation.optionalHttpUrl(
+                application.getUrlArm64(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+
+        guardDuplicateApp(application);
 
         insertRecord(application, this.mapper::insertApplication);
         final ApplicationVersion applicationVersion = new ApplicationVersion(application);
@@ -195,6 +226,13 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
 
         final Optional<Integer> currentCustomerId = SecurityContext.get().getCurrentCustomerId();
         if (currentCustomerId.isPresent()) {
+            application.setName(InputValidation.requireNonBlank(
+                    application.getName(), InputValidation.MAX_APP_NAME,
+                    "error.application.name.empty", "error.application.name.tooLong"));
+            application.setUrl(InputValidation.requireHttpUrl(
+                    application.getUrl(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+            application.setType(ApplicationType.web);
+
             String pkg;
             Long count;
             do {
@@ -219,18 +257,28 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
     }
 
     /**
-     * <p>Checks if another application with same package ID and version already exists or not.</p>
+     * <p>Checks if another application with the same package ID already exists for the current customer.
+     * Scoped strictly to the current tenant so non-master tenants can still override master common apps,
+     * and skipped for web applications.</p>
      *
      * @param application an application to check against duplicates.
-     * @throws DuplicateApplicationException if a duplicated application is found.
+     * @throws DuplicateApplicationException if a duplicated application is found for the same customer.
      */
     private void guardDuplicateApp(Application application) {
-        if (application.getPkg() != null && application.getVersion() != null) {
-            final List<Application> dbApps = findByPackageIdAndVersion(application.getPkg(), application.getVersion());
-            if (!dbApps.isEmpty()) {
-                throw new DuplicateApplicationException(application.getPkg(), application.getVersion(), dbApps.get(0).getCustomerId());
-            }
+        if (application.getType() == ApplicationType.web || application.getPkg() == null) {
+            return;
         }
+        SecurityContext.get().getCurrentCustomerId().ifPresent(customerId -> {
+            final List<Application> dbApps = this.mapper.findByPackageId(customerId, application.getPkg());
+            if (dbApps != null) {
+                for (Application dbApp : dbApps) {
+                    if (dbApp.getCustomerId() == customerId) {
+                        throw new DuplicateApplicationException(
+                                application.getPkg(), application.getVersion(), dbApp.getCustomerId());
+                    }
+                }
+            }
+        });
     }
 
     /**
@@ -300,8 +348,35 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
      */
     @Transactional
     public void updateApplication(Application application) {
-        updateRecord(application, this.mapper::findById, this.mapper::updateApplication,
-                SecurityException::onApplicationAccessViolation);
+        updateRecord(application, this.mapper::findById, record -> {
+            Application existing = this.mapper.findById(record.getId());
+            record.setName(InputValidation.requireNonBlank(
+                    record.getName(), InputValidation.MAX_APP_NAME,
+                    "error.application.name.empty", "error.application.name.tooLong"));
+            if (!Objects.equals(existing == null ? null : existing.getPkg(), record.getPkg())) {
+                record.setPkg(InputValidation.requireAndroidPackage(
+                        record.getPkg(), InputValidation.MAX_APP_PKG,
+                        record.isSystem(), "error.application.pkg.invalid"));
+            }
+            if (record.getType() == null) {
+                record.setType(existing != null && existing.getType() != null ? existing.getType() : ApplicationType.app);
+            }
+            if (record.getVersion() != null && !record.getVersion().trim().isEmpty()) {
+                record.setVersion(InputValidation.requireNoControlChars(
+                        record.getVersion(), InputValidation.MAX_APP_VERSION,
+                        "error.application.version.empty", "error.application.version.tooLong",
+                        "error.application.version.invalid"));
+            }
+            record.setUrl(InputValidation.optionalHttpUrl(
+                    record.getUrl(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+            record.setUrlArmeabi(InputValidation.optionalHttpUrl(
+                    record.getUrlArmeabi(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+            record.setUrlArm64(InputValidation.optionalHttpUrl(
+                    record.getUrlArm64(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+            record.setSha256(InputValidation.optionalSha256(
+                    record.getSha256(), "error.application.sha256.invalid"));
+            this.mapper.updateApplication(record);
+        }, SecurityException::onApplicationAccessViolation);
     }
 
     /**
@@ -316,12 +391,41 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         final Optional<Integer> currentCustomerId = SecurityContext.get().getCurrentCustomerId();
         if (currentCustomerId.isPresent()) {
             updateRecord(application, this.mapper::findById, record -> {
+                record.setName(InputValidation.requireNonBlank(
+                        record.getName(), InputValidation.MAX_APP_NAME,
+                        "error.application.name.empty", "error.application.name.tooLong"));
+                record.setUrl(InputValidation.requireHttpUrl(
+                        record.getUrl(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+                record.setType(ApplicationType.web);
                 record.setPkg(this.mapper.findById(record.getId()).getPkg());
                 record.setVersion("0");
                 this.mapper.updateApplication(record);
             }, SecurityException::onApplicationAccessViolation);
         } else {
             throw SecurityException.onAnonymousAccess();
+        }
+    }
+
+    private static void validateApplicationVersion(ApplicationVersion version) {
+        if (version == null) {
+            throw new ValidationException("error.params.invalid");
+        }
+        version.setVersion(InputValidation.requireNoControlChars(
+                version.getVersion(), InputValidation.MAX_APP_VERSION,
+                "error.application.version.empty", "error.application.version.tooLong",
+                "error.application.version.invalid"));
+        version.setUrl(InputValidation.optionalHttpUrl(
+                version.getUrl(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+        version.setUrlArmeabi(InputValidation.optionalHttpUrl(
+                version.getUrlArmeabi(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+        version.setUrlArm64(InputValidation.optionalHttpUrl(
+                version.getUrlArm64(), InputValidation.MAX_APP_URL, "error.application.url.invalid"));
+        version.setSha256(InputValidation.optionalSha256(
+                version.getSha256(), "error.application.sha256.invalid"));
+        if (version.isPartsSet() || version.getParts() != null) {
+            version.setParts(InputValidation.optionalParts(
+                    version.getParts(), "error.params.invalid",
+                    "error.application.url.invalid", "error.application.sha256.invalid"));
         }
     }
 
@@ -350,7 +454,10 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
      *         exists either for current or master customer account.
      */
     @Transactional
-    public void updateApplicationVersion(ApplicationVersion applicationVersion) {
+    public Set<Integer> updateApplicationVersion(ApplicationVersion applicationVersion) {
+        if (applicationVersion == null) {
+            throw new ValidationException("error.params.invalid");
+        }
         // The version decides which application is affected, not the applicationId sent with it
         final ApplicationVersion dbApplicationVersion = applicationVersion.getId() == null ? null
                 : this.mapper.findVersionById(applicationVersion.getId());
@@ -360,6 +467,10 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         applicationVersion.setApplicationId(dbApplicationVersion.getApplicationId());
         final Application application = getEditableApplication(dbApplicationVersion.getApplicationId());
 
+        validateApplicationVersion(applicationVersion);
+        if (!applicationVersion.isPartsSet()) {
+            applicationVersion.setParts(dbApplicationVersion.getParts());
+        }
         guardDuplicateAppVersion(application, applicationVersion);
 
         String existingUrl = dbApplicationVersion.getUrl();
@@ -377,7 +488,9 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
                 newUrl != null && !newUrl.equals(existingUrl);
         boolean isTrustedUrl = newUrl != null && !apkTrustedUrl.equals("") &&
                 newUrl.startsWith(apkTrustedUrl);
-        if (urlChanged && !isTrustedUrl) {
+        if (applicationVersion.getSha256() != null) {
+            applicationVersion.setApkHash(InstallIntegrity.toApkHash(applicationVersion.getSha256()));
+        } else if (urlChanged && !isTrustedUrl) {
             applicationVersion.setApkHash(null);
         } else {
             applicationVersion.setApkHash(dbApplicationVersion.getApkHash());
@@ -389,10 +502,13 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         this.mapper.recalculateLatestVersion(application.getId());
 
         final Integer newLatestVersionId = this.mapper.findById(applicationVersion.getApplicationId()).getLatestVersion();
-        if (!currentLatestVersionId.equals(newLatestVersionId)) {
+        if (newLatestVersionId != null && !newLatestVersionId.equals(currentLatestVersionId)) {
             final ApplicationVersion newLatestVersion = this.mapper.findVersionById(newLatestVersionId);
-            doAutoUpdateToApplicationVersion(newLatestVersion);
+            if (newLatestVersion != null) {
+                return doAutoUpdateToApplicationVersion(newLatestVersion);
+            }
         }
+        return Collections.emptySet();
     }
 
     /**
@@ -931,6 +1047,17 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
     }
 
     /**
+     * <p>Thrown when an attempt is made to delete the sole remaining version of an application.</p>
+     */
+    public static class LastApplicationVersionException extends IllegalArgumentException {
+        public static final String ERROR_KEY = "error.application.version.last";
+
+        public LastApplicationVersionException(Integer versionId) {
+            super(ERROR_KEY);
+        }
+    }
+
+    /**
      * <p>Removes the application version referenced by the specified ID.</p>
      *
      * @param id an ID of an application to delete.
@@ -939,12 +1066,26 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
      */
     @Transactional
     public String removeApplicationVersionById(@NotNull Integer id) {
+        return removeApplicationVersionByIdInternal(id, null);
+    }
+
+    /**
+     * <p>Removes the application version referenced by the specified ID and records any following configurations moved
+     * to the new latest version.</p>
+     *
+     * @param id an ID of an application version to delete.
+     * @param autoUpdatedConfigurations receives the ids of any following configurations moved to the new latest version.
+     * @return an URL for the deleted application version.
+     * @throws SecurityException if current user is not granted a permission to delete the specified application.
+     */
+    @Transactional
+    public String removeApplicationVersionById(@NotNull Integer id, Set<Integer> autoUpdatedConfigurations) {
+        return removeApplicationVersionByIdInternal(id, autoUpdatedConfigurations);
+    }
+
+    private String removeApplicationVersionByIdInternal(@NotNull Integer id, Set<Integer> autoUpdatedConfigurations) {
         ApplicationVersion dbApplicationVersion = this.mapper.findVersionById(id);
         if (dbApplicationVersion != null) {
-            if (dbApplicationVersion.isDeletionProhibited()) {
-                throw SecurityException.onApplicationVersionAccessViolation(id);
-            }
-
             if (dbApplicationVersion.isCommonApplication()) {
                 if (!SecurityContext.get().isSuperAdmin()) {
                     throw SecurityException.onAdminDataAccessViolation("delete common application version");
@@ -957,6 +1098,11 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
                 throw new ApplicationReferenceExistsException(id, "configurations");
             }
 
+            List<ApplicationVersion> versions = this.mapper.getApplicationVersions(dbApplication.getId());
+            if (versions == null || versions.size() <= 1) {
+                throw new LastApplicationVersionException(id);
+            }
+
             this.mapper.removeApplicationVersionById(id, dbApplication.getId());
 
             // Recalculate latest version for application if necessary
@@ -965,7 +1111,12 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
                 final Application application = this.mapper.findById(dbApplication.getId());
                 if (application.getLatestVersion() != null) {
                     final ApplicationVersion latestVersion = this.mapper.findVersionById(application.getLatestVersion());
-                    doAutoUpdateToApplicationVersion(latestVersion);
+                    if (latestVersion != null) {
+                        Set<Integer> moved = doAutoUpdateToApplicationVersion(latestVersion);
+                        if (autoUpdatedConfigurations != null) {
+                            autoUpdatedConfigurations.addAll(moved);
+                        }
+                    }
                 }
             }
 
@@ -981,26 +1132,29 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
      * file system.</p>
      *
      * @param id an ID of an application to delete.
+     * @return the ids of any following configurations moved to the new latest version.
      * @throws SecurityException if current user is not granted a permission to delete the specified application.
      */
-    public void removeApplicationVersionByIdWithAPKFile(@NotNull Integer id) {
+    public Set<Integer> removeApplicationVersionByIdWithAPKFile(@NotNull Integer id) {
         final int customerId = SecurityContext.get().getCurrentUser().get().getCustomerId();
         final Customer customer = customerDAO.findById(customerId);
         final ApplicationVersion version = findApplicationVersionById(id);
         if (version == null) {
             log.warn("Failed to remove version id " + id + ": not found");
-            return;
+            return Collections.emptySet();
         }
 
         final String url = version.getUrl();
         final String urlArmeabi = version.getUrlArmeabi();
         final String urlArm64 = version.getUrlArm64();
 
-        this.removeApplicationVersionById(id);
+        final Set<Integer> moved = new LinkedHashSet<>();
+        this.removeApplicationVersionById(id, moved);
 
         removeVersionApk(customer, id, url);
         removeVersionApk(customer, id, urlArmeabi);
         removeVersionApk(customer, id, urlArm64);
+        return moved;
     }
 
     /**
@@ -1013,52 +1167,25 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
      */
     @Transactional
     public int insertApplicationVersion(ApplicationVersion applicationVersion) {
+        return insertApplicationVersionInternal(applicationVersion, null);
+    }
+
+    /**
+     * <p>Creates new application version record in DB and records any following configurations moved to it.</p>
+     *
+     * @param applicationVersion an application version record to be created.
+     * @param autoUpdatedConfigurations receives the ids of any following configurations moved to the new version.
+     * @return the created (or updated duplicate) version id.
+     */
+    @Transactional
+    public int insertApplicationVersion(ApplicationVersion applicationVersion, Set<Integer> autoUpdatedConfigurations) {
+        return insertApplicationVersionInternal(applicationVersion, autoUpdatedConfigurations);
+    }
+
+    private int insertApplicationVersionInternal(ApplicationVersion applicationVersion, Set<Integer> autoUpdatedConfigurations) {
         log.debug("Entering #insertApplicationVersion: application = {}", applicationVersion);
-
-        // If an APK-file was set for new app then make the file available in Files area and parse the app parameters
-        // from it (package ID, version)
-        final AtomicReference<String> appPkg = new AtomicReference<>();
-
-        final String filePath = applicationVersion.getFilePath();
-        if (filePath != null && !filePath.trim().isEmpty()) {
-            final int customerId = SecurityContext.get().getCurrentUser().get().getCustomerId();
-            Customer customer = customerDAO.findById(customerId);
-
-            File movedFile = null;
-            try {
-                movedFile = FileUtil.moveFile(customer, filesDirectory, null, filePath);
-            } catch (FileExistsException e) {
-                FileUtil.deleteFile(customer, filesDirectory, FileUtil.getNameFromTmpPath(filePath));
-                movedFile = FileUtil.moveFile(customer, filesDirectory, null, filePath);
-            }
-            if (movedFile != null) {
-                final String fileName = movedFile.getAbsolutePath();
-                final APKFileDetails apkFileDetails = this.apkFileAnalyzer.analyzeFile(fileName);
-
-                // If URL is not specified explicitly for new app then set the application URL to reference to that
-                // file
-                if ((applicationVersion.getUrl() == null || applicationVersion.getUrl().trim().isEmpty())) {
-                    String url = FileUtil.createFileUrl(this.baseUrl, customer.getFilesDir(), movedFile.getName());
-                    // Here we check applicationVersion.getArch() because the admin may wish to override
-                    // the automatic selection
-                    if (StringUtil.isEmpty(applicationVersion.getArch())) {
-                        applicationVersion.setSplit(false);
-                        applicationVersion.setUrl(url);
-                    } else if (applicationVersion.getArch().equals(Application.ARCH_ARMEABI)) {
-                        applicationVersion.setSplit(true);
-                        applicationVersion.setUrlArmeabi(url);
-                    } else if (applicationVersion.getArch().equals(Application.ARCH_ARM64)) {
-                        applicationVersion.setSplit(true);
-                        applicationVersion.setUrlArm64(url);
-                    }
-                }
-
-                applicationVersion.setVersion(apkFileDetails.getVersion());
-                applicationVersion.setRequestedPermissions(encodeRequestedPermissions(apkFileDetails.getRequestedPermissions()));
-            } else {
-                log.error("Could not move the uploaded .apk-file {}", filePath);
-                throw new DAOException("Could not move the uploaded .apk-file");
-            }
+        if (applicationVersion == null || applicationVersion.getApplicationId() == null) {
+            throw new ValidationException("error.params.invalid");
         }
 
         final Application existingApplication = findById(applicationVersion.getApplicationId());
@@ -1075,11 +1202,72 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         }
         getEditableApplication(existingApplication.getId());
 
-        // Check the version package id against application's package id - they must be the same
-        if (appPkg.get() != null) {
-            if (!existingApplication.getPkg().equals(appPkg.get())) {
+        // If an APK-file was set for new app then analyze it first, verify package match & field validity,
+        // and only then move it into the served Files area.
+        final AtomicReference<String> appPkg = new AtomicReference<>();
+
+        final String filePath = applicationVersion.getFilePath();
+        if (filePath != null && !filePath.trim().isEmpty()) {
+            final int customerId = SecurityContext.get().getCurrentUser().get().getCustomerId();
+            Customer customer = customerDAO.findById(customerId);
+            if (!FileUtil.isUploadedTempFile(filePath, customer)) {
+                throw new UnsafePathException("Not an upload of this customer");
+            }
+
+            final APKFileDetails apkFileDetails = this.apkFileAnalyzer.analyzeFile(filePath);
+            appPkg.set(apkFileDetails.getPkg());
+
+            // Check the version package id against application's package id - they must be the same
+            if (appPkg.get() != null && !Objects.equals(existingApplication.getPkg(), appPkg.get())) {
                 throw new ApplicationVersionPackageMismatchException(appPkg.get(), existingApplication.getPkg());
             }
+
+            if (applicationVersion.getVersionCode() <= 0 && apkFileDetails.getVersionCode() > 0) {
+                applicationVersion.setVersionCode(apkFileDetails.getVersionCode());
+            }
+            applicationVersion.setVersion(apkFileDetails.getVersion());
+            if (applicationVersion.getVersion() == null || applicationVersion.getVersion().trim().isEmpty()) {
+                applicationVersion.setVersion(String.valueOf(applicationVersion.getVersionCode()));
+            }
+            applicationVersion.setRequestedPermissions(encodeRequestedPermissions(apkFileDetails.getRequestedPermissions()));
+
+            validateApplicationVersion(applicationVersion);
+
+            File movedFile;
+            try {
+                movedFile = FileUtil.moveFile(customer, filesDirectory, null, filePath);
+            } catch (FileExistsException e) {
+                FileUtil.deleteFile(customer, filesDirectory, FileUtil.getNameFromTmpPath(filePath));
+                movedFile = FileUtil.moveFile(customer, filesDirectory, null, filePath);
+            }
+            if (movedFile != null) {
+                // If URL is not specified explicitly for new app then set the application URL to reference to that
+                // file
+                if (applicationVersion.getUrl() == null || applicationVersion.getUrl().trim().isEmpty()) {
+                    String url = FileUtil.createFileUrl(this.baseUrl, customer.getFilesDir(), movedFile.getName());
+                    // Here we check applicationVersion.getArch() because the admin may wish to override
+                    // the automatic selection
+                    if (StringUtil.isEmpty(applicationVersion.getArch())) {
+                        applicationVersion.setSplit(false);
+                        applicationVersion.setUrl(url);
+                    } else if (applicationVersion.getArch().equals(Application.ARCH_ARMEABI)) {
+                        applicationVersion.setSplit(true);
+                        applicationVersion.setUrlArmeabi(url);
+                    } else if (applicationVersion.getArch().equals(Application.ARCH_ARM64)) {
+                        applicationVersion.setSplit(true);
+                        applicationVersion.setUrlArm64(url);
+                    }
+                }
+            } else {
+                log.error("Could not move the uploaded .apk-file {}", filePath);
+                throw new DAOException("Could not move the uploaded .apk-file");
+            }
+        } else {
+            validateApplicationVersion(applicationVersion);
+        }
+
+        if (applicationVersion.getSha256() != null) {
+            applicationVersion.setApkHash(InstallIntegrity.toApkHash(applicationVersion.getSha256()));
         }
 
 //        guardDowngradeAppVersion(existingApplication, applicationVersion);
@@ -1091,12 +1279,30 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
             applicationVersion.setId(duplicateVersionId);
             ApplicationVersion existingVersion = this.mapper.findVersionById(duplicateVersionId);
             // If a user added APK for another architecture, keep previous architecture
-            if (applicationVersion.isSplit()) {
+            if (applicationVersion.isSplit() && existingVersion != null) {
                 if (StringUtil.isEmpty(applicationVersion.getUrlArmeabi())) {
                     applicationVersion.setUrlArmeabi(existingVersion.getUrlArmeabi());
                 }
                 if (StringUtil.isEmpty(applicationVersion.getUrlArm64())) {
                     applicationVersion.setUrlArm64(existingVersion.getUrlArm64());
+                }
+            }
+            if (!applicationVersion.isPartsSet() && existingVersion != null) {
+                applicationVersion.setParts(existingVersion.getParts());
+            }
+            if (applicationVersion.getSha256() == null && existingVersion != null) {
+                String existingUrl = existingVersion.getUrl();
+                if (existingUrl != null && existingUrl.trim().isEmpty()) {
+                    existingUrl = null;
+                }
+                String newUrl = applicationVersion.getUrl();
+                boolean urlChanged = !Objects.equals(existingUrl, newUrl);
+                boolean isTrustedUrl = newUrl != null && !apkTrustedUrl.equals("")
+                        && newUrl.startsWith(apkTrustedUrl);
+                if (urlChanged && !isTrustedUrl) {
+                    applicationVersion.setApkHash(null);
+                } else if (applicationVersion.getApkHash() == null) {
+                    applicationVersion.setApkHash(existingVersion.getApkHash());
                 }
             }
             this.mapper.updateApplicationVersion(applicationVersion);
@@ -1109,7 +1315,10 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         final Application refreshedExistingApplication = findById(applicationVersion.getApplicationId());
         final Integer latestVersionId = refreshedExistingApplication.getLatestVersion();
         if (latestVersionId != null && latestVersionId.equals(applicationVersion.getId())) {
-            doAutoUpdateToApplicationVersion(applicationVersion);
+            Set<Integer> moved = doAutoUpdateToApplicationVersion(applicationVersion);
+            if (autoUpdatedConfigurations != null) {
+                autoUpdatedConfigurations.addAll(moved);
+            }
         }
 
         return applicationVersion.getId();
@@ -1190,24 +1399,34 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
     /**
      * <p>Updates the configurations which have the AUTO-UPDATE flag set to true to refer to newly added application
      * version.</p>
-     * <p>This method is deprecated because it uses autoUpdate parameter in configurations which is always false.</p>
+     * <p>Returns the ids of the configurations that actually changed so the caller can wake their devices after the
+     * transaction commits.</p>
      *
      * @param newApplicationVersion a new application version to update the configuration references to.
+     * @return the ids of the configurations whose app links, main app or content app moved.
      */
-    private void doAutoUpdateToApplicationVersion( ApplicationVersion newApplicationVersion) {
-        int autoUpdatedConfigAppsCount  = this.mapper.autoUpdateConfigurationsApplication(
+    private Set<Integer> doAutoUpdateToApplicationVersion(ApplicationVersion newApplicationVersion) {
+        List<Integer> appIds = this.mapper.autoUpdateConfigurationsApplication(
                 newApplicationVersion.getApplicationId(), newApplicationVersion.getId()
         );
-        int autoUpdatedMainAppsCount = this.mapper.autoUpdateConfigurationsMainApplication(
+        List<Integer> mainIds = this.mapper.autoUpdateConfigurationsMainApplication(
                 newApplicationVersion.getApplicationId(), newApplicationVersion.getId()
         );
-        int autoUpdatedContentAppsCount = this.mapper.autoUpdateConfigurationsContentApplication(
+        List<Integer> contentIds = this.mapper.autoUpdateConfigurationsContentApplication(
                 newApplicationVersion.getApplicationId(), newApplicationVersion.getId()
         );
 
-        log.debug("Auto-updated {} application links for configurations", autoUpdatedConfigAppsCount);
-        log.debug("Auto-updated main application for {} configurations", autoUpdatedMainAppsCount);
-        log.debug("Auto-updated content application for {} configurations", autoUpdatedContentAppsCount);
+        Set<Integer> moved = new LinkedHashSet<>();
+        if (appIds != null) moved.addAll(appIds);
+        if (mainIds != null) moved.addAll(mainIds);
+        if (contentIds != null) moved.addAll(contentIds);
+
+        log.debug("Auto-updated {} application links, {} main apps, {} content apps ({} configurations)",
+                appIds == null ? 0 : appIds.size(),
+                mainIds == null ? 0 : mainIds.size(),
+                contentIds == null ? 0 : contentIds.size(),
+                moved.size());
+        return moved;
     }
 
     /**

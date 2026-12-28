@@ -1,6 +1,8 @@
 /* Segmented control (filters, view modes): a tonal track, the selected option raised. Track 32 (sm) or 36 (md).
    The transparent hairline keeps the size and shows as the track's edge in forced colours. */
 .v2 .v2-seg {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   gap: var(--space-1);
   height: var(--control-md);
@@ -9,6 +11,27 @@
   border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   background: var(--fill);
+}
+.v2 .v2-seg__thumb {
+  position: absolute;
+  top: var(--seg-y, 0);
+  left: var(--seg-x, 0);
+  z-index: var(--z-below);
+  width: var(--seg-w, 0);
+  height: var(--seg-h, 0);
+  border-radius: var(--radius-chip);
+  background: var(--seg-selected);
+  box-shadow: var(--elev-1);
+  opacity: 0;
+  pointer-events: none;
+}
+.v2 .v2-seg[data-indicator] > .v2-seg__thumb {
+  opacity: 1;
+}
+.v2 .v2-seg[data-indicator='ready'] > .v2-seg__thumb {
+  transition-property: left, top, width, height, opacity;
+  transition-duration: var(--dur-glide);
+  transition-timing-function: var(--ease);
 }
 .v2 .v2-seg--sm {
   height: var(--control-sm);
@@ -61,6 +84,10 @@
   box-shadow: var(--elev-1);
   color: var(--ink);
   font-weight: var(--weight-medium);
+}
+.v2 .v2-seg[data-indicator] .v2-seg__opt.is-selected {
+  background: transparent;
+  box-shadow: none;
 }
 .v2 .v2-seg__opt:disabled {
   opacity: var(--disabled-opacity);
@@ -115,6 +142,9 @@
 }
 
 @media (forced-colors: active) {
+  .v2 .v2-seg__thumb {
+    display: none;
+  }
   .v2 .v2-seg__opt.is-selected {
     outline: var(--indicator) solid Highlight;
     outline-offset: calc(var(--indicator) * -1);

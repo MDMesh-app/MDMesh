@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { defineMessages, useIntl, type NoMessageValues } from 'react-intl';
-import { forceSync, getDeviceState, type Reach } from '../api/commands';
+import { forceSync, getDeviceState, type Reach, type SyncMode } from '../api/commands';
 import { isApplying, type ConfigStatus } from '../api/configSync';
 import { apiErrorText } from '../api/errorText';
 import { useToast } from '../ui/toast';
@@ -19,6 +19,8 @@ export const CHECKED_IN_MS = 1_500;
 const EARLY_LOOK_MS = 2_000;
 /** How long the wake waits for the state read at the click. */
 export const CLICK_READ_MS = 2_000;
+/** One smooth 360° turn of the sync icon (matches --spin-turn in tokens.css). */
+export const SPIN_TURN_MS = 850;
 
 /** Where a sync from a device's page is: the request, the wait for the check-in, its tick, the configuration. */
 export type SyncStage = 'sending' | 'waiting' | 'checkedIn' | 'applying';
@@ -41,26 +43,63 @@ const messages = defineMessages<Record<'requestedBody' | 'noCheckInBody', { numb
   applying: { id: 'device.sync.stage.applying', defaultMessage: 'Applying' },
 });
 
+export interface SyncOptions {
+  followed?: boolean;
+  /** `'interactive'` asks the agent for its 2.5s fast-sync loop while an operator watches the device. */
+  mode?: SyncMode;
+}
+
 export interface SyncNow {
   /** Whether a sync request for this device is in flight. */
   sending: (number: string) => boolean;
   /**
+   * Whether the sync icon for this device is visually spinning (true while the request is in flight and until the
+   * current full 360° turn completes, absorbing rapid spam clicks cleanly).
+   */
+  spinning: (number: string) => boolean;
+  /**
    * Wake the device. Toasts the outcome in the same words on every page: not connected, failed, or requested (not
    * when `followed` and the wake reaches the device: the page shows what happens next itself). Resolves to the
-   * server's answer, or null when it failed.
+   * server's answer, or null when it failed or was coalesced during an active spin/cooldown.
    */
-  sync: (number: string, options?: { followed?: boolean }) => Promise<Reach | null>;
+  sync: (number: string, options?: SyncOptions) => Promise<Reach | null>;
 }
 
 export function useSyncNow(): SyncNow {
   const intl = useIntl();
   const toast = useToast();
   const [inFlight, setInFlight] = useState<ReadonlySet<string>>(new Set());
+  const [spinningSet, setSpinningSet] = useState<ReadonlySet<string>>(new Set());
+  // Synchronous locks so rapid spam clicks before React re-renders never fire duplicate network requests or toasts.
+  const inFlightRef = useRef(new Set<string>());
+  const spinningRef = useRef(new Set<string>());
+  const spinTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const mounted = useRef(true);
 
-  const sync = async (number: string, options?: { followed?: boolean }) => {
+  useEffect(() => {
+    mounted.current = true;
+    const timers = spinTimers.current;
+    return () => {
+      mounted.current = false;
+      for (const t of timers.values()) clearTimeout(t);
+      timers.clear();
+    };
+  }, []);
+
+  const sync = async (number: string, options?: SyncOptions) => {
+    if (inFlightRef.current.has(number) || spinningRef.current.has(number)) return null;
+    inFlightRef.current.add(number);
+    spinningRef.current.add(number);
+    const existingTimer = spinTimers.current.get(number);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      spinTimers.current.delete(number);
+    }
+    const startedAt = Date.now();
     setInFlight((s) => new Set(s).add(number));
+    setSpinningSet((s) => new Set(s).add(number));
     try {
-      const reach = await forceSync(number);
+      const reach = await forceSync(number, options?.mode);
       if (reach.connected === false) toast.push('warn', ...notConnected(intl, number, 'sync', reach.powerMode));
       else if (!(options?.followed && reach.connected))
         toast.push('ok', intl.formatMessage(messages.requested), intl.formatMessage(messages.requestedBody, { number }));
@@ -69,15 +108,42 @@ export function useSyncNow(): SyncNow {
       toast.push('err', intl.formatMessage(messages.failed), apiErrorText(e));
       return null;
     } finally {
-      setInFlight((s) => {
-        const next = new Set(s);
-        next.delete(number);
-        return next;
-      });
+      inFlightRef.current.delete(number);
+      if (mounted.current) {
+        setInFlight((s) => {
+          const next = new Set(s);
+          next.delete(number);
+          return next;
+        });
+      }
+      // Let the icon finish its current full 360° turn cleanly instead of snapping mid-angle on fast responses.
+      const elapsed = Math.max(0, Date.now() - startedAt);
+      const turns = Math.max(1, Math.ceil(elapsed / SPIN_TURN_MS));
+      const remaining = Math.max(0, turns * SPIN_TURN_MS - elapsed);
+      const finishSpin = () => {
+        spinTimers.current.delete(number);
+        spinningRef.current.delete(number);
+        if (!mounted.current) return;
+        setSpinningSet((s) => {
+          if (!s.has(number)) return s;
+          const next = new Set(s);
+          next.delete(number);
+          return next;
+        });
+      };
+      if (remaining === 0) {
+        finishSpin();
+      } else {
+        spinTimers.current.set(number, setTimeout(finishSpin, remaining));
+      }
     }
   };
 
-  return { sending: (number) => inFlight.has(number), sync };
+  return {
+    sending: (number) => inFlight.has(number),
+    spinning: (number) => inFlight.has(number) || spinningSet.has(number),
+    sync,
+  };
 }
 
 /** What a device's page has read about the device (from its own poll). */
@@ -89,6 +155,8 @@ export interface SyncSeen {
 
 export interface SyncProgress {
   stage: SyncStage | null;
+  /** True while the sync icon should smoothly rotate (including completing its full 360° turn after a fast reply). */
+  spinning: boolean;
   /** The button's label: the stage in words, or Sync now at rest. */
   label: (stage: SyncStage | null) => string;
   start: () => Promise<void>;
@@ -115,7 +183,7 @@ function lastCheckIn(number: string): Promise<number | null | undefined> {
 export function useSyncProgress(number: string | undefined, seen: SyncSeen, kick: () => void): SyncProgress {
   const intl = useIntl();
   const toast = useToast();
-  const { sync } = useSyncNow();
+  const { spinning: isSpinning, sync } = useSyncNow();
   const [stage, setStage] = useState<SyncStage | null>(null);
   // The device's last check-in as read at the click: a later one came after the click. What the page's poll had read
   // won't do, since a check-in from just before the click may not be in it yet. Server times compared with each other,
@@ -135,8 +203,9 @@ export function useSyncProgress(number: string | undefined, seen: SyncSeen, kick
     // Read before the wake goes out: a read after it could already hold the device's answer. Without one, no later
     // check-in can be told from an earlier one, so there is nothing to follow: the "Sync requested" toast says it all.
     const last = await lastCheckIn(number);
+    if (mine !== seq.current) return;
     const followed = last !== undefined;
-    const reach = await sync(number, { followed });
+    const reach = await sync(number, { followed, mode: 'interactive' });
     if (mine !== seq.current) return;
     if (followed) before.current = last;
     kick();
@@ -184,5 +253,6 @@ export function useSyncProgress(number: string | undefined, seen: SyncSeen, kick
     // Only a new stage (or device) restarts a wait: not a new toast or kick function.
   }, [stage, number]);
 
-  return { stage, label: (s) => intl.formatMessage(messages[s ?? 'now']), start };
+  const spinning = stage !== 'checkedIn' && (stage !== null || (number != null && isSpinning(number)));
+  return { stage, spinning, label: (s) => intl.formatMessage(messages[s ?? 'now']), start };
 }

@@ -1,7 +1,7 @@
 // The Devices and Apps tables as hosts: extension columns placed among core's, row-menu entries and bulk-bar buttons
 // from the registry (core's included, ext/core/lists.tsx), each behind `requires` and its own boundary, and the
 // helpers their actions get.
-import { isValidElement, useCallback, useMemo, useState, type ReactNode } from 'react';
+import { isValidElement, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
 import {
   BULK_FORBIDDEN_TEXT,
@@ -19,6 +19,7 @@ import { Button } from '../../ui/Button';
 import type { MenuEntry, MenuItem } from '../../ui/Menu';
 import type { Column, SortDir } from '../../ui/Table';
 import { useToast } from '../../ui/toast';
+import { CORE_BULK_ACTION_MESSAGES } from '../core/lists';
 import { ORDER } from '../core/order';
 import { ExtensionBoundary } from '../ExtensionBoundary';
 import type { SlotEntry } from '../registry';
@@ -218,15 +219,26 @@ function BulkButton({
   rows: readonly DeviceView[];
   helpers: DeviceActionHelpers;
 }) {
+  const intl = useIntl();
   const [running, setRunning] = useState(false);
+  const runningRef = useRef(false);
   const { label, icon, danger, run } = entry.contribution;
+  const text =
+    entry.extension.core && entry.contribution.id in CORE_BULK_ACTION_MESSAGES
+      ? intl.formatMessage(CORE_BULK_ACTION_MESSAGES[entry.contribution.id as keyof typeof CORE_BULK_ACTION_MESSAGES])
+      : label;
   const click = () => {
+    if (runningRef.current) return;
     const result = safeCall(run, [rows, helpers], undefined, `${entry.key}.run`);
     if (!(result instanceof Promise)) return;
+    runningRef.current = true;
     setRunning(true);
     result
       .catch((error: unknown) => console.error(`[ext:${entry.key}.run] failed`, error))
-      .finally(() => setRunning(false));
+      .finally(() => {
+        runningRef.current = false;
+        setRunning(false);
+      });
   };
   return (
     <Button
@@ -241,7 +253,7 @@ function BulkButton({
       pending={running}
       onClick={click}
     >
-      {label}
+      {text}
     </Button>
   );
 }

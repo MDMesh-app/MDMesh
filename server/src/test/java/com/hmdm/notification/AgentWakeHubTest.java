@@ -126,9 +126,43 @@ public class AgentWakeHubTest {
 
         for (JsonNode m : messages) {
             sent.clear();
-            hub.wake(DEVICE, m.get("kind").asText());
+            assertTrue(hub.wake(DEVICE, m.get("kind").asText()));
             assertEquals(Collections.singletonList(m.get("text").asText()), sent);
         }
+    }
+
+    @Test
+    public void wakeReturnsFalseWhenOfflineClosedOrSendFails() {
+        AgentWakeHub hub = new AgentWakeHub(dao(false));
+        assertFalse(hub.wake(null, "commands"));
+        assertFalse(hub.wake(DEVICE, "commands"));
+
+        Session s = session();
+        hub.register(DEVICE, s);
+        assertTrue(hub.wake(DEVICE, "commands"));
+
+        closed = true;
+        assertFalse(hub.wake(DEVICE, "commands"));
+
+        // Send failure returns false and logs a warning without throwing.
+        RemoteEndpoint.Async failing = (RemoteEndpoint.Async) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[]{RemoteEndpoint.Async.class},
+                (proxy, method, args) -> {
+                    if ("sendText".equals(method.getName())) {
+                        throw new IllegalStateException("socket broken");
+                    }
+                    return null;
+                });
+        Session badSession = (Session) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[]{Session.class},
+                (proxy, method, args) -> {
+                    if ("isOpen".equals(method.getName())) return true;
+                    if ("getAsyncRemote".equals(method.getName())) return failing;
+                    return null;
+                });
+        hub.register("dev-fail", badSession);
+        assertFalse(hub.wake("dev-fail", "commands"));
+        assertEquals(1, log.warnings().size());
     }
 
     @Test

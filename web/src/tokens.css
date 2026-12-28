@@ -18,12 +18,20 @@
 /* Motion timing sits on the root, so the theme's view transition (drawn on <html>, outside .v2) uses it too. */
 :root {
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1); /* crisp spring-out settle for menus, toggles, drawers, reveals */
   --ease-clock: linear; /* a change that keeps time with a clock: the Overview's dot dimming as its data ages */
   --dur-press: 100ms; /* a button's press */
-  --dur-micro: 140ms; /* hover fills, tab indicator, switch */
-  --dur-enter: 200ms; /* dialogs, menus, popovers, toasts opening; route and tab content */
-  --dur-exit: 140ms; /* the same closing */
-  --dur-expand: 280ms; /* a section opening in place, so what is below glides; it folds in --dur-enter */
+  --dur-micro: 130ms; /* hover fills, switch */
+  --dur-dropdown: 130ms; /* dropdowns & selects opening */
+  --dur-dropdown-out: 100ms; /* dropdowns & selects closing */
+  --dur-glide: 160ms; /* gliding active indicators: segmented pill, tabs, section rail */
+  --dur-enter: 160ms; /* dialogs, popovers opening; route and tab content */
+  --dur-exit: 120ms; /* the same closing */
+  --dur-toast-in: 240ms; /* toasts & undo bar gliding in */
+  --dur-toast-out: 210ms; /* toasts & undo bar gliding out and collapsing */
+  --dur-bump: 200ms; /* calm repeat pulse on a deduplicated toast */
+  --dur-drawer: 200ms; /* slide-over drawers entering */
+  --dur-expand: 240ms; /* a section opening in place, so what is below glides; it folds in --dur-enter */
 }
 
 .v2 {
@@ -42,13 +50,20 @@
   --fill-pressed: rgba(21, 24, 29, 0.13);
   --seg-selected: #ffffff; /* raised segment */
 
-  /* ---- lines: nothing is outlined; a raised surface's edge is a shadow ring (--ring) ---- */
-  --border: rgba(21, 24, 29, 0.08); /* the edge of a card or panel (decorative), drawn as a ring */
+  /* ---- lines: engineered borders & crisp floating edges ---- */
+  --border: rgba(15, 23, 42, 0.08); /* the edge of a card or panel (decorative), drawn as a ring */
+  --border-float: rgba(15, 23, 42, 0.12); /* crisp outer edge on dropdowns, popovers, command palette, drawers */
   --border-strong: #d6dae1; /* outline tags */
   --line-soft: #eef0f3; /* dividers inside one surface, bar tracks (opaque, so a bar is 3:1 on any ground) */
   --input-border: #828996; /* text inputs, selects, checkboxes: 3:1 on white, --app and --surface-2 (1.4.11) */
   --input-border-hover: #5b6474;
   --control-border: var(--input-border);
+  --focus-halo: 0 0 0 3px rgba(19, 145, 90, 0.16);
+  --focus-soft: rgba(19, 145, 90, 0.1);
+  --elev-row-active: inset var(--rail-w) 0 0 var(--focus);
+  --kbd-bg: #f3f4f7;
+  --kbd-border: rgba(15, 23, 42, 0.14);
+  --elev-kbd: inset 0 -1px 0 rgba(15, 23, 42, 0.1), 0 1px 1px rgba(15, 23, 42, 0.04);
 
   /* ---- ink + text: ink is for doing (actions, on, selection) ---- */
   --ink: #15181d; /* primary button, current-state indicators, switch on */
@@ -107,8 +122,10 @@
   --switch-on: var(--ink);
   --switch-on-knob: #ffffff;
   --switch-off: var(--input-border); /* a filled 3:1 track */
+  --switch-off-hover: #6d7585;
   --switch-off-knob: #ffffff;
   --switch-off-ring: var(--muted); /* no longer drawn (the off track is 3:1 itself); kept for extensions */
+  --elev-switch-track: inset 0 1px 2px rgba(15, 23, 42, 0.16);
   --swatch-line: rgba(21, 24, 29, 0.15);
   --glyph-body: var(--surface);
   --glyph-screen: #d6dae1;
@@ -119,15 +136,18 @@
   /* ---- elevation: one shadow per depth. --ring is the edge drawn as a shadow; --elev-2 and --elev-3 leave it out
      while their surfaces still have a border, so the edge is never doubled. ---- */
   --ring: 0 0 0 1px var(--border);
-  --elev-field: inset 0 1px 2px rgba(20, 30, 55, 0.06); /* recessed: text fields */
+  --elev-field: 0 1px 2px rgba(15, 23, 42, 0.05), inset 0 1px 1px rgba(15, 23, 42, 0.025); /* engineered crisp depth on text fields & selects */
+  --elev-field-hover: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --elev-check: 0 1px 2px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --elev-check-on: 0 1px 2px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --elev-ctl: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(20, 30, 55, 0.2); /* ink buttons */
-  --elev-1: 0 1px 2px rgba(20, 30, 55, 0.16), 0 0 0 0.5px rgba(20, 30, 55, 0.06); /* raised segment, switch knob */
-  --elev-card: var(--ring), 0 1px 2px rgba(20, 30, 55, 0.04); /* grounded: cards on the page */
+  --elev-1: 0 1px 2px rgba(15, 23, 42, 0.12), 0 0 0 0.5px rgba(15, 23, 42, 0.06); /* raised segment, switch knob */
+  --elev-card: var(--ring), 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 6px -2px rgba(15, 23, 42, 0.03); /* grounded: cards on the page */
   --elev-map-control: var(--ring), var(--elev-1); /* the map's zoom buttons, over the tiles */
-  --elev-2: 0 2px 4px rgba(20, 30, 55, 0.04), 0 12px 32px -6px rgba(20, 30, 55, 0.16); /* menus, popovers, toasts, bars */
+  --elev-2: 0 2px 6px rgba(15, 23, 42, 0.06), 0 12px 28px -6px rgba(15, 23, 42, 0.15); /* menus, popovers, toasts, bars */
   --elev-3: 0 4px 8px rgba(20, 30, 55, 0.04), 0 28px 64px -12px rgba(20, 30, 55, 0.26); /* dialogs */
   /* Borderless floating surfaces take their edge from the ring; a toned card draws its tone line as the ring. */
-  --elev-float: var(--ring), var(--elev-2); /* floating surfaces: the save bar, menus, popovers, toasts */
+  --elev-float: var(--elev-2); /* dropdowns & menus pair this with an explicit --border-float edge */
   --elev-dialog: var(--ring), var(--elev-3);
   --elev-card-alert: 0 0 0 var(--hairline) var(--alert-line), var(--elev-card);
   --elev-card-warn: 0 0 0 var(--hairline) var(--warn-line), var(--elev-card);
@@ -142,8 +162,9 @@
   --text-input: 14px; /* text in a field: the UI size */
   --text-lead: 15px; /* emphasised values, empty-state titles */
   --text-title: 16px; /* card titles */
-  --text-page: 22px; /* page titles, stat values */
-  --text-display: 28px; /* display numerals (fleet total) */
+  --text-device-name: 20px; /* device detail rail title: fits beside inline edit control */
+  --text-page: 24px; /* page titles, stat values */
+  --text-display: 32px; /* display numerals (fleet total) */
 
   --lh-caps: 16px;
   --lh-meta: 18px;
@@ -151,15 +172,16 @@
   --lh-input: 20px;
   --lh-lead: 22px;
   --lh-title: 24px;
-  --lh-page: 28px;
-  --lh-display: 32px;
+  --lh-device-name: 26px;
+  --lh-page: 30px;
+  --lh-display: 36px;
 
   --weight-regular: 400;
   --weight-medium: 500; /* emphasis, labels, selected states, buttons */
-  --weight-semibold: 600; /* page and card titles only */
+  --weight-semibold: 600; /* page and card titles, display stats */
 
-  --track-title: -0.006em; /* card and dialog titles */
-  --track-tight: -0.015em; /* page titles, display numerals */
+  --track-title: -0.012em; /* card and dialog titles */
+  --track-tight: -0.024em; /* page titles, display numerals */
   --track-caps: 0.04em; /* 11px caps meta */
 
   /* ---- spacing: a 4px grid ---- */
@@ -194,14 +216,25 @@
 
   /* ---- radii: one per role (5 / 8 / 12 / 16 / pill). Nested: outer − inset (an 8 track, 3 in → 5). ---- */
   --radius-chip: 5px; /* chips, tags, segments in a track, items in a menu or list, tooltips, small tiles */
-  --radius-control: 8px; /* buttons, inputs, selects, nav items; menus, popovers, callouts, toasts, notices */
+  --radius-control: 8px; /* buttons, inputs, selects, nav items; popovers, callouts, toasts, notices */
+  --radius-menu: 10px; /* dropdown menus & select listboxes: cleaner floating silhouette */
   --radius-card: 12px; /* cards, floating bars, the sign-in card */
   --radius-dialog: 16px; /* dialogs */
-  --radius-check: 4px; /* checkbox: a 16px box (6 would read as a circle) */
+  --radius-check: 5px; /* checkbox: engineered rounded square */
   --radius-full: 999px; /* dots, pills, switches */
 
   /* ---- layout ---- */
   --sidebar-w: 240px;
+  --drawer-w: 440px;
+  --drawer-dock-w: 400px;
+  --device-rail-w: 344px;
+  --inspector-min-h: 480px;
+  --palette-w: 580px;
+  --palette-top: 13vh;
+  --palette-list-max: 380px;
+  --undo-duration: 5000ms;
+  --kbd-h: 20px;
+  --rail-w: 3px;
   --content-max: 1440px; /* left-anchored page column */
   --prose-max: 760px; /* forms and settings prose */
   --page-gutter: var(--space-6);
@@ -217,13 +250,22 @@
   --z-tooltip: 70; /* above a toast it may describe */
   --z-skip: 80; /* the skip link, over everything */
 
-  /* ---- motion: one easing, transform and opacity only (the easing and durations are on :root, above) ---- */
-  --lift: 4px; /* how far a popover travels in */
-  --scale-in: 0.97; /* a dialog's starting scale */
-  --press-scale: 0.97; /* a pressed button sinks (transform only) */
+  /* ---- motion: transform and opacity only (the easing and durations are on :root, above) ---- */
+  --lift: 3px; /* how far a popover travels in */
+  --toast-lift: 12px; /* smooth glide distance for floating popups (toasts, undo bar) */
+  --toast-scale: 0.96; /* crisp starting/ending scale for toasts & undo bar */
+  --toast-bump-scale: 1.015; /* quiet pulse when a duplicate toast increments its count */
+  --dropdown-lift: 2px; /* subtle short glide for dropdown menus & selects */
+  --dropdown-scale: 0.985; /* crisp starting scale for dropdowns (no bounce) */
+  --route-lift: 0px; /* grounded route transitions without vertical bounce */
+  --scale-in: 0.985; /* a dialog's starting scale */
+  --press-scale: 1; /* calm pressed state without bounce */
+  --nav-press-scale: 1; /* grounded sidebar rows without bounce */
+  --check-scale-off: 0.55; /* checkmark springs in from 0.55 to 1 */
+  --toggle-knob-press: 0.92; /* tactile squeeze on switch press */
   --skeleton-delay: 150ms; /* most loads finish sooner: no flash of placeholders */
   --skeleton-sweep: 1600ms;
-  --spin-turn: 1200ms; /* one turn of an icon that spins while a device works (Sync now) */
+  --spin-turn: 850ms; /* one smooth turn of an icon that spins while a device works (Sync now, Scan, Retry) */
   --spin-ease: linear; /* a turn keeps one speed, so the spin doesn't pulse */
 
   /* ---- edge fades for strips that scroll sideways (masks: only alpha matters) ---- */
@@ -292,25 +334,31 @@
    ------------------------------------------------------------------------- */
 [data-theme='dark'] .v2,
 .v2[data-theme='dark'] {
-  --app: #0f1115;
-  --surface: #161922;
-  --surface-raised: #1b1f28;
-  --surface-2: #20242e;
-  --surface-sunken: #13161c;
-  --field: #11141a; /* recessed: darker than the card */
-  --row-selected: rgba(255, 255, 255, 0.05);
-  --hover: rgba(255, 255, 255, 0.05);
-  --pressed: rgba(255, 255, 255, 0.09);
+  --app: #0c0e13;
+  --surface: #13161e;
+  --surface-raised: #191d28;
+  --surface-2: #1f2430;
+  --surface-sunken: #0f1218;
+  --field: #0e1016; /* recessed: darker than the card */
+  --row-selected: rgba(255, 255, 255, 0.055);
+  --hover: rgba(255, 255, 255, 0.055);
+  --pressed: rgba(255, 255, 255, 0.095);
   --fill: rgba(255, 255, 255, 0.075);
   --fill-hover: rgba(255, 255, 255, 0.11);
   --fill-pressed: rgba(255, 255, 255, 0.15);
-  --seg-selected: #2c313c;
+  --seg-selected: #282e3b;
 
-  --border: rgba(255, 255, 255, 0.075);
+  --border: rgba(255, 255, 255, 0.08);
+  --border-float: rgba(255, 255, 255, 0.13);
   --border-strong: #39404e;
   --line-soft: #21262f;
   --input-border: #6b7484;
   --input-border-hover: #8b95a3;
+  --focus-halo: 0 0 0 3px rgba(43, 185, 121, 0.22);
+  --focus-soft: rgba(43, 185, 121, 0.14);
+  --kbd-bg: #1c212c;
+  --kbd-border: rgba(255, 255, 255, 0.14);
+  --elev-kbd: inset 0 -1px 0 rgba(0, 0, 0, 0.45), 0 1px 1px rgba(0, 0, 0, 0.3);
 
   --ink: #eef1f5; /* primary fill: off-white */
   --on-ink: #111319;
@@ -356,18 +404,24 @@
 
   --switch-on-knob: #111319;
   --switch-off: var(--input-border); /* the field edge: 3:1 on every ground a switch sits on */
+  --switch-off-hover: #7d8799;
   --switch-off-knob: #e3e7ed;
   --switch-off-ring: var(--muted);
+  --elev-switch-track: inset 0 1px 2px rgba(0, 0, 0, 0.45);
   --swatch-line: rgba(242, 244, 248, 0.2);
   --glyph-screen: #39404e;
   --backdrop: rgba(0, 0, 0, 0.6);
   --skeleton: #1e222c;
   --skeleton-shine: rgba(255, 255, 255, 0.04);
 
+  --elev-field: inset 0 1px 2px rgba(0, 0, 0, 0.32), 0 1px 0 rgba(255, 255, 255, 0.03);
+  --elev-field-hover: inset 0 1px 2px rgba(0, 0, 0, 0.32), 0 1px 0 rgba(255, 255, 255, 0.05);
+  --elev-check: inset 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(255, 255, 255, 0.04);
+  --elev-check-on: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 1px 2px rgba(0, 0, 0, 0.45);
   --elev-ctl: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 1px 2px rgba(0, 0, 0, 0.5);
-  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.5);
-  --elev-card: var(--ring), inset 0 1px 0 rgba(255, 255, 255, 0.035);
-  --elev-2: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 16px 40px -8px rgba(0, 0, 0, 0.65);
+  --elev-1: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 3px rgba(0, 0, 0, 0.45);
+  --elev-card: var(--ring), inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 1px 3px rgba(0, 0, 0, 0.28);
+  --elev-2: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 40px -8px rgba(0, 0, 0, 0.68);
   --elev-3: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 32px 72px -12px rgba(0, 0, 0, 0.75);
 
   color-scheme: dark;
@@ -389,16 +443,21 @@
 *::after {
   box-sizing: border-box;
 }
+html {
+  scrollbar-gutter: stable;
+}
 html,
 body,
 #root {
   height: 100%;
   margin: 0;
 }
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: var(--dur-enter);
-  animation-timing-function: var(--ease);
+/* Smooth colour-only theme crossfade (added briefly by ui/theme.tsx); zero layout shift or snapshot jump. */
+.v2-theme-switching .v2,
+.v2-theme-switching .v2 * {
+  transition-property: background-color, color, border-color, box-shadow !important;
+  transition-duration: var(--dur-enter) !important;
+  transition-timing-function: var(--ease) !important;
 }
 .v2 ::-webkit-scrollbar {
   width: 10px;
@@ -457,9 +516,9 @@ body,
   opacity: 1;
 }
 
-/* Disclosures (<details>): one look everywhere, a drawn chevron that turns as it opens (summaries with their own class
-   draw their own). */
-.v2 summary:not([class]) {
+/* Disclosures (ui/Disclosure & <details>): one look everywhere, a drawn chevron that turns as it opens. */
+.v2 summary:not([class]),
+.v2 .v2-disclosure__summary {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -472,7 +531,8 @@ body,
 .v2 summary:not([class])::-webkit-details-marker {
   display: none;
 }
-.v2 summary:not([class])::before {
+.v2 summary:not([class])::before,
+.v2 .v2-disclosure__summary::before {
   content: '';
   flex: 0 0 auto;
   width: var(--icon-sm);
@@ -482,11 +542,13 @@ body,
     center / contain no-repeat;
   transition: transform var(--dur-micro) var(--ease);
 }
-.v2 details[open] > summary:not([class])::before {
+.v2 details[open] > summary:not([class])::before,
+.v2 .v2-disclosure__summary[aria-expanded='true']::before {
   transform: rotate(90deg);
 }
 @media (max-width: 860px) {
-  .v2 summary:not([class]) {
+  .v2 summary:not([class]),
+  .v2 .v2-disclosure__summary {
     min-height: var(--touch);
   }
 }
@@ -595,6 +657,12 @@ body,
     opacity: 0;
   }
 }
+@keyframes v2-route-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--route-lift));
+  }
+}
 @keyframes v2-fade-out {
   to {
     opacity: 0;
@@ -612,6 +680,18 @@ body,
     transform: translateY(var(--pop-from, calc(var(--lift) * -1))) scale(var(--scale-in));
   }
 }
+@keyframes v2-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--dropdown-from, calc(var(--dropdown-lift) * -1))) scale(var(--dropdown-scale));
+  }
+}
+@keyframes v2-dropdown-out {
+  to {
+    opacity: 0;
+    transform: translateY(var(--dropdown-from, calc(var(--dropdown-lift) * -1))) scale(var(--dropdown-scale));
+  }
+}
 @keyframes v2-dialog-in {
   from {
     opacity: 0;
@@ -622,6 +702,21 @@ body,
   to {
     opacity: 0;
     transform: translate(-50%, -50%) scale(var(--scale-in));
+  }
+}
+/* Something leaving or joining the flow (ui/Reveal.tsx Collapse): its row and the gap beside it, with a fade. */
+@keyframes v2-collapse-in {
+  from {
+    grid-template-rows: 0fr;
+    margin-bottom: calc(var(--collapse-gap, 0px) * -1);
+    opacity: 0;
+  }
+}
+@keyframes v2-collapse-out {
+  to {
+    grid-template-rows: 0fr;
+    margin-bottom: calc(var(--collapse-gap, 0px) * -1);
+    opacity: 0;
   }
 }
 @keyframes v2-spin {
@@ -637,11 +732,102 @@ body,
     transform: translateX(100%);
   }
 }
+@keyframes v2-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes v2-drawer-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes v2-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--toast-lift)) scale(var(--toast-scale));
+  }
+}
+@keyframes v2-toast-out {
+  0% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: translateX(var(--toast-lift)) scale(var(--toast-scale));
+  }
+}
+@keyframes v2-toast-slot-in {
+  from {
+    grid-template-rows: 0fr;
+    margin-top: calc(var(--space-2) * -1);
+  }
+  to {
+    grid-template-rows: 1fr;
+    margin-top: 0;
+  }
+}
+@keyframes v2-toast-slot-out {
+  from {
+    grid-template-rows: 1fr;
+    margin-top: 0;
+  }
+  to {
+    grid-template-rows: 0fr;
+    margin-top: calc(var(--space-2) * -1);
+  }
+}
+@keyframes v2-toast-bump {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(var(--toast-bump-scale));
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes v2-badge-pop {
+  from {
+    opacity: 0.5;
+    transform: scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes v2-undo-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, var(--toast-lift)) scale(var(--toast-scale));
+  }
+}
+@keyframes v2-undo-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, var(--toast-lift)) scale(var(--toast-scale));
+  }
+}
+@keyframes v2-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   /* A press doesn't sink (Button.css): a transform is motion even when it doesn't animate. */
   .v2 {
     --press-scale: 1;
+    --nav-press-scale: 1;
+    --toggle-knob-press: 1;
+    --route-lift: 0px;
   }
   .v2 *,
   .v2 *::before,

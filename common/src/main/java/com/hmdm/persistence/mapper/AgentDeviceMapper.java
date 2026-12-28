@@ -152,12 +152,21 @@ public interface AgentDeviceMapper {
     /**
      * Append a fix ONLY when it's newer than everything stored — dedupe and insert in one
      * statement, so two concurrent check-ins carrying the same fix can't both slip past a
-     * separate read-then-insert check.
+     * separate read-then-insert check. When the device's {@code capturedAt} was invalid and
+     * clamped to server receive time ({@code capturedAtClamped}), also skip if the latest stored
+     * fix already has the exact same coordinates, accuracy and provider so repeated cached fixes
+     * from a skewed clock cannot flood the breadcrumb trail.
      */
     @Insert({"INSERT INTO device_location (deviceNumber, lat, lon, accuracy, provider, capturedAt, recordedAt) " +
             "SELECT #{deviceNumber}, #{lat}, #{lon}, #{accuracy}, #{provider}, #{capturedAt}, #{recordedAt} " +
             "WHERE NOT EXISTS (SELECT 1 FROM device_location " +
-            "WHERE deviceNumber = #{deviceNumber} AND capturedAt >= #{capturedAt})"})
+            "WHERE deviceNumber = #{deviceNumber} AND capturedAt >= #{capturedAt}) " +
+            "AND (NOT #{capturedAtClamped} OR NOT EXISTS (" +
+            "SELECT 1 FROM (SELECT lat, lon, accuracy, provider FROM device_location " +
+            "WHERE deviceNumber = #{deviceNumber} ORDER BY capturedAt DESC, id DESC LIMIT 1) latest " +
+            "WHERE latest.lat = #{lat} AND latest.lon = #{lon} " +
+            "AND latest.accuracy IS NOT DISTINCT FROM CAST(#{accuracy} AS REAL) " +
+            "AND latest.provider IS NOT DISTINCT FROM CAST(#{provider} AS VARCHAR)))"})
     void insertLocation(DeviceLocation location);
 
     @Select({"SELECT * FROM device_location WHERE deviceNumber = #{deviceNumber} AND capturedAt >= #{since} " +
@@ -170,17 +179,20 @@ public interface AgentDeviceMapper {
 
     /**
      * One row per device of the customer with its configuration + last applied revision (LEFT JOIN: never-reported
-     * devices included), and whether its latest config.apply result has a deferred outcome (one lookup per device on
-     * the agentCommand (deviceNumber, type, id) index). A wiped device stays in, marked: it can never report a new
-     * revision, but it still blocks deleting its configuration (ConfigurationMapper.getUsage), so the summary counts
-     * it apart.
+     * devices included), and its latest config.apply command status/detail/payload via one LATERAL index lookup per
+     * device on the agentCommand (deviceNumber, type, id) index. A wiped device stays in, marked: it can never report
+     * a new revision, but it still blocks deleting its configuration (ConfigurationMapper.getUsage), so the summary
+     * counts it apart.
      */
     @Select({"SELECT d.number AS deviceNumber, d.configurationId AS configurationId, d.agentCapabilities AS capabilitiesJson, " +
             "s.appliedConfigRevision AS appliedConfigRevision, d.wipedAt IS NOT NULL AS wiped, " +
-            "COALESCE((SELECT c.detail LIKE '%\"deferred:%' FROM agentCommand c " +
-            "          WHERE c.deviceNumber = d.number AND c.type = 'config.apply' ORDER BY c.id DESC LIMIT 1), false) " +
-            "AS lastApplyDeferred " +
-            "FROM devices d LEFT JOIN device_state s ON s.deviceNumber = d.number " +
+            "lc.status AS lastApplyStatus, lc.detail AS lastApplyDetail, lc.payload AS lastApplyPayload " +
+            "FROM devices d " +
+            "LEFT JOIN device_state s ON s.deviceNumber = d.number " +
+            "LEFT JOIN LATERAL (" +
+            "  SELECT c.status, c.detail, c.payload FROM agentCommand c " +
+            "  WHERE c.deviceNumber = d.number AND c.type = 'config.apply' ORDER BY c.id DESC LIMIT 1" +
+            ") lc ON true " +
             "WHERE d.customerId = #{customerId} AND d.configurationId IS NOT NULL"})
     List<DeviceSyncRow> listDevicesForSync(@Param("customerId") int customerId);
 }

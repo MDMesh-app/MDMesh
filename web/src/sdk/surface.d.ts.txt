@@ -128,9 +128,11 @@ export interface DeviceState {
     appliedConfigRevision?: string | null;
     kioskGeneration?: number | null;
     kioskReturnGeneration?: number | null;
+    wsConnected?: boolean;
 }
 
 // ---- api/configSync ----
+export type ConfigSyncState = 'no_configuration' | 'wiped' | 'unsupported' | 'in_sync' | 'in_sync_deferred' | 'applying' | 'apply_failed' | 'app_permissions_unsupported' | 'device_reset' | 'out_of_sync' | 'never_seen';
 export interface ConfigStatus {
     configurationId?: number | null;
     currentRevision?: string | null;
@@ -138,6 +140,7 @@ export interface ConfigStatus {
     appliedAt?: number | null;
     inSync: boolean;
     supported: boolean;
+    state?: ConfigSyncState;
     appPermissionsUnsupported?: boolean;
     lastCommand?: {
         id: number;
@@ -199,6 +202,7 @@ export interface DeviceView {
     publicIp?: string;
     serial?: string;
     androidVersion?: string;
+    agentVersion?: string;
     enrollTime?: number;
     mdmMode?: boolean;
     kioskMode?: boolean;
@@ -233,6 +237,7 @@ export declare const ORDER: Readonly<{
         configurations: 300;
         apps: 400;
         enroll: 500;
+        users: 550;
         settings: 600;
     }>;
     deviceTab: Readonly<{
@@ -282,6 +287,7 @@ export declare const ORDER: Readonly<{
         status: 200;
         configuration: 300;
         android: 400;
+        agent: 450;
         lastSeen: 500;
     }>;
     appsColumn: Readonly<{
@@ -299,7 +305,9 @@ export declare const ORDER: Readonly<{
     }>;
     devicesBulkAction: Readonly<{
         run: 100;
+        sync: 150;
         move: 200;
+        exportCsv: 250;
         delete: 300;
     }>;
     appsRowAction: Readonly<{
@@ -344,6 +352,7 @@ export interface NavItemContribution extends Ordered {
     icon: ComponentType<IconProps>;
     to: string;
     badge?: ComponentType;
+    group?: 'fleet' | 'admin';
 }
 export interface RoutePageContribution extends Base {
     slot: 'route.page';
@@ -480,6 +489,7 @@ export declare const paths: {
     readonly configuration: (id: string | number) => string;
     readonly apps: '/apps';
     readonly enroll: '/enroll';
+    readonly users: '/users';
     readonly settings: '/settings';
     readonly login: '/login';
     readonly setPassword: '/set-password';
@@ -555,6 +565,7 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
     size?: IconButtonSize;
     tone?: 'default' | 'strong';
     filled?: boolean;
+    pending?: boolean;
     children: ReactNode;
 }
 export declare const IconButton: import("react").ForwardRefExoticComponent<IconButtonProps & import("react").RefAttributes<HTMLButtonElement>>;
@@ -584,10 +595,11 @@ export interface CardHeaderProps {
     inset?: boolean;
     size?: 16 | 17 | 18;
     number?: number;
+    of?: number;
     spacing?: 0 | 6 | 8 | 10 | 12;
     className?: string;
 }
-export declare function CardHeader({ title, titleId, subtitle, actions, level, inset, size: _size, spacing, number, className, }: CardHeaderProps): import("react").JSX.Element;
+export declare function CardHeader({ title, titleId, subtitle, actions, level, inset, size: _size, spacing, number, of, className, }: CardHeaderProps): import("react").JSX.Element;
 export declare function Notice({ tone, icon, title, children, action, className, 'aria-label': ariaLabel, }: {
     tone?: 'warn' | 'alert' | 'ok' | 'idle';
     icon: ReactNode;
@@ -1032,9 +1044,10 @@ export interface TableProps<Row> {
     };
     empty?: ReactNode;
     onRowClick?: (row: Row, event: MouseEvent<HTMLTableRowElement>) => void;
+    activeRowKey?: Key | null;
     className?: string;
 }
-export declare function Table<Row>({ columns, rows, rowKey, edge, minWidth, headless, rowPad, selection, sort, empty, onRowClick, className, ...aria }: TableProps<Row>): import("react").JSX.Element;
+export declare function Table<Row>({ columns, rows, rowKey, edge, minWidth, headless, rowPad, selection, sort, empty, onRowClick, activeRowKey, className, ...aria }: TableProps<Row>): import("react").JSX.Element;
 
 // ---- ui/Tabs ----
 export interface TabItem<K extends string> {

@@ -1,0 +1,77 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit review configuration for MDMesh.
+# Keeps automated reviews focused on MDMesh's real invariants and suppresses noise on generated assets.
+language: en-US
+early_access: false
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!docs/readme/**"
+    - "!docs/screenshots/**"
+    - "!.github/actions/ci-kit/**"
+    - "!web/package-lock.json"
+    - "!uv.lock"
+    - "!web/src/i18n/locales/en.json"
+    - "!web/src/i18n/literals-baseline.json"
+  path_instructions:
+    - path: "proto/**"
+      instructions: >-
+        The /agent/v1 wire contract is strictly additive-only (docs/adr/0009-agent-v1-contract-stability.md).
+        Flag any removed, renamed, or newly required request field, and verify wire changes are recorded in proto/VERSIONING.md.
+    - path: "common/src/main/java/com/hmdm/rest/json/agent/**"
+      instructions: >-
+        Agent v1 DTOs must remain additive-only and tolerate missing or unknown fields from older and newer agents (ADR-0009).
+    - path: "**/src/main/resources/liquibase/**"
+      instructions: >-
+        Never modify an existing Liquibase changeSet that shipped in a prior release (enforced by release/liquibase-unchanged.py).
+        New migrations must be appended as a brand-new changeSet.
+    - path: "{common,jwt,notification,server,plugins/**}/src/main/java/**"
+      instructions: >-
+        Checks must live where every caller passes (servlet filter, DAO write method, or database constraint), never only in one route or UI.
+        Multi-row writes belong in one transaction. Refusals must return a named error key (never bare null messages or raw exception text).
+        Do not flag upstream Headwind MDM Apache-2.0 file headers or MDMesh change notices; they are required by docs/licenses/policy.md.
+        Do not flag formatting/import-order nits or redundant null checks on columns already enforced NOT NULL in the schema.
+    - path: "web/src/**"
+      instructions: >-
+        User-facing console copy goes through react-intl, styles use design tokens, and changes to @mdmesh/console extension
+        types (web/src/sdk/surface.d.ts.txt) must remain backwards-compatible unless intentionally versioned.
+        Do not flag redundant null/undefined checks already ruled out by strict TypeScript types (tsc -b) or formatting/import-order nits.
+    - path: "web/src/**/*.css"
+      instructions: >-
+        Design-token compliance is enforced by `npm run lint:css` (Stylelint).
+        Focus on functional layout, overflow, contrast, or accessibility defects rather than minor spacing token nits.
+    - path: "agent-android/**"
+      instructions: >-
+        DevicePolicyManager setters listed in agent-android/config/detekt/dpm-writes.yml must go through DpmWrites outside tests.
+        Verify SDK_INT version guards and fail-safe handling for Device Owner calls across Android 7.0+.
+        Formatting and Kotlin style rules are owned by Detekt; focus on logic, lifecycle, and permission/SDK_INT correctness.
+    - path: "{install/**,docker-compose*.yml,server/conf/context.xml}"
+      instructions: >-
+        Verify new configuration knobs propagate across docker-compose.yml, docker-compose.release.yml,
+        server/conf/context.xml, install/install-native.sh, and docs/UPGRADING.md.
+        Verify native commands work on root-only hosts (no sudo) and non-systemd hosts.
+    - path: "{docs/**,CONTRIBUTING.md,ROADMAP.md,RELEASING.md}"
+      instructions: >-
+        Treat shell, SQL, and Maven commands and restore runbooks as executable code: check fresh-clone viability
+        (such as `-am` for `mvn -pl server`), failure/interruption ordering, session/JWT invalidation, supervisor
+        auto-update interaction, broken internal anchors, and claims contradicted by code.
+        Do not suggest purely stylistic prose tweaks when the text is factually accurate.
+    - path: "{README.md,SUPPORT.md}"
+      instructions: >-
+        These are high-level entry pages that intentionally summarize linked guides.
+        Flag broken commands, security footguns, or factually wrong claims, but do not suggest purely stylistic prose tweaks
+        or expanding summaries with minor edge-case caveats that belong in docs/.
+    - path: "changes/**"
+      instructions: >-
+        Changelog fragments live in changes/<slug>.<type>.md (never suggest editing CHANGELOG.md directly).
+        Focus on factual accuracy, plain operator-facing wording, missing upgrade steps, and no leading "- ";
+        do not flag line-wrapping length or stylistic prose tweaks when factually accurate.

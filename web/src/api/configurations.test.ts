@@ -26,6 +26,7 @@ describe('saveConfiguration', () => {
     expect(sent(fetch)).toEqual({
       name: 'Warehouse copy',
       applications: [],
+      autoUpdate: false,
       extensions: { demo: { on: true } },
       locationServicesAction: 'notManaged',
     });

@@ -1,6 +1,17 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type Key, type MouseEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type Key,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { Checkbox } from './Input';
 import { cx } from './cx';
+import { FOCUSABLE } from './focusPlace';
+import { useFitSteps } from './useFitSteps';
 import './Table.css';
 
 export interface Column<Row> {
@@ -53,10 +64,10 @@ export interface TableProps<Row> {
    * row. Pointer convenience only, so keep a link or button in the row for keyboard users.
    */
   onRowClick?: (row: Row, event: MouseEvent<HTMLTableRowElement>) => void;
+  /** Row key currently highlighted (keyboard triage or open inspector drawer). */
+  activeRowKey?: Key | null;
   className?: string;
 }
-
-const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]';
 
 /**
  * Whether the table's wrapper must be a Tab stop of its own: while it scrolls sideways (a narrow screen) and nothing
@@ -67,14 +78,40 @@ export function useScrollStop(wrap: { current: HTMLDivElement | null }): boolean
   useEffect(() => {
     const el = wrap.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const update = () => setStop(el.scrollWidth > el.clientWidth + 1 && !el.querySelector(TABBABLE));
+    // Kept while it has focus, as Modal's: dropping it then would drop focus to the page body.
+    const update = () =>
+      setStop((was) => (el.scrollWidth > el.clientWidth + 1 && !el.querySelector(FOCUSABLE)) || (was && document.activeElement === el));
     const ro = new ResizeObserver(update);
     ro.observe(el);
     if (el.firstElementChild) ro.observe(el.firstElementChild);
+    el.addEventListener('focusout', update); // a stop kept only for focus goes once focus leaves
     update();
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('focusout', update);
+    };
   }, [wrap]);
   return stop;
+}
+
+const NONE: readonly string[] = [];
+
+/**
+ * Whether the table inside a box fits its width, and which of its `optional` columns (keys, first to go first; one
+ * array for the page's life) are left out so that it does. Attach the returned ref to the box. While the table would
+ * scroll sideways, the next optional column goes; once all are gone and it still doesn't fit, `fits` is false and the
+ * page shows a narrower layout in its place. Each comes back once the box is as wide as the table needed with it
+ * (useFitSteps). It's the box's width that counts, not the screen's, since a sidebar takes part of it.
+ */
+export function useTableFits(
+  optional: readonly string[] = NONE,
+): [(el: HTMLElement | null) => void, boolean, ReadonlySet<string>] {
+  const [ref, steps] = useFitSteps(optional.length + 1, (box) => {
+    const wrap = box.querySelector<HTMLElement>('.v2-tablewrap');
+    return wrap ? wrap.scrollWidth - wrap.clientWidth : null;
+  });
+  const hidden = useMemo(() => new Set(optional.slice(0, steps)), [optional, steps]);
+  return [ref, steps <= optional.length, hidden];
 }
 
 /**
@@ -155,6 +192,7 @@ export function Table<Row>({
   sort,
   empty,
   onRowClick,
+  activeRowKey,
   className,
   ...aria
 }: TableProps<Row>) {
@@ -227,10 +265,12 @@ export function Table<Row>({
           {rows.map((r, i) => {
             const k = keys[i];
             const on = selection?.selected.has(k);
+            const active = activeRowKey !== undefined && activeRowKey !== null && activeRowKey === k;
             return (
               <tr
                 key={k}
-                className={cx(on && 'is-selected')}
+                data-active-row={active ? 'true' : undefined}
+                className={cx(on && 'is-selected', active && 'is-active')}
                 // Shift+click selects a range: the browser's text selection it would also start is not wanted.
                 onMouseDown={selection || onRowClick ? noShiftSelect : undefined}
                 onClick={

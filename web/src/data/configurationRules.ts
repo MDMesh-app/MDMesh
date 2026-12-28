@@ -77,6 +77,7 @@ export const NEW_CONFIG_DEFAULTS: Partial<Configuration> = {
   defaultFilePath: '/',
   systemUpdateType: 0,
   useDefaultDesignSettings: true,
+  autoUpdate: false,
 };
 
 /**
@@ -91,6 +92,7 @@ export function cloneForNew(base: Configuration | null, baseApps?: ConfigApp[]):
   // The server treats an omitted action as an older client's "keep the stored value" request. A new
   // configuration has no stored value, so a copied policy needs an explicit action to retain its meaning.
   c.locationServicesAction = locationServicesAction(c.locationServices);
+  c.autoUpdate = c.autoUpdate === true;
   c.applications = (baseApps ?? base.applications ?? []).map((a) => ({ ...a }));
   return c;
 }

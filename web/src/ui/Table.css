@@ -40,6 +40,10 @@
 .v2 .v2-table tbody tr.is-selected {
   background: linear-gradient(var(--row-selected), var(--row-selected)), var(--surface);
 }
+.v2 .v2-table tbody tr.is-active {
+  background: linear-gradient(var(--focus-soft), var(--focus-soft)), var(--surface);
+  box-shadow: var(--elev-row-active);
+}
 .v2 .v2-table td {
   padding: var(--space-1) var(--space-2);
   vertical-align: middle;

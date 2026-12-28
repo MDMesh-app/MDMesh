@@ -29,9 +29,11 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.NoSuchAlgorithmException;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -51,6 +53,7 @@ import com.hmdm.security.SecurityException;
 import com.hmdm.util.CryptoUtil;
 import com.hmdm.util.DesiredConfigBuilder;
 import com.hmdm.util.HostedFiles;
+import com.hmdm.util.InputValidation;
 import org.mybatis.guice.transactional.Transactional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -138,10 +141,41 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
         return this.mapper.countBackgroundImageFileReferences(fileId) > 0;
     }
 
+    private static void validateConfiguration(Configuration configuration, Configuration stored) {
+        configuration.setName(InputValidation.requireNonBlankSpacesTrimmed(
+                configuration.getName(), InputValidation.MAX_CONFIG_NAME,
+                "error.configuration.name.empty", "error.configuration.name.tooLong"));
+        if (stored == null || !Objects.equals(stored.getQrParameters(), configuration.getQrParameters())) {
+            configuration.setQrParameters(InputValidation.normalizeQrParameters(
+                    configuration.getQrParameters(), "error.configuration.qr.invalid"));
+        }
+        configuration.setWifiSecurityType(InputValidation.optionalWifiSecurityType(
+                configuration.getWifiSecurityType(), "error.configuration.wifi.security.invalid"));
+        configuration.setSystemUpdateFrom(InputValidation.optionalHhMm(
+                configuration.getSystemUpdateFrom(), "error.configuration.updateTime.invalid"));
+        configuration.setSystemUpdateTo(InputValidation.optionalHhMm(
+                configuration.getSystemUpdateTo(), "error.configuration.updateTime.invalid"));
+        configuration.setAppUpdateFrom(InputValidation.optionalHhMm(
+                configuration.getAppUpdateFrom(), "error.configuration.updateTime.invalid"));
+        configuration.setAppUpdateTo(InputValidation.optionalHhMm(
+                configuration.getAppUpdateTo(), "error.configuration.updateTime.invalid"));
+    }
+
+    @Transactional
     public void insertConfiguration(Configuration config) {
         insertRecord(config, configuration -> {
+            validateConfiguration(configuration, null);
+            // Lock order: applications (ORDER BY id, FOR SHARE) -> configurations (FOR UPDATE), matching ApplicationDAO.
+            if (configuration.isAutoUpdate()) {
+                lockApplications(configuration.getApplications());
+            }
             this.mapper.insertConfiguration(configuration);
             insertApplications(configuration);
+            if (configuration.isAutoUpdate()) {
+                // Its apps went in on the latest version: the main and content app follow them, as on update.
+                this.applicationMapper.recheckConfigurationMainApplication(configuration.getId());
+                this.applicationMapper.recheckConfigurationContentApplication(configuration.getId());
+            }
             if (configuration.getApplicationSettings() != null && !configuration.getApplicationSettings().isEmpty()) {
                 this.mapper.insertConfigurationApplicationSettings(configuration.getId(), configuration.getApplicationSettings());
             }
@@ -155,6 +189,26 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                 this.mapper.insertConfigurationFiles(configuration.getId(), files);
             }
         });
+    }
+
+    private static List<Integer> extractSortedAppIds(List<Application> applications) {
+        if (applications == null || applications.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return applications.stream()
+                .filter(Objects::nonNull)
+                .map(Application::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .collect(Collectors.toList());
+    }
+
+    private void lockApplications(List<Application> applications) {
+        List<Integer> appIds = extractSortedAppIds(applications);
+        if (!appIds.isEmpty()) {
+            this.applicationMapper.lockApplicationsByIds(appIds);
+        }
     }
 
     private void insertApplications(Configuration configuration) {
@@ -189,12 +243,24 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                 config,
                 this.mapper::getConfigurationById,
                 configuration -> {
+                    // Lock order: applications (union of currently linked + incoming, ORDER BY id, FOR SHARE)
+                    // -> configurations (FOR UPDATE), matching ApplicationDAO version publication.
+                    this.applicationMapper.lockConfigurationAndIncomingApplications(
+                            configuration.getId(), extractSortedAppIds(configuration.getApplications()));
+                    this.mapper.lockConfiguration(configuration.getId());
+                    Configuration stored = this.mapper.getConfigurationById(configuration.getId());
+                    if (!configuration.isAutoUpdateSpecified() && stored != null) {
+                        configuration.setAutoUpdate(stored.isAutoUpdate());
+                    }
+                    validateConfiguration(configuration, stored);
                     this.mapper.updateConfiguration(configuration);
                     // A list the request leaves out (null) keeps what is stored; an empty list clears it. A client that
                     // sends a configuration without its apps, files or app settings must not delete them.
                     if (configuration.getApplications() != null) {
                         this.mapper.removeConfigurationApplicationsById(configuration.getId());
                         insertApplications(configuration);
+                    } else if (configuration.isAutoUpdate()) {
+                        this.applicationMapper.autoUpdateConfigurationApplicationsToLatest(configuration.getId());
                     }
 
                     this.applicationMapper.recheckConfigurationMainApplication(configuration.getId());

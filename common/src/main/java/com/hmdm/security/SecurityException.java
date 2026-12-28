@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -189,17 +190,20 @@ public class SecurityException extends RuntimeException {
         return new SecurityException("Anonymous access prohibited", 403);
     }
 
-    public static SecurityException onCustomerDataAccessViolation(int customerId, int entityId, String entityType) {
-        return SecurityContext.get()
-                .getCurrentUser()
-                .map(u -> new SecurityException(String.format("Unauthorized attempt to access %3$s record #%2$s for customer #%1$s by user %4$s", customerId, entityId, entityType, u.getLogin()), 403))
-                .orElse(new SecurityException(String.format("Unauthorized attempt to access %3$s record #%2$s for customer #%1$s by anonymous user", customerId, entityId, entityType), 403));
+    public static SecurityException onCustomerDataAccessViolation(Integer customerId, Integer entityId, String entityType) {
+        String customer = customerId == null ? "unknown" : "#" + customerId;
+        String record = entityId == null ? "new" : "#" + entityId;
+        SecurityContext ctx = SecurityContext.get();
+        return (ctx == null ? java.util.Optional.<com.hmdm.persistence.domain.User>empty() : ctx.getCurrentUser())
+                .map(u -> new SecurityException(String.format("Unauthorized attempt to access %3$s record %2$s for customer %1$s by user %4$s", customer, record, entityType, u.getLogin()), 403))
+                .orElse(new SecurityException(String.format("Unauthorized attempt to access %3$s record %2$s for customer %1$s by anonymous user", customer, record, entityType), 403));
     }
 
-    public static SecurityException onCustomerDataAccessViolation(int entityId, String entityType) {
-        return SecurityContext.get()
-                .getCurrentUser()
-                .map(u -> new SecurityException(String.format("Unauthorized attempt to access %2$s record #%1$s by user %3$s", entityId, entityType, u.getLogin()), 403))
-                .orElse(new SecurityException(String.format("Unauthorized attempt to access %2$s record #%1$s by anonymous user", entityId, entityType), 403));
+    public static SecurityException onCustomerDataAccessViolation(Integer entityId, String entityType) {
+        String record = entityId == null ? "new" : "#" + entityId;
+        SecurityContext ctx = SecurityContext.get();
+        return (ctx == null ? java.util.Optional.<com.hmdm.persistence.domain.User>empty() : ctx.getCurrentUser())
+                .map(u -> new SecurityException(String.format("Unauthorized attempt to access %2$s record %1$s by user %3$s", record, entityType, u.getLogin()), 403))
+                .orElse(new SecurityException(String.format("Unauthorized attempt to access %2$s record %1$s by anonymous user", record, entityType), 403));
     }
 }

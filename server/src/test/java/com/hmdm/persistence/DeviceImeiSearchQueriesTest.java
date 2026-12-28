@@ -495,4 +495,84 @@ public class DeviceImeiSearchQueriesTest {
         assertEquals(new HashSet<>(Arrays.asList(agentOff, moved)), new HashSet<>(order.subList(1, 3)));
         assertEquals(new HashSet<>(Arrays.asList(agentKiosk, legacyKiosk)), new HashSet<>(order.subList(3, 5)));
     }
+
+    /** A device with {@code agentVersion} stored in device_state (when {@code withStateRow} is true). */
+    private static int agentVersionDevice(int customerId, String number, boolean withStateRow, String agentVersion)
+            throws Exception {
+        int id = device(customerId, number, null, null);
+        if (withStateRow) {
+            try (Connection c = DriverManager.getConnection(URL, user(), password()); PreparedStatement s = c.prepareStatement(
+                    "INSERT INTO " + schema + ".device_state (deviceNumber, updatedAt, agentVersion) VALUES (?, 0, ?)")) {
+                s.setString(1, number);
+                s.setString(2, agentVersion);
+                s.executeUpdate();
+            }
+        }
+        return id;
+    }
+
+    @Test
+    public void agentVersionIsProjectedFilteredSortedAndScopedByGroup() throws Exception {
+        int c = customer(), other = customer();
+        int admin = user(c, true), restricted = user(c, false);
+        int v065 = agentVersionDevice(c, "av-065-" + c, true, "0.6.5");
+        int v0610 = agentVersionDevice(c, "av-0610-" + c, true, "0.6.10");
+        int v070Rc1 = agentVersionDevice(c, "av-070rc1-" + c, true, "0.7.0-rc.1");
+        int v070Rc2 = agentVersionDevice(c, "av-070rc2-" + c, true, "0.7.0-rc.2");
+        int v070 = agentVersionDevice(c, "av-070-" + c, true, "0.7.0");
+        int v090 = agentVersionDevice(c, "av-090-" + c, true, "0.9.0");
+        int v0100 = agentVersionDevice(c, "av-0100-" + c, true, "0.10.0");
+        int noRow = agentVersionDevice(c, "av-norow-" + c, false, null);
+        int emptyRow = agentVersionDevice(c, "av-empty-" + c, true, "");
+        int blankRow = agentVersionDevice(c, "av-blank-" + c, true, "   ");
+        agentVersionDevice(other, "av-other-" + c, true, "0.99.0");
+
+        int group = (int) scalar("INSERT INTO " + schema + ".groups (name,customerId) VALUES ('av-group'," + c + ") RETURNING id");
+        sql("INSERT INTO " + schema + ".deviceGroups (deviceId,groupId) VALUES (" + v065 + "," + group + ")",
+                "INSERT INTO " + schema + ".userDeviceGroupsAccess (userId,groupId) VALUES (" + restricted + "," + group + ")");
+
+        // Projection normalizes empty and blank strings to null.
+        assertEquals("0.6.5", listed(c, v065).getAgentVersion());
+        assertEquals("0.10.0", listed(c, v0100).getAgentVersion());
+        assertNull(listed(c, noRow).getAgentVersion());
+        assertNull(listed(c, emptyRow).getAgentVersion());
+        assertNull(listed(c, blankRow).getAgentVersion());
+
+        // Exact version filter & __none__ filter agree across list and count.
+        DeviceSearchRequest byOld = request(c, admin, null);
+        byOld.setAgentVersion("0.6.5");
+        matches(byOld, v065);
+
+        DeviceSearchRequest byNone = request(c, admin, null);
+        byNone.setAgentVersion(DeviceSearchRequest.AGENT_VERSION_NONE);
+        matches(byNone, noRow, emptyRow, blankRow);
+
+        // Semver sort: numeric segments (0.6.5 < 0.6.10, 0.9.0 < 0.10.0), pre-release < final
+        // (0.7.0-rc.1 < 0.7.0-rc.2 < 0.7.0), and NULL/empty/blank ALWAYS LAST in both ASC and DESC.
+        DeviceMapper mapper = injector.getInstance(DeviceMapper.class);
+        DeviceSearchRequest asc = request(c, admin, null);
+        asc.setSortBy(DeviceListSortBy.AGENT_VERSION);
+        asc.setSortDir("ASC");
+        List<Integer> ascOrder = new ArrayList<>();
+        for (Device d : mapper.getAllDevices(asc)) ascOrder.add(d.getId());
+        assertEquals(10, ascOrder.size());
+        assertEquals(Arrays.asList(v065, v0610, v070Rc1, v070Rc2, v070, v090, v0100), ascOrder.subList(0, 7));
+        assertEquals(new HashSet<>(Arrays.asList(noRow, emptyRow, blankRow)), new HashSet<>(ascOrder.subList(7, 10)));
+
+        DeviceSearchRequest desc = request(c, admin, null);
+        desc.setSortBy(DeviceListSortBy.AGENT_VERSION);
+        desc.setSortDir("DESC");
+        List<Integer> descOrder = new ArrayList<>();
+        for (Device d : mapper.getAllDevices(desc)) descOrder.add(d.getId());
+        assertEquals(10, descOrder.size());
+        assertEquals(Arrays.asList(v0100, v090, v070, v070Rc2, v070Rc1, v0610, v065), descOrder.subList(0, 7));
+        assertEquals(new HashSet<>(Arrays.asList(noRow, emptyRow, blankRow)), new HashSet<>(descOrder.subList(7, 10)));
+
+        // Distinct agent versions honor customer & group access and exclude null/empty/blank values.
+        List<String> distinctAdmin = mapper.getDistinctAgentVersions(admin, c);
+        assertEquals(7, distinctAdmin.size());
+        assertEquals(new HashSet<>(Arrays.asList("0.6.5", "0.6.10", "0.7.0-rc.1", "0.7.0-rc.2", "0.7.0", "0.9.0", "0.10.0")),
+                new HashSet<>(distinctAdmin));
+        assertEquals(Collections.singletonList("0.6.5"), mapper.getDistinctAgentVersions(restricted, c));
+    }
 }

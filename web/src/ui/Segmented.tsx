@@ -1,5 +1,6 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { cx } from './cx';
+import { keepInPlace } from './keepInPlace';
 import { useKeepCurrentInView, useOverflowFade } from './useOverflowFade';
 import './Segmented.css';
 
@@ -62,6 +63,35 @@ export function Segmented<V extends SegmentValue>({
   useOverflowFade(track);
   useKeepCurrentInView(track, '.v2-seg__opt.is-selected');
   const selectedIndex = options.findIndex((o) => Object.is(o.value, value));
+
+  const placeThumb = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    let frame = 0;
+    placeThumb.current = () => {
+      const on = el.querySelector<HTMLElement>('.v2-seg__opt.is-selected');
+      if (!on) {
+        el.removeAttribute('data-indicator');
+        return;
+      }
+      el.style.setProperty('--seg-x', `${on.offsetLeft}px`);
+      el.style.setProperty('--seg-y', `${on.offsetTop}px`);
+      el.style.setProperty('--seg-w', `${on.offsetWidth}px`);
+      el.style.setProperty('--seg-h', `${on.offsetHeight}px`);
+      if (!el.hasAttribute('data-indicator')) {
+        el.setAttribute('data-indicator', 'placed');
+        frame = requestAnimationFrame(() => el.setAttribute('data-indicator', 'ready'));
+      }
+    };
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => placeThumb.current());
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  useLayoutEffect(() => placeThumb.current());
   const enabled = (i: number) => !disabled && !options[i]?.disabled;
   const firstEnabled = options.findIndex((_, i) => enabled(i));
   const tabStop = selectedIndex >= 0 && enabled(selectedIndex) ? selectedIndex : firstEnabled;
@@ -84,6 +114,7 @@ export function Segmented<V extends SegmentValue>({
     if (next < 0) return;
     e.preventDefault();
     refs.current[next]?.focus();
+    keepInPlace(track.current);
     // Always report the focused option: comparing with the last render's selection drifts when the parent's
     // state lands asynchronously (e.g. the theme switch runs inside a view transition). Parents ignore repeats.
     onChange(options[next].value);
@@ -98,6 +129,7 @@ export function Segmented<V extends SegmentValue>({
       className={cx('v2-seg', `v2-seg--${size === 'lg' ? 'md' : size}`, wrap && 'v2-seg--wrap', className)}
       {...aria}
     >
+      <span className="v2-seg__thumb" aria-hidden="true" />
       {options.map((o, i) => {
         const on = i === selectedIndex;
         return (
@@ -114,7 +146,10 @@ export function Segmented<V extends SegmentValue>({
             disabled={!enabled(i)}
             className={cx('v2-seg__opt', on && 'is-selected')}
             onClick={() => {
-              if (!on) onChange(o.value);
+              if (!on) {
+                keepInPlace(track.current);
+                onChange(o.value);
+              }
             }}
             onKeyDown={(e) => onKeyDown(e, i)}
           >

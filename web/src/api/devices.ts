@@ -7,11 +7,16 @@ import { apiErrorText } from './errorText';
 //   { configurations: { [id]: ConfigurationView }, devices: PaginatedData<DeviceView> }
 // where PaginatedData = { items: DeviceView[], totalItemsCount: number }.
 
+/** Sentinel for {@link DeviceSearchRequest.agentVersion}: match devices with no reported agent version. */
+export const AGENT_VERSION_NONE = '__none__';
+
 /** Request shape — see com.hmdm.persistence.domain.DeviceSearchRequest. */
 export interface DeviceSearchRequest {
   value?: string;
   groupId?: number;
   configurationId?: number;
+  /** Exact MDMesh agent version, or {@link AGENT_VERSION_NONE} for devices with no reported agent version. */
+  agentVersion?: string;
   pageSize?: number;
   /** 1-based. */
   pageNum?: number;
@@ -41,6 +46,8 @@ export interface DeviceView {
   publicIp?: string;
   serial?: string;
   androidVersion?: string;
+  /** Version of the MDMesh agent last reported by the device. */
+  agentVersion?: string;
   enrollTime?: number;
   mdmMode?: boolean;
   /** In kiosk mode, as the device last reported it: the MDMesh agent's state, else the legacy launcher's. */
@@ -134,7 +141,7 @@ export async function searchDevices(
   signal?: AbortSignal,
 ): Promise<DeviceListView> {
   // NOTE: do NOT default sortBy — the server's DeviceListSortBy enum only accepts values
-  // like NUMBER / ANDROID_VERSION / STATUS / CUSTOM1.. (not "description"); an unknown value
+  // like NUMBER / ANDROID_VERSION / AGENT_VERSION / STATUS / CUSTOM1.. (not "description"); an unknown value
   // makes the whole search return HTTP 400. Omit it for the server default; callers may pass
   // a valid enum value explicitly.
   const body: DeviceSearchRequest = {
@@ -144,6 +151,12 @@ export async function searchDevices(
     ...req,
   };
   return apiClient.post<DeviceListView>('/private/devices/search', body, signal);
+}
+
+/** Distinct non-empty agent versions reported by devices accessible to the current user. */
+export async function listAgentVersions(signal?: AbortSignal): Promise<string[]> {
+  const data = await apiClient.get<string[] | null>('/private/devices/agentVersions', signal);
+  return Array.isArray(data) ? data.filter((v): v is string => typeof v === 'string' && v.trim() !== '') : [];
 }
 
 /** The server's answer when no accessible device has the number (Response.DEVICE_NOT_FOUND_ERROR). */

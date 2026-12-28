@@ -30,6 +30,7 @@ export interface DeviceIdentityProps {
 /** Device glyph + name + number (the type is the glyph's tooltip and accessible name in rows). */
 export function DeviceIdentity({ name, number, kind, model, dupCount, to, variant = 'row', className }: DeviceIdentityProps) {
   const type = DEVICE_KIND_LABEL[kind];
+  const sameId = typeof name === 'string' && name.trim() === number.trim();
   const dup =
     dupCount && dupCount > 1 ? (
       <Badge tone="warn" size="xs">
@@ -41,10 +42,14 @@ export function DeviceIdentity({ name, number, kind, model, dupCount, to, varian
       <>
         <DeviceTile kind={kind} tile={40} />
         <span className="v2-devid__text">
-          <span className="v2-devid__name">{name}</span>
+          <span className={cx('v2-devid__name', sameId && 'is-mono')}>{name}</span>
           <span className="v2-devid__sub">
-            <span className="v2-devid__num">{number}</span>
-            <span aria-hidden="true"> · </span>
+            {sameId ? null : (
+              <>
+                <span className="v2-devid__num">{number}</span>
+                <span aria-hidden="true"> · </span>
+              </>
+            )}
             {type}
             {model ? (
               <>
@@ -64,8 +69,8 @@ export function DeviceIdentity({ name, number, kind, model, dupCount, to, varian
             <span className="v2-visually-hidden">{type}: </span>
           </span>
         </Tooltip>
-        <span className="v2-devid__name">{name}</span>
-        <span className="v2-devid__num">{number}</span>
+        <span className={cx('v2-devid__name', sameId && 'is-mono')}>{name}</span>
+        {sameId ? null : <span className="v2-devid__num">{number}</span>}
         {dup}
       </>
     );

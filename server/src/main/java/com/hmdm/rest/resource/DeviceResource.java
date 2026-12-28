@@ -170,6 +170,18 @@ public class DeviceResource {
 
     // =================================================================================================================
     @ApiOperation(
+            value = "List reported agent versions",
+            notes = "List distinct MDMesh agent versions reported by devices accessible to the current user"
+    )
+    @GET
+    @Path("/agentVersions")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response getAgentVersions() {
+        return Response.OK(this.deviceDAO.getDistinctAgentVersions());
+    }
+
+    // =================================================================================================================
+    @ApiOperation(
             value = "Get the device info by number",
             notes = "Get the device info by number",
             response = DeviceListView.class
@@ -223,14 +235,15 @@ public class DeviceResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public Response updateDevice(Device device) {
-        try {
-            final boolean canEditDevices = SecurityContext.get().hasPermission("edit_devices");
+        final boolean canEditDevices = SecurityContext.get().hasPermission("edit_devices");
 
-            if (!canEditDevices) {
-                log.error("Unauthorized attempt to create or edit device",
-                        SecurityException.onCustomerDataAccessViolation(device.getId(), "device"));
-                return Response.PERMISSION_DENIED();
-            }
+        if (!canEditDevices) {
+            log.error("Unauthorized attempt to create or edit device",
+                    SecurityException.onCustomerDataAccessViolation(device == null ? null : device.getId(), "device"));
+            return Response.PERMISSION_DENIED();
+        }
+
+        try {
 
             Device dbDevice;
             try {
@@ -287,7 +300,7 @@ public class DeviceResource {
                     if (!this.deviceDAO.insertDeviceWithinLimit(device, settings.getDeviceLimit())) {
                         log.warn("New device {} not added by customer {} due to the license limit", device.getNumber(),
                                 SecurityContext.get().getCurrentCustomerId().get());
-                        return Response.ERROR();
+                        return Response.ERROR("error.device.limit.exceeded");
                     }
                 }
 
@@ -310,7 +323,7 @@ public class DeviceResource {
                 return Response.ERROR("error.configuration.not.found");
             }
             log.error("Unexpected error when saving/creating device", e);
-            return Response.ERROR();
+            return Response.INTERNAL_ERROR();
         }
     }
 
@@ -411,7 +424,7 @@ public class DeviceResource {
                 return Response.PERMISSION_DENIED();
             } catch (RuntimeException e) {
                 log.error("Bulk regroup failed; nothing changed", e);
-                return Response.ERROR();
+                return Response.INTERNAL_ERROR();
             }
         }
         return Response.OK();

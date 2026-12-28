@@ -4,12 +4,29 @@
 /* ---- attention rows ---- */
 .v2 .v2-attn {
   width: 100%;
-  min-width: 560px;
+  min-width: 440px;
   border-collapse: collapse;
+}
+.v2 .v2-inspect-stage.is-open .v2-attn {
+  min-width: 0;
 }
 .v2 .v2-attn tr {
   height: var(--row);
   border-top: var(--hairline) solid var(--line-soft);
+  background: var(--surface);
+  transition: background-color var(--dur-micro) var(--ease);
+}
+.v2 .v2-attn--rowclick tbody tr {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .v2 .v2-attn--rowclick tbody tr:hover {
+    background: linear-gradient(var(--hover), var(--hover)), var(--surface);
+  }
+}
+.v2 .v2-attn tbody tr.is-active {
+  background: linear-gradient(var(--focus-soft), var(--focus-soft)), var(--surface);
+  box-shadow: var(--elev-row-active);
 }
 .v2 .v2-attn td {
   padding: var(--space-1) var(--space-2);
@@ -32,6 +49,9 @@
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+.v2 .v2-attn__when:last-child {
+  padding-right: var(--card-pad);
 }
 .v2 .v2-attn .v2-attn__action {
   width: 1%;

@@ -71,6 +71,7 @@ public class AuditBodyMaskingTest {
         route(ResourceAuditInfo.PASSWORD_CHANGED, "PUT", "/rest/private/users/current");
         route(ResourceAuditInfo.DEVICE_LOCK, "PUT", "/rest/plugins/devicereset/private/lock");
         route(ResourceAuditInfo.DEVICE_COMMAND, "POST", "/rest/private/agent/v1/devices/h0001/commands");
+        route(ResourceAuditInfo.CANCEL_DEVICE_COMMAND, "POST", "/rest/private/agent/v1/devices/h0001/commands/42/cancel");
         route(ResourceAuditInfo.BULK_DEVICE_COMMAND, "POST", "/rest/private/agent/v1/bulk/commands");
         route(ResourceAuditInfo.SYNC_DEVICE_APPS, "POST", "/rest/private/agent/v1/devices/h0001/syncApps");
         route(ResourceAuditInfo.RETRY_DEVICE_CONFIG, "POST", "/rest/private/agent/v1/devices/h0001/retryConfig");

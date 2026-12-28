@@ -569,4 +569,74 @@ public class FilesResourceTest {
             }
         }
     }
+
+    @Test
+    public void testCorruptApkUploadReturnsNamedApkInvalidKey() throws Exception {
+        com.hmdm.security.SecurityContext.init(com.hmdm.testsupport.Fakes.user(1, 1, "edit_files"));
+        try {
+            com.hmdm.persistence.CustomerDAO customerDAO = new com.hmdm.persistence.CustomerDAO(
+                    null, null, null, null, null, null, null, "", 0, null) {
+                @Override
+                public Customer findById(int id) {
+                    Customer c = customer(920010);
+                    c.setFilesDir("");
+                    c.setMaster(true);
+                    return c;
+                }
+            };
+            com.hmdm.persistence.UnsecureDAO unsecureDAO = new com.hmdm.persistence.UnsecureDAO(
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, ".", 2, "") {
+                @Override
+                public boolean isSingleCustomer() {
+                    return true;
+                }
+            };
+            FilesResource resource = new FilesResource(
+                    temporaryFolder.getRoot().getAbsolutePath(),
+                    "https://mdm.example.com",
+                    customerDAO,
+                    unsecureDAO,
+                    null,
+                    null,
+                    null,
+                    new com.hmdm.util.APKFileAnalyzer("aapt"),
+                    null,
+                    null,
+                    null);
+
+            org.glassfish.jersey.media.multipart.FormDataContentDisposition detail =
+                    org.glassfish.jersey.media.multipart.FormDataContentDisposition.name("file")
+                            .fileName("corrupt.apk")
+                            .build();
+            byte[] garbage = new byte[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+
+            com.hmdm.rest.json.Response response = resource.uploadFiles(new java.io.ByteArrayInputStream(garbage), detail);
+
+            Assert.assertEquals(com.hmdm.rest.json.Response.ResponseStatus.ERROR, response.getStatus());
+            Assert.assertEquals("error.file.apk.invalid", response.getMessage());
+        } finally {
+            com.hmdm.security.SecurityContext.release();
+        }
+    }
+
+    @Test
+    public void testCreateExternalFileWithEmptyUrlReturnsNamedKey() {
+        com.hmdm.security.SecurityContext.init(com.hmdm.testsupport.Fakes.user(1, 1, "edit_files"));
+        try {
+            FilesResource resource = new FilesResource(
+                    temporaryFolder.getRoot().getAbsolutePath(),
+                    "https://mdm.example.com",
+                    null, null, null, null, null, null, null, null, null);
+            com.hmdm.persistence.domain.UploadedFile external = new com.hmdm.persistence.domain.UploadedFile();
+            external.setExternal(true);
+            external.setExternalUrl("   ");
+
+            com.hmdm.rest.json.Response response = resource.updateFile(external);
+
+            Assert.assertEquals(com.hmdm.rest.json.Response.ResponseStatus.ERROR, response.getStatus());
+            Assert.assertEquals("error.file.url.empty", response.getMessage());
+        } finally {
+            com.hmdm.security.SecurityContext.release();
+        }
+    }
 }

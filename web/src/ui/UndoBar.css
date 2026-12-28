@@ -1,0 +1,66 @@
+/* Floating Optimistic Undo bar (#7): anchored bottom-center with a linear 5s countdown hairline. */
+.v2 .v2-undobar {
+  --surface: var(--surface-raised);
+
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-6);
+  z-index: var(--z-toast);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: min(440px, calc(100vw - var(--space-8)));
+  max-width: min(560px, calc(100vw - var(--space-8)));
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  overflow: hidden;
+  border: var(--hairline) solid var(--border-float);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--elev-3);
+  animation: v2-undo-in var(--dur-toast-in) var(--ease-spring) both;
+}
+.v2 .v2-undobar[data-state='closed'] {
+  pointer-events: none;
+  animation: v2-undo-out var(--dur-toast-out) var(--ease) both;
+}
+.v2 .v2-undobar__timer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--indicator);
+  background: var(--focus);
+  transform-origin: left center;
+  animation: v2-countdown var(--undo-duration) var(--ease-clock) forwards;
+}
+.v2 .v2-undobar.is-paused .v2-undobar__timer,
+.v2 .v2-undobar[data-state='closed'] .v2-undobar__timer {
+  animation-play-state: paused;
+}
+.v2 .v2-undobar__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.v2 .v2-undobar__title {
+  color: var(--ink);
+  font-size: var(--text-ui);
+  line-height: var(--lh-ui);
+  font-weight: var(--weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.v2 .v2-undobar__detail {
+  color: var(--secondary);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+}
+.v2 .v2-undobar__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+}

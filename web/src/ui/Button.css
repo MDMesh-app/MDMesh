@@ -18,11 +18,9 @@
   text-decoration: none;
   cursor: pointer;
   user-select: none;
-  transition:
-    background-color var(--dur-micro) var(--ease),
-    color var(--dur-micro) var(--ease),
-    box-shadow var(--dur-micro) var(--ease),
-    transform var(--dur-press) var(--ease);
+  transition-property: background-color, color, box-shadow;
+  transition-duration: var(--dur-micro);
+  transition-timing-function: var(--ease);
 }
 .v2 .v2-btn__icon {
   display: inline-flex;
@@ -127,10 +125,7 @@
   }
 }
 
-/* ---- press: a short sink (transform only), one step darker ---- */
-.v2 .v2-btn:not(:disabled, [aria-disabled='true']):active {
-  transform: scale(var(--press-scale));
-}
+/* ---- press: one step darker without GPU layer scale snap ---- */
 .v2 .v2-btn--primary:not(:disabled, [aria-disabled='true']):active {
   background: var(--ink-pressed);
 }
@@ -157,6 +152,13 @@
 }
 .v2 .v2-btn.is-pending {
   cursor: progress;
+}
+/* Sync/refresh icons spin smoothly on center whenever their button is pending or explicitly spinning.
+   Only actively spinning icons animate transform — static icons stay grounded with zero jitter. */
+.v2 :is(.v2-btn, .v2-iconbtn).is-pending:not([data-spinning='false']) .v2-icon--sync,
+.v2 :is(.v2-btn, .v2-iconbtn)[data-spinning='true'] .v2-icon--sync {
+  transform-origin: center;
+  animation: v2-spin var(--spin-turn) var(--spin-ease) infinite;
 }
 
 /* ---- beside a filled button, a quiet one is its alternative and goes bare: Cancel in a dialog, Discard in the save
@@ -203,10 +205,9 @@
   background: transparent;
   color: var(--text-2);
   cursor: pointer;
-  transition:
-    background-color var(--dur-micro) var(--ease),
-    color var(--dur-micro) var(--ease),
-    transform var(--dur-press) var(--ease);
+  transition-property: background-color, color;
+  transition-duration: var(--dur-micro);
+  transition-timing-function: var(--ease);
 }
 .v2 .v2-iconbtn--xs {
   width: var(--control-xs);
@@ -248,7 +249,6 @@
 .v2 .v2-iconbtn:not(:disabled, [aria-disabled='true']):active {
   background: var(--pressed);
   color: var(--ink);
-  transform: scale(var(--press-scale));
 }
 .v2 :is(.v2-iconbtn--filled, .v2-close):not(:disabled, [aria-disabled='true']):active {
   background: var(--fill-pressed);
@@ -257,6 +257,10 @@
 .v2 .v2-iconbtn[aria-disabled='true'] {
   color: var(--faint);
   cursor: default;
+}
+.v2 .v2-iconbtn.is-pending {
+  color: var(--ink);
+  cursor: progress;
 }
 
 @media (forced-colors: active) {

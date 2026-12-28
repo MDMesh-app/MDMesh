@@ -77,6 +77,44 @@ class ProtocolJsonTest {
     }
 
     @Test
+    fun `additive network telemetry fields are omitted when absent and round-trip when set (protocol 1_13)`() {
+        val bareIdentity = json.encodeToString(IdentityInfo.serializer(), IdentityInfo())
+        assertTrue("wifiMac" !in bareIdentity)
+
+        val withMac = IdentityInfo(wifiMac = "a4:5e:60:c1:22:33")
+        val encodedIdentity = json.encodeToString(IdentityInfo.serializer(), withMac)
+        assertTrue("\"wifiMac\":\"a4:5e:60:c1:22:33\"" in encodedIdentity)
+        assertEquals(withMac, json.decodeFromString(IdentityInfo.serializer(), encodedIdentity))
+
+        val bareDynamic = DynamicState(
+            batteryPct = 80, batteryHealth = "good", batteryTempC = 30.0, batteryVoltageMv = 4000,
+            chargingSource = "none", freeStorageBytes = 1, freeRamBytes = 1, networkType = "wifi", screenOn = true,
+            locked = false, kioskActive = false, uptimeMs = 1, lastBootAt = 0,
+        )
+        val encodedBare = json.encodeToString(DynamicState.serializer(), bareDynamic)
+        for (field in listOf(
+            "wifiRandomizedMac", "wifiMacRandomization", "wifiFrequencyMhz", "wifiStandard",
+            "wifiSecurityType", "ipv6Address", "gateway", "dnsServers", "vpnActive", "cellularNetworkType",
+        )) {
+            assertTrue("$field should be omitted when null", field !in encodedBare)
+        }
+
+        val rich = bareDynamic.copy(
+            wifiRandomizedMac = "da:a1:19:44:55:66",
+            wifiMacRandomization = "persistent",
+            wifiFrequencyMhz = 5180,
+            wifiStandard = "11ax",
+            wifiSecurityType = "wpa3Sae",
+            ipv6Address = "2001:db8::51",
+            gateway = "10.20.4.1",
+            dnsServers = listOf("10.20.0.10", "10.20.0.11"),
+            vpnActive = true,
+        )
+        val encodedRich = json.encodeToString(DynamicState.serializer(), rich)
+        assertEquals(rich, json.decodeFromString(DynamicState.serializer(), encodedRich))
+    }
+
+    @Test
     fun `command status serializes with registry names`() {
         val result = CommandResult(
             commandId = "id-1",

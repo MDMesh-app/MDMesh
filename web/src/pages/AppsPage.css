@@ -1,11 +1,16 @@
 /* Apps (library, custom APK, F-Droid). Shared parts (tabs, table, cards, badges, dialogs) are in ui/. */
 
-/* ---- toolbar: source tabs, spacer, search (+ Source filter) ---- */
+/* ---- toolbar: source tabs on a full-width baseline, spacer, search (+ Source filter) ---- */
 .v2 .v2-apps-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
+  border-bottom: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-apps-toolbar .v2-tabs {
+  border-bottom: 0;
+  margin-bottom: -1px;
 }
 .v2 .v2-apps-toolbar__spacer {
   flex: 1 1 0;
@@ -81,6 +86,20 @@
 .v2 .v2-apps-lib__muted {
   color: var(--secondary);
   white-space: nowrap;
+}
+.v2 .v2-apps-lib__verbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.v2 .v2-apps-lib__verbtn:hover {
+  text-decoration-color: currentcolor;
 }
 
 /* library as cards (≤ 900px): the Devices cards' pattern */
@@ -308,6 +327,44 @@
   line-height: var(--lh-meta);
   color: var(--secondary);
   word-break: break-all;
+}
+
+/* ---- versions dialog ---- */
+.v2 .v2-apps-versions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.v2 .v2-apps-versions__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-apps-versions__item:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.v2 .v2-apps-versions__main {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.v2 .v2-apps-versions__ver {
+  font-family: var(--font-mono);
+  font-weight: var(--weight-medium);
+}
+.v2 .v2-apps-versions__meta {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 860px) {

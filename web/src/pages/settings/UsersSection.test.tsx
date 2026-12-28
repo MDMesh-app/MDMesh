@@ -1,5 +1,4 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { chooseOption } from '../../test/select';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../App';
 import { ROLES, renderInConsole, settled, stubApi } from '../../test/console';
@@ -31,7 +30,7 @@ function open(
     user = ROLES.admin,
     manageUsers = true,
     manageRoles = true,
-    path = '/settings',
+    path = '/users',
     others = [account],
     current = null,
   } = {} as {
@@ -89,13 +88,18 @@ function refuseWrites(fetch: ReturnType<typeof open>, message: string) {
       : original(input, init),
   );
 }
+/** Waits for the page's Users table to load (so New user is enabled), then clicks New user. */
+async function clickNewUser() {
+  await screen.findByRole('table', { name: 'Users' });
+  fireEvent.click(screen.getByRole('button', { name: 'New user' }));
+}
 /** A new user's form, filled in up to the caller's current password. */
 async function fillNewUser() {
-  fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+  await clickNewUser();
   const dialog = within(await screen.findByRole('dialog'));
   const login = await dialog.findByLabelText('Login');
   fireEvent.change(login, { target: { value: 'new-operator' } });
-  chooseOption(dialog.getByLabelText('Role'), { value: '7' });
+  fireEvent.click(dialog.getByRole('radio', { name: /Operators/ }));
   fireEvent.change(dialog.getByLabelText('Password'), { target: { value: 'password' } });
   fireEvent.change(dialog.getByLabelText('Confirm password'), { target: { value: 'password' } });
   return { dialog, form: login.closest('form')! };
@@ -104,8 +108,7 @@ async function fillNewUser() {
 describe('Users & roles administration', () => {
   it('shows an address in full, breaking it after the @ and before a dot rather than cutting it', async () => {
     open({ others: [{ ...account, email: 'margriet.vandenberg@warehouse-north.example.org' }] });
-    const section = await screen.findByRole('region', { name: 'Users & roles' });
-    const table = await within(section).findByRole('table', { name: 'Users' });
+    const table = await screen.findByRole('table', { name: 'Users' });
     const cell = within(table).getByText('margriet.vandenberg@warehouse-north.example.org');
     expect(cell.querySelectorAll('wbr')).toHaveLength(4);
     expect(cell.closest('[title]')).toBeNull();
@@ -114,30 +117,30 @@ describe('Users & roles administration', () => {
 
   it('breaks only one long word that way: text with spaces wraps at its spaces', async () => {
     open({ others: [{ ...account, name: 'Dr. Ann Lee-Okafor. Night shift' }] });
-    const section = await screen.findByRole('region', { name: 'Users & roles' });
-    const table = await within(section).findByRole('table', { name: 'Users' });
+    const table = await screen.findByRole('table', { name: 'Users' });
     expect(within(table).getByText('Dr. Ann Lee-Okafor. Night shift').querySelectorAll('wbr')).toHaveLength(0);
     await settled();
   });
 
-  it('places administration inside Settings without adding a main navigation item', async () => {
-    open();
+  it('places administration on /users with a main navigation item and a Settings #users link', async () => {
+    open({ path: '/settings' });
     const settings = await screen.findByRole('heading', { name: 'Settings' });
     const section = await screen.findByRole('region', { name: 'Users & roles' });
     expect(settings).toBeTruthy();
-    expect(await within(section).findByRole('table', { name: 'Users' })).toBeTruthy();
+    expect(within(section).getByRole('link', { name: 'Manage users' }).getAttribute('href')).toBe('/users');
     expect(
-      within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', { name: 'Users & roles' }),
-    ).toBeNull();
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Users & roles' }).getAttribute('href'),
+    ).toBe('/users');
     expect(
       within(screen.getByRole('navigation', { name: 'Settings sections' }))
         .getByRole('link', { name: 'Users & roles' })
         .getAttribute('href'),
     ).toBe('#users');
+    await settled();
   });
 
   it('keeps Settings available without exposing administration to roles without settings', async () => {
-    const fetch = open({ user: ROLES.observer });
+    const fetch = open({ user: ROLES.observer, path: '/settings' });
     await screen.findByRole('heading', { name: 'Account' });
     await settled();
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Users & roles' })).toBeNull());
@@ -150,17 +153,11 @@ describe('Users & roles administration', () => {
     expect(screen.queryByRole('link', { name: 'Users & roles' })).toBeNull();
   });
 
-  it('hides the section and its anchor when the server denies administration', async () => {
+  it('explains that the account cannot manage users when the server denies administration', async () => {
     const fetch = open({ manageUsers: false });
-    await screen.findByRole('heading', { name: 'Account' });
+    expect(await screen.findByText('Your account doesn’t manage users on this server')).toBeTruthy();
     await settled();
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Users & roles' })).toBeNull());
     expect(fetch.mock.calls.some(([p]) => String(p).endsWith('/users/all'))).toBe(false);
-    expect(
-      within(screen.getByRole('navigation', { name: 'Settings sections' })).queryByRole('link', {
-        name: 'Users & roles',
-      }),
-    ).toBeNull();
   });
 
   it('keeps role management out of a tenant admin’s page and never requests global roles', async () => {
@@ -185,16 +182,16 @@ describe('Users & roles administration', () => {
 
   it('creates an account with Auth v2 raw passwords and the selected access scopes', async () => {
     const fetch = open();
-    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    await clickNewUser();
     const dialog = within(await screen.findByRole('dialog'));
     const login = await dialog.findByLabelText('Login');
     fireEvent.change(login, { target: { value: 'new-operator' } });
-    chooseOption(dialog.getByLabelText('Role'), { value: '7' });
+    fireEvent.click(dialog.getByRole('radio', { name: /Operators/ }));
     fireEvent.change(dialog.getByLabelText('Password'), { target: { value: 'password' } });
     fireEvent.change(dialog.getByLabelText('Confirm password'), { target: { value: 'password' } });
     fireEvent.click(dialog.getByRole('checkbox', { name: 'Warehouse' }));
     fireEvent.click(dialog.getByRole('checkbox', { name: 'Kiosk' }));
-    fireEvent.change(dialog.getByLabelText('Your current password'), { target: { value: MY_SECRET } });
+    fireEvent.change(dialog.getByLabelText('Confirm with your password'), { target: { value: MY_SECRET } });
     fireEvent.submit(login.closest('form')!);
     await waitFor(() =>
       expect(body(fetch, '/private/users')).toEqual({
@@ -219,11 +216,11 @@ describe('Users & roles administration', () => {
     const fetch = open();
     await rowAction('operator', 'Edit');
     const dialog = within(await screen.findByRole('dialog'));
-    const name = await dialog.findByLabelText('Name');
+    const name = await dialog.findByLabelText('Display name');
     fireEvent.change(name, { target: { value: 'Updated operator' } });
     expect((dialog.getByRole('checkbox', { name: 'Warehouse' }) as HTMLInputElement).checked).toBe(true);
     // Neither the email nor the password changes, so the caller's own password is not asked for
-    expect(dialog.queryByLabelText('Your current password')).toBeNull();
+    expect(dialog.queryByLabelText('Confirm with your password')).toBeNull();
     fireEvent.submit(name.closest('form')!);
     await waitFor(() =>
       expect(body(fetch, '/private/users')).toEqual({
@@ -245,14 +242,14 @@ describe('Users & roles administration', () => {
     open();
     await rowAction('operator', 'Edit');
     let dialog = await screen.findByRole('dialog');
-    await within(dialog).findByLabelText('Name');
+    await within(dialog).findByLabelText('Display name');
     await settled();
     fireEvent.keyDown(dialog, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     await rowAction('operator', 'Edit');
     dialog = await screen.findByRole('dialog');
-    fireEvent.change(await within(dialog).findByLabelText('Name'), { target: { value: 'Updated operator' } });
+    fireEvent.change(await within(dialog).findByLabelText('Display name'), { target: { value: 'Updated operator' } });
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(await screen.findByRole('alertdialog', { name: 'Discard changes?' })).toBeTruthy();
     await settled();
@@ -260,7 +257,7 @@ describe('Users & roles administration', () => {
 
   it('refuses mismatching passwords without sending a write', async () => {
     const fetch = open();
-    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    await clickNewUser();
     const dialog = within(await screen.findByRole('dialog'));
     const login = await dialog.findByLabelText('Login');
     fireEvent.change(login, { target: { value: 'new' } });
@@ -274,7 +271,7 @@ describe('Users & roles administration', () => {
 
   it('marks a new account’s too-short password once the field is left or Enter is pressed', async () => {
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    await clickNewUser();
     const dialog = within(await screen.findByRole('dialog'));
     const password = await dialog.findByLabelText('Password');
     const rule = () => dialog.getByText('At least 8 characters').closest('li')?.className;
@@ -284,7 +281,7 @@ describe('Users & roles administration', () => {
     expect(rule()).toBe('is-alert');
 
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    await clickNewUser();
     const again = within(await screen.findByRole('dialog'));
     const fresh = await again.findByLabelText('Password');
     fireEvent.change(fresh, { target: { value: 'short' } });
@@ -296,11 +293,11 @@ describe('Users & roles administration', () => {
 
   it('applies Change password’s minimum length to a new account’s password', async () => {
     const fetch = open();
-    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    await clickNewUser();
     const dialog = within(await screen.findByRole('dialog'));
     const login = await dialog.findByLabelText('Login');
     fireEvent.change(login, { target: { value: 'new' } });
-    chooseOption(dialog.getByLabelText('Role'), { value: '7' });
+    fireEvent.click(dialog.getByRole('radio', { name: /Operators/ }));
     fireEvent.change(dialog.getByLabelText('Password'), { target: { value: 'short' } });
     fireEvent.change(dialog.getByLabelText('Confirm password'), { target: { value: 'short' } });
     expect(dialog.getByText('At least 8 characters')).toBeTruthy();
@@ -315,7 +312,7 @@ describe('Users & roles administration', () => {
 
   it('starts a new account with no access until it is chosen', async () => {
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    await clickNewUser();
     const dialog = within(await screen.findByRole('dialog'));
     const all = (await dialog.findByRole('checkbox', { name: 'All device groups' })) as HTMLInputElement;
     expect(all.checked).toBe(false);
@@ -327,7 +324,7 @@ describe('Users & roles administration', () => {
   it('offers a limited admin only the access they have, and never a checked box they cannot clear', async () => {
     const limited: AuthUser = { ...ROLES.admin, allDevicesAvailable: false, allConfigAvailable: false };
     open({ user: limited, current: limited });
-    fireEvent.click(await screen.findByRole('button', { name: 'New user' }));
+    await clickNewUser();
     const dialog = within(await screen.findByRole('dialog'));
     const all = (await dialog.findByRole('checkbox', { name: 'All device groups' })) as HTMLInputElement;
     expect(all.checked).toBe(false);
@@ -372,7 +369,7 @@ describe('Users & roles administration', () => {
     );
     await rowAction('operator', 'Edit');
     const dialog = within(await screen.findByRole('dialog'));
-    expect(await dialog.findByLabelText('Name')).toBeTruthy();
+    expect(await dialog.findByLabelText('Display name')).toBeTruthy();
     expect((dialog.getByRole('checkbox', { name: 'Warehouse' }) as HTMLInputElement).checked).toBe(true);
   });
 
@@ -380,13 +377,13 @@ describe('Users & roles administration', () => {
     const fetch = open();
     const { dialog, form } = await fillNewUser();
     const save = dialog.getByRole('button', { name: 'Save user' });
-    expect(dialog.getByText('Needed to create an account.')).toBeTruthy();
+    expect(dialog.getByText('Required to authorize creating a new account.')).toBeTruthy();
     expect(save).toHaveProperty('disabled', true);
     fireEvent.submit(form);
     expect(await dialog.findByRole('alert')).toHaveProperty('textContent', 'Enter your current password.');
     expect(body(fetch, '/private/users')).toBeUndefined();
 
-    fireEvent.change(dialog.getByLabelText('Your current password'), { target: { value: MY_SECRET } });
+    fireEvent.change(dialog.getByLabelText('Confirm with your password'), { target: { value: MY_SECRET } });
     expect(save).toHaveProperty('disabled', false);
     fireEvent.submit(form);
     await waitFor(() => expect(body(fetch, '/private/users')).toMatchObject({ oldPassword: MY_SECRET, authVersion: 2 }));
@@ -400,14 +397,14 @@ describe('Users & roles administration', () => {
     const dialog = within(await screen.findByRole('dialog'));
     const email = await dialog.findByLabelText('Email');
     fireEvent.change(email, { target: { value: 'new@example.org' } });
-    expect(dialog.getByLabelText('Your current password')).toBeTruthy();
-    expect(dialog.getByText('Needed to change another account’s email or password.')).toBeTruthy();
+    expect(dialog.getByLabelText('Confirm with your password')).toBeTruthy();
+    expect(dialog.getByText('Required to change another account’s email or password.')).toBeTruthy();
     // Back to the stored address: nothing to confirm
     fireEvent.change(email, { target: { value: ' op@example.org ' } });
-    expect(dialog.queryByLabelText('Your current password')).toBeNull();
+    expect(dialog.queryByLabelText('Confirm with your password')).toBeNull();
     fireEvent.change(dialog.getByLabelText('New password'), { target: { value: 'password' } });
     fireEvent.change(dialog.getByLabelText('Confirm password'), { target: { value: 'password' } });
-    fireEvent.change(dialog.getByLabelText('Your current password'), { target: { value: MY_SECRET } });
+    fireEvent.change(dialog.getByLabelText('Confirm with your password'), { target: { value: MY_SECRET } });
     fireEvent.submit(email.closest('form')!);
     await waitFor(() =>
       expect(body(fetch, '/private/users')).toMatchObject({ newPassword: 'password', oldPassword: MY_SECRET, authVersion: 2 }),
@@ -420,7 +417,7 @@ describe('Users & roles administration', () => {
     const fetch = open();
     const { dialog, form } = await fillNewUser();
     refuseWrites(fetch, 'error.password.wrong');
-    fireEvent.change(dialog.getByLabelText('Your current password'), { target: { value: 'not-it' } });
+    fireEvent.change(dialog.getByLabelText('Confirm with your password'), { target: { value: 'not-it' } });
     fireEvent.submit(form);
     expect(await dialog.findByRole('alert')).toHaveProperty('textContent', 'Your current password is not correct.');
 
@@ -437,7 +434,7 @@ describe('Users & roles administration', () => {
     const fetch = open();
     await rowAction('operator', 'Edit');
     const dialog = within(await screen.findByRole('dialog'));
-    const name = await dialog.findByLabelText('Name');
+    const name = await dialog.findByLabelText('Display name');
     refuseWrites(fetch, 'error.internal.server');
     fireEvent.submit(name.closest('form')!);
     expect(await dialog.findByRole('alert')).toHaveProperty(
@@ -451,14 +448,14 @@ describe('Users & roles administration', () => {
     const fetch = open();
     await rowAction('operator', 'Edit');
     const dialog = within(await screen.findByRole('dialog'));
-    const name = await dialog.findByLabelText('Name');
+    const name = await dialog.findByLabelText('Display name');
     refuseWrites(fetch, 'error.password.wrong');
     fireEvent.submit(name.closest('form')!);
     expect(await dialog.findByRole('alert')).toHaveProperty(
       'textContent',
       'Enter your current password to save this change.',
     );
-    expect(dialog.getByLabelText('Your current password')).toBeTruthy();
+    expect(dialog.getByLabelText('Confirm with your password')).toBeTruthy();
   });
 
   it('asks for the caller’s own password to delete an account and sends it with the delete only', async () => {
@@ -648,5 +645,31 @@ describe('Users & roles administration', () => {
     expect(screen.queryByRole('button', { name: 'More actions for operator' })).toBeNull();
     const row = screen.getByRole('button', { name: 'More actions for packer' }).closest('tr')!;
     await waitFor(() => expect(row.contains(document.activeElement)).toBe(true));
+  });
+
+  it('re-entering /users with a warm SWR cache renders the table and enabled New user button immediately', async () => {
+    const fetch = open();
+    const firstTable = await screen.findByRole('table', { name: 'Users' });
+    expect(within(firstTable).getByText('operator')).toBeTruthy();
+    await settled();
+
+    // Hold the background revalidation on revisit to verify the warm cache isn't wiped on mount.
+    const base = fetch.getMockImplementation()!;
+    let release!: () => void;
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    fetch.mockImplementation(async (input, init) => {
+      if (String(input).includes('/users/all')) await held;
+      return base(input, init);
+    });
+
+    const revisited = renderInConsole(<AppRoutes />, { user: ROLES.admin, path: '/users' });
+    const table = await within(revisited.container).findByRole('table', { name: 'Users' });
+    expect(within(table).getByText('operator')).toBeTruthy();
+    expect(within(revisited.container).getByRole('button', { name: 'New user' })).toHaveProperty('disabled', false);
+
+    release();
+    await settled();
   });
 });

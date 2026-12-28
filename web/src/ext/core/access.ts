@@ -2,6 +2,8 @@ import type { Requirement } from '../types';
 
 /** Every device write (CORE_ACTION_ACCESS below); Enroll is one, as minting the code is the page. */
 const EDIT_DEVICES = { permission: 'edit_devices' } as const satisfies Requirement;
+/** Users & roles: UserResource GET /all and GET /{id} check settings. */
+const MANAGE_USERS = { permission: 'settings' } as const satisfies Requirement;
 
 /**
  * The server permission each core page needs (the console hides what the role cannot use). The
@@ -14,13 +16,14 @@ const EDIT_DEVICES = { permission: 'edit_devices' } as const satisfies Requireme
  * - Configurations and the editor: `configurations` (ConfigurationResource GET /search and /{id}).
  * - Apps: `applications` (ApplicationResource GET /search).
  * - Enroll: `edit_devices` (AgentAdminResource POST /agent/v1/token: minting the code is the page).
+ * - Users & roles `/users`: `settings` (UserResource GET /all). The page then asks GET /management whether the account
+ *   administers users (a super-admin or an org admin, which only the server knows) and says so when it does not.
  * - Settings: nothing. Account, Server and Appearance read nothing guarded; the Updates status (supervisor
- *   GET /update/status, whole for any session) and the Rollout reads are open. Its changes check for themselves: the rollout's need
+ *   GET /update/status) and the Rollout reads are open. Its changes check for themselves: the rollout's need
  *   edit_devices and the whole fleet. Checking for, installing and scheduling updates follow no permission but
  *   v0.3.8's deploymentAdmin rule (a super-admin, or the org admin of a single-customer install), which the supervisor
- *   asks the server about; the console reads it with auth/useMayManageDeployment. Users & roles makes
- *   Settings' one guarded read (UserResource GET /management, then /all), only for a role with `manageUsers` below;
- *   without it, or when the server says the account administers nothing, the section is left out.
+ *   asks the server about; the console reads it with auth/useMayManageDeployment. Its Users & roles section is a
+ *   link to the page, shown to a role with `manageUsers` below.
  *
  * The open pages also make optional reads that are guarded, and get less without them, but still work: Overview
  * reads the app library (`applications`) for app names, and shows package names instead; Devices reads the
@@ -30,13 +33,14 @@ const EDIT_DEVICES = { permission: 'edit_devices' } as const satisfies Requireme
  * nothing. Check this list again when a page gains a read.
  *
  * Headwind's seeded roles (server db.changelog.xml) then see: Super-admin and Admin (2) everything, as before;
- * User (3) everything (it holds configurations, applications and edit_devices); Observer (100, applications and
- * files only) Overview, Devices, Apps and Settings.
+ * User (3) everything but Users & roles (it holds configurations, applications and edit_devices, not settings);
+ * Observer (100, applications and files only) Overview, Devices, Apps and Settings.
  */
 export const CORE_PAGE_ACCESS = {
   configurations: { permission: 'configurations' },
   apps: { permission: 'applications' },
   enroll: EDIT_DEVICES,
+  users: MANAGE_USERS,
 } as const satisfies Record<string, Requirement>;
 
 /**
@@ -49,16 +53,17 @@ export const CORE_ACTION_ACCESS = {
    * action, kiosk enter and exit, power and location modes, Deploy from Apps), Sync now (POST /sync), Install config
    * apps (POST /syncApps) and the enrollment code; DeviceResource for moving devices to a configuration
    * (PUT /devices), deleting them (POST /deleteBulk, DELETE /{id}) and group changes. So it hides: the device page's
-   * quick actions, its Control tab's remote actions and "Retry apply"; the Devices list's Sync, row menu, bulk
-   * actions and selection; the Overview's Sync now; pushing to devices from Deploy in Apps; and the links to Enroll.
+   * quick actions, its Control tab's remote actions and "Retry apply"; the Devices list's Sync, row menu, and write
+   * bulk actions (selection stays available for read-only Export CSV); the Overview's Sync now; pushing to devices
+   * from Deploy in Apps; and the links to Enroll.
    */
   editDevices: EDIT_DEVICES,
   /**
-   * Settings' Users & roles section. UserResource GET /all and GET /{id} check settings; GET /management says whether
-   * the account administers users (a super-admin or an org admin) and roles. The writes check that for themselves
-   * (UserResource PUT / and DELETE /other/{id}, UserRoleResource).
+   * Settings' Users & roles link, as the page (CORE_PAGE_ACCESS.users). GET /management says whether the account
+   * administers users (a super-admin or an org admin) and roles; the writes check that for themselves (UserResource
+   * PUT / and DELETE /other/{id}, UserRoleResource).
    */
-  manageUsers: { permission: 'settings' },
+  manageUsers: MANAGE_USERS,
   /**
    * Choosing the configuration for new devices, on Settings and in the delete dialog: SettingsResource
    * PUT /newDevices checks settings.
@@ -88,6 +93,11 @@ export const CORE_ACTION_ACCESS = {
    * PUT /versions/{id}/sha256 checks edit_application_versions.
    */
   setAppChecksum: { permission: 'edit_application_versions' },
+  /**
+   * Adding or updating a version of an existing Library app from Custom APK: ApplicationResource
+   * PUT /versions checks edit_application_versions.
+   */
+  editAppVersions: { permission: 'edit_application_versions' },
   /**
    * "Add to library" on F-Droid and Custom APK (and the library entry Custom APK makes after an upload):
    * ApplicationResource PUT /android checks edit_applications. Apps shows those two tabs to a role that passes this

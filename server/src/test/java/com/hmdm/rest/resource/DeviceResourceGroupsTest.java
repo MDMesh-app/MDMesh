@@ -133,4 +133,36 @@ public class DeviceResourceGroupsTest {
         assertEquals(Response.PERMISSION_DENIED().getMessage(), r.getMessage());
         assertTrue(calls.toString(), calls.isEmpty());
     }
+
+    @Test
+    public void creatingADeviceWithoutEditPermissionIsPermissionDeniedNotNullError() {
+        SecurityContext.release();
+        SecurityContext.init(Fakes.user(9, 4, "devices"));
+        Device create = new Device();
+        create.setNumber("obs-dev");
+        create.setConfigurationId(1);
+
+        Response r = resource().updateDevice(create);
+
+        assertEquals(Response.ResponseStatus.ERROR, r.getStatus());
+        assertEquals(Response.PERMISSION_DENIED().getMessage(), r.getMessage());
+    }
+
+    @Test
+    public void unexpectedBulkRegroupFailureReturnsInternalErrorKey() {
+        DeviceDAO failing = new DeviceDAO(null, null, Guice.createInjector(), null, 3) {
+            @Override public void updateDevicesGroups(Collection<Integer> ids, List<LookupItem> groups, boolean add) {
+                throw new RuntimeException("boom");
+            }
+        };
+        DeviceGroupBulkRequest request = new DeviceGroupBulkRequest();
+        request.setIds(Collections.singletonList(1));
+        request.setAction("set");
+        request.setGroups(Collections.singletonList(new LookupItem(USABLE, null)));
+
+        Response r = new DeviceResource(failing, null, null, null, null, null, null).updateDeviceGroupBulk(request);
+
+        assertEquals(Response.ResponseStatus.ERROR, r.getStatus());
+        assertEquals(Response.INTERNAL_ERROR().getMessage(), r.getMessage());
+    }
 }

@@ -1,6 +1,7 @@
 package com.hmdm.rest.json.agent;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.security.Actor;
 import com.hmdm.util.CommandPayloads;
@@ -28,6 +29,8 @@ public class CommandHistoryView {
     private Long createdAt;
     private Long deliveredAt;
     private Long completedAt;
+    /** When a pending command expires (epoch ms); absent once delivered or ended. */
+    private Long expiresAt;
     /** The package an {@code app.install}/{@code app.uninstall} targets; null for every other type. */
     private String subject;
     /** Who created it ({@link Actor}): {@code user}, {@code support} or {@code server}; absent on rows from before
@@ -50,6 +53,9 @@ public class CommandHistoryView {
         v.setCreatedAt(c.getCreatedAt());
         v.setDeliveredAt(c.getDeliveredAt());
         v.setCompletedAt(c.getCompletedAt());
+        if ("pending".equals(c.getStatus()) && c.getCreatedAt() != null) {
+            v.setExpiresAt(c.getCreatedAt() + AgentCommandDAO.DEFAULT_PENDING_TTL_MS);
+        }
         v.setSubject(subjectOf(c.getType(), c.getPayload()));
         if (c.isConfigured()) v.setConfigured(true);
         boolean support = Actor.SUPPORT.equals(c.getOrigin());

@@ -1,0 +1,88 @@
+{
+ "$comment": "Network telemetry vectors, version 1: canonical MAC normalization (lowercase colon-separated, placeholder and broadcast addresses dropped) and the wire tokens the agent emits (NetworkTelemetry, agent-android core) and the console formats (networkTelemetry / deviceDetailFormat, web).",
+ "version": 1,
+ "macAddresses": [
+  { "in": "AA:BB:CC:DD:EE:FF", "out": "aa:bb:cc:dd:ee:ff" },
+  { "in": "  a4:5E:60:c1:22:33  ", "out": "a4:5e:60:c1:22:33" },
+  { "in": "da:a1:19:44:55:66", "out": "da:a1:19:44:55:66" },
+  { "in": "02:00:00:00:00:00", "out": null },
+  { "in": "02:00:00:00:00:00 ", "out": null },
+  { "in": "00:00:00:00:00:00", "out": null },
+  { "in": "ff:ff:ff:ff:ff:ff", "out": null },
+  { "in": "FF:FF:FF:FF:FF:FF", "out": null },
+  { "in": "", "out": null },
+  { "in": "   ", "out": null },
+  { "in": "not-a-mac", "out": null },
+  { "in": "aa:bb:cc:dd:ee", "out": null },
+  { "in": "aa:bb:cc:dd:ee:gg", "out": null },
+  { "in": "aa-bb-cc-dd-ee-ff", "out": null }
+ ],
+ "networkTypes": ["wifi", "cellular", "ethernet", "none"],
+ "wifiMacRandomization": ["none", "persistent", "nonPersistent", "auto"],
+ "wifiStandard": ["legacy", "11n", "11ac", "11ax", "11be", "11ad"],
+ "wifiSecurityType": [
+  "open",
+  "wep",
+  "wpa2Psk",
+  "wpa3Sae",
+  "eap",
+  "wpa3Enterprise",
+  "wpa3Enterprise192",
+  "owe",
+  "dpp",
+  "wapiPsk",
+  "wapiCert",
+  "osen",
+  "passpoint"
+ ],
+ "cellularNetworkType": ["5G", "LTE", "3G", "2G"],
+ "snapshots": [
+  {
+   "name": "wifi-randomized-api33",
+   "identity": {
+    "wifiMac": "a4:5e:60:c1:22:33"
+   },
+   "dynamic": {
+    "networkType": "wifi",
+    "wifiSsid": "CorpWiFi",
+    "wifiBssid": "7c:2e:bd:11:22:33",
+    "wifiRandomizedMac": "da:a1:19:44:55:66",
+    "wifiMacRandomization": "persistent",
+    "wifiFrequencyMhz": 5180,
+    "wifiStandard": "11ax",
+    "wifiSecurityType": "wpa3Sae",
+    "wifiRssi": -54,
+    "wifiLinkSpeedMbps": 866,
+    "ipAddress": "10.20.4.51",
+    "ipv6Address": "2001:db8::51",
+    "gateway": "10.20.4.1",
+    "dnsServers": ["10.20.0.10", "10.20.0.11"],
+    "vpnActive": true
+   }
+  },
+  {
+   "name": "ethernet-kiosk",
+   "identity": {
+    "wifiMac": "a4:5e:60:c1:22:33"
+   },
+   "dynamic": {
+    "networkType": "ethernet",
+    "ipAddress": "192.168.10.42",
+    "gateway": "192.168.10.1",
+    "dnsServers": ["192.168.10.1"]
+   }
+  },
+  {
+   "name": "cellular-5g",
+   "dynamic": {
+    "networkType": "cellular",
+    "ipAddress": "100.64.12.8",
+    "ipv6Address": "2607:fb90::1",
+    "cellularOperator": "T-Mobile",
+    "cellularNetworkType": "5G",
+    "cellularSignalLevel": 4,
+    "roaming": false
+   }
+  }
+ ]
+}

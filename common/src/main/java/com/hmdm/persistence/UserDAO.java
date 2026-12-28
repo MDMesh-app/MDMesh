@@ -33,6 +33,7 @@ import com.hmdm.persistence.mapper.UserMapper;
 import com.hmdm.rest.json.LookupItem;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.security.SecurityException;
+import com.hmdm.util.InputValidation;
 import com.hmdm.util.PasswordResetTokens;
 import com.hmdm.util.PasswordUtil;
 
@@ -234,6 +235,13 @@ public class UserDAO extends AbstractDAO<User> {
     public void insert(User user) {
         requireConfirmedPassword("create user " + user.getLogin());
         checkGrantableAccess(user, null);
+        user.setLogin(InputValidation.requireNonBlank(
+                user.getLogin(), InputValidation.MAX_USER_LOGIN,
+                "error.user.login", "error.user.login.tooLong"));
+        user.setName(InputValidation.optionalBounded(
+                user.getName(), InputValidation.MAX_USER_NAME, "error.user.name.tooLong"));
+        user.setEmail(InputValidation.optionalEmail(
+                user.getEmail(), InputValidation.MAX_USER_EMAIL, "error.user.email.invalid"));
         this.mapper.insert(user);
         if (!user.isAllDevicesAvailable()) {
             List<LookupItem> groups = user.getGroups();
@@ -313,11 +321,16 @@ public class UserDAO extends AbstractDAO<User> {
             email = stored.getEmail();
         } else if (isEmailChange(stored.getEmail(), email)) {
             requireCurrentPassword(stored);
+            email = InputValidation.optionalEmail(
+                    email, InputValidation.MAX_USER_EMAIL, "error.user.email.invalid");
         }
         if (login != null) {
-            stored.setLogin(login);
+            stored.setLogin(InputValidation.requireNonBlank(
+                    login, InputValidation.MAX_USER_LOGIN,
+                    "error.user.login", "error.user.login.tooLong"));
         }
-        stored.setName(name);
+        stored.setName(InputValidation.optionalBounded(
+                name, InputValidation.MAX_USER_NAME, "error.user.name.tooLong"));
         stored.setEmail(email);
         updateRecord(stored, this.mapper::updateIdentity, SecurityException::onUserAccessViolation);
         return stored;
@@ -336,6 +349,15 @@ public class UserDAO extends AbstractDAO<User> {
             requireCurrentPassword(user);
         }
         checkGrantableAccess(user, stored);
+        user.setLogin(InputValidation.requireNonBlank(
+                user.getLogin(), InputValidation.MAX_USER_LOGIN,
+                "error.user.login", "error.user.login.tooLong"));
+        user.setName(InputValidation.optionalBounded(
+                user.getName(), InputValidation.MAX_USER_NAME, "error.user.name.tooLong"));
+        if (stored == null || isEmailChange(stored.getEmail(), user.getEmail())) {
+            user.setEmail(InputValidation.optionalEmail(
+                    user.getEmail(), InputValidation.MAX_USER_EMAIL, "error.user.email.invalid"));
+        }
         updateRecord(user, u -> {
             this.mapper.updateUserMainDetails(u);
             this.mapper.removeDeviceGroupsAccessByUserId(u.getCustomerId(), u.getId());
@@ -447,7 +469,7 @@ public class UserDAO extends AbstractDAO<User> {
     public void deleteUser(int id) {
         SecurityContext.get().getCurrentUser().ifPresent(current -> {
             if (current.getId() == id) {
-                throw new IllegalArgumentException("Can't remove self");
+                throw new IllegalArgumentException("error.user.remove.self");
             } else {
                 requireConfirmedPassword("delete user " + id);
                 requireStillManageable(lockAndRead(id));

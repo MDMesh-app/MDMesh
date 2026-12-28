@@ -238,6 +238,7 @@ public class ConfigurationResource {
                     "keep the stored ones, except that a replace without a focal point centres it. " +
                     "locationServicesAction is keep (the default), on, off, or notManaged; " +
                     "ordinary saves preserve the stored Location-services policy. " +
+                    "autoUpdate left out (or null) on an update keeps the stored value; when on, a save keeps non-Remove apps on the latest version. " +
                     "password (the kiosk exit PIN) must be 6 to 12 digits, or empty for no exit on the device; a PIN " +
                     "stored before that rule and sent back unchanged is kept (legacyKioskPin marks it). Another PIN " +
                     "is refused with HTTP 400. Spaces at either end of the name are removed; a blank name or one " +
@@ -328,6 +329,9 @@ public class ConfigurationResource {
         } catch (BadRequestException e) {
             undo(imageApplied);
             throw e;
+        } catch (ValidationException e) {
+            undo(imageApplied);
+            return Response.ERROR(e.getErrorKey());
         } catch (Exception e) {
             undo(imageApplied);
             if (SqlErrors.violates(e, SqlErrors.UNIQUE_VIOLATION, NAME_KEY)) return Response.DUPLICATE_ENTITY(DUPLICATE_NAME);
@@ -577,6 +581,8 @@ public class ConfigurationResource {
             }
             try {
                 this.configurationDAO.insertConfiguration(copy);
+            } catch (ValidationException e) {
+                return Response.ERROR(e.getErrorKey());
             } catch (RuntimeException e) {
                 if (SqlErrors.violates(e, SqlErrors.UNIQUE_VIOLATION, NAME_KEY)) return Response.DUPLICATE_ENTITY(DUPLICATE_NAME);
                 log.error("Unexpected error when copying the configuration " + configuration.getId(), e);

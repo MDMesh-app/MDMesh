@@ -1,6 +1,5 @@
-// The device header is a shortcut to the Control tab, not a copy of it: Sync now and Lock as buttons, a "…" menu of
-// Ring and Reboot that ends with "All actions", which opens the Control tab at Remote actions. Rendered through the
-// real routes, against a stubbed API.
+// The device header keeps the two primary quick actions (Sync now and Lock); the Control tab owns the full set of
+// Remote actions (Ring, Reboot, Kiosk, etc.). Rendered through the real routes, against a stubbed API.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
@@ -24,64 +23,15 @@ function api(path: string, init?: RequestInit): unknown {
 afterEach(() => vi.restoreAllMocks());
 
 describe('device header actions', () => {
-  it('keeps Sync now and Lock as buttons; its menu is Ring, Reboot, then All actions', async () => {
+  it('keeps Sync now and Lock as buttons without a redundant More actions menu', async () => {
     stubApi(api);
-    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1' });
     const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
-    // By name: Sync now's text holds its hidden progress labels too.
-    expect(bar.getAllByRole('button')).toEqual(['Sync now', 'Lock', 'More actions'].map((name) => bar.getByRole('button', { name })));
-    fireEvent.click(bar.getByRole('button', { name: 'More actions' }));
-    const menu = within(await screen.findByRole('menu'));
-    expect(menu.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Ring', 'Reboot', 'All actions →']);
-
-    fireEvent.click(menu.getByRole('menuitem', { name: /All actions/ }));
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Control/ }).getAttribute('aria-selected')).toBe('true'), LOAD);
+    expect(bar.getAllByRole('button')).toEqual(['Sync now', 'Lock'].map((name) => bar.getByRole('button', { name })));
     const card = await screen.findByRole('region', { name: 'Remote actions' }, LOAD);
-    await waitFor(() => expect(document.activeElement).toBe(card), LOAD);
     // Lock is the header's: Remote actions doesn't offer it a second time.
     expect(within(card).getByRole('button', { name: 'Reboot' })).toBeTruthy();
     expect(within(card).queryByRole('button', { name: 'Lock' })).toBeNull();
-    await settled();
-  });
-
-  it('without the Remote actions card, All actions leaves focus on the Control tab, not on the page', async () => {
-    stubApi(api);
-    const byId = document.getElementById.bind(document);
-    vi.spyOn(document, 'getElementById').mockImplementation((id) => (id === 'v2-device-remote-actions' ? null : byId(id)));
-    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
-    const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
-    fireEvent.click(bar.getByRole('button', { name: 'More actions' }));
-    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /All actions/ }));
-    const tab = screen.getByRole('tab', { name: /Control/ });
-    await waitFor(() => expect(document.activeElement).toBe(tab), LOAD);
-    await settled();
-  });
-
-  it('while a command is sending, keeps All actions (navigation) and waits only the commands', async () => {
-    const fetch = stubApi(api);
-    const base = fetch.getMockImplementation()!;
-    let answer = () => {};
-    const held = new Promise<void>((r) => (answer = r));
-    fetch.mockImplementation(async (input, init) => {
-      if (String(input).endsWith('/sync') && init?.method === 'POST') await held;
-      return base(input, init);
-    });
-    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
-    const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
-    fireEvent.click(bar.getByRole('button', { name: 'Sync now' }));
-    // Sync now shows its request in flight and keeps focus (pending, not disabled).
-    await waitFor(() => expect(bar.getByRole('button', { name: 'Sending' }).getAttribute('aria-disabled')).toBe('true'), LOAD);
-    fireEvent.click(bar.getByRole('button', { name: 'More actions' }));
-    const menu = within(await screen.findByRole('menu'));
-    const disabled = Object.fromEntries(
-      menu.getAllByRole('menuitem').map((m) => [m.textContent, m.getAttribute('aria-disabled') === 'true']),
-    );
-    expect(disabled).toEqual({ Ring: true, Reboot: true, 'All actions →': false });
-    fireEvent.click(menu.getByRole('menuitem', { name: /All actions/ }));
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Control/ }).getAttribute('aria-selected')).toBe('true'), LOAD);
-    // The sync answers: Sync now is back, and nothing is left loading.
-    answer();
-    await waitFor(() => expect(usable(screen.getByRole('button', { name: 'Sync now' }))).toBe(true), LOAD);
     await settled();
   });
 
@@ -94,10 +44,11 @@ describe('device header actions', () => {
       if (String(input).endsWith('/commands') && init?.method === 'POST') await held;
       return base(input, init);
     });
-    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1' });
     const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
-    await waitFor(() => expect(usable(bar.getByRole('button', { name: 'Lock' }))).toBe(true), LOAD);
-    fireEvent.click(bar.getByRole('button', { name: 'Lock' }));
+    const card = await screen.findByRole('region', { name: 'Remote actions' }, LOAD);
+    await waitFor(() => expect(usable(within(card).getByRole('button', { name: 'Ring' }))).toBe(true), LOAD);
+    fireEvent.click(within(card).getByRole('button', { name: 'Ring' }));
     await waitFor(() => expect(bar.getByRole('button', { name: 'Sync now' }).getAttribute('aria-disabled')).toBe('true'), LOAD);
     answer();
     await waitFor(() => expect(usable(bar.getByRole('button', { name: 'Sync now' }))).toBe(true), LOAD);
@@ -106,9 +57,11 @@ describe('device header actions', () => {
 
   it('walks Sync now through the device’s check-in, then rests', async () => {
     let synced = false;
+    let syncPath = '';
     stubApi((path, init) => {
-      if (String(path).endsWith('/sync') && init?.method === 'POST') {
+      if (String(path).includes('/sync') && init?.method === 'POST') {
         synced = true;
+        syncPath = String(path);
         return { connected: true };
       }
       // The woken device checks in: its state's updatedAt moves on.
@@ -120,6 +73,7 @@ describe('device header actions', () => {
     await settled();
     fireEvent.click(bar.getByRole('button', { name: 'Sync now' }));
     const checked = await bar.findByRole('button', { name: 'Checked in' }, LOAD);
+    expect(syncPath).toMatch(/\/devices\/WH-1\/sync\?mode=interactive$/);
     expect(checked.getAttribute('aria-disabled')).toBe('true');
     expect(bar.getByText('Checked in', { selector: '[aria-live=polite]' })).toBeTruthy();
     // Nothing to apply: it rests, with no toast (the button said it all).
@@ -137,6 +91,8 @@ describe('device header actions', () => {
     const lock = bar.getByRole('button', { name: 'Lock' });
     await waitFor(() => expect(usable(lock)).toBe(true), LOAD);
     fireEvent.click(lock);
+    const confirm = await screen.findByRole('alertdialog', { name: 'Lock device?' }, LOAD);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Lock' }));
     const toast = (await screen.findByText('Lock queued', undefined, LOAD)).closest('.toast');
     expect(toast?.classList.contains('warn')).toBe(true);
     expect(toast?.textContent).toContain('The device’s agent doesn’t report that it can do this yet.');
@@ -145,7 +101,7 @@ describe('device header actions', () => {
 
   it('says why Sync now can’t reach a device in Battery-saver (#373)', async () => {
     const battery = { connected: false, powerMode: 'adaptive' };
-    stubApi((path, init) => (String(path).endsWith('/sync') && init?.method === 'POST' ? battery : api(path, init)));
+    stubApi((path, init) => (String(path).includes('/sync') && init?.method === 'POST' ? battery : api(path, init)));
     renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
     const bar = within(await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD));
     fireEvent.click(bar.getByRole('button', { name: 'Sync now' }));
@@ -156,6 +112,46 @@ describe('device header actions', () => {
         'It syncs at its next check-in, usually within 10 minutes. Always-on keeps it reachable.',
     );
     await settled();
+  });
+
+  it('shows LiveChannelBadge in the Connection row and omits it when wsConnected is absent or device is wiped', async () => {
+    stubApi((path, init) =>
+      String(path).endsWith('/state') ? { ...(api(path, init) as object), wsConnected: true, powerMode: 'alwaysOn' } : api(path, init),
+    );
+    const live = renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    expect(await screen.findByRole('button', { name: 'Live' }, LOAD)).toBeTruthy();
+    await settled();
+    live.unmount();
+
+    stubApi((path, init) =>
+      String(path).endsWith('/state') ? { ...(api(path, init) as object), wsConnected: false, powerMode: 'adaptive' } : api(path, init),
+    );
+    const adaptive = renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    expect(await screen.findByRole('button', { name: 'Checks in ~10m' }, LOAD)).toBeTruthy();
+    await settled();
+    adaptive.unmount();
+
+    // Absent wsConnected (older server): badge omitted.
+    stubApi(api);
+    const legacy = renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    await screen.findByRole('toolbar', { name: 'Quick actions' }, LOAD);
+    await settled();
+    expect(screen.queryByRole('button', { name: /Live|Checks in|No live channel|Polling/ })).toBeNull();
+    legacy.unmount();
+
+    // Wiped device: badge omitted even if state has wsConnected.
+    const wipedDevice = { ...DEVICE, wipedAt: Date.now() };
+    stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/devices/search') return { devices: { items: [wipedDevice], totalItemsCount: 1 }, configurations: { 3: { id: 3, name: 'Warehouse' } } };
+      if (p === '/devices/number/WH-1') return wipedDevice;
+      if (p.endsWith('/state')) return { ...(api(path, init) as object), wsConnected: false, powerMode: 'alwaysOn' };
+      return api(path, init);
+    });
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1?tab=activity' });
+    await screen.findByText('Front desk', undefined, LOAD);
+    await settled();
+    expect(screen.queryByRole('button', { name: /Live|Checks in|No live channel|Polling/ })).toBeNull();
   });
 
   it('shows the screen as the device last reported it, not the compact state’s locked (#373)', async () => {

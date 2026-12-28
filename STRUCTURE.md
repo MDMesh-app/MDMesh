@@ -20,7 +20,7 @@ contains four cooperating planes plus shared protocol and docs.
 │                                                      #   the released-migration check
 ├── changes/                                           # The next release's changelog lines, one file each (changes/README.md);
 │                                                      #   towncrier (pyproject.toml, uv.lock) renders them into CHANGELOG.md
-├── scripts/                                           # Dev + CI helpers: Agent v1 e2e, dev seed, edge check, supervisor smoke, release manifest check, shots/, readme/;
+├── scripts/                                           # Dev + CI helpers: Agent v1 e2e, dev seed, edge check, supervisor smoke, release manifest check, docs-check.py, config-knobs-check.py, shots/, readme/;
 │                                                      #   and, for operators, pg-upgrade-18.sh (a Docker install's one-time PostgreSQL 14 → 18 move)
 ├── tests/native/                                      # T2 rig: native install/upgrade in throwaway systemd containers
 ├── tests/installer-answers/                           # T0: install/options.json against the installers (dry runs only)

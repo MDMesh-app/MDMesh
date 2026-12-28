@@ -301,6 +301,7 @@ public interface ConfigurationMapper {
     int stopEnrollmentTokens(@Param("id") int id, @Param("now") long now);
 
     @Select({"SELECT id FROM configurations WHERE id = #{id} FOR UPDATE"})
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     Integer lockConfiguration(@Param("id") int id);
 
     /** Clears it where it is set for new devices with creating new devices off, so unused (as /misc can leave it). */

@@ -47,34 +47,46 @@ export function useHasExtensionStats(): boolean {
 }
 
 /**
- * The cards under the fleet summary, in two columns of the Overview's 12-column grid: the `main` cards stacked in the
- * wide one (8), the `aside` cards in the narrow one (4), each in contribution order. Each card is as tall as its
- * content and each column as tall as its cards, so neither column holds a stretched, half-empty card. With no asides
- * the main column takes the full width (and the other way round).
+ * The cards under the fleet summary, in paired rows of the Overview's 12-column grid (matching OverviewCardContribution):
+ * each `main` card starts an 8-column row and any `aside` cards that follow it stack in that row's 4-column aside.
+ * When a row's aside has no cards (or every card in it renders empty, like the Server card when no update is shown),
+ * the main card expands across all 12 columns so no dead void appears on the right.
  */
 export function OverviewRows() {
-  const mains: Entry[] = [];
-  const asides: Entry[] = [];
+  const rows: Array<{ main: Entry | null; asides: Entry[] }> = [];
   for (const entry of useContributions('overview.card')) {
-    if (entry.contribution.placement === 'main') mains.push(entry);
-    else if (entry.contribution.placement === 'aside') asides.push(entry);
+    if (entry.contribution.placement === 'main') {
+      rows.push({ main: entry, asides: [] });
+    } else if (entry.contribution.placement === 'aside') {
+      if (rows.length === 0) rows.push({ main: null, asides: [entry] });
+      else rows[rows.length - 1].asides.push(entry);
+    }
   }
   return (
     <Grid>
-      {mains.length ? (
-        <GridCell span={asides.length ? 8 : 12} className="v2-ov-main">
-          {mains.map((entry) => (
-            <OverviewCard key={entry.key} entry={entry} />
-          ))}
-        </GridCell>
-      ) : null}
-      {asides.length ? (
-        <GridCell span={mains.length ? 4 : 12} className="v2-ov-aside">
-          {asides.map((entry) => (
-            <OverviewCard key={entry.key} entry={entry} />
-          ))}
-        </GridCell>
-      ) : null}
+      {rows.map((row, idx) => (
+        <RowPair key={row.main?.key ?? `aside-${idx}`} row={row} />
+      ))}
     </Grid>
+  );
+}
+
+function RowPair({ row }: { row: { main: Entry | null; asides: Entry[] } }) {
+  const hasAside = row.asides.length > 0;
+  return (
+    <>
+      {row.main ? (
+        <GridCell span={hasAside ? 8 : 12} className="v2-ov-main">
+          <OverviewCard entry={row.main} />
+        </GridCell>
+      ) : null}
+      {hasAside ? (
+        <GridCell span={row.main ? 4 : 12} className="v2-ov-aside">
+          {row.asides.map((entry) => (
+            <OverviewCard key={entry.key} entry={entry} />
+          ))}
+        </GridCell>
+      ) : null}
+    </>
   );
 }

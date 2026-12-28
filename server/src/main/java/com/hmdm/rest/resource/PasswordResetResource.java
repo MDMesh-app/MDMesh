@@ -174,7 +174,7 @@ public class PasswordResetResource {
         if (emailService.isConfigured()) {
             return Response.OK();
         } else {
-            return Response.ERROR();
+            return Response.ERROR("error.password.reset.unavailable");
         }
     }
 

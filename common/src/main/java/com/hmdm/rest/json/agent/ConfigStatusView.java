@@ -22,6 +22,8 @@ public class ConfigStatusView {
     private Long appliedAt;
     private boolean inSync;
     private boolean supported;
+    /** Canonical sync state wire token from {@link com.hmdm.util.ConfigSyncState.State}. */
+    private String state;
     /**
      * The device applied all of its configuration but the app permission rules, which its agent can't apply (it
      * doesn't advertise {@code app.runtimePermissions}): it stays out of sync until an agent that can runs on it.

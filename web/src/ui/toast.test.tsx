@@ -293,6 +293,27 @@ describe('ToastProvider', () => {
     act(() => api.push('err', 'Name required', ''));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Dismiss' }));
   });
+
+  it('animates a dismissed toast out without spawning a leaving ghost when repeating the same toast', () => {
+    vi.useFakeTimers();
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (q: string) =>
+        ({ matches: q.includes('no-preference'), media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
+    );
+    const { api } = renderProvider();
+    act(() => api.push('warn', 'WH-1 offline', 'Syncs at next check-in.'));
+    act(() => api.push('warn', 'WH-1 offline', 'Syncs at next check-in.'));
+    // Repeat increments in place — never creates a duplicate leaving toast alongside the updated one.
+    expect(stack().querySelectorAll('.toast')).toHaveLength(1);
+    expect(stack().querySelectorAll('.toast-slot[data-state="closed"]')).toHaveLength(0);
+    expect(stack().querySelector('.t-count')?.textContent).toContain('2');
+
+    // Dismissing keeps the leaving toast slot mounted during exit, then removes it cleanly.
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(stack().querySelectorAll('.toast-slot[data-state="closed"]')).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(400));
+    expect(stack().querySelectorAll('.toast')).toHaveLength(0);
+  });
 });
 
 describe('useAttempt', () => {

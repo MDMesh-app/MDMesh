@@ -46,6 +46,17 @@ describe('a configuration with devices out of sync', () => {
   it('calls them out of sync, not applying: their apply may have failed', () => {
     expect(syncLine(row({ total: 3, inSync: 1, outOfSync: 2 }), false).text).toBe('1 of 3 in sync · 2 out of sync');
   });
+
+  it('splits failed applies out of outOfSync in alert tone', () => {
+    const onlyFailed = syncLine(row({ total: 1, inSync: 0, outOfSync: 1, failed: 1 }), false);
+    expect(onlyFailed.text).toBe('0 of 1 in sync · 1 apply failed');
+    expect(onlyFailed.tone).toBe('alert');
+    expect(onlyFailed.segments).toContainEqual({ value: 1, tone: 'alert' });
+
+    const mixed = syncLine(row({ total: 3, inSync: 1, outOfSync: 2, failed: 1 }), false);
+    expect(mixed.text).toBe('1 of 3 in sync · 1 apply failed · 1 out of sync');
+    expect(mixed.tone).toBe('alert');
+  });
 });
 
 describe('an unused configuration, and an older server that sends no wiped count', () => {

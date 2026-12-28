@@ -48,6 +48,7 @@ async function choose(page, label, option) {
 /** Users & roles answers: the section shows only when the server says it manages users. */
 const ROLE = { id: 2, name: 'Admin', superAdmin: false, permissions: [] };
 const USERS = {
+  '**/rest/private/users/current': () => env(fx.user),
   '**/rest/private/users/management': () => env({ users: true, roles: true }),
   '**/rest/private/users/all': () => env([{ id: 1, login: 'admin', name: 'Operations', userRole: ROLE, allDevicesAvailable: true, allConfigAvailable: true, groups: [], configurations: [], editable: true }]),
   '**/rest/private/users/roles': () => env([ROLE]),
@@ -233,7 +234,6 @@ const STATES = [
       await click(p, 'button', 'Factory reset');
     },
   },
-  { name: 'device-more-menu', route: '/devices/WH-SCAN-07', setup: (p) => click(p, 'button', 'More actions') },
   { name: 'device-kiosk-dialog', route: '/devices/WH-SCAN-07', setup: (p) => click(p, 'button', 'Custom kiosk') },
   { name: 'device-not-found', route: '/devices/NOPE' },
   // ---- configurations ----
@@ -390,10 +390,10 @@ const STATES = [
   },
   {
     name: 'settings-new-user',
-    route: '/settings',
+    route: '/users',
     rest: USERS,
     setup: async (p) => {
-      await p.locator('#users button:has-text("New user"), button:has-text("New user")').first().click();
+      await p.locator('button:has-text("New user"):not([disabled])').first().click();
       await p.waitForTimeout(400);
     },
   },
@@ -708,8 +708,6 @@ async function keyboardWalk(browser, base) {
     // A dialog whose field takes focus as it mounts (autoFocus): focus still goes back to its trigger. (No menu opens
     // one any more: Duplicate is the configuration card's own button.)
     ['/configurations', 'button', /^Duplicate$/, DIALOG],
-    // A menu item that moves focus itself: "All actions" leaves it on the Control tab's Remote actions card.
-    ['/devices/WH-SCAN-07', 'button', 'More actions', '#v2-device-remote-actions', {}, { item: 'All actions', focusTo: true }],
   ];
   const escapes = [];
   for (const [route, role, label, open = POPUP, extra, via] of dialogs) {

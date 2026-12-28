@@ -7,12 +7,14 @@
   display: flex;
   flex-direction: column;
   /* The page column's right edge (AppShell.css: the sidebar, then a left-anchored column up to --content-max wide
-     plus gutters), so the stack lines up with the cards and the save bar at every width. */
-  right: max(var(--page-gutter), 100% - var(--sidebar-w) - var(--content-max) - var(--page-gutter));
-  bottom: calc(var(--space-6) + var(--v2-savebar-offset, 0px));
+     plus gutters), so the stack lines up with the cards and the save bar at every width. Padding keeps toast drop
+     shadows and glide-in/out motion unclipped inside the scroll box. */
+  right: max(calc(var(--page-gutter) - var(--space-3)), 100% - var(--sidebar-w) - var(--content-max) - var(--page-gutter) - var(--space-3));
+  bottom: calc(var(--space-6) - var(--space-3) + var(--v2-savebar-offset, 0px));
   gap: var(--space-2);
+  padding: var(--space-3);
   /* One width for every toast (not each its own content's), so their edges line up under the "N more" pill. */
-  width: min(380px, 100% - 2 * var(--page-gutter));
+  width: min(calc(380px + 2 * var(--space-3)), 100% - 2 * var(--page-gutter) + 2 * var(--space-3));
   max-height: 50vh;
   overflow-y: auto;
   font-family: var(--font-sans);
@@ -44,7 +46,7 @@
   border-radius: var(--radius-full);
   box-shadow: var(--elev-2);
   color: var(--text-2);
-  animation: v2-fade-in var(--dur-enter) var(--ease) both;
+  animation: v2-toast-in var(--dur-toast-in) var(--ease-spring) both;
 }
 .v2 .toast-more .t-all {
   min-height: var(--control-xs);
@@ -58,30 +60,57 @@
   cursor: pointer;
 }
 .v2 .toast .t-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-chip);
+  background: var(--fill);
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
   font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
   color: var(--text-2);
+  animation: v2-badge-pop var(--dur-bump) var(--ease-spring) both;
 }
-/* Rises in from below (--pop-from) and drops out the same way (toast.tsx keeps a leaving one for its exit). */
+/* Grid slot smoothly opens on arrival and collapses on exit so sibling toasts glide without snapping. */
+.v2 .toast-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.v2 .toast-slot__inner {
+  min-height: 0;
+}
+.v2 .toast-slot.is-entering {
+  animation: v2-toast-slot-in var(--dur-toast-in) var(--ease-spring) both;
+}
+.v2 .toast-slot[data-state='closed'] {
+  pointer-events: none;
+  animation: v2-toast-slot-out var(--dur-toast-out) var(--ease) both;
+}
+.v2 .toast-slot:is(.is-entering, [data-state='closed']) > .toast-slot__inner {
+  overflow: hidden;
+}
+/* Glides in from below with spring-out settle, bumps calmly on repeat, and glides/fades cleanly out on dismissal. */
 .v2 .toast {
   --surface: var(--surface-raised);
-
-  --pop-from: var(--lift);
 
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   background: var(--surface);
-  border: var(--hairline) solid var(--border);
+  border: var(--hairline) solid var(--border-float);
   border-radius: var(--radius-control);
   box-shadow: var(--elev-2);
   color: var(--text);
-  animation: v2-pop-in var(--dur-enter) var(--ease) both;
+  animation: v2-toast-in var(--dur-toast-in) var(--ease-spring) both;
+}
+.v2 .toast[data-repeat='true'] {
+  animation: v2-toast-bump var(--dur-bump) var(--ease-spring) both;
 }
 .v2 .toast[data-state='closed'] {
   pointer-events: none;
-  animation: v2-pop-out var(--dur-exit) var(--ease) both;
+  animation: v2-toast-out var(--dur-toast-out) var(--ease) both;
 }
 /* The tile is one text line tall, so it centres on the title's first line. */
 .v2 .toast .t-ic {
@@ -108,6 +137,10 @@
   min-width: 0;
 }
 .v2 .toast .t-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-1);
   font-size: var(--text-ui);
   line-height: var(--lh-ui);
   font-weight: var(--weight-medium);
@@ -149,14 +182,14 @@
 @media (max-width: 860px) {
   /* The phone layout has no sidebar column: the content runs --page-gutter from each edge. */
   .v2 .toast-wrap {
-    right: var(--page-gutter);
+    right: calc(var(--page-gutter) - var(--space-3));
   }
 }
 @media (max-width: 640px) {
   .v2 .toast-wrap {
-    left: var(--page-gutter);
-    right: var(--page-gutter);
-    bottom: calc(var(--space-4) + var(--v2-savebar-offset, 0px));
+    left: calc(var(--page-gutter) - var(--space-3));
+    right: calc(var(--page-gutter) - var(--space-3));
+    bottom: calc(var(--space-4) - var(--space-3) + var(--v2-savebar-offset, 0px));
     width: auto;
     max-height: 40vh;
   }

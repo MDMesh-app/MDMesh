@@ -1,0 +1,186 @@
+// Configuration editor: the Follow latest app versions (`autoUpdate`) toggle in the Apps section.
+// Verifies visibility regardless of kiosk mode, clean dirty detection for false vs absent defaults,
+// toggling and saving, new configurations, and read-only built-in templates.
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { Configuration } from '../api/configurations';
+import { AppRoutes } from '../App';
+import { ROLES, renderInConsole, settled, stubApi } from '../test/console';
+
+function openEditor({
+  config = { id: 7, name: 'Warehouse', kioskMode: false, autoUpdate: false, extensions: {} },
+  path = `/configurations/${config.id ?? 7}`,
+}: {
+  config?: Partial<Configuration>;
+  path?: string;
+} = {}) {
+  const stored: Configuration = { name: 'Warehouse', extensions: {}, ...config };
+  const puts: Record<string, unknown>[] = [];
+  const api = stubApi((url, init) => {
+    const p = new URL(url, 'http://console').pathname.replace('/rest', '');
+    if (p === '/private/configurations' && init?.method === 'PUT') {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      puts.push(body);
+      return { ...stored, ...body };
+    }
+    if (p === '/private/configurations/search') return [stored];
+    if (stored.id != null && p === `/private/configurations/${stored.id}`) return stored;
+    if (stored.id != null && p === `/private/configurations/applications/${stored.id}`) return [];
+    if (p.startsWith('/private/applications/search')) return [];
+    if (p === '/private/agent/v1/configurations/syncSummary') {
+      return stored.id != null
+        ? [{ configurationId: stored.id, total: 2, inSync: 2, outOfSync: 0, unsupported: 0, neverSeen: 0 }]
+        : [];
+    }
+    return null;
+  });
+  renderInConsole(<AppRoutes />, { path, user: ROLES.superAdmin });
+  return { puts, api };
+}
+
+const saveBar = () => screen.queryByRole('region', { name: 'Unsaved changes' });
+const navEntry = (label: string) =>
+  within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', { name: new RegExp(`^${label}`) });
+
+describe('Configuration editor: Follow latest app versions (autoUpdate)', () => {
+  it('renders enabled in the Apps section even when kiosk mode is off, toggles dirty, and saves autoUpdate: true', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'Warehouse', kioskMode: false, autoUpdate: false, extensions: {} },
+    });
+
+    const appsHeading = await screen.findByRole('heading', { name: 'Apps', level: 2 });
+    await settled();
+    const appsCard = within(appsHeading.closest('section')!);
+    const toggle = appsCard.getByRole<HTMLButtonElement>('switch', { name: 'Follow latest app versions' });
+
+    expect(toggle.disabled).toBe(false);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(saveBar()).toBeNull();
+
+    // Learn more reveals the detailed explanation.
+    fireEvent.click(appsCard.getByRole('button', { name: 'Learn more' }));
+    expect(appsCard.getByText(/Existing pinned versions also move to the latest version when turned on\./)).toBeTruthy();
+
+    // Toggling on marks the form and Apps section dirty.
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(saveBar()).not.toBeNull();
+    expect(navEntry('Apps').textContent).toContain('1 changed');
+
+    // Saving sends autoUpdate: true in the PUT payload.
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].autoUpdate).toBe(true);
+    await settled();
+  });
+
+  it('does not spuriously mark untouched configs dirty when autoUpdate is absent, and returns clean when toggled back off', async () => {
+    openEditor({
+      config: { id: 7, name: 'Warehouse', kioskMode: false, extensions: {} },
+    });
+
+    const appsHeading = await screen.findByRole('heading', { name: 'Apps', level: 2 });
+    await settled();
+    const toggle = within(appsHeading.closest('section')!).getByRole<HTMLButtonElement>('switch', {
+      name: 'Follow latest app versions',
+    });
+
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(saveBar()).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(saveBar()).not.toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(saveBar()).toBeNull();
+  });
+
+  it('shows checked when autoUpdate is true and sends autoUpdate: false when turned off', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'Warehouse', kioskMode: false, autoUpdate: true, extensions: {} },
+    });
+
+    const appsHeading = await screen.findByRole('heading', { name: 'Apps', level: 2 });
+    await settled();
+    const toggle = within(appsHeading.closest('section')!).getByRole<HTMLButtonElement>('switch', {
+      name: 'Follow latest app versions',
+    });
+
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(saveBar()).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(saveBar()).not.toBeNull();
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].autoUpdate).toBe(false);
+    await settled();
+  });
+
+  it('defaults autoUpdate to false on a new configuration and saves autoUpdate: true when enabled', async () => {
+    const { puts } = openEditor({ path: '/configurations/new' });
+
+    const appsHeading = await screen.findByRole('heading', { name: 'Apps', level: 2 });
+    await settled();
+    const toggle = within(appsHeading.closest('section')!).getByRole<HTMLButtonElement>('switch', {
+      name: 'Follow latest app versions',
+    });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(saveBar()).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Auto Rollout' } });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(within(saveBar()!).getByRole('button', { name: 'Create configuration' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].autoUpdate).toBe(true);
+    await settled();
+  });
+
+  it('does not trigger KioskConfirmModal when toggling autoUpdate on a kiosk-mode configuration', async () => {
+    const { puts } = openEditor({
+      config: { id: 7, name: 'Warehouse', kioskMode: true, password: '482139', autoUpdate: false, extensions: {} },
+    });
+
+    const appsHeading = await screen.findByRole('heading', { name: 'Apps', level: 2 });
+    await settled();
+    const toggle = within(appsHeading.closest('section')!).getByRole<HTMLButtonElement>('switch', {
+      name: 'Follow latest app versions',
+    });
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].autoUpdate).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await settled();
+  });
+
+  it('keeps the switch read-only on a built-in template', async () => {
+    openEditor({
+      config: { id: 1, name: 'Managed Launcher', kioskMode: false, autoUpdate: false, extensions: {} },
+    });
+
+    const appsHeading = await screen.findByRole('heading', { name: 'Apps', level: 2 });
+    await settled();
+    const toggle = within(appsHeading.closest('section')!).getByRole<HTMLButtonElement>('switch', {
+      name: 'Follow latest app versions',
+    });
+    expect(toggle.disabled).toBe(true);
+  });
+});

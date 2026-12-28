@@ -41,6 +41,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -73,20 +74,17 @@ public class PublicRouteInventoryTest {
             "/rest/public/name",                // health / branding
             "/rest/public/logo",                // branding
             "/rest/plugin/main/public/registered", // plugin list for the console shell
-            "/rest/plugins/messaging/{id}",     // console delete; checks the session's permission in the resource
             // web.xml's UpdateProxyServlet: passes /update/* to the loopback updater supervisor (native installs),
             // which checks the session cookie, CSRF header and recovery token itself
-            "/update",
-            // Swagger's API description: lists only @Api resources; served by a library class, see LIBRARY_RESOURCES
-            "/rest/swagger.{type:json|yaml}"
+            "/update"
     );
 
     /**
      * Resources Jersey serves that no source in this tree declares, so the source scan can't see them. Their routes are
-     * checked as core's, against {@link #KEPT_PUBLIC}.
+     * checked as core's, against {@link #KEPT_PUBLIC}. None by default: Swagger ({@code ApiListingResource}) is opt-in
+     * via {@code swagger.enabled} and auth-filtered when enabled.
      */
-    private static final Map<Class<?>, String> LIBRARY_RESOURCES = Collections.<Class<?>, String>singletonMap(
-            ApiListingResource.class, "Swagger's /rest/swagger.json and .yaml, registered by HMDMApplication");
+    private static final Map<Class<?>, String> LIBRARY_RESOURCES = Collections.emptyMap();
 
     /** A fork's plugins live here (plugins/fork/README.md); their public routes are declared in {@link #FORK_ROUTES}. */
     static final String FORK_DIR = "plugins/fork/";
@@ -252,13 +250,13 @@ public class PublicRouteInventoryTest {
 
         assertTrue("the fixture plugin's resources count as test classes",
                 isThisModulesTest(FixturePublicResource.class));
+        assertFalse("Swagger is off by default", served.contains(ApiListingResource.class));
         assertTrue("LIBRARY_RESOURCES lists only what Jersey serves", served.containsAll(LIBRARY_RESOURCES.keySet()));
     }
 
     @Test
     public void aResourceTheScanDidNotSeeIsReported() throws Exception {
-        Set<Class<?>> served = new HashSet<>(Arrays.asList(PasswordResetResource.class, ApiListingResource.class,
-                FixturePublicResource.class));
+        Set<Class<?>> served = new HashSet<>(Arrays.asList(PasswordResetResource.class, FixturePublicResource.class));
 
         assertEquals(new TreeSet<>(Arrays.asList(PasswordResetResource.class.getName())),
                 unseen(served, scan(tree(), true)));
@@ -807,7 +805,7 @@ public class PublicRouteInventoryTest {
                     .filter(p -> {
                         String s = root.relativize(p).toString().replace('\\', '/');
                         return s.contains("/src/main/java/") && !s.contains("/target/") && !s.startsWith("agent-android/")
-                                && !s.contains("node_modules/") && !s.startsWith(".");
+                                && !s.startsWith("reference/") && !s.contains("node_modules/") && !s.startsWith(".");
                     })
                     .map(java.nio.file.Path::toFile)
                     .collect(Collectors.toList());

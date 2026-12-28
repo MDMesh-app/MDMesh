@@ -1,15 +1,112 @@
 {
+  "account.role.admin": {
+    "defaultMessage": "Admin"
+  },
+  "account.role.custom": {
+    "defaultMessage": "Custom role",
+    "description": "A role whose name can’t be shown"
+  },
+  "account.role.superAdmin": {
+    "defaultMessage": "Super admin"
+  },
+  "account.role.user": {
+    "defaultMessage": "User"
+  },
+  "api.error.applicationConfigReferenceExists": {
+    "defaultMessage": "This application version is still used by one or more configurations."
+  },
+  "api.error.applicationNameEmpty": {
+    "defaultMessage": "Enter an application name."
+  },
+  "api.error.applicationNameTooLong": {
+    "defaultMessage": "Application name must be 500 characters or fewer."
+  },
+  "api.error.applicationNotFound": {
+    "defaultMessage": "That application no longer exists."
+  },
+  "api.error.applicationPkgInvalid": {
+    "defaultMessage": "Enter a valid Android package name (for example, com.example.app)."
+  },
+  "api.error.applicationSha256Invalid": {
+    "defaultMessage": "SHA-256 must be 64 hexadecimal characters."
+  },
+  "api.error.applicationUrlInvalid": {
+    "defaultMessage": "Enter a valid http:// or https:// URL."
+  },
+  "api.error.applicationVersionEmpty": {
+    "defaultMessage": "Enter an application version."
+  },
+  "api.error.applicationVersionInvalid": {
+    "defaultMessage": "Application version contains invalid characters."
+  },
+  "api.error.applicationVersionLast": {
+    "defaultMessage": "This is the only version of the application. Delete the application instead."
+  },
+  "api.error.applicationVersionNotFound": {
+    "defaultMessage": "That application version no longer exists."
+  },
+  "api.error.applicationVersionTooLong": {
+    "defaultMessage": "Version name must be 50 characters or fewer."
+  },
+  "api.error.authInvalid": {
+    "defaultMessage": "Wrong username or password."
+  },
   "api.error.commandInvalid": {
     "defaultMessage": "The command was incomplete, so it wasn’t queued. Reload the page and try again."
+  },
+  "api.error.commandNotFound": {
+    "defaultMessage": "The server no longer has this command."
+  },
+  "api.error.commandNotPending": {
+    "defaultMessage": "This command is no longer pending — it was already delivered or finished."
+  },
+  "api.error.configurationNameEmpty": {
+    "defaultMessage": "Enter a configuration name."
+  },
+  "api.error.configurationNameTooLong": {
+    "defaultMessage": "Configuration name must be 100 characters or fewer."
   },
   "api.error.configurationNotFound": {
     "defaultMessage": "The server has no such configuration, or your account can’t use it. It may have been deleted. Reload the page."
   },
+  "api.error.configurationQrInvalid": {
+    "defaultMessage": "Extra QR parameters must be a valid JSON object."
+  },
+  "api.error.configurationUpdateTimeInvalid": {
+    "defaultMessage": "Enter a valid time in HH:MM format."
+  },
+  "api.error.configurationWifiSecurityInvalid": {
+    "defaultMessage": "Choose a supported Wi-Fi security type (NONE, WPA, WEP, or EAP)."
+  },
   "api.error.defaultCodes": {
     "defaultMessage": "Enrollment codes made with the server default still work. Clear it on Settings → Enrollment."
   },
+  "api.error.deviceLimitExceeded": {
+    "defaultMessage": "Device limit reached for this account."
+  },
   "api.error.deviceNotFound": {
     "defaultMessage": "The server has no such device. It may have been deleted. Reload the page."
+  },
+  "api.error.duplicateApplication": {
+    "defaultMessage": "An application with this package name already exists."
+  },
+  "api.error.fileApkInvalid": {
+    "defaultMessage": "That file is not a valid Android APK."
+  },
+  "api.error.fileUrlEmpty": {
+    "defaultMessage": "Enter a valid file URL."
+  },
+  "api.error.groupNameEmpty": {
+    "defaultMessage": "Enter a group name."
+  },
+  "api.error.groupNameTooLong": {
+    "defaultMessage": "Group name must be 100 characters or fewer."
+  },
+  "api.error.iconNameEmpty": {
+    "defaultMessage": "Enter an icon name."
+  },
+  "api.error.iconNameTooLong": {
+    "defaultMessage": "Icon name must be 64 characters or fewer."
   },
   "api.error.internalServer": {
     "defaultMessage": "The server couldn’t do this. Try again. If it keeps failing, the server log has the cause."
@@ -17,11 +114,38 @@
   "api.error.notFound": {
     "defaultMessage": "The server no longer has this. It may have been deleted. Reload the page."
   },
+  "api.error.paramsInvalid": {
+    "defaultMessage": "The request parameters are not valid."
+  },
+  "api.error.passwordResetUnavailable": {
+    "defaultMessage": "Password recovery is not configured on this server."
+  },
   "api.error.permissionDenied": {
     "defaultMessage": "You don’t have permission to do this."
   },
   "api.error.refused": {
     "defaultMessage": "The server turned the request down."
+  },
+  "api.error.rolloutPackageInvalid": {
+    "defaultMessage": "Enter a valid Android package name."
+  },
+  "api.error.rolloutVersionCodeInvalid": {
+    "defaultMessage": "Version code must be a positive integer."
+  },
+  "api.error.rolloutVersionEmpty": {
+    "defaultMessage": "Enter a target version."
+  },
+  "api.error.rolloutVersionTooLong": {
+    "defaultMessage": "Target version must be 64 characters or fewer."
+  },
+  "api.error.syncInvalidMode": {
+    "defaultMessage": "The sync mode isn’t recognized. Reload the page and try again."
+  },
+  "api.error.syncInvalidTarget": {
+    "defaultMessage": "Select devices or a configuration to sync, then try again."
+  },
+  "api.error.syncTooMany": {
+    "defaultMessage": "You can sync at most 1,000 devices at once. Narrow the selection and try again."
   },
   "api.error.unknownKey": {
     "defaultMessage": "The server couldn’t do this."
@@ -31,6 +155,21 @@
   },
   "api.error.unreadable": {
     "defaultMessage": "The server’s answer couldn’t be read."
+  },
+  "api.error.userEmailInvalid": {
+    "defaultMessage": "Enter a valid email address."
+  },
+  "api.error.userLoginTooLong": {
+    "defaultMessage": "Username must be 30 characters or fewer."
+  },
+  "api.error.userNameTooLong": {
+    "defaultMessage": "Name must be 50 characters or fewer."
+  },
+  "api.error.userNotFound": {
+    "defaultMessage": "This account no longer exists. Reload the page."
+  },
+  "api.error.userRemoveSelf": {
+    "defaultMessage": "You can’t delete your own account."
   },
   "app.notFound.empty": {
     "defaultMessage": "No page here"
@@ -45,6 +184,30 @@
   "app.notFound.title": {
     "defaultMessage": "Page not found"
   },
+  "apps.custom.apk.ready": {
+    "defaultMessage": "APK ready"
+  },
+  "apps.custom.apk.readyAdded": {
+    "defaultMessage": "Hosted, added to your Library — review and deploy."
+  },
+  "apps.custom.apk.readyHosted": {
+    "defaultMessage": "Details filled in — review and deploy."
+  },
+  "apps.custom.apk.readyNotAdded": {
+    "defaultMessage": "Hosted — review and deploy. Could not add to Library: {reason}"
+  },
+  "apps.custom.bundle.ready": {
+    "defaultMessage": "Bundle ready"
+  },
+  "apps.custom.bundle.readyAdded": {
+    "defaultMessage": "{count, plural, one {# split hosted — added to your Library.} other {# splits hosted — added to your Library.}}"
+  },
+  "apps.custom.bundle.readyHosted": {
+    "defaultMessage": "{count, plural, one {# split hosted.} other {# splits hosted.}}"
+  },
+  "apps.custom.bundle.readyNotAdded": {
+    "defaultMessage": "{count, plural, one {# split hosted. Could not add to Library: {reason}} other {# splits hosted. Could not add to Library: {reason}}}"
+  },
   "apps.custom.error.file": {
     "defaultMessage": "Choose an APK or a split bundle first."
   },
@@ -54,11 +217,65 @@
   "apps.custom.error.package": {
     "defaultMessage": "Enter the package name."
   },
+  "apps.custom.hint.saved": {
+    "defaultMessage": "In your Library. New apps reach devices only when deployed or added to a configuration; configurations set to follow latest versions update automatically when a new version is registered."
+  },
+  "apps.custom.hint.unsaved": {
+    "defaultMessage": "New apps reach devices only when deployed or added to a configuration. Registering a new version of an existing app automatically updates configurations set to follow latest versions."
+  },
+  "apps.custom.library.addFailed": {
+    "defaultMessage": "Could not add to Library"
+  },
+  "apps.custom.library.added": {
+    "defaultMessage": "Added to Library"
+  },
+  "apps.custom.library.addedBody": {
+    "defaultMessage": "{name} is in your Library — now assignable to a configuration."
+  },
+  "apps.custom.library.noPermission": {
+    "defaultMessage": "Cannot add to Library"
+  },
+  "apps.custom.library.noPermissionBody": {
+    "defaultMessage": "Your role cannot add new apps to the Library."
+  },
+  "apps.custom.library.saveRejected": {
+    "defaultMessage": "The server rejected the save."
+  },
   "apps.custom.upload.reading": {
     "defaultMessage": "Reading {name}"
   },
   "apps.custom.upload.sending": {
     "defaultMessage": "Uploading {name}"
+  },
+  "apps.custom.version.added": {
+    "defaultMessage": "New version added"
+  },
+  "apps.custom.version.addedBody": {
+    "defaultMessage": "Added v{version} to {name}. Configurations following latest versions will update."
+  },
+  "apps.custom.version.noPermissionBody": {
+    "defaultMessage": "Your role cannot add versions to existing Library apps."
+  },
+  "apps.custom.version.noPermissionHosted": {
+    "defaultMessage": "Hosted for one-off deploy"
+  },
+  "apps.custom.version.noPermissionLink": {
+    "defaultMessage": "One-off deploy only"
+  },
+  "apps.custom.version.saveFailed": {
+    "defaultMessage": "Could not save version"
+  },
+  "apps.custom.version.saved": {
+    "defaultMessage": "Version saved"
+  },
+  "apps.custom.version.savedBody": {
+    "defaultMessage": "Saved v{version} for {name}."
+  },
+  "apps.custom.version.updated": {
+    "defaultMessage": "Version updated"
+  },
+  "apps.custom.version.updatedBody": {
+    "defaultMessage": "Updated v{version} of {name}."
   },
   "apps.deploy.added": {
     "defaultMessage": "{name}: devices with a live connection get it within seconds, the others at their next check-in, usually within 10 minutes."
@@ -98,6 +315,37 @@
   "apps.library.usedIn.failed": {
     "defaultMessage": "which configurations use these apps"
   },
+  "apps.library.versions.close": {
+    "defaultMessage": "Close"
+  },
+  "apps.library.versions.code": {
+    "defaultMessage": "code {code}"
+  },
+  "apps.library.versions.empty": {
+    "defaultMessage": "No versions stored yet"
+  },
+  "apps.library.versions.latest": {
+    "defaultMessage": "Latest"
+  },
+  "apps.library.versions.loading": {
+    "defaultMessage": "Loading versions"
+  },
+  "apps.library.versions.missingChecksum": {
+    "defaultMessage": "Missing checksum"
+  },
+  "apps.library.versions.parts": {
+    "defaultMessage": "{count, plural, one {# part} other {# parts}}"
+  },
+  "apps.library.versions.thing": {
+    "defaultMessage": "the app versions"
+  },
+  "apps.library.versions.title": {
+    "defaultMessage": "Versions of {name}"
+  },
+  "apps.library.versions.trigger": {
+    "defaultMessage": "{version}, view versions for {name}",
+    "description": "Accessible label for the version button in a Library row; keeps the visible version first"
+  },
   "auth.signIn.localhostNotKept": {
     "defaultMessage": "This browser didn’t keep the sign-in. The console’s address (BASE_URL) is https, and this browser keeps its sign-in only over https, not on localhost (Safari does this). Open the console’s https address, or use Chrome or Firefox."
   },
@@ -106,6 +354,15 @@
   },
   "configEditor.apps.actionColumn": {
     "defaultMessage": "On devices"
+  },
+  "configEditor.apps.autoUpdate.help": {
+    "defaultMessage": "Move assigned apps to new versions automatically when uploaded."
+  },
+  "configEditor.apps.autoUpdate.label": {
+    "defaultMessage": "Follow latest app versions"
+  },
+  "configEditor.apps.autoUpdate.more": {
+    "defaultMessage": "When a new version of an assigned app is uploaded in Apps or added via the API, this configuration moves to it and wakes its devices. Existing pinned versions also move to the latest version when turned on."
   },
   "configEditor.apps.controlName": {
     "defaultMessage": "{column}, {app}",
@@ -156,6 +413,9 @@
   "configs.appPicker.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
   },
+  "configs.card.syncDevices": {
+    "defaultMessage": "Sync devices"
+  },
   "configs.duplicate.blocked.name": {
     "defaultMessage": "Enter a name."
   },
@@ -167,6 +427,162 @@
   },
   "configs.field.unsetDefault": {
     "defaultMessage": "{option} (default)"
+  },
+  "configs.livePreview.caption.tapExit": {
+    "defaultMessage": "· 7-tap top-right to exit"
+  },
+  "configs.livePreview.emptyGridHint": {
+    "defaultMessage": "Assign apps to populate kiosk launcher"
+  },
+  "configs.livePreview.exitKiosk": {
+    "defaultMessage": "Exit kiosk"
+  },
+  "configs.livePreview.hardwareLabel": {
+    "defaultMessage": "Preview hardware"
+  },
+  "configs.livePreview.hw.powerLocked": {
+    "defaultMessage": "Power menu locked"
+  },
+  "configs.livePreview.hw.powerUnlocked": {
+    "defaultMessage": "Power menu unlocked"
+  },
+  "configs.livePreview.hw.volumeLocked": {
+    "defaultMessage": "Volume buttons locked"
+  },
+  "configs.livePreview.hw.volumeUnlocked": {
+    "defaultMessage": "Volume buttons unlocked"
+  },
+  "configs.livePreview.label": {
+    "defaultMessage": "Live kiosk and policy preview"
+  },
+  "configs.livePreview.orientation.landscape": {
+    "defaultMessage": "landscape"
+  },
+  "configs.livePreview.orientation.portrait": {
+    "defaultMessage": "portrait"
+  },
+  "configs.livePreview.pinned.fallbackLetter": {
+    "defaultMessage": "A"
+  },
+  "configs.livePreview.pinned.sub": {
+    "defaultMessage": "Pinned full-screen"
+  },
+  "configs.livePreview.policy.allowed": {
+    "defaultMessage": "Allowed"
+  },
+  "configs.livePreview.policy.buttons": {
+    "defaultMessage": "Buttons"
+  },
+  "configs.livePreview.policy.buttonsBoth": {
+    "defaultMessage": "Power & Vol locked"
+  },
+  "configs.livePreview.policy.buttonsPower": {
+    "defaultMessage": "Power locked"
+  },
+  "configs.livePreview.policy.buttonsUnlocked": {
+    "defaultMessage": "Unlocked"
+  },
+  "configs.livePreview.policy.buttonsVolume": {
+    "defaultMessage": "Volume muted"
+  },
+  "configs.livePreview.policy.emptyGrid": {
+    "defaultMessage": "Empty grid"
+  },
+  "configs.livePreview.policy.exitButton": {
+    "defaultMessage": "Visible button"
+  },
+  "configs.livePreview.policy.exitButtonPin": {
+    "defaultMessage": "Button + PIN"
+  },
+  "configs.livePreview.policy.exitConsoleOnly": {
+    "defaultMessage": "Console only"
+  },
+  "configs.livePreview.policy.exitPath": {
+    "defaultMessage": "Exit path"
+  },
+  "configs.livePreview.policy.exitTapPin": {
+    "defaultMessage": "7-tap + PIN"
+  },
+  "configs.livePreview.policy.gridCount": {
+    "defaultMessage": "{count, plural, one {# app} other {# apps}} in grid"
+  },
+  "configs.livePreview.policy.launcher": {
+    "defaultMessage": "Launcher"
+  },
+  "configs.livePreview.policy.lockScreen": {
+    "defaultMessage": "Lock screen"
+  },
+  "configs.livePreview.policy.navHomeOnly": {
+    "defaultMessage": "Home only"
+  },
+  "configs.livePreview.policy.navHomeRecents": {
+    "defaultMessage": "Home + Recents"
+  },
+  "configs.livePreview.policy.navLocked": {
+    "defaultMessage": "Locked"
+  },
+  "configs.livePreview.policy.navigation": {
+    "defaultMessage": "Navigation"
+  },
+  "configs.livePreview.policy.pinned": {
+    "defaultMessage": "Pinned: {app}"
+  },
+  "configs.livePreview.policy.statusBar": {
+    "defaultMessage": "Status bar"
+  },
+  "configs.livePreview.policy.statusHidden": {
+    "defaultMessage": "Hidden"
+  },
+  "configs.livePreview.policy.statusNoShade": {
+    "defaultMessage": "Shown, shade off"
+  },
+  "configs.livePreview.policy.statusShade": {
+    "defaultMessage": "Shown + shade"
+  },
+  "configs.livePreview.policy.suppressed": {
+    "defaultMessage": "Suppressed"
+  },
+  "configs.livePreview.restrictions.bluetooth": {
+    "defaultMessage": "Bluetooth blocked"
+  },
+  "configs.livePreview.restrictions.camera": {
+    "defaultMessage": "Camera blocked"
+  },
+  "configs.livePreview.restrictions.factoryReset": {
+    "defaultMessage": "Factory reset blocked"
+  },
+  "configs.livePreview.restrictions.safeBoot": {
+    "defaultMessage": "Safe Mode blocked"
+  },
+  "configs.livePreview.restrictions.screenshots": {
+    "defaultMessage": "Screenshots blocked"
+  },
+  "configs.livePreview.restrictions.title": {
+    "defaultMessage": "Active device restrictions"
+  },
+  "configs.livePreview.restrictions.usb": {
+    "defaultMessage": "USB blocked"
+  },
+  "configs.livePreview.restrictions.wifi": {
+    "defaultMessage": "Wi-Fi settings locked"
+  },
+  "configs.livePreview.rotate": {
+    "defaultMessage": "Rotate"
+  },
+  "configs.livePreview.shape.phone": {
+    "defaultMessage": "Phone"
+  },
+  "configs.livePreview.shape.tablet": {
+    "defaultMessage": "Tablet"
+  },
+  "configs.livePreview.statusBar.wifi": {
+    "defaultMessage": "Wi-Fi"
+  },
+  "configs.livePreview.subtitle": {
+    "defaultMessage": "Updates in real time as you toggle kiosk rules, colors, and restrictions."
+  },
+  "configs.livePreview.title": {
+    "defaultMessage": "Live device preview"
   },
   "configuration.editor.reach": {
     "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
@@ -231,11 +647,17 @@
   "connection.down.since": {
     "defaultMessage": "It last answered {when}."
   },
+  "device.action.exitKiosk.title": {
+    "defaultMessage": "Exit kiosk mode?"
+  },
   "device.command.someWaitForCapability": {
     "defaultMessage": "{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command waits up to an hour for them."
   },
   "device.command.waitsForCapability": {
     "defaultMessage": "The device’s agent doesn’t report that it can do this yet. The command waits up to an hour for it."
+  },
+  "device.commands.actions": {
+    "defaultMessage": "Actions"
   },
   "device.commands.by.person": {
     "defaultMessage": "by {login}"
@@ -257,11 +679,41 @@
   "device.commands.by.user": {
     "defaultMessage": "by a user"
   },
+  "device.commands.cancel": {
+    "defaultMessage": "Cancel"
+  },
+  "device.commands.cancelFailed": {
+    "defaultMessage": "Couldn’t cancel command"
+  },
+  "device.commands.cancelled": {
+    "defaultMessage": "{name} cancelled"
+  },
+  "device.commands.expiresIn": {
+    "defaultMessage": "Expires in {remaining}"
+  },
+  "device.commands.expiresUnderMinute": {
+    "defaultMessage": "Expires in <1m"
+  },
+  "device.commands.expiringSoon": {
+    "defaultMessage": "Expiring soon"
+  },
+  "device.commands.resend": {
+    "defaultMessage": "Re-send"
+  },
+  "device.commands.retryApply": {
+    "defaultMessage": "Retry apply"
+  },
   "device.config.appPermissionsUnsupported.text": {
     "defaultMessage": "The device applied <b>{name}</b> except its app permission rules, which its agent can’t apply: they need agent 0.5.0 or later (<updates>Settings → Updates</updates>), running as the device owner. It stays out of sync until then."
   },
   "device.config.appPermissionsUnsupported.title": {
     "defaultMessage": "App permission rules not applied"
+  },
+  "device.config.wiped.text": {
+    "defaultMessage": "This device erased itself and can no longer report whether <b>{name}</b> is applied."
+  },
+  "device.config.wiped.title": {
+    "defaultMessage": "Device was wiped"
   },
   "device.configApps.notQueued": {
     "defaultMessage": "{failed, plural, one {# app wasn’t queued} other {# apps weren’t queued}}: the device’s Activity tab or the server log says why.",
@@ -369,6 +821,36 @@
   "device.retryApply.notSent": {
     "defaultMessage": "Not sent"
   },
+  "device.simInventory.esim": {
+    "defaultMessage": "eSIM"
+  },
+  "device.simInventory.iccid": {
+    "defaultMessage": "ICCID: {iccid}"
+  },
+  "device.simInventory.label": {
+    "defaultMessage": "{slot} · {carrier} · {kind}"
+  },
+  "device.simInventory.physical": {
+    "defaultMessage": "Physical SIM"
+  },
+  "device.simInventory.sim": {
+    "defaultMessage": "SIM {number}"
+  },
+  "device.simInventory.slot": {
+    "defaultMessage": "Slot {number}"
+  },
+  "device.simInventory.title": {
+    "defaultMessage": "SIM inventory"
+  },
+  "device.simInventory.unavailable": {
+    "defaultMessage": "Unavailable"
+  },
+  "device.simInventory.unknownCarrier": {
+    "defaultMessage": "Unknown carrier"
+  },
+  "device.simInventory.unknownType": {
+    "defaultMessage": "Unknown type"
+  },
   "device.sync.failed": {
     "defaultMessage": "Sync failed"
   },
@@ -399,6 +881,120 @@
   "device.sync.stage.waiting": {
     "defaultMessage": "Waiting"
   },
+  "device.telemetry.cellularNetwork": {
+    "defaultMessage": "Mobile network"
+  },
+  "device.telemetry.dns": {
+    "defaultMessage": "DNS"
+  },
+  "device.telemetry.gateway": {
+    "defaultMessage": "Gateway"
+  },
+  "device.telemetry.ipv6": {
+    "defaultMessage": "IPv6"
+  },
+  "device.telemetry.macRandomization.auto": {
+    "defaultMessage": "Auto"
+  },
+  "device.telemetry.macRandomization.nonPersistent": {
+    "defaultMessage": "Non-persistent (rotates)"
+  },
+  "device.telemetry.macRandomization.none": {
+    "defaultMessage": "Off (device MAC)"
+  },
+  "device.telemetry.macRandomization.persistent": {
+    "defaultMessage": "Persistent (per network)"
+  },
+  "device.telemetry.networkTitle": {
+    "defaultMessage": "Network"
+  },
+  "device.telemetry.vpn": {
+    "defaultMessage": "VPN"
+  },
+  "device.telemetry.vpnActive": {
+    "defaultMessage": "Active"
+  },
+  "device.telemetry.vpnOff": {
+    "defaultMessage": "Off"
+  },
+  "device.telemetry.wifiBand": {
+    "defaultMessage": "Wi-Fi band"
+  },
+  "device.telemetry.wifiMac": {
+    "defaultMessage": "Wi-Fi MAC"
+  },
+  "device.telemetry.wifiMacRandomization": {
+    "defaultMessage": "MAC randomization"
+  },
+  "device.telemetry.wifiRandomizedMac": {
+    "defaultMessage": "Randomized MAC"
+  },
+  "device.telemetry.wifiSecurity": {
+    "defaultMessage": "Wi-Fi security"
+  },
+  "device.telemetry.wifiSecurity.dpp": {
+    "defaultMessage": "Wi-Fi Easy Connect (DPP)"
+  },
+  "device.telemetry.wifiSecurity.eap": {
+    "defaultMessage": "WPA2/WPA3-Enterprise (EAP)"
+  },
+  "device.telemetry.wifiSecurity.open": {
+    "defaultMessage": "Open"
+  },
+  "device.telemetry.wifiSecurity.osen": {
+    "defaultMessage": "OSEN"
+  },
+  "device.telemetry.wifiSecurity.owe": {
+    "defaultMessage": "Enhanced Open (OWE)"
+  },
+  "device.telemetry.wifiSecurity.passpoint": {
+    "defaultMessage": "Passpoint"
+  },
+  "device.telemetry.wifiSecurity.wapiCert": {
+    "defaultMessage": "WAPI-CERT"
+  },
+  "device.telemetry.wifiSecurity.wapiPsk": {
+    "defaultMessage": "WAPI-PSK"
+  },
+  "device.telemetry.wifiSecurity.wep": {
+    "defaultMessage": "WEP"
+  },
+  "device.telemetry.wifiSecurity.wpa2Psk": {
+    "defaultMessage": "WPA2-Personal (PSK)"
+  },
+  "device.telemetry.wifiSecurity.wpa3Enterprise": {
+    "defaultMessage": "WPA3-Enterprise"
+  },
+  "device.telemetry.wifiSecurity.wpa3Enterprise192": {
+    "defaultMessage": "WPA3-Enterprise 192-bit"
+  },
+  "device.telemetry.wifiSecurity.wpa3Sae": {
+    "defaultMessage": "WPA3-Personal (SAE)"
+  },
+  "device.telemetry.wifiStandard": {
+    "defaultMessage": "Wi-Fi standard"
+  },
+  "device.telemetry.wifiStandard.legacy": {
+    "defaultMessage": "Legacy (802.11a/b/g)"
+  },
+  "device.telemetry.wifiStandard.wifi4": {
+    "defaultMessage": "Wi-Fi 4 (802.11n)"
+  },
+  "device.telemetry.wifiStandard.wifi5": {
+    "defaultMessage": "Wi-Fi 5 (802.11ac)"
+  },
+  "device.telemetry.wifiStandard.wifi6": {
+    "defaultMessage": "Wi-Fi 6 (802.11ax)"
+  },
+  "device.telemetry.wifiStandard.wifi60": {
+    "defaultMessage": "Wi-Fi 60 GHz (802.11ad)"
+  },
+  "device.telemetry.wifiStandard.wifi7": {
+    "defaultMessage": "Wi-Fi 7 (802.11be)"
+  },
+  "devices.agent.outdated": {
+    "defaultMessage": "Outdated (latest {latest})"
+  },
   "devices.bulk.blocked.configuration": {
     "defaultMessage": "Pick a configuration."
   },
@@ -414,6 +1010,9 @@
   "devices.bulk.blocked.param": {
     "defaultMessage": "Fill in {field}."
   },
+  "devices.bulk.exportCsv": {
+    "defaultMessage": "Export CSV"
+  },
   "devices.bulk.nothingQueued": {
     "defaultMessage": "{action}: nothing queued"
   },
@@ -427,6 +1026,9 @@
   },
   "devices.bulk.returnKiosk": {
     "defaultMessage": "Return to configured kiosk"
+  },
+  "devices.bulk.sync": {
+    "defaultMessage": "Sync"
   },
   "devices.check.failed": {
     "defaultMessage": "Couldn’t check which need attention"
@@ -446,11 +1048,35 @@
   "devices.check.show": {
     "defaultMessage": "Show"
   },
+  "devices.col.agent": {
+    "defaultMessage": "Agent"
+  },
   "devices.event.appsNotHidden": {
     "defaultMessage": "Apps not hidden at enrollment"
   },
   "devices.event.launchersUnhidden": {
     "defaultMessage": "Hidden launchers shown again"
+  },
+  "devices.exportCsv.button": {
+    "defaultMessage": "Export CSV"
+  },
+  "devices.exportCsv.cappedBody": {
+    "defaultMessage": "Exported {count, plural, one {# device} other {# devices}} (from first {loaded} of {total} loaded)"
+  },
+  "devices.exportCsv.cappedHint": {
+    "defaultMessage": "Exports the {count, plural, one {# matching device} other {# matching devices}} from the first {loaded} of {total} loaded."
+  },
+  "devices.exportCsv.cappedTitle": {
+    "defaultMessage": "Partial CSV exported"
+  },
+  "devices.filter.agent": {
+    "defaultMessage": "Agent version"
+  },
+  "devices.filter.agentAll": {
+    "defaultMessage": "All versions"
+  },
+  "devices.filter.agentNone": {
+    "defaultMessage": "Not reported"
   },
   "devices.filter.atLeast": {
     "defaultMessage": "{name}, at least {count}"
@@ -463,6 +1089,9 @@
   },
   "devices.filter.sortedBy": {
     "defaultMessage": "sorted by {sort}"
+  },
+  "devices.sort.agent": {
+    "defaultMessage": "Agent version"
   },
   "devices.sort.otherColumn": {
     "defaultMessage": "Another column"
@@ -478,6 +1107,45 @@
   },
   "devices.subtitle.offline": {
     "defaultMessage": "{offline} of {active} offline."
+  },
+  "devices.views.applyFirstPlaceholder": {
+    "defaultMessage": "Apply a filter first"
+  },
+  "devices.views.builtin.all": {
+    "defaultMessage": "All fleet"
+  },
+  "devices.views.builtin.attention": {
+    "defaultMessage": "Needs attention"
+  },
+  "devices.views.builtin.kiosks": {
+    "defaultMessage": "Kiosks"
+  },
+  "devices.views.builtin.lowBattery": {
+    "defaultMessage": "Low battery"
+  },
+  "devices.views.builtin.offline": {
+    "defaultMessage": "Offline"
+  },
+  "devices.views.button": {
+    "defaultMessage": "Views"
+  },
+  "devices.views.namePlaceholder": {
+    "defaultMessage": "Name this view"
+  },
+  "devices.views.remove": {
+    "defaultMessage": "Remove view {name}"
+  },
+  "devices.views.reset": {
+    "defaultMessage": "Reset"
+  },
+  "devices.views.save": {
+    "defaultMessage": "Save"
+  },
+  "devices.views.saveHeading": {
+    "defaultMessage": "Save current filter"
+  },
+  "devices.views.title": {
+    "defaultMessage": "Saved views"
   },
   "enroll.config.noServerDefault": {
     "defaultMessage": "No server default"
@@ -527,9 +1195,28 @@
   "enroll.token.noDefault": {
     "defaultMessage": "This server has no configuration for new devices. Choose a configuration above, or set one on Settings."
   },
-  "enroll.wifi.securityHelp": {
-    "defaultMessage": "WPA / WPA2 also joins a WPA2/WPA3 network, with WPA3 where the phone supports it.",
-    "description": "Help under the Wi-Fi Security field: a QR code has no WPA3 choice (Android setup has none)"
+  "enroll.wifi.filledFrom": {
+    "defaultMessage": "Wi-Fi filled in from {from}. Changes here only affect this code.",
+    "description": "Under the Choose card title while Wi-Fi is on and came from the chosen configuration"
+  },
+  "enroll.wifi.inCode": {
+    "defaultMessage": "The password is written into the QR code. Anyone who photographs the code can read it."
+  },
+  "enroll.wifi.open": {
+    "defaultMessage": "No password.",
+    "description": "Under Open in the Wi-Fi Security menu"
+  },
+  "enroll.wifi.thisCodeOnly": {
+    "defaultMessage": "Changes here only affect this code.",
+    "description": "Under the Choose card title while Wi-Fi is on: editing here does not change the configuration"
+  },
+  "enroll.wifi.wep": {
+    "defaultMessage": "Older networks.",
+    "description": "Under WEP in the Wi-Fi Security menu"
+  },
+  "enroll.wifi.wpa": {
+    "defaultMessage": "Also joins WPA2/WPA3 networks, with WPA3 where the phone supports it.",
+    "description": "Under WPA / WPA2 in the Wi-Fi Security menu: a QR code has no WPA3 choice (Android setup has none)"
   },
   "errorState.waiting": {
     "defaultMessage": "Couldn’t load {thing}. It loads once the server answers."
@@ -542,6 +1229,27 @@
   },
   "kiosk.custom.blocked.pin": {
     "defaultMessage": "Fix the exit PIN."
+  },
+  "nav.apps": {
+    "defaultMessage": "Apps"
+  },
+  "nav.configurations": {
+    "defaultMessage": "Configurations"
+  },
+  "nav.devices": {
+    "defaultMessage": "Devices"
+  },
+  "nav.enroll": {
+    "defaultMessage": "Enroll"
+  },
+  "nav.overview": {
+    "defaultMessage": "Overview"
+  },
+  "nav.settings": {
+    "defaultMessage": "Settings"
+  },
+  "nav.users": {
+    "defaultMessage": "Users & roles"
   },
   "overview.attention.allOnline": {
     "defaultMessage": "Every device is online."
@@ -652,6 +1360,9 @@
   },
   "overview.sync.all": {
     "defaultMessage": "All in sync"
+  },
+  "overview.sync.applyFailed": {
+    "defaultMessage": "{count} apply failed"
   },
   "overview.sync.fromLast": {
     "defaultMessage": "From the last check"
@@ -786,6 +1497,401 @@
   "settings.updates.updaterUpdating": {
     "defaultMessage": "The updater is updating itself to {version}."
   },
+  "sidebar.account": {
+    "defaultMessage": "Account:",
+    "description": "Read before the user’s name"
+  },
+  "sidebar.account.changePassword": {
+    "defaultMessage": "Change password"
+  },
+  "sidebar.account.changePasswordFailed": {
+    "defaultMessage": "Couldn’t open Change password"
+  },
+  "sidebar.account.reloadHint": {
+    "defaultMessage": "The console was probably updated while this tab was open. Reload to get the current version."
+  },
+  "sidebar.account.signOut": {
+    "defaultMessage": "Sign out"
+  },
+  "sidebar.account.signedInTo": {
+    "defaultMessage": "Signed in to {host}"
+  },
+  "sidebar.account.theme": {
+    "defaultMessage": "Theme"
+  },
+  "sidebar.group.admin": {
+    "defaultMessage": "Admin",
+    "description": "Sidebar group: people and the server"
+  },
+  "sidebar.group.fleet": {
+    "defaultMessage": "Fleet",
+    "description": "Sidebar group: the devices and what runs on them"
+  },
+  "sync.bulk.allNotConnectedBody": {
+    "defaultMessage": "{count, plural, one {# device is not connected and will sync at its next check-in.} other {# devices are not connected and will sync at their next check-in.}}"
+  },
+  "sync.bulk.allSkippedBody": {
+    "defaultMessage": "{count, plural, one {# device was skipped.} other {# devices were skipped.}}"
+  },
+  "sync.bulk.emptyBody": {
+    "defaultMessage": "No active devices to sync."
+  },
+  "sync.bulk.failed": {
+    "defaultMessage": "Sync failed"
+  },
+  "sync.bulk.joinThree": {
+    "defaultMessage": "{a}; {b}; {c}."
+  },
+  "sync.bulk.joinTwo": {
+    "defaultMessage": "{a}; {b}."
+  },
+  "sync.bulk.noneConnected": {
+    "defaultMessage": "No devices connected"
+  },
+  "sync.bulk.noneSynced": {
+    "defaultMessage": "No devices synced"
+  },
+  "sync.bulk.notConnectedSegment": {
+    "defaultMessage": "{count, plural, one {# not connected (syncs at next check-in)} other {# not connected (sync at next check-in)}}"
+  },
+  "sync.bulk.requested": {
+    "defaultMessage": "Sync requested"
+  },
+  "sync.bulk.singleSentence": {
+    "defaultMessage": "{segment}."
+  },
+  "sync.bulk.skippedSegment": {
+    "defaultMessage": "{count} skipped"
+  },
+  "sync.bulk.wokenSegment": {
+    "defaultMessage": "Woke {count, plural, one {# device} other {# devices}}"
+  },
+  "theme.dark": {
+    "defaultMessage": "Dark"
+  },
+  "theme.light": {
+    "defaultMessage": "Light"
+  },
+  "theme.system": {
+    "defaultMessage": "Match system",
+    "description": "Follow the computer’s light or dark setting"
+  },
+  "ui.commandPalette.act.attention": {
+    "defaultMessage": "View devices needing attention"
+  },
+  "ui.commandPalette.act.attentionMeta": {
+    "defaultMessage": "Filter Devices list by configuration issues"
+  },
+  "ui.commandPalette.act.darkTheme": {
+    "defaultMessage": "Switch to Dark theme"
+  },
+  "ui.commandPalette.act.lightTheme": {
+    "defaultMessage": "Switch to Light theme"
+  },
+  "ui.commandPalette.act.offline": {
+    "defaultMessage": "View offline devices"
+  },
+  "ui.commandPalette.act.offlineMeta": {
+    "defaultMessage": "Filter Devices list by offline status"
+  },
+  "ui.commandPalette.act.themeMeta": {
+    "defaultMessage": "Toggle console appearance"
+  },
+  "ui.commandPalette.app.fallback": {
+    "defaultMessage": "Application"
+  },
+  "ui.commandPalette.config.fallback": {
+    "defaultMessage": "Configuration"
+  },
+  "ui.commandPalette.device.androidVersion": {
+    "defaultMessage": "Android {version}"
+  },
+  "ui.commandPalette.dialogLabel": {
+    "defaultMessage": "MDMesh command palette"
+  },
+  "ui.commandPalette.empty": {
+    "defaultMessage": "No fleet matches for “{query}”"
+  },
+  "ui.commandPalette.footerSummary": {
+    "defaultMessage": "{devices, plural, one {# device} other {# devices}} · {configs, plural, one {# config} other {# configs}}"
+  },
+  "ui.commandPalette.group.apps": {
+    "defaultMessage": "Apps"
+  },
+  "ui.commandPalette.group.configurations": {
+    "defaultMessage": "Configurations"
+  },
+  "ui.commandPalette.group.devices": {
+    "defaultMessage": "Devices"
+  },
+  "ui.commandPalette.group.navigate": {
+    "defaultMessage": "Navigate"
+  },
+  "ui.commandPalette.group.quickActions": {
+    "defaultMessage": "Quick actions"
+  },
+  "ui.commandPalette.hintMove": {
+    "defaultMessage": "Move"
+  },
+  "ui.commandPalette.hintOpen": {
+    "defaultMessage": "Open"
+  },
+  "ui.commandPalette.nav.apps": {
+    "defaultMessage": "Apps"
+  },
+  "ui.commandPalette.nav.appsMeta": {
+    "defaultMessage": "Custom APKs & F-Droid library"
+  },
+  "ui.commandPalette.nav.configurations": {
+    "defaultMessage": "Configurations"
+  },
+  "ui.commandPalette.nav.configurationsMeta": {
+    "defaultMessage": "{count, plural, one {# policy} other {# policies}}"
+  },
+  "ui.commandPalette.nav.devices": {
+    "defaultMessage": "Devices"
+  },
+  "ui.commandPalette.nav.devicesMeta": {
+    "defaultMessage": "{count} enrolled"
+  },
+  "ui.commandPalette.nav.enroll": {
+    "defaultMessage": "Enroll device"
+  },
+  "ui.commandPalette.nav.enrollMeta": {
+    "defaultMessage": "Generate provisioning QR or token"
+  },
+  "ui.commandPalette.nav.overview": {
+    "defaultMessage": "Overview"
+  },
+  "ui.commandPalette.nav.overviewMeta": {
+    "defaultMessage": "Fleet health & recent activity"
+  },
+  "ui.commandPalette.nav.settings": {
+    "defaultMessage": "Settings"
+  },
+  "ui.commandPalette.nav.settingsMeta": {
+    "defaultMessage": "Server defaults, rollout & updates"
+  },
+  "ui.commandPalette.nav.users": {
+    "defaultMessage": "Users"
+  },
+  "ui.commandPalette.nav.usersMeta": {
+    "defaultMessage": "Roles & operator access"
+  },
+  "ui.commandPalette.resultsLabel": {
+    "defaultMessage": "Results"
+  },
+  "ui.commandPalette.searchLabel": {
+    "defaultMessage": "Search fleet and commands"
+  },
+  "ui.commandPalette.searchPlaceholder": {
+    "defaultMessage": "Search devices, configurations, apps, or actions"
+  },
+  "ui.commandPalette.syncing": {
+    "defaultMessage": "Syncing"
+  },
+  "ui.commandPalette.triggerText": {
+    "defaultMessage": "Search"
+  },
+  "ui.deviceInspector.actions.cancel": {
+    "defaultMessage": "Cancel"
+  },
+  "ui.deviceInspector.actions.confirmLock": {
+    "defaultMessage": "Lock {number}’s screen now?",
+    "description": "DESTRUCTIVE: confirmation prompt before locking a device screen"
+  },
+  "ui.deviceInspector.actions.confirmReboot": {
+    "defaultMessage": "Restart {number}? It will be offline for ~1 minute.",
+    "description": "DESTRUCTIVE: confirmation prompt before rebooting a device"
+  },
+  "ui.deviceInspector.actions.lock": {
+    "defaultMessage": "Lock"
+  },
+  "ui.deviceInspector.actions.lockNow": {
+    "defaultMessage": "Lock now",
+    "description": "DESTRUCTIVE: confirm button to lock a device screen"
+  },
+  "ui.deviceInspector.actions.reboot": {
+    "defaultMessage": "Reboot"
+  },
+  "ui.deviceInspector.actions.rebootNow": {
+    "defaultMessage": "Reboot now",
+    "description": "DESTRUCTIVE: confirm button to reboot a device"
+  },
+  "ui.deviceInspector.actions.ring": {
+    "defaultMessage": "Ring"
+  },
+  "ui.deviceInspector.actions.ringing": {
+    "defaultMessage": "Ringing"
+  },
+  "ui.deviceInspector.actions.syncNow": {
+    "defaultMessage": "Sync now"
+  },
+  "ui.deviceInspector.actions.syncing": {
+    "defaultMessage": "Syncing"
+  },
+  "ui.deviceInspector.actions.title": {
+    "defaultMessage": "Quick actions"
+  },
+  "ui.deviceInspector.close": {
+    "defaultMessage": "Close inspector"
+  },
+  "ui.deviceInspector.cmd.appInstall": {
+    "defaultMessage": "Install app"
+  },
+  "ui.deviceInspector.cmd.appUninstall": {
+    "defaultMessage": "Uninstall app"
+  },
+  "ui.deviceInspector.cmd.configApply": {
+    "defaultMessage": "Apply configuration"
+  },
+  "ui.deviceInspector.cmd.failed": {
+    "defaultMessage": "{action} failed"
+  },
+  "ui.deviceInspector.cmd.kioskEnter": {
+    "defaultMessage": "Enter kiosk"
+  },
+  "ui.deviceInspector.cmd.kioskExit": {
+    "defaultMessage": "Exit kiosk"
+  },
+  "ui.deviceInspector.cmd.locationMode": {
+    "defaultMessage": "Location mode"
+  },
+  "ui.deviceInspector.cmd.lock": {
+    "defaultMessage": "Lock screen"
+  },
+  "ui.deviceInspector.cmd.powerMode": {
+    "defaultMessage": "Connection mode"
+  },
+  "ui.deviceInspector.cmd.reboot": {
+    "defaultMessage": "Reboot device"
+  },
+  "ui.deviceInspector.cmd.ring": {
+    "defaultMessage": "Ring device"
+  },
+  "ui.deviceInspector.cmd.ringStop": {
+    "defaultMessage": "Stop ringing"
+  },
+  "ui.deviceInspector.cmd.sync": {
+    "defaultMessage": "Sync configuration"
+  },
+  "ui.deviceInspector.cmd.waitingCapability": {
+    "defaultMessage": "Waiting for capability {capability}"
+  },
+  "ui.deviceInspector.config.assignedDetail": {
+    "defaultMessage": "Updated {number}."
+  },
+  "ui.deviceInspector.config.assignedTitle": {
+    "defaultMessage": "Assigned {name}"
+  },
+  "ui.deviceInspector.config.changeFailed": {
+    "defaultMessage": "Could not change configuration"
+  },
+  "ui.deviceInspector.config.editPolicy": {
+    "defaultMessage": "Edit policy ↗"
+  },
+  "ui.deviceInspector.config.movedDetail": {
+    "defaultMessage": "Previously on {name}"
+  },
+  "ui.deviceInspector.config.movedTitle": {
+    "defaultMessage": "Moved {number} to {name}"
+  },
+  "ui.deviceInspector.config.numberFallback": {
+    "defaultMessage": "Configuration #{id}"
+  },
+  "ui.deviceInspector.config.restoredDetail": {
+    "defaultMessage": "Moved back to {name}."
+  },
+  "ui.deviceInspector.config.restoredTitle": {
+    "defaultMessage": "Restored {number}"
+  },
+  "ui.deviceInspector.config.selectLabel": {
+    "defaultMessage": "Device configuration"
+  },
+  "ui.deviceInspector.config.title": {
+    "defaultMessage": "Configuration"
+  },
+  "ui.deviceInspector.config.unassigned": {
+    "defaultMessage": "Unassigned"
+  },
+  "ui.deviceInspector.config.undoFailed": {
+    "defaultMessage": "Could not undo configuration change"
+  },
+  "ui.deviceInspector.label": {
+    "defaultMessage": "Inspect {title}"
+  },
+  "ui.deviceInspector.nextDevice": {
+    "defaultMessage": "Next device"
+  },
+  "ui.deviceInspector.openFullPage": {
+    "defaultMessage": "Open full page ↗"
+  },
+  "ui.deviceInspector.prevDevice": {
+    "defaultMessage": "Previous device"
+  },
+  "ui.deviceInspector.seenPrefix": {
+    "defaultMessage": "Seen"
+  },
+  "ui.deviceInspector.state.delivered": {
+    "defaultMessage": "Delivered"
+  },
+  "ui.deviceInspector.state.done": {
+    "defaultMessage": "Done"
+  },
+  "ui.deviceInspector.state.expired": {
+    "defaultMessage": "Expired"
+  },
+  "ui.deviceInspector.state.failed": {
+    "defaultMessage": "Failed"
+  },
+  "ui.deviceInspector.state.queued": {
+    "defaultMessage": "Queued"
+  },
+  "ui.deviceInspector.stream.empty": {
+    "defaultMessage": "No recent commands queued for this device."
+  },
+  "ui.deviceInspector.stream.label": {
+    "defaultMessage": "Command stream"
+  },
+  "ui.deviceInspector.stream.loading": {
+    "defaultMessage": "Loading recent commands"
+  },
+  "ui.deviceInspector.stream.title": {
+    "defaultMessage": "Live command stream"
+  },
+  "ui.deviceInspector.stream.updating": {
+    "defaultMessage": "Updating"
+  },
+  "ui.deviceInspector.sync.nextCheckIn": {
+    "defaultMessage": "Will apply at next check-in."
+  },
+  "ui.deviceInspector.sync.wakeLive": {
+    "defaultMessage": "Wake delivered to live connection."
+  },
+  "ui.deviceInspector.vitals.agentIp": {
+    "defaultMessage": "Agent / IP"
+  },
+  "ui.deviceInspector.vitals.agentVersion": {
+    "defaultMessage": "v{version}"
+  },
+  "ui.deviceInspector.vitals.android": {
+    "defaultMessage": "Android"
+  },
+  "ui.deviceInspector.vitals.battery": {
+    "defaultMessage": "Battery"
+  },
+  "ui.deviceInspector.vitals.charging": {
+    "defaultMessage": "· Charging"
+  },
+  "ui.deviceInspector.vitals.hardware": {
+    "defaultMessage": "Hardware"
+  },
+  "ui.deviceInspector.vitals.kioskUnit": {
+    "defaultMessage": "Kiosk unit"
+  },
+  "ui.deviceInspector.vitals.label": {
+    "defaultMessage": "Device vitals"
+  },
   "ui.discard.dialog.description": {
     "defaultMessage": "What you entered in this dialog will be lost."
   },
@@ -801,11 +1907,74 @@
   "ui.fileDrop.cancel": {
     "defaultMessage": "Cancel"
   },
+  "ui.listView.cards": {
+    "defaultMessage": "Cards"
+  },
+  "ui.listView.label": {
+    "defaultMessage": "View"
+  },
+  "ui.listView.table": {
+    "defaultMessage": "Table"
+  },
+  "ui.liveChannel.adaptive": {
+    "defaultMessage": "Checks in ~10m"
+  },
+  "ui.liveChannel.adaptiveTip": {
+    "defaultMessage": "Battery-saver holds the live channel only while screen is on or charging."
+  },
+  "ui.liveChannel.live": {
+    "defaultMessage": "Live"
+  },
+  "ui.liveChannel.liveTip": {
+    "defaultMessage": "Wake channel connected — commands arrive immediately."
+  },
+  "ui.liveChannel.noLiveChannel": {
+    "defaultMessage": "No live channel"
+  },
+  "ui.liveChannel.noLiveChannelTip": {
+    "defaultMessage": "Always-on is set, but no WebSocket is open. If persistent, verify proxy WebSocket forwarding for /agent/ws/."
+  },
+  "ui.liveChannel.polling": {
+    "defaultMessage": "Polling"
+  },
+  "ui.liveChannel.pollingTip": {
+    "defaultMessage": "No live wake channel open — commands arrive at the next check-in."
+  },
+  "ui.liveChannel.scheduledQuiet": {
+    "defaultMessage": "Scheduled quiet"
+  },
+  "ui.liveChannel.scheduledQuietTip": {
+    "defaultMessage": "Outside check-in window — wakes at next scheduled opening."
+  },
+  "ui.steps.done": {
+    "defaultMessage": "Done"
+  },
+  "ui.steps.step": {
+    "defaultMessage": "Step {n}"
+  },
+  "ui.steps.stepOf": {
+    "defaultMessage": "Step {n} of {of}"
+  },
+  "ui.undo.action": {
+    "defaultMessage": "Undo"
+  },
+  "ui.undo.dismiss": {
+    "defaultMessage": "Dismiss"
+  },
+  "ui.undo.pending": {
+    "defaultMessage": "Undoing"
+  },
   "updates.card.rollbackFailed": {
     "defaultMessage": "Roll back failed"
   },
   "updates.card.rollbackRunning": {
     "defaultMessage": "Roll back from {version}"
+  },
+  "updates.card.securityFixes": {
+    "defaultMessage": "Includes security fixes."
+  },
+  "updates.card.securityTag": {
+    "defaultMessage": "Security"
   },
   "users.editor.blocked.currentPassword": {
     "defaultMessage": "Enter your current password."
@@ -818,6 +1987,237 @@
   },
   "users.editor.blocked.role": {
     "defaultMessage": "Pick a role."
+  },
+  "users.editor.confirmPassword.editHelp": {
+    "defaultMessage": "Required to change another account’s email or password."
+  },
+  "users.editor.confirmPassword.label": {
+    "defaultMessage": "Confirm with your password"
+  },
+  "users.editor.confirmPassword.newHelp": {
+    "defaultMessage": "Required to authorize creating a new account."
+  },
+  "users.editor.description": {
+    "defaultMessage": "Configure account details, console permissions, and fleet scope."
+  },
+  "users.editor.placeholder.displayName": {
+    "defaultMessage": "Jordan Smith"
+  },
+  "users.editor.placeholder.email": {
+    "defaultMessage": "jordan@company.com"
+  },
+  "users.editor.placeholder.login": {
+    "defaultMessage": "j.smith"
+  },
+  "users.editor.role.fullAdmin": {
+    "defaultMessage": "Full administrative access"
+  },
+  "users.editor.role.permCount": {
+    "defaultMessage": "{count, plural, one {# permission} other {# permissions}}"
+  },
+  "users.editor.role.standard": {
+    "defaultMessage": "Standard console role"
+  },
+  "users.editor.section.accountDetails": {
+    "defaultMessage": "Account details"
+  },
+  "users.editor.section.accountHeading": {
+    "defaultMessage": "Account"
+  },
+  "users.editor.section.credentials": {
+    "defaultMessage": "Credentials"
+  },
+  "users.editor.section.fleetAccess": {
+    "defaultMessage": "Fleet access"
+  },
+  "users.editor.section.fleetScope": {
+    "defaultMessage": "Fleet scope"
+  },
+  "users.editor.section.fleetScopeHelp": {
+    "defaultMessage": "Choose which device groups and configurations this account can see."
+  },
+  "users.editor.section.role": {
+    "defaultMessage": "Role"
+  },
+  "users.editor.section.roleHelp": {
+    "defaultMessage": "Determines which console actions this account can perform."
+  },
+  "users.page.failed": {
+    "defaultMessage": "users and roles",
+    "description": "Completes \"Couldn’t load {thing}.\" when the page can’t ask the server what this account manages"
+  },
+  "users.page.loading": {
+    "defaultMessage": "Loading users and roles"
+  },
+  "users.page.notAdmin": {
+    "defaultMessage": "Your account doesn’t manage users on this server"
+  },
+  "users.page.notAdminBody": {
+    "defaultMessage": "An org admin or a super-admin can add accounts and change what they may do."
+  },
+  "users.page.open": {
+    "defaultMessage": "Manage users",
+    "description": "Settings → Users & roles: the link to the Users & roles page"
+  },
+  "users.page.subtitle": {
+    "defaultMessage": "Console accounts, what they may do, and which devices they reach."
+  },
+  "users.page.title": {
+    "defaultMessage": "Users & roles"
+  },
+  "users.page.users": {
+    "defaultMessage": "Users",
+    "description": "The name screen readers give the accounts table, or on a phone its list of rows"
+  },
+  "users.section.access.allConfigs": {
+    "defaultMessage": "All configurations"
+  },
+  "users.section.access.allDevices": {
+    "defaultMessage": "All devices"
+  },
+  "users.section.access.selectedConfigs": {
+    "defaultMessage": "Selected configurations"
+  },
+  "users.section.access.selectedGroups": {
+    "defaultMessage": "Selected device groups"
+  },
+  "users.section.action.delete": {
+    "defaultMessage": "Delete"
+  },
+  "users.section.action.edit": {
+    "defaultMessage": "Edit"
+  },
+  "users.section.badge.beyondAccess": {
+    "defaultMessage": "Beyond your access"
+  },
+  "users.section.badge.beyondAccessTitle": {
+    "defaultMessage": "This account reaches more than you do, or only a super-admin manages it."
+  },
+  "users.section.badge.you": {
+    "defaultMessage": "You"
+  },
+  "users.section.col.access": {
+    "defaultMessage": "Access"
+  },
+  "users.section.col.actions": {
+    "defaultMessage": "Actions"
+  },
+  "users.section.col.description": {
+    "defaultMessage": "Description"
+  },
+  "users.section.col.email": {
+    "defaultMessage": "Email"
+  },
+  "users.section.col.permissions": {
+    "defaultMessage": "Permissions"
+  },
+  "users.section.col.role": {
+    "defaultMessage": "Role"
+  },
+  "users.section.col.user": {
+    "defaultMessage": "User"
+  },
+  "users.section.delete.cancel": {
+    "defaultMessage": "Cancel"
+  },
+  "users.section.delete.currentPassword": {
+    "defaultMessage": "Your current password"
+  },
+  "users.section.delete.currentPasswordHelp": {
+    "defaultMessage": "Needed to delete an account."
+  },
+  "users.section.delete.pending": {
+    "defaultMessage": "Deleting"
+  },
+  "users.section.delete.role": {
+    "defaultMessage": "Delete role",
+    "description": "DESTRUCTIVE: confirm button to delete a role"
+  },
+  "users.section.delete.roleNote": {
+    "defaultMessage": "Only a role no one is assigned to can be deleted."
+  },
+  "users.section.delete.showCurrentPassword": {
+    "defaultMessage": "Show your current password"
+  },
+  "users.section.delete.title": {
+    "defaultMessage": "Delete {name}?",
+    "description": "DESTRUCTIVE: confirmation dialog title when deleting a user or role"
+  },
+  "users.section.delete.user": {
+    "defaultMessage": "Delete user",
+    "description": "DESTRUCTIVE: confirm button to delete a user account"
+  },
+  "users.section.delete.userNote": {
+    "defaultMessage": "This account can no longer sign in to the console."
+  },
+  "users.section.empty.matchingRoles": {
+    "defaultMessage": "No matching roles"
+  },
+  "users.section.empty.matchingUsers": {
+    "defaultMessage": "No matching users"
+  },
+  "users.section.empty.noRoles": {
+    "defaultMessage": "No editable roles yet"
+  },
+  "users.section.empty.noUsers": {
+    "defaultMessage": "No users yet"
+  },
+  "users.section.moreActions": {
+    "defaultMessage": "More actions for {name}"
+  },
+  "users.section.newRole": {
+    "defaultMessage": "New role"
+  },
+  "users.section.newUser": {
+    "defaultMessage": "New user"
+  },
+  "users.section.roles.label": {
+    "defaultMessage": "Roles"
+  },
+  "users.section.roles.protectedNote": {
+    "defaultMessage": "Administrator roles are protected, so only roles you can edit are listed."
+  },
+  "users.section.rowActionAria": {
+    "defaultMessage": "{action} {name}"
+  },
+  "users.section.search.roles": {
+    "defaultMessage": "Search roles"
+  },
+  "users.section.search.users": {
+    "defaultMessage": "Search users"
+  },
+  "users.section.tabs.label": {
+    "defaultMessage": "Manage"
+  },
+  "users.section.tabs.roles": {
+    "defaultMessage": "Roles"
+  },
+  "users.section.tabs.users": {
+    "defaultMessage": "Users"
+  },
+  "users.section.toast.roleDeleted": {
+    "defaultMessage": "Role deleted"
+  },
+  "users.section.toast.roleDeletedBody": {
+    "defaultMessage": "{name} is no longer available."
+  },
+  "users.section.toast.roleSaved": {
+    "defaultMessage": "Role saved"
+  },
+  "users.section.toast.roleSavedBody": {
+    "defaultMessage": "The role list is up to date."
+  },
+  "users.section.toast.userDeleted": {
+    "defaultMessage": "User deleted"
+  },
+  "users.section.toast.userDeletedBody": {
+    "defaultMessage": "{name} can no longer sign in."
+  },
+  "users.section.toast.userSaved": {
+    "defaultMessage": "User saved"
+  },
+  "users.section.toast.userSavedBody": {
+    "defaultMessage": "The account list is up to date."
   },
   "whatsNew.dialog.since": {
     "defaultMessage": "Since {since} in this browser: {count, plural, one {# release} other {# releases}}."

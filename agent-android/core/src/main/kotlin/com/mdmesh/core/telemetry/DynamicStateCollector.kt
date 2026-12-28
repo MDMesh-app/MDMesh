@@ -6,9 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
 import android.os.StatFs
@@ -70,43 +73,202 @@ class DynamicStateCollector @Inject constructor(
             lastBootAt = System.currentTimeMillis() - SystemClock.elapsedRealtime(),
             location = runCatching { locationCollector.collect() }.getOrNull(),
             kioskWaitsFor = kioskWaitsFor(lockTask, userSetup::waitsNow),
+            wifiRandomizedMac = net.wifiRandomizedMac,
+            wifiMacRandomization = net.wifiMacRandomization,
+            wifiFrequencyMhz = net.wifiFrequencyMhz,
+            wifiStandard = net.wifiStandard,
+            wifiSecurityType = net.wifiSecurityType,
+            ipv6Address = net.ipv6,
+            gateway = net.gateway,
+            dnsServers = net.dnsServers,
+            vpnActive = net.vpnActive,
+            cellularNetworkType = net.cellularNetworkType,
         )
     }
 
     private data class Net(
-        val type: String, val ssid: String?, val bssid: String?, val ip: String?,
-        val rssi: Int?, val linkSpeed: Int?, val operator: String?, val roaming: Boolean,
+        val type: String,
+        val ssid: String? = null,
+        val bssid: String? = null,
+        val ip: String? = null,
+        val ipv6: String? = null,
+        val gateway: String? = null,
+        val dnsServers: List<String>? = null,
+        val rssi: Int? = null,
+        val linkSpeed: Int? = null,
+        val wifiRandomizedMac: String? = null,
+        val wifiMacRandomization: String? = null,
+        val wifiFrequencyMhz: Int? = null,
+        val wifiStandard: String? = null,
+        val wifiSecurityType: String? = null,
+        val vpnActive: Boolean? = null,
+        val operator: String? = null,
+        val cellularNetworkType: String? = null,
+        val roaming: Boolean = false,
     )
 
     @Suppress("DEPRECATION")
     @SuppressLint("MissingPermission") // ACCESS_NETWORK_STATE is declared in the app manifest
     private fun networkInfo(): Net {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
-        val isWifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-        val isCell = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
-        val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
-        if (isWifi) {
-            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            val info = wm.connectionInfo
-            val ip = (info.ipAddress.takeIf { it != 0 })?.let {
-                "%d.%d.%d.%d".format(it and 0xff, it shr 8 and 0xff, it shr 16 and 0xff, it shr 24 and 0xff)
+        val cm = runCatching {
+            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        }.getOrNull() ?: return Net(type = "none")
+        val active = runCatching { cm.activeNetwork }.getOrNull()
+        val caps = active?.let { runCatching { cm.getNetworkCapabilities(it) }.getOrNull() }
+        val vpnActive = if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) true else null
+        val underlying = resolveUnderlyingNetwork(cm, active, caps)
+        val transportCaps = underlying?.let { runCatching { cm.getNetworkCapabilities(it) }.getOrNull() } ?: caps
+        val activeLink = active?.let { runCatching { cm.getLinkProperties(it) }.getOrNull() }
+        val fallbackLink = if (underlying != null && underlying != active) {
+            runCatching { cm.getLinkProperties(underlying) }.getOrNull()
+        } else {
+            null
+        }
+        val link = NetworkTelemetry.extractLinkDetails(activeLink)
+            .mergeWith(NetworkTelemetry.extractLinkDetails(fallbackLink))
+        return when {
+            transportCaps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ->
+                wifiNet(transportCaps, link, vpnActive)
+            transportCaps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true ->
+                Net(
+                    type = "ethernet",
+                    ip = link.ipv4,
+                    ipv6 = link.ipv6,
+                    gateway = link.gateway,
+                    dnsServers = link.dnsServers,
+                    vpnActive = vpnActive,
+                )
+            transportCaps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true ->
+                cellularNet(link, vpnActive)
+            else -> Net(type = "none", vpnActive = vpnActive)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    @SuppressLint("MissingPermission")
+    private fun resolveUnderlyingNetwork(
+        cm: ConnectivityManager,
+        active: Network?,
+        caps: NetworkCapabilities?,
+    ): Network? = if (
+        caps == null || hasPhysicalTransport(caps) || !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+    ) {
+        active
+    } else {
+        runCatching {
+            cm.allNetworks.firstOrNull { net ->
+                val c = cm.getNetworkCapabilities(net)
+                c != null && !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && hasPhysicalTransport(c) &&
+                    c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             }
-            return Net(
-                "wifi",
-                info.ssid?.trim('"')?.takeIf { it != "<unknown ssid>" },
-                info.bssid, ip, info.rssi, info.linkSpeed, null, false,
-            )
+        }.getOrNull() ?: active
+    }
+
+    @Suppress("DEPRECATION")
+    @SuppressLint("MissingPermission")
+    private fun wifiNet(
+        caps: NetworkCapabilities,
+        link: NetworkTelemetry.LinkDetails,
+        vpnActive: Boolean?,
+    ): Net {
+        val wm = runCatching {
+            (context.applicationContext ?: context).getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        }.getOrNull()
+        val info = wm?.let { runCatching { it.connectionInfo }.getOrNull() }
+            ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps.transportInfo as? WifiInfo else null
+        val ssid = NetworkTelemetry.cleanSsid(info?.ssid)
+        val (randMac, randMode) = if (wm != null && info != null) {
+            wifiMacRandomization(wm, info, ssid)
+        } else {
+            null to null
         }
-        if (isCell) {
-            return Net("cellular", null, null, null, null, null, tm?.networkOperatorName, tm?.isNetworkRoaming ?: false)
+        val ip = link.ipv4 ?: info?.let { NetworkTelemetry.formatIpv4Int(it.ipAddress) }
+        val rssi = info?.rssi?.takeIf { it > INVALID_RSSI }
+        val linkSpeed = info?.linkSpeed?.takeIf { it > 0 }
+        val freq = info?.frequency?.takeIf { it > 0 }
+        val standard = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && info != null) {
+            runCatching { NetworkTelemetry.wifiStandardName(info.wifiStandard) }.getOrNull()
+        } else {
+            null
         }
-        return Net("none", null, null, null, null, null, null, false)
+        val security = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && info != null) {
+            runCatching { NetworkTelemetry.wifiSecurityTypeName(info.currentSecurityType) }.getOrNull()
+        } else {
+            null
+        }
+        return Net(
+            type = "wifi",
+            ssid = ssid,
+            bssid = NetworkTelemetry.normalizeMac(info?.bssid),
+            ip = ip,
+            ipv6 = link.ipv6,
+            gateway = link.gateway,
+            dnsServers = link.dnsServers,
+            rssi = rssi,
+            linkSpeed = linkSpeed,
+            wifiRandomizedMac = randMac,
+            wifiMacRandomization = randMode,
+            wifiFrequencyMhz = freq,
+            wifiStandard = standard,
+            wifiSecurityType = security,
+            vpnActive = vpnActive,
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    @SuppressLint("MissingPermission")
+    private fun wifiMacRandomization(wm: WifiManager, info: WifiInfo, ssid: String?): Pair<String?, String?> {
+        val cfg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val configs = runCatching { wm.configuredNetworks }.getOrNull().orEmpty().ifEmpty {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    runCatching { wm.callerConfiguredNetworks }.getOrNull().orEmpty()
+                } else {
+                    emptyList()
+                }
+            }
+            NetworkTelemetry.selectActiveWifiConfig(configs, info.networkId, ssid)
+        } else {
+            null
+        }
+        val mode = if (cfg != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { NetworkTelemetry.wifiMacRandomizationName(cfg.macRandomizationSetting) }.getOrNull()
+        } else {
+            null
+        }
+        val randMac = if (cfg == null || mode == "none" || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            null
+        } else {
+            runCatching { NetworkTelemetry.normalizeMac(cfg.randomizedMacAddress?.toString()) }.getOrNull()
+        }
+        return randMac to mode
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun cellularNet(link: NetworkTelemetry.LinkDetails, vpnActive: Boolean?): Net {
+        val tm = runCatching {
+            context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+        }.getOrNull()
+        val gen = runCatching {
+            tm?.dataNetworkType?.let(NetworkTelemetry::cellularNetworkTypeName)
+        }.getOrNull()
+        val operator = runCatching { tm?.networkOperatorName?.takeIf { it.isNotBlank() } }.getOrNull()
+        val roaming = runCatching { tm?.isNetworkRoaming ?: false }.getOrDefault(false)
+        return Net(
+            type = "cellular",
+            ip = link.ipv4,
+            ipv6 = link.ipv6,
+            gateway = link.gateway,
+            dnsServers = link.dnsServers,
+            vpnActive = vpnActive,
+            operator = operator,
+            cellularNetworkType = gen,
+            roaming = roaming,
+        )
     }
 
     /** Cellular signal level 0–4 (API 28+); null if unavailable. */
     private fun cellularSignalLevel(): Int? = runCatching {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) return null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
         val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
         tm?.signalStrength?.level
     }.getOrNull()
@@ -133,6 +295,8 @@ class DynamicStateCollector @Inject constructor(
     }
 
     companion object {
+        private const val INVALID_RSSI = -127
+
         /** `"setupWizard"` while a configured kiosk waits for setup ([AndroidUserSetup.waitsNow]) and none runs. */
         fun kioskWaitsFor(lockTask: Boolean, waits: () -> Boolean): String? =
             "setupWizard".takeIf { !lockTask && runCatching(waits).getOrDefault(false) }
@@ -148,3 +312,8 @@ class DynamicStateCollector @Inject constructor(
         }
     }
 }
+
+private fun hasPhysicalTransport(caps: NetworkCapabilities): Boolean =
+    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)

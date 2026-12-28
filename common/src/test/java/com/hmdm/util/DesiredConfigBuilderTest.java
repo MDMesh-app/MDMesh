@@ -689,4 +689,35 @@ public class DesiredConfigBuilderTest {
             assertTrue(expected.getCause() instanceof NullPointerException);
         }
     }
+
+    /** Zero-revision-drift proof: null or empty configurations.policies leaves canonical JSON and revision byte-identical. */
+    @Test
+    public void zero_revision_drift_when_policies_null_or_empty() {
+        ObjectMapper mapper = new ObjectMapper();
+        List<Application> kioskApps = Arrays.asList(app(5, 505, "com.acme.pos", 1));
+
+        Configuration kioskNull = kioskConfig();
+        kioskNull.setPolicies(null);
+        DesiredConfig dKioskNull = build(kioskNull, kioskApps);
+        assertEquals(resource("desired-config-kiosk.json"), DesiredConfigBuilder.canonicalJson(dKioskNull));
+        assertEquals(resource("desired-config-kiosk.sha256"), dKioskNull.getRevision());
+
+        Configuration kioskEmpty = kioskConfig();
+        kioskEmpty.setPolicies(mapper.createObjectNode());
+        DesiredConfig dKioskEmpty = build(kioskEmpty, kioskApps);
+        assertEquals(resource("desired-config-kiosk.json"), DesiredConfigBuilder.canonicalJson(dKioskEmpty));
+        assertEquals(resource("desired-config-kiosk.sha256"), dKioskEmpty.getRevision());
+
+        Configuration policiesNull = policiesConfig();
+        policiesNull.setPolicies(null);
+        DesiredConfig dPoliciesNull = build(policiesNull, Collections.<Application>emptyList());
+        assertEquals(resource("desired-config-policies.json"), DesiredConfigBuilder.canonicalJson(dPoliciesNull));
+        assertEquals(resource("desired-config-policies.sha256"), dPoliciesNull.getRevision());
+
+        Configuration policiesEmpty = policiesConfig();
+        policiesEmpty.setPolicies(mapper.createObjectNode());
+        DesiredConfig dPoliciesEmpty = build(policiesEmpty, Collections.<Application>emptyList());
+        assertEquals(resource("desired-config-policies.json"), DesiredConfigBuilder.canonicalJson(dPoliciesEmpty));
+        assertEquals(resource("desired-config-policies.sha256"), dPoliciesEmpty.getRevision());
+    }
 }

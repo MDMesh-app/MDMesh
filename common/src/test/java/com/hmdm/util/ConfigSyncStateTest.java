@@ -7,6 +7,9 @@ package com.hmdm.util;
 import com.hmdm.util.ConfigSyncState.State;
 import org.junit.Test;
 
+import java.util.Arrays;
+import java.util.Collections;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -157,6 +160,20 @@ public class ConfigSyncStateTest {
 
         assertEquals(State.NEVER_SEEN, ConfigSyncState.classify(
                 5, false, true, false, REV_B, null, null, null, true));
+    }
+
+    @Test
+    public void unsupportedSectionsPreservesAppPermissionsStateAndGeneralizesOthers() {
+        assertEquals(State.APP_PERMISSIONS_UNSUPPORTED, ConfigSyncState.classify(
+                5, false, true, Collections.singletonList("appPermissions"), REV_B, REV_A, "done", null, false));
+        assertEquals(State.SECTIONS_UNSUPPORTED, ConfigSyncState.classify(
+                5, false, true, Collections.singletonList("wifi"), REV_B, REV_A, "done", null, false));
+        assertEquals(State.SECTIONS_UNSUPPORTED, ConfigSyncState.classify(
+                5, false, true, Arrays.asList("appPermissions", "wifi"), REV_B, REV_A, "done", null, false));
+        assertEquals("sections_unsupported", State.SECTIONS_UNSUPPORTED.wire);
+        assertFalse(State.SECTIONS_UNSUPPORTED.isInSync());
+        assertEquals(State.OUT_OF_SYNC, ConfigSyncState.classify(
+                5, false, true, Collections.<String>emptyList(), REV_B, REV_A, "done", null, false));
     }
 
     @Test

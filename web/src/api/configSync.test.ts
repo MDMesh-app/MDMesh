@@ -121,6 +121,11 @@ describe('canonical config sync state classification', () => {
       label: 'Out of sync',
       state: 'app_permissions_unsupported',
     });
+    expect(summarizeStatus({ ...base, state: 'sections_unsupported', unsupportedSections: ['wifi'] })).toEqual({
+      tone: 'warn',
+      label: 'Out of sync',
+      state: 'sections_unsupported',
+    });
     expect(summarizeStatus({ ...base, state: 'never_seen' })).toEqual({
       tone: 'idle',
       label: 'Not reported yet',
@@ -148,6 +153,10 @@ describe('canonical config sync state classification', () => {
     ).toBe('apply_failed');
     // No command and no appliedRevision -> never_seen.
     expect(effectiveState(base)).toBe('never_seen');
+    // unsupportedSections fallback when state is absent.
+    expect(effectiveState({ ...base, unsupportedSections: ['appPermissions'] })).toBe('app_permissions_unsupported');
+    expect(effectiveState({ ...base, unsupportedSections: ['wifi'] })).toBe('sections_unsupported');
+    expect(effectiveState({ ...base, unsupportedSections: ['appPermissions', 'wifi'] })).toBe('sections_unsupported');
   });
 
   it('handles non-string outcome values in legacy payloads without throwing', () => {

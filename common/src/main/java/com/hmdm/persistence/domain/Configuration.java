@@ -156,6 +156,10 @@ public class Configuration implements CustomerData, Serializable {
             + "stored; with it, replaces it whole. Only one configuration's GET returns it: the lists leave it out")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private ObjectNode extensions;
+    @ApiModelProperty("Unified core policies JSONB object (com.hmdm.policy.CorePolicies). A save without it, or with "
+            + "null, keeps what is stored; with it, replaces it whole after validation")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private ObjectNode policies;
     @ApiModelProperty("Flag indicating if auto-started apps should be kept in the foreground")
     private Boolean autostartForeground;
     @ApiModelProperty("Time zone settings: null for using default settings, auto for automatic time zone, or Olson time zone string")
@@ -1089,6 +1093,14 @@ public class Configuration implements CustomerData, Serializable {
         this.extensions = extensions;
     }
 
+    public ObjectNode getPolicies() {
+        return policies;
+    }
+
+    public void setPolicies(ObjectNode policies) {
+        this.policies = policies;
+    }
+
     public Configuration newCopy() {
         Configuration copy = new Configuration();
 
@@ -1189,6 +1201,7 @@ public class Configuration implements CustomerData, Serializable {
         copy.setLocationServices(getLocationServices());
         copy.setConnectivityMode(getConnectivityMode());
         copy.setExtensions(getExtensions() == null ? null : getExtensions().deepCopy());
+        copy.setPolicies(getPolicies() == null ? null : getPolicies().deepCopy());
 
         return copy;
     }

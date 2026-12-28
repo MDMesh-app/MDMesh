@@ -49,6 +49,7 @@ import com.hmdm.persistence.domain.ManagedAppPermission;
 import com.hmdm.persistence.mapper.ApplicationMapper;
 import com.hmdm.persistence.domain.ConfigurationApplicationParameters;
 import com.hmdm.persistence.mapper.ConfigurationMapper;
+import com.hmdm.policy.CorePolicies;
 import com.hmdm.security.SecurityException;
 import com.hmdm.util.CryptoUtil;
 import com.hmdm.util.DesiredConfigBuilder;
@@ -159,6 +160,8 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
                 configuration.getAppUpdateFrom(), "error.configuration.updateTime.invalid"));
         configuration.setAppUpdateTo(InputValidation.optionalHhMm(
                 configuration.getAppUpdateTo(), "error.configuration.updateTime.invalid"));
+        configuration.setPolicies(CorePolicies.validateAndNormalize(
+                configuration.getPolicies(), configuration));
     }
 
     @Transactional

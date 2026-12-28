@@ -3478,4 +3478,18 @@
         <rollback></rollback>
     </changeSet>
 
+    <changeSet id="26.12.28-configurations-policies" author="lunacy" context="common">
+        <comment>Column,new: configurations#policies JSONB object for unified core policy settings (empty object default;
+            object-typed check constraint enforces JSON object shape at the database boundary).</comment>
+        <sql>
+            ALTER TABLE configurations ADD COLUMN policies JSONB NOT NULL DEFAULT '{}'::jsonb;
+            ALTER TABLE configurations ADD CONSTRAINT configurations_policies_object
+                CHECK (jsonb_typeof(policies) = 'object');
+        </sql>
+        <rollback>
+            ALTER TABLE configurations DROP CONSTRAINT configurations_policies_object;
+            ALTER TABLE configurations DROP COLUMN policies;
+        </rollback>
+    </changeSet>
+
 </databaseChangeLog>

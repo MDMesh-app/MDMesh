@@ -673,8 +673,10 @@ public class AgentAdminResource {
         DeviceState state = commandDAO.getState(deviceId);
         if (state != null) { v.setAppliedRevision(state.getAppliedConfigRevision()); v.setAppliedAt(state.getAppliedConfigAt()); }
         boolean supported = AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CAPABILITY, tokens);
-        boolean appPermissionsUnsupported = supported
-                && ConfigReconciler.appPermissionsUnsupported(doc, tokens, v.getAppliedRevision());
+        List<String> unsupportedSections = supported
+                ? ConfigReconciler.unsupportedSections(doc, tokens, v.getAppliedRevision())
+                : Collections.emptyList();
+        boolean appPermissionsUnsupported = unsupportedSections.contains("appPermissions");
         AgentCommand latest = commandDAO.findLatestOfType(deviceId, DesiredConfigBuilder.COMMAND_TYPE);
         boolean matchesCurrent = ConfigSyncState.matchesCurrentRevision(
                 currentRevision,
@@ -684,7 +686,7 @@ public class AgentAdminResource {
                 device.getConfigurationId(),
                 device.getWipedAt() != null,
                 supported,
-                appPermissionsUnsupported,
+                unsupportedSections,
                 currentRevision,
                 v.getAppliedRevision(),
                 latest == null ? null : latest.getStatus(),
@@ -694,6 +696,7 @@ public class AgentAdminResource {
         v.setState(syncState.wire);
         v.setInSync(syncState.isInSync());
         v.setAppPermissionsUnsupported(appPermissionsUnsupported);
+        v.setUnsupportedSections(unsupportedSections.isEmpty() ? null : unsupportedSections);
         v.setLastCommand(ConfigStatusView.LastCommand.from(latest));
         return Response.OK(v);
     }
@@ -729,15 +732,16 @@ public class AgentAdminResource {
             // Per device: an agent without app permission support is compared with what it can apply.
             String current = ConfigReconciler.statusRevision(doc, tokens);
             boolean supported = AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CAPABILITY, tokens);
-            boolean appPermissionsUnsupported = supported
-                    && ConfigReconciler.appPermissionsUnsupported(doc, tokens, row.getAppliedConfigRevision());
+            List<String> unsupportedSections = supported
+                    ? ConfigReconciler.unsupportedSections(doc, tokens, row.getAppliedConfigRevision())
+                    : Collections.emptyList();
             boolean matchesCurrent = ConfigSyncState.matchesCurrentRevision(
                     current, row.getLastApplyPayload(), row.getLastApplyDetail());
             ConfigSyncState.State syncState = ConfigSyncState.classify(
                     cfgId,
                     false,
                     supported,
-                    appPermissionsUnsupported,
+                    unsupportedSections,
                     current,
                     row.getAppliedConfigRevision(),
                     row.getLastApplyStatus(),

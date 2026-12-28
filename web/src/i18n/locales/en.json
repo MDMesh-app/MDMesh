@@ -123,6 +123,18 @@
   "api.error.permissionDenied": {
     "defaultMessage": "You don’t have permission to do this."
   },
+  "api.error.policiesInvalidValue": {
+    "defaultMessage": "Configuration policies contain an invalid policy value."
+  },
+  "api.error.policiesLegacyKey": {
+    "defaultMessage": "That policy uses a dedicated configuration field and cannot be set under policies."
+  },
+  "api.error.policiesTooLarge": {
+    "defaultMessage": "Configuration policies exceed the 32 KB limit."
+  },
+  "api.error.policiesUnknownKey": {
+    "defaultMessage": "Configuration policies contain an unrecognized policy key."
+  },
   "api.error.refused": {
     "defaultMessage": "The server turned the request down."
   },

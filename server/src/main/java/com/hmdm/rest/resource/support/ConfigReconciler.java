@@ -7,10 +7,10 @@ import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.Device;
-import com.hmdm.rest.json.agent.DesiredAppPermissions;
 import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.ConfigReconcileDecision;
+import com.hmdm.util.ConfigSections;
 import com.hmdm.util.DesiredConfigBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -132,9 +133,9 @@ public class ConfigReconciler {
     }
 
     /**
-     * The document as this device receives it. An agent without {@code app.runtimePermissions} gets it without the
-     * appPermissions section, under the revision of what it gets: it can't apply the rules, and must not be sent the
-     * same document again and again for reporting a revision it never had.
+     * The document as this device receives it. Sections whose capability the agent doesn't advertise
+     * ({@link ConfigSections#withheld}) are left out, under the revision of what it gets: it can't apply them, and
+     * must not be sent the same document again and again for reporting a revision it never had.
      */
     DesiredConfig currentDocument(Device device, Set<String> deviceTokens) {
         return forAgent(currentDocument(device), deviceTokens);
@@ -142,60 +143,61 @@ public class ConfigReconciler {
 
     /** {@code doc} as an agent with {@code deviceTokens} receives it ({@link #currentDocument(Device, Set)}). */
     private static DesiredConfig forAgent(DesiredConfig doc, Set<String> deviceTokens) {
-        if (doc != null && doc.getAppPermissions() != null && !managesAppPermissions(deviceTokens)) {
-            doc.setAppPermissions(null);
+        if (doc == null) return null;
+        List<ConfigSections.Section<?>> withheld = ConfigSections.withheld(doc, deviceTokens);
+        if (!withheld.isEmpty()) {
+            for (ConfigSections.Section<?> s : withheld) s.clear(doc);
             doc.setRevision(DesiredConfigBuilder.revision(doc));
         }
         return doc;
     }
 
     /**
-     * Whether the device applied all of {@code doc} but its app permission rules, which its agent can't apply: the
-     * document has rules, the agent lacks {@code app.runtimePermissions}, and {@code appliedRevision} is the revision
-     * of the document it gets without them. Such a device stays out of sync ({@link #statusRevision}), and nothing the
-     * server sends changes that: only an agent that can apply the rules does.
+     * The non-empty sections of {@code doc} that were withheld from this agent because it lacks their capability,
+     * when {@code appliedRevision} equals the revision of the document it gets without all withheld sections. Empty
+     * when nothing is missing or the device hasn't applied the rest of the configuration yet.
+     *
+     * @param doc the configuration's document ({@link #statusDocument}), left as it was; null gives empty list
+     */
+    public static List<String> unsupportedSections(DesiredConfig doc, Set<String> deviceTokens,
+                                                   String appliedRevision) {
+        if (doc == null || appliedRevision == null) return Collections.emptyList();
+        List<ConfigSections.Section<?>> withheld = ConfigSections.withheld(doc, deviceTokens);
+        if (withheld.isEmpty()) return Collections.emptyList();
+        List<String> nonEmpty = new ArrayList<String>();
+        for (ConfigSections.Section<?> s : withheld) {
+            if (!s.isEmpty(doc)) nonEmpty.add(s.name());
+        }
+        if (nonEmpty.isEmpty()) return Collections.emptyList();
+        return appliedRevision.equals(ConfigSections.revisionWithout(doc, withheld))
+                ? Collections.unmodifiableList(nonEmpty)
+                : Collections.emptyList();
+    }
+
+    /**
+     * Whether the device applied all of {@code doc} but its app permission rules, which its agent can't apply.
      *
      * @param doc the configuration's document ({@link #statusDocument}), left as it was; null gives false
      */
     public static boolean appPermissionsUnsupported(DesiredConfig doc, Set<String> deviceTokens,
                                                     String appliedRevision) {
-        if (doc == null || appliedRevision == null || !hasRulesItCantApply(doc, deviceTokens)) return false;
-        return appliedRevision.equals(revisionWithout(doc));
-    }
-
-    private static boolean hasRulesItCantApply(DesiredConfig doc, Set<String> deviceTokens) {
-        return doc.getAppPermissions() != null && !doc.getAppPermissions().isEmpty()
-                && !managesAppPermissions(deviceTokens);
-    }
-
-    /** The revision of {@code doc} without its app permission section; {@code doc} is left as it was. */
-    private static String revisionWithout(DesiredConfig doc) {
-        List<DesiredAppPermissions> rules = doc.getAppPermissions();
-        doc.setAppPermissions(null);
-        try {
-            return DesiredConfigBuilder.revision(doc);
-        } finally {
-            doc.setAppPermissions(rules);
-        }
-    }
-
-    private static boolean managesAppPermissions(Set<String> deviceTokens) {
-        return AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.APP_PERMISSIONS_CAPABILITY, deviceTokens);
+        return unsupportedSections(doc, deviceTokens, appliedRevision).contains("appPermissions");
     }
 
     /**
      * The revision the console compares with the one the device applied, for its sync status. An agent that can apply
-     * app permission rules must have applied the whole document. One that can't is in sync with the document it gets
-     * when the configuration has no rules (nothing is missing), and never when it has some: its device doesn't enforce
-     * them, so it must not show as in sync.
+     * every section must have applied the whole document. One that can't is in sync with the document it gets when
+     * every withheld section is empty (nothing is missing), and never when any withheld section has content: its
+     * device doesn't enforce it, so it must not show as in sync.
      *
      * @param doc the configuration's document ({@link #statusDocument}), left as it was; null gives null
      */
     public static String statusRevision(DesiredConfig doc, Set<String> deviceTokens) {
         if (doc == null) return null;
-        List<DesiredAppPermissions> rules = doc.getAppPermissions();
-        if (rules == null || !rules.isEmpty() || managesAppPermissions(deviceTokens)) return doc.getRevision();
-        return revisionWithout(doc);
+        List<ConfigSections.Section<?>> withheld = ConfigSections.withheld(doc, deviceTokens);
+        if (withheld.isEmpty()) return doc.getRevision();
+        for (ConfigSections.Section<?> s : withheld) if (!s.isEmpty(doc)) return doc.getRevision();
+        return ConfigSections.revisionWithout(doc, withheld);
     }
 
     /**

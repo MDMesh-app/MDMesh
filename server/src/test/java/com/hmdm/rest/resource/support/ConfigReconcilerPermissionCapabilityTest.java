@@ -122,7 +122,11 @@ public class ConfigReconcilerPermissionCapabilityTest {
         String applied = probe.currentDocument(device(), OLD_AGENT).getRevision();
         DesiredConfig full = probe.statusDocument(device());
         assertTrue(ConfigReconciler.appPermissionsUnsupported(full, OLD_AGENT, applied));
+        assertEquals(Collections.singletonList("appPermissions"),
+                ConfigReconciler.unsupportedSections(full, OLD_AGENT, applied));
         assertFalse("an agent that can apply them", ConfigReconciler.appPermissionsUnsupported(full, NEW_AGENT, applied));
+        assertEquals(Collections.<String>emptyList(),
+                ConfigReconciler.unsupportedSections(full, NEW_AGENT, applied));
         assertFalse("one on an older revision is out of sync for that",
                 ConfigReconciler.appPermissionsUnsupported(full, OLD_AGENT, "older"));
         assertFalse("a configuration without rules", ConfigReconciler.appPermissionsUnsupported(

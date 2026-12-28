@@ -162,6 +162,31 @@ public class AuditBodyMaskingTest {
         assertEquals("<1 entries>", body.get("name").asText());
     }
 
+    @Test
+    public void aConfigurationSaveRecordsPoliciesObjectAndMasksNestedSecrets() throws IOException, ServletException {
+        AuditLogRecord record = audit(ResourceAuditInfo.UPDATE_CONFIG,
+                "{\"id\":4,\"name\":\"Retail\",\"policies\":{\"debugging\":false,"
+                        + "\"nested\":{\"mode\":\"strict\",\"apiToken\":\"secret-tok-1\","
+                        + "\"proxyUrl\":\"https://user:url-secret-2@proxy.example/pac\"}},"
+                        + "\"extensions\":{\"acme\":{\"x\":1}}}");
+        assertNoSecret(record, "secret-tok-1", "url-secret-2");
+
+        JsonNode body = storedBody(record);
+        JsonNode policies = body.get("policies");
+        assertTrue("policies is recorded as an object, not a count marker", policies.isObject());
+        assertFalse(policies.get("debugging").asBoolean());
+        assertEquals("strict", policies.get("nested").get("mode").asText());
+        assertEquals("******", policies.get("nested").get("apiToken").asText());
+        assertEquals("https://******@proxy.example/pac", policies.get("nested").get("proxyUrl").asText());
+        assertEquals("<1 entries>", body.get("extensions").asText());
+
+        JsonNode nullPolicies = storedBody(audit(ResourceAuditInfo.UPDATE_CONFIG, "{\"id\":4,\"policies\":null}"));
+        assertTrue(nullPolicies.get("policies").isNull());
+
+        JsonNode arrayPolicies = storedBody(audit(ResourceAuditInfo.UPDATE_CONFIG, "{\"id\":4,\"policies\":[1,2]}"));
+        assertEquals("<2 items>", arrayPolicies.get("policies").asText());
+    }
+
     // ------------------------------------------------------------------------------------------------------ devices
 
     @Test

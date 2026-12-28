@@ -44,6 +44,25 @@ re-sends it only when the revision the device last applied differs from the one 
 `payloads/config-apply.schema.json` for the command payload and `payloads/config-apply-result.schema.json` for the
 per-key outcome shape in the command result's `detail`.
 
+### Configuration sections
+
+`config-sections.json` lists the document's sections (its top-level keys other than `revision` and
+`configurationId`), in the order agents apply them, one row each:
+
+| field | meaning |
+|-------|---------|
+| `name` | the section's key in the document |
+| `since` | the release whose agent first applies it (a release in `VERSIONING.md`) |
+| `capability` | optional: the capability an agent advertises when it applies the section |
+| `label` | the console's message id for the section's name |
+
+The server sends a section with a `capability` only to an agent that advertises it, and every other section to every
+agent. It never decides by the agent's version: leaving a section out can release it on the device (it does for kiosk).
+
+A new section adds one row, with the release it ships in, and its wire change in that release's `VERSIONING.md` row.
+Rows are never removed. A server plugin's policy keys (`policies.x.<pluginId>.<key>`) are part of `policies` and have
+no row of their own.
+
 ## Shared vectors
 
 A format that two planes read has one shared file in `proto/vectors/`, and each reader's test loads it. When the

@@ -455,14 +455,18 @@
   font-size: var(--text-caps);
   line-height: var(--lh-caps);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   cursor: pointer;
   outline: none;
   user-select: none;
   transition-property: background-color, color, box-shadow;
   transition-duration: var(--dur-micro);
   transition-timing-function: var(--ease);
+}
+.v2 .v2-acctmenu__seglabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .v2 .v2-acctmenu__segitem[data-highlighted] {
   color: var(--ink);

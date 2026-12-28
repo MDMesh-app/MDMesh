@@ -385,7 +385,7 @@ function AccountMenu({ update }: { update: UpdateStatus | null }) {
                 {THEME_PREFERENCES.map((t) => (
                   // The menu stays open, so the choice shows at once, as on a segmented control.
                   <DM.RadioItem key={t} value={t} className="v2-acctmenu__segitem" onSelect={(e) => e.preventDefault()}>
-                    {intl.formatMessage(themeMessages[t])}
+                    <span className="v2-acctmenu__seglabel">{intl.formatMessage(themeMessages[t])}</span>
                   </DM.RadioItem>
                 ))}
               </DM.RadioGroup>

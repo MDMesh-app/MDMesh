@@ -479,7 +479,7 @@ describe('ChangeConfigurationModal blast-radius confirmation and UndoBar revert'
         }
         if (putCount === 3) {
           return Promise.resolve(
-            new Response(JSON.stringify({ status: 'ERROR', message: 'error.server.unavailable', data: null }), { status: 200 }),
+            new Response(JSON.stringify({ status: 'ERROR', message: 'error.permission.denied', data: null }), { status: 200 }),
           );
         }
         return Promise.resolve(new Response(JSON.stringify({ status: 'OK', message: null, data: null }), { status: 200 }));
@@ -524,11 +524,14 @@ describe('ChangeConfigurationModal blast-radius confirmation and UndoBar revert'
     releaseFirstMove();
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
 
-    // Undo restores group 1 (putCount=2) then fails on group 2 (putCount=3): must still call onDone and report partial restore.
+    // Undo restores group 1 (putCount=2) then fails on group 2 (putCount=3) with error.permission.denied:
+    // must still call onDone, report partial restore, and never claim "nothing was changed".
     const undoBtn = await screen.findByRole('button', { name: 'Undo' });
     fireEvent.click(undoBtn);
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText(/Restored 1 of 2 devices before an error occurred\./)).toBeTruthy();
+    const partialMsg = await screen.findByText(/Restored 1 of 2 devices before an error occurred\./);
+    expect(partialMsg).toBeTruthy();
+    expect(partialMsg.textContent?.toLowerCase()).not.toContain('nothing was changed');
     await settled();
   });
 });

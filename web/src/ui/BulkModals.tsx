@@ -1014,9 +1014,9 @@ export function ChangeConfigurationModal({
                 intl.formatMessage(bulkActionPickerMessages.moveUndoRestoredVars, { count: revertCount }),
               );
             } catch (err) {
-              const detail = bulkErrorText(err, 'configuration');
               if (restoredCount > 0) {
                 await onDone();
+                const detail = apiErrorText(err);
                 const partial = intl.formatMessage(bulkActionPickerMessages.moveUndoPartialVars, {
                   restored: restoredCount,
                   total: revertCount,
@@ -1027,6 +1027,7 @@ export function ChangeConfigurationModal({
                   detail ? `${partial} ${detail}` : partial,
                 );
               } else {
+                const detail = bulkErrorText(err, 'configuration');
                 toast.push('err', intl.formatMessage(bulkActionPickerMessages.moveUndoFailed), detail);
               }
             }
@@ -1115,7 +1116,7 @@ export function ChangeConfigurationModal({
               <FormattedMessage id="devices.bulk.blocked.configuration" defaultMessage="Pick a configuration." />
             }
             pending={busy}
-            pendingLabel="Moving"
+            pendingLabel={intl.formatMessage(bulkActionPickerMessages.movePending)}
             onClick={() => {
               if (needsBlastConfirm) setConfirming(true);
               else void apply();

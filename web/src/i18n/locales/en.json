@@ -422,6 +422,21 @@
   "configEditor.kiosk.turnOn": {
     "defaultMessage": "Turn on kiosk mode"
   },
+  "configSection.appPermissions": {
+    "defaultMessage": "App permissions"
+  },
+  "configSection.connectivity": {
+    "defaultMessage": "Connectivity"
+  },
+  "configSection.kiosk": {
+    "defaultMessage": "Kiosk"
+  },
+  "configSection.location": {
+    "defaultMessage": "Location"
+  },
+  "configSection.policies": {
+    "defaultMessage": "Policies"
+  },
   "configs.appPicker.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
   },
@@ -721,6 +736,15 @@
   "device.config.appPermissionsUnsupported.title": {
     "defaultMessage": "App permission rules not applied"
   },
+  "device.config.sectionsUnsupported.genericText": {
+    "defaultMessage": "The device applied <b>{name}</b> except sections its agent can’t apply. Update the agent (<updates>Settings → Updates</updates>); it stays out of sync until then."
+  },
+  "device.config.sectionsUnsupported.text": {
+    "defaultMessage": "The device applied <b>{name}</b> except {sections}, which its agent can’t apply. Update the agent (<updates>Settings → Updates</updates>); it stays out of sync until then."
+  },
+  "device.config.sectionsUnsupported.title": {
+    "defaultMessage": "Some configuration sections not applied"
+  },
   "device.config.wiped.text": {
     "defaultMessage": "This device erased itself and can no longer report whether <b>{name}</b> is applied."
   },
@@ -832,6 +856,9 @@
   },
   "device.retryApply.notSent": {
     "defaultMessage": "Not sent"
+  },
+  "device.retryApply.sectionsUnsupported": {
+    "defaultMessage": "The device applied all it supports, except sections its agent can’t apply. Sending it again changes nothing."
   },
   "device.simInventory.esim": {
     "defaultMessage": "eSIM"

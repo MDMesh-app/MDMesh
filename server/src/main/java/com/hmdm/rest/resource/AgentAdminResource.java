@@ -878,7 +878,8 @@ public class AgentAdminResource {
             + "without the hour the server otherwise waits after a failed attempt, and wakes the device. Answers "
             + "{result, connected, powerMode}: result is queued, alreadyQueued (one is on its way: the device is woken for it), "
             + "inSync, appPermissionsUnsupported (the device applied all but the app permission rules, which its "
-            + "agent can't apply), unsupported (the agent can't apply configurations), noConfiguration or "
+            + "agent can't apply), sectionsUnsupported (the device applied all but section(s) its agent can't apply), "
+            + "unsupported (the agent can't apply configurations), noConfiguration or "
             + "buildFailed (the configuration can't be built: see the server log); connected is false when the device has no live "
             + "connection, so it gets the configuration at its next check-in; powerMode is the connection mode the "
             + "device last reported (adaptive holds the connection only while the screen is on or it charges).")
@@ -920,8 +921,8 @@ public class AgentAdminResource {
     }
 
     /**
-     * The API's name for a retry result: queued, alreadyQueued, inSync, appPermissionsUnsupported, unsupported,
-     * noConfiguration, buildFailed.
+     * The API's name for a retry result: queued, alreadyQueued, inSync, appPermissionsUnsupported,
+     * sectionsUnsupported, unsupported, noConfiguration, buildFailed.
      */
     static String retryResultName(ConfigReconciler.Retry result) {
         switch (result) {
@@ -929,6 +930,7 @@ public class AgentAdminResource {
             case ALREADY_QUEUED: return "alreadyQueued";
             case IN_SYNC: return "inSync";
             case APP_PERMISSIONS_UNSUPPORTED: return "appPermissionsUnsupported";
+            case SECTIONS_UNSUPPORTED: return "sectionsUnsupported";
             case UNSUPPORTED: return "unsupported";
             case BUILD_FAILED: return "buildFailed";
             default: return "noConfiguration";

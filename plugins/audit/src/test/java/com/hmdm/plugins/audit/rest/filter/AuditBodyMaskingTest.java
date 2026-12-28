@@ -187,6 +187,26 @@ public class AuditBodyMaskingTest {
         assertEquals("<2 items>", arrayPolicies.get("policies").asText());
     }
 
+    @Test
+    public void aConfigurationSaveMasksSecretsInsideNestedArraysOfObjectsInPolicies() throws IOException, ServletException {
+        AuditLogRecord record = audit(ResourceAuditInfo.UPDATE_CONFIG,
+                "{\"id\":4,\"name\":\"Corp\",\"policies\":{\"networks\":["
+                        + "{\"ssid\":\"CorpWiFi\",\"passphrase\":\"wifi-pass-1\",\"privateKey\":\"pem-key-2\"},"
+                        + "{\"ssid\":\"BranchWiFi\",\"password\":\"branch-pass-3\",\"autoJoin\":true}"
+                        + "]}}");
+        assertNoSecret(record, "wifi-pass-1", "pem-key-2", "branch-pass-3");
+
+        JsonNode networks = storedBody(record).get("policies").get("networks");
+        assertTrue(networks.isArray());
+        assertEquals(2, networks.size());
+        assertEquals("CorpWiFi", networks.get(0).get("ssid").asText());
+        assertEquals("******", networks.get(0).get("passphrase").asText());
+        assertEquals("******", networks.get(0).get("privateKey").asText());
+        assertEquals("BranchWiFi", networks.get(1).get("ssid").asText());
+        assertEquals("******", networks.get(1).get("password").asText());
+        assertTrue(networks.get(1).get("autoJoin").asBoolean());
+    }
+
     // ------------------------------------------------------------------------------------------------------ devices
 
     @Test

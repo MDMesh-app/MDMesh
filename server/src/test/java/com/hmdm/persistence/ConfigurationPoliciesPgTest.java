@@ -5,12 +5,18 @@
 package com.hmdm.persistence;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.hmdm.notification.PushService;
 import com.hmdm.persistence.domain.Configuration;
+import com.hmdm.persistence.domain.Customer;
 import com.hmdm.persistence.domain.User;
 import com.hmdm.persistence.domain.UserRole;
 import com.hmdm.persistence.mapper.ConfigurationMapper;
 import com.hmdm.policy.CorePolicies;
+import com.hmdm.rest.json.Response;
+import com.hmdm.rest.resource.ConfigurationResource;
 import com.hmdm.security.SecurityContext;
+import com.hmdm.testsupport.Fakes;
 import com.hmdm.testsupport.PgDatabase;
 import org.junit.After;
 import org.junit.Before;
@@ -20,7 +26,9 @@ import org.junit.Test;
 import java.sql.SQLException;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -84,6 +92,68 @@ public class ConfigurationPoliciesPgTest {
         Configuration reloaded = mapper.getConfigurationById(configId);
         assertNotNull(reloaded.getPolicies());
         assertTrue(reloaded.getPolicies().get("k").booleanValue());
+    }
+
+    @Test
+    public void explicitEmptyObjectClearsStoredPoliciesOnUpdate() throws Exception {
+        DB.sql("UPDATE configurations SET policies = '{\"k\":true}'::jsonb WHERE id = " + configId);
+        ConfigurationMapper mapper = DB.get(ConfigurationMapper.class);
+
+        Configuration update = mapper.getConfigurationById(configId);
+        update.setPolicies(MAPPER.createObjectNode());
+        DB.get(ConfigurationDAO.class).updateConfiguration(update);
+
+        Configuration reloaded = mapper.getConfigurationById(configId);
+        assertNotNull(reloaded.getPolicies());
+        assertEquals(0, reloaded.getPolicies().size());
+    }
+
+    @Test
+    public void copySemanticsPreserveAndDeepCopyPolicies() throws Exception {
+        // 1. Configuration.newCopy() deep-copies policies without shared-reference mutation.
+        Configuration source = new Configuration();
+        ObjectNode orig = MAPPER.createObjectNode();
+        orig.putObject("nested").put("mode", "strict");
+        source.setPolicies(orig);
+        Configuration copy = source.newCopy();
+        assertNotSame(orig, copy.getPolicies());
+        assertEquals(orig, copy.getPolicies());
+        ((ObjectNode) copy.getPolicies().get("nested")).put("mode", "relaxed");
+        assertEquals("strict", source.getPolicies().get("nested").get("mode").asText());
+
+        // 2. ConfigurationResource.copyConfiguration copies policies cleanly (empty valid object in W1-A).
+        SecurityContext.init(Fakes.user(1, customer, "configurations", "add_config", "copy_config"));
+        ConfigurationResource resource = new ConfigurationResource(
+                DB.get(ConfigurationDAO.class), null, new PushService(null, null, null, null, false),
+                null, null, "https://mdm.example.com", Fakes.noExtensionPoints());
+        Configuration copyReq = new Configuration();
+        copyReq.setId(configId);
+        copyReq.setName("copied-via-resource");
+        Response res = resource.copyConfiguration(copyReq);
+        assertEquals(Response.ResponseStatus.OK, res.getStatus());
+        Configuration copied = DB.get(ConfigurationMapper.class).getConfigurationByName(customer, "copied-via-resource");
+        assertNotNull(copied);
+        assertNotNull(copied.getPolicies());
+        assertEquals(0, copied.getPolicies().size());
+
+        // 3. CustomerDAO.copyConfigurationForCustomer copies policies and enforces CorePolicies validation.
+        int targetCustomerId = DB.customer();
+        Customer targetCustomer = new Customer();
+        targetCustomer.setId(targetCustomerId);
+        Integer clonedId = DB.get(CustomerDAO.class).copyConfigurationForCustomer(targetCustomer, customer, configId);
+        Configuration cloned = DB.get(ConfigurationMapper.class).getConfigurationById(clonedId);
+        assertNotNull(cloned.getPolicies());
+        assertEquals(0, cloned.getPolicies().size());
+
+        // Refuses invalid policies on template via CorePolicies.validateAndNormalize.
+        DB.sql("UPDATE configurations SET policies = '{\"wifi\":true}'::jsonb WHERE id = " + configId);
+        try {
+            DB.get(CustomerDAO.class).copyConfigurationForCustomer(targetCustomer, customer, configId);
+            fail("Expected CustomerDAO.copyConfigurationForCustomer to validate policies");
+        } catch (ValidationException e) {
+            assertEquals(CorePolicies.ERROR_LEGACY_KEY, e.getErrorKey());
+        }
+        assertFalse(DB.get(ConfigurationMapper.class).getConfigurationById(clonedId).getPolicies().has("wifi"));
     }
 
     @Test

@@ -20,3 +20,7 @@ dependencies {
 
     testImplementation(libs.junit)
 }
+
+tasks.withType<Test> {
+    inputs.file(rootProject.file("../proto/config-sections.json"))
+}

@@ -168,6 +168,37 @@ describe('Retry apply', () => {
     await settled();
   });
 
+  it('on a device with unsupported sections, lists the withheld sections instead of falling back to out_of_sync', async () => {
+    const fetch = openControl();
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation(async (input, init) => {
+      if (!String(input).endsWith(`/devices/${DEVICE.number}/configStatus`)) return base(input, init);
+      const status = {
+        configurationId: 3, currentRevision: 'b'.repeat(64), appliedRevision: 'a'.repeat(64), inSync: false, supported: true,
+        state: 'sections_unsupported', unsupportedSections: ['connectivity', 'appPermissions'],
+        lastCommand: { id: 5, status: 'done', completedAt: Date.now() },
+      };
+      return new Response(JSON.stringify({ status: 'OK', message: null, data: status }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    expect(await screen.findByText('Some configuration sections not applied', undefined, { timeout: 10_000 })).toBeTruthy();
+    expect(screen.getByText(/except Connectivity, App permissions, which its agent can’t apply/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Settings → Updates' })).toBeTruthy();
+    expect(screen.queryByText('Configuration out of sync')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry apply' })).toBeNull();
+    await settled();
+  });
+
+  it('says when sending again changes nothing for unsupported sections', async () => {
+    openControl({ failed: true, retry: { result: 'sectionsUnsupported', connected: true } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry apply' }));
+    await waitFor(() => expect(toastText()).toContain('except sections its agent can’t apply. Sending it again changes nothing.'));
+    expect(toastText()).not.toContain('Already applied');
+    await settled();
+  });
+
   it('says when there was nothing to send', async () => {
     openControl({ failed: true, retry: { result: 'inSync', connected: true } });
     fireEvent.click(await screen.findByRole('button', { name: 'Retry apply' }));

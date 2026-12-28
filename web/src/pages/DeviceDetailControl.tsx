@@ -104,9 +104,21 @@ function OutcomeGrid({ list }: { list: Outcome[] }) {
   );
 }
 
+/** Human labels for top-level config.apply sections listed in proto/config-sections.json. */
+export const configSectionMessages = defineMessages({
+  policies: { id: 'configSection.policies', defaultMessage: 'Policies' },
+  kiosk: { id: 'configSection.kiosk', defaultMessage: 'Kiosk' },
+  location: { id: 'configSection.location', defaultMessage: 'Location' },
+  connectivity: { id: 'configSection.connectivity', defaultMessage: 'Connectivity' },
+  appPermissions: { id: 'configSection.appPermissions', defaultMessage: 'App permissions' },
+});
+
 const configPanelMessages = defineMessages<{
   appPermissionsUnsupportedTitle: NoMessageValues;
   appPermissionsUnsupported: { name: string; b: MessageTag; updates: MessageTag };
+  sectionsUnsupportedTitle: NoMessageValues;
+  sectionsUnsupported: { name: string; sections: string; b: MessageTag; updates: MessageTag };
+  sectionsUnsupportedGeneric: { name: string; b: MessageTag; updates: MessageTag };
   wipedTitle: NoMessageValues;
   wipedText: { name: string; b: MessageTag };
 }>({
@@ -118,6 +130,20 @@ const configPanelMessages = defineMessages<{
     id: 'device.config.appPermissionsUnsupported.text',
     defaultMessage:
       'The device applied <b>{name}</b> except its app permission rules, which its agent can’t apply: they need agent 0.5.0 or later (<updates>Settings → Updates</updates>), running as the device owner. It stays out of sync until then.',
+  },
+  sectionsUnsupportedTitle: {
+    id: 'device.config.sectionsUnsupported.title',
+    defaultMessage: 'Some configuration sections not applied',
+  },
+  sectionsUnsupported: {
+    id: 'device.config.sectionsUnsupported.text',
+    defaultMessage:
+      'The device applied <b>{name}</b> except {sections}, which its agent can’t apply. Update the agent (<updates>Settings → Updates</updates>); it stays out of sync until then.',
+  },
+  sectionsUnsupportedGeneric: {
+    id: 'device.config.sectionsUnsupported.genericText',
+    defaultMessage:
+      'The device applied <b>{name}</b> except sections its agent can’t apply. Update the agent (<updates>Settings → Updates</updates>); it stays out of sync until then.',
   },
   wipedTitle: {
     id: 'device.config.wiped.title',
@@ -297,6 +323,26 @@ export function ConfigPanel({
       b: (chunks) => <strong>{chunks}</strong>,
       updates: (chunks) => <Link to={`${paths.settings}#updates`}>{chunks}</Link>,
     });
+  } else if (syncState === 'sections_unsupported') {
+    title = intl.formatMessage(configPanelMessages.sectionsUnsupportedTitle);
+    const sectionNames = (status.unsupportedSections ?? []).map((s) =>
+      Object.prototype.hasOwnProperty.call(configSectionMessages, s)
+        ? intl.formatMessage(configSectionMessages[s as keyof typeof configSectionMessages])
+        : s,
+    );
+    text =
+      sectionNames.length > 0
+        ? intl.formatMessage(configPanelMessages.sectionsUnsupported, {
+            name,
+            sections: sectionNames.join(', '),
+            b: (chunks) => <strong>{chunks}</strong>,
+            updates: (chunks) => <Link to={`${paths.settings}#updates`}>{chunks}</Link>,
+          })
+        : intl.formatMessage(configPanelMessages.sectionsUnsupportedGeneric, {
+            name,
+            b: (chunks) => <strong>{chunks}</strong>,
+            updates: (chunks) => <Link to={`${paths.settings}#updates`}>{chunks}</Link>,
+          });
   } else if (syncState === 'applying') {
     tone = 'idle';
     title = 'Applying configuration';

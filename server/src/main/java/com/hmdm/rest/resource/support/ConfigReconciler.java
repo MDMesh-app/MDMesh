@@ -144,7 +144,11 @@ public class ConfigReconciler {
     /** {@code doc} as an agent with {@code deviceTokens} receives it ({@link #currentDocument(Device, Set)}). */
     private static DesiredConfig forAgent(DesiredConfig doc, Set<String> deviceTokens) {
         if (doc == null) return null;
-        List<ConfigSections.Section<?>> withheld = ConfigSections.withheld(doc, deviceTokens);
+        return forAgent(doc, ConfigSections.withheld(doc, deviceTokens));
+    }
+
+    private static DesiredConfig forAgent(DesiredConfig doc, List<ConfigSections.Section<?>> withheld) {
+        if (doc == null) return null;
         if (!withheld.isEmpty()) {
             for (ConfigSections.Section<?> s : withheld) s.clear(doc);
             doc.setRevision(DesiredConfigBuilder.revision(doc));
@@ -162,8 +166,12 @@ public class ConfigReconciler {
     public static List<String> unsupportedSections(DesiredConfig doc, Set<String> deviceTokens,
                                                    String appliedRevision) {
         if (doc == null || appliedRevision == null) return Collections.emptyList();
-        List<ConfigSections.Section<?>> withheld = ConfigSections.withheld(doc, deviceTokens);
-        if (withheld.isEmpty()) return Collections.emptyList();
+        return unsupportedSections(doc, appliedRevision, ConfigSections.withheld(doc, deviceTokens));
+    }
+
+    static List<String> unsupportedSections(DesiredConfig doc, String appliedRevision,
+                                            List<ConfigSections.Section<?>> withheld) {
+        if (doc == null || appliedRevision == null || withheld.isEmpty()) return Collections.emptyList();
         List<String> nonEmpty = new ArrayList<String>();
         for (ConfigSections.Section<?> s : withheld) {
             if (!s.isEmpty(doc)) nonEmpty.add(s.name());
@@ -307,6 +315,11 @@ public class ConfigReconciler {
          * ({@link #appPermissionsUnsupported}): sending it again changes nothing.
          */
         APP_PERMISSIONS_UNSUPPORTED,
+        /**
+         * The device applied all of the configuration except section(s) its agent can't apply
+         * ({@link #unsupportedSections}): sending it again changes nothing.
+         */
+        SECTIONS_UNSUPPORTED,
         /** The device's agent can't apply configurations. */
         UNSUPPORTED,
         /** The device has no configuration. */
@@ -322,6 +335,10 @@ public class ConfigReconciler {
      * may be applying it now. One still queued is brought up to the current configuration.
      */
     public Retry retryNow(Device device, long now) {
+        return retryNow(device, now, null);
+    }
+
+    Retry retryNow(Device device, long now, List<ConfigSections.Section<?>> sectionsOverride) {
         String number = device.getNumber();
         Set<String> tokens = AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(number));
         if (!AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CAPABILITY, tokens)) return Retry.UNSUPPORTED;
@@ -335,8 +352,11 @@ public class ConfigReconciler {
         if (full == null) return Retry.NO_CONFIGURATION;
         com.hmdm.persistence.domain.DeviceState state = commandDAO.getState(number);
         String applied = state == null ? null : state.getAppliedConfigRevision();
-        boolean rulesUnsupported = appPermissionsUnsupported(full, tokens, applied);
-        DesiredConfig doc = forAgent(full, tokens);
+        List<ConfigSections.Section<?>> withheld = sectionsOverride == null
+                ? ConfigSections.withheld(full, tokens)
+                : ConfigSections.withheld(full, tokens, sectionsOverride);
+        List<String> unsupported = unsupportedSections(full, applied, withheld);
+        DesiredConfig doc = forAgent(full, withheld);
         String agentVersion = state == null ? null : state.getAgentVersion();
         boolean agentChanged = state != null
                 && ConfigReconcileDecision.agentChanged(agentVersion, state.getConfigAgentVersion());
@@ -344,7 +364,13 @@ public class ConfigReconciler {
         boolean open = commandDAO.hasOpenOfType(number, DesiredConfigBuilder.COMMAND_TYPE);
         if (ConfigReconcileDecision.decideRetry(tokens, doc.getRevision(), applied, open, agentChanged)
                 != ConfigReconcileDecision.Action.ENQUEUE) {
-            return open ? Retry.ALREADY_QUEUED : rulesUnsupported ? Retry.APP_PERMISSIONS_UNSUPPORTED : Retry.IN_SYNC;
+            if (open) return Retry.ALREADY_QUEUED;
+            if (!unsupported.isEmpty()) {
+                return unsupported.size() == 1 && "appPermissions".equals(unsupported.get(0))
+                        ? Retry.APP_PERMISSIONS_UNSUPPORTED
+                        : Retry.SECTIONS_UNSUPPORTED;
+            }
+            return Retry.IN_SYNC;
         }
         if (!enqueue(number, doc, agentVersion, now)) return Retry.ALREADY_QUEUED;
         logger.info("config.apply queued for {} by Retry apply (revision {} -> {})", number, applied, doc.getRevision());

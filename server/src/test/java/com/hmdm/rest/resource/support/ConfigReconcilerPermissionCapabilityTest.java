@@ -11,9 +11,11 @@ import com.hmdm.persistence.mapper.CommonMapper;
 import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.testsupport.Fakes;
 import com.hmdm.testsupport.Fakes.FakeMapper;
+import com.hmdm.util.ConfigSections;
 import com.hmdm.util.DesiredConfigBuilder;
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -158,5 +160,53 @@ public class ConfigReconcilerPermissionCapabilityTest {
         assertEquals(1, capable.getAppPermissions().size());
         assertNull(older.getAppPermissions());
         assertNotEquals(capable.getRevision(), older.getRevision());
+    }
+
+    @Test
+    public void retryNowReturnsSectionsUnsupportedForSingleOtherSectionAndMixedSections() {
+        Configuration configuration = new Configuration();
+        configuration.setId(7);
+        configuration.setCustomerId(1);
+        configuration.setConnectivityMode(DesiredConfigBuilder.CONNECTIVITY_ALWAYS_ON);
+        Application app = new Application();
+        app.setId(4);
+        app.setPkg("org.example.camera");
+        app.setAction(DesiredConfigBuilder.ACTION_INSTALL);
+        List<ManagedAppPermission> rules = Collections.singletonList(denyCamera());
+
+        ConfigSections.Section<?> gatedConnectivity = new ConfigSections.Section<>(
+                "connectivity", "device.connectivityPolicy",
+                DesiredConfig::getConnectivity, DesiredConfig::setConnectivity);
+        ConfigSections.Section<?> gatedAppPermissions = new ConfigSections.Section<>(
+                "appPermissions", DesiredConfigBuilder.APP_PERMISSIONS_CAPABILITY,
+                DesiredConfig::getAppPermissions, DesiredConfig::setAppPermissions);
+
+        ConfigReconciler probe = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), rules),
+                null, Fakes.noExtensionPoints());
+        DesiredConfig full = probe.statusDocument(device());
+
+        // Single non-appPermissions section withheld (agent supports appPermissions, lacks connectivity capability)
+        List<ConfigSections.Section<?>> singleOther = Collections.<ConfigSections.Section<?>>singletonList(gatedConnectivity);
+        String appliedWithoutConnectivity = ConfigSections.revisionWithout(full, singleOther);
+        ConfigReconciler singleReconciler = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), rules),
+                deviceThatApplied("{\"device\":[\"configApply\"],\"appManagement\":[\"runtimePermissions\"]}",
+                        appliedWithoutConnectivity),
+                Fakes.noExtensionPoints());
+        assertEquals(ConfigReconciler.Retry.SECTIONS_UNSUPPORTED,
+                singleReconciler.retryNow(device(), 1000L, Arrays.<ConfigSections.Section<?>>asList(
+                        gatedConnectivity, gatedAppPermissions)));
+
+        // Mixed [connectivity, appPermissions] both withheld
+        List<ConfigSections.Section<?>> mixed = Arrays.<ConfigSections.Section<?>>asList(
+                gatedConnectivity, gatedAppPermissions);
+        String appliedWithoutBoth = ConfigSections.revisionWithout(full, mixed);
+        ConfigReconciler mixedReconciler = new ConfigReconciler(
+                new FakeUnsecureDAO(configuration, Collections.singletonList(app), rules),
+                deviceThatApplied("{\"device\":[\"configApply\"]}", appliedWithoutBoth),
+                Fakes.noExtensionPoints());
+        assertEquals(ConfigReconciler.Retry.SECTIONS_UNSUPPORTED,
+                mixedReconciler.retryNow(device(), 1000L, mixed));
     }
 }

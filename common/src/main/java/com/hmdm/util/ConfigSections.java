@@ -32,7 +32,7 @@ public final class ConfigSections {
         private final Function<DesiredConfig, T> get;
         private final BiConsumer<DesiredConfig, T> set;
 
-        private Section(String name, String capability, Function<DesiredConfig, T> get, BiConsumer<DesiredConfig, T> set) {
+        public Section(String name, String capability, Function<DesiredConfig, T> get, BiConsumer<DesiredConfig, T> set) {
             this.name = name;
             this.capability = capability;
             this.get = get;
@@ -72,8 +72,13 @@ public final class ConfigSections {
 
     /** The sections {@code doc} has that a device with these capabilities is not sent. */
     public static List<Section<?>> withheld(DesiredConfig doc, Set<String> deviceTokens) {
+        return withheld(doc, deviceTokens, ALL);
+    }
+
+    /** The sections from {@code sections} that {@code doc} has and a device with {@code deviceTokens} is not sent. */
+    public static List<Section<?>> withheld(DesiredConfig doc, Set<String> deviceTokens, List<Section<?>> sections) {
         List<Section<?>> out = new ArrayList<Section<?>>();
-        for (Section<?> s : ALL) {
+        for (Section<?> s : sections) {
             if (s.get.apply(doc) != null && !AgentCapabilityTokens.isAllowed(s.capability, deviceTokens)) out.add(s);
         }
         return out;

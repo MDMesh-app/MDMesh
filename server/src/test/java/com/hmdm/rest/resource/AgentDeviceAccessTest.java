@@ -1271,6 +1271,8 @@ public class AgentDeviceAccessTest {
     public void retryApplySaysTheAgentCantApplyTheAppPermissionRulesByName() {
         assertEquals("appPermissionsUnsupported",
                 AgentAdminResource.retryResultName(com.hmdm.rest.resource.support.ConfigReconciler.Retry.APP_PERMISSIONS_UNSUPPORTED));
+        assertEquals("sectionsUnsupported",
+                AgentAdminResource.retryResultName(com.hmdm.rest.resource.support.ConfigReconciler.Retry.SECTIONS_UNSUPPORTED));
     }
 
     @Test

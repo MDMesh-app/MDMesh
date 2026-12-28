@@ -24,7 +24,9 @@ import {
   EmptyState,
   ErrorState,
   Field,
+  IconPencil,
   IconPlus,
+  IconTrash,
   Menu,
   Modal,
   PasswordInput,
@@ -408,12 +410,15 @@ export function UsersSection({
   /** What this account may do to another one (the server enforces the same). */
   const userActions = (u: ManagedUser): MenuItem[] => {
     if (u.id === user?.id || u.editable === false || (u.userRole?.superAdmin && !iAmSuper)) return [];
-    const items: MenuItem[] = [{ key: 'edit', label: editLabel, textValue: editLabel, onSelect: () => editUser(u) }];
+    const items: MenuItem[] = [
+      { key: 'edit', label: editLabel, textValue: editLabel, icon: <IconPencil size={15} />, onSelect: () => editUser(u) },
+    ];
     if (!u.userRole?.superAdmin) {
       items.push({
         key: 'delete',
         label: deleteLabel,
         textValue: deleteLabel,
+        icon: <IconTrash size={15} />,
         danger: true,
         onSelect: () => askDelete('user', u.id!, u.login),
       });
@@ -421,11 +426,12 @@ export function UsersSection({
     return items;
   };
   const roleActions = (r: UserRole): MenuItem[] => [
-    { key: 'edit', label: editLabel, textValue: editLabel, onSelect: () => editRole(r) },
+    { key: 'edit', label: editLabel, textValue: editLabel, icon: <IconPencil size={15} />, onSelect: () => editRole(r) },
     {
       key: 'delete',
       label: deleteLabel,
       textValue: deleteLabel,
+      icon: <IconTrash size={15} />,
       danger: true,
       onSelect: () => askDelete('role', r.id!, r.name),
     },

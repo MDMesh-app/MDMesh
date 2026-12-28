@@ -393,8 +393,8 @@ export function DeviceKioskDialog({
 
         {source === 'device' && !apps ? (
           <div className="v2-device-kiosk__scan">
-            <Button variant="primary" size="lg" disabled={scanning} onClick={() => void scan()}>
-              {scanning ? 'Scanning device' : 'Scan device apps'}
+            <Button variant="primary" size="lg" pending={scanning} pendingLabel="Scanning device" onClick={() => void scan()}>
+              Scan device apps
             </Button>
             {scanning ? (
               <p className="v2-device-kiosk__note" role="status">

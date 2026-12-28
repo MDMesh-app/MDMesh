@@ -305,27 +305,6 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-.v2 .v2-inspector__confirm {
-  margin-top: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-control);
-  background: var(--alert-soft);
-  border: var(--hairline) solid var(--alert-line);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.v2 .v2-inspector__confirmtext {
-  font-size: var(--text-meta);
-  line-height: var(--lh-meta);
-  color: var(--alert-ink);
-  font-weight: var(--weight-medium);
-}
-.v2 .v2-inspector__confirmbtns {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
 
 /* ---- Smart Calm Live Command Stream (#4) ---- */
 .v2 .v2-inspector__live {
@@ -356,6 +335,21 @@
 }
 .v2 .v2-stream__item + .v2-stream__item {
   border-top: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-stream__itemrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.v2 .v2-stream__itemrow .v2-stream__row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.v2 .v2-stream__cancel {
+  flex: 0 0 auto;
+  margin-right: var(--space-3);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
 }
 .v2 .v2-stream__row {
   display: flex;

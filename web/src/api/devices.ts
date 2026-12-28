@@ -15,6 +15,8 @@ export interface DeviceSearchRequest {
   value?: string;
   groupId?: number;
   configurationId?: number;
+  androidVersion?: string;
+  kioskMode?: boolean;
   /** Exact MDMesh agent version, or {@link AGENT_VERSION_NONE} for devices with no reported agent version. */
   agentVersion?: string;
   pageSize?: number;

@@ -8,7 +8,7 @@
   padding: calc(var(--page-gutter) + (var(--lh-page) - var(--control-md)) / 2) var(--space-3) var(--space-3);
   display: flex;
   flex-direction: column;
-  background: var(--app);
+  background: var(--surface);
   color: var(--text);
 }
 
@@ -121,10 +121,9 @@
 .v2 .v2-navitem:not(.is-active):active {
   background: var(--pressed);
 }
-/* The current page: anchored, tactile raised pill (never ghosts across group dividers). */
+/* The current page: anchored, subtle surface-2 pill on the framed sidebar surface. */
 .v2 .v2-navitem.is-active {
-  background: var(--seg-selected);
-  box-shadow: var(--elev-1);
+  background: var(--surface-2);
   color: var(--ink);
   font-weight: var(--weight-medium);
 }
@@ -168,10 +167,9 @@
   gap: var(--space-1);
   margin: 0;
   padding: var(--space-3);
-  border: var(--hairline) solid transparent;
+  border: var(--hairline) solid var(--border);
   border-radius: var(--radius-card);
-  background: var(--surface);
-  box-shadow: var(--elev-card);
+  background: var(--surface-sunken);
   color: var(--text-2);
   text-decoration: none;
 }
@@ -354,56 +352,121 @@
   color: var(--text-2);
 }
 
-/* Its menu: the server line, then the theme as a segmented track (the choice shows at once, the menu stays open). */
+/* Its menu: locked to the sidebar account trigger width so it never spills past the rail, sliding straight up. */
 .v2 .v2-acctmenu {
-  min-width: var(--radix-dropdown-menu-trigger-width);
+  width: var(--radix-dropdown-menu-trigger-width);
+  min-width: 0;
+  max-width: var(--radix-dropdown-menu-trigger-width);
+  transform-origin: bottom center;
+  --dropdown-from: var(--dropdown-lift);
+  --dropdown-scale: 1;
+}
+.v2 .v2-acctmenu__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border-bottom: var(--hairline) solid var(--line-soft);
+  margin-bottom: var(--space-1);
 }
 .v2 .v2-acctmenu__who {
-  padding: var(--space-2);
-  overflow-wrap: anywhere;
-  color: var(--secondary);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
 }
 /* The host is an address you might copy, so it is mono, as identifiers are elsewhere. */
 .v2 .v2-acctmenu__host {
-  color: var(--text-2);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
   font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+}
+.v2 .v2-acctmenu__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  color: var(--secondary);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+}
+.v2 .v2-acctmenu__ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.v2 .v2-acctmenu__badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-chip);
+  background: var(--fill);
+  color: var(--text-2);
+  font-size: var(--text-caps);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.v2 .v2-acctmenu__badge.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
 }
 .v2 .v2-acctmenu__theme {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-height: var(--control-md);
-  padding: 0 var(--space-2);
-  color: var(--text);
-  font-size: var(--text-ui);
-  line-height: var(--lh-ui);
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  color: var(--secondary);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
 }
 .v2 .v2-acctmenu__seg {
-  display: inline-flex;
+  display: flex;
   gap: var(--hairline);
+  width: 100%;
   padding: calc(var(--space-1) / 2 - var(--hairline));
   border: var(--hairline) solid transparent;
   border-radius: var(--radius-control);
   background: var(--fill);
 }
 .v2 .v2-acctmenu__segitem {
+  flex: 1 1 auto;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   height: var(--control-xs);
   padding: 0 var(--space-2);
   border-radius: var(--radius-chip);
   color: var(--secondary);
-  font-size: var(--text-meta);
-  line-height: var(--lh-meta);
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  overflow: hidden;
   cursor: pointer;
   outline: none;
   user-select: none;
   transition-property: background-color, color, box-shadow;
   transition-duration: var(--dur-micro);
   transition-timing-function: var(--ease);
+}
+.v2 .v2-acctmenu__seglabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .v2 .v2-acctmenu__segitem[data-highlighted] {
   color: var(--ink);

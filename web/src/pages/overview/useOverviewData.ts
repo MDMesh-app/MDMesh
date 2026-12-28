@@ -67,7 +67,7 @@ export interface OverviewData {
   /** Supervisor status; null when it is unreachable (no supervisor in dev / source installs without it). */
   update: UpdateStatus | null;
   rollout: ActiveRollout | null;
-  refresh: () => void;
+  refresh: () => Promise<void>;
 }
 
 /** Same wording as the classic useDevices hook. */
@@ -357,6 +357,6 @@ export function useOverviewData(): OverviewData {
     appNames,
     update,
     rollout,
-    refresh: () => void refresh(true),
+    refresh: () => refresh(true),
   };
 }

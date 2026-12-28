@@ -1,12 +1,131 @@
-/* Bulk dialogs (BulkModals.tsx): action groups as wrapping rows of buttons under an eyebrow; app lists with a leading
-   checkbox per row. */
+/* Bulk dialogs (BulkModals.tsx): grouped icon-led command picker; app lists with a leading checkbox per row. */
 .v2 .v2-bulkmodal__text {
   margin: 0;
+}
+.v2 .v2-bulkmodal__catalog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 .v2 .v2-bulkmodal__group {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+.v2 .v2-bulkmodal__group.is-danger {
+  padding-top: var(--space-3);
+  border-top: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-bulkmodal__group.is-danger .v2-eyebrow {
+  color: var(--alert-ink);
+}
+.v2 .v2-bulkmodal__picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+@media (max-width: 560px) {
+  .v2 .v2-bulkmodal__picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.v2 .v2-actioncard {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease), border-color var(--dur-micro) var(--ease);
+}
+.v2 .v2-actioncard:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: not-allowed;
+}
+@media (hover: hover) {
+  .v2 .v2-actioncard:not(:disabled):hover {
+    background: linear-gradient(var(--hover), var(--hover)), var(--surface);
+    border-color: var(--border-strong);
+  }
+}
+.v2 .v2-actioncard:not(:disabled):active {
+  background: linear-gradient(var(--pressed), var(--pressed)), var(--surface);
+}
+.v2 .v2-actioncard:focus-visible {
+  outline: var(--indicator) solid var(--focus);
+  outline-offset: var(--indicator);
+}
+.v2 .v2-actioncard__icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border-radius: var(--radius-chip);
+  background: var(--surface-sunken);
+  color: var(--secondary);
+}
+.v2 .v2-actioncard__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0;
+}
+.v2 .v2-actioncard__title {
+  font-size: var(--text-ui);
+  line-height: var(--lh-ui);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.v2 .v2-actioncard__desc {
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  color: var(--secondary);
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.v2 .v2-actioncard.is-danger {
+  border-color: var(--alert-line);
+}
+.v2 .v2-actioncard.is-danger .v2-actioncard__icon {
+  background: var(--alert-soft);
+  color: var(--alert-ink);
+}
+.v2 .v2-actioncard.is-danger .v2-actioncard__title {
+  color: var(--alert-ink);
+}
+@media (hover: hover) {
+  .v2 .v2-actioncard.is-danger:not(:disabled):hover {
+    background: var(--alert-soft);
+    border-color: var(--alert-ink);
+  }
+}
+.v2 .v2-bulkmodal__blast {
+  margin: 0;
+  padding-left: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--text);
+}
+.v2 .v2-bulkmodal__note {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
 }
 .v2 .v2-bulkmodal__grid {
   display: flex;

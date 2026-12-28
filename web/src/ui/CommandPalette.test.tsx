@@ -238,10 +238,12 @@ describe('CommandPalette', () => {
     const dialogEl = await screen.findByRole('dialog', { name: 'MDMesh command palette' });
     const dialog = within(dialogEl);
 
-    // Device leads with description, shows mono code, Kiosk pill, and agentVersion.
+    // Device leads with description, shows mono code wrapped inside .v2-cmd__primary so narrow layouts stack it cleanly instead of hiding it.
     const devRow = await dialog.findByRole('option', { name: /Dock Scanner/ });
-    expect(devRow.querySelector('.v2-cmd__label')?.textContent).toBe('Dock Scanner');
-    expect(devRow.querySelector('.v2-cmd__code')?.textContent).toBe('WH-01');
+    const primary = devRow.querySelector('.v2-cmd__primary');
+    expect(primary).toBeTruthy();
+    expect(primary?.querySelector('.v2-cmd__label')?.textContent).toBe('Dock Scanner');
+    expect(primary?.querySelector('.v2-cmd__code')?.textContent).toBe('WH-01');
     expect(devRow.querySelector('.v2-cmd__pill')?.textContent).toBe('Kiosk');
     expect(devRow.textContent).toContain('Agent 0.7.0');
 

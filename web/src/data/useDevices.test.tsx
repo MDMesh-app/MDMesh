@@ -35,6 +35,20 @@ function Probe() {
       <button type="button" onClick={() => void reload('foo', '0.6.5')}>
         Load filtered-av
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          void reload('dock', {
+            configurationId: 3,
+            groupId: 10,
+            androidVersion: '14',
+            kioskMode: true,
+            agentVersion: '0.7.0',
+          })
+        }
+      >
+        Load server-facets
+      </button>
     </div>
   );
 }
@@ -116,5 +130,28 @@ describe('useDevices SWR cache & error path', () => {
     await waitFor(() => expect(screen.getByTestId('query').textContent).toBe('foo'));
     expect(screen.getByTestId('list').textContent).toBe('');
     expect(screen.getByTestId('known').textContent).toBe('false');
+  });
+
+  it('forwards configurationId, groupId, androidVersion, kioskMode, and agentVersion into /devices/search', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    stubApi((_path, init) => {
+      if (init?.body) bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+      return { devices: { items: [ALPHA], totalItemsCount: 1 }, configurations: {} };
+    });
+
+    render(<Probe />);
+    await settled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load server-facets' }));
+    await settled();
+
+    expect(bodies[bodies.length - 1]).toMatchObject({
+      value: 'dock',
+      configurationId: 3,
+      groupId: 10,
+      androidVersion: '14',
+      kioskMode: true,
+      agentVersion: '0.7.0',
+    });
   });
 });

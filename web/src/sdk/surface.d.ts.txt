@@ -461,6 +461,7 @@ export interface ListBulkActionContribution extends Ordered {
     slot: 'list.bulkAction';
     list: 'devices';
     label: string;
+    pendingLabel?: string;
     icon?: ReactElement;
     danger?: boolean;
     run(rows: readonly DeviceView[], helpers: DeviceActionHelpers): void | Promise<void>;

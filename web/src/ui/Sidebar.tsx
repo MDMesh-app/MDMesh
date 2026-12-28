@@ -4,6 +4,7 @@ import { Link, NavLink } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { useMayManageDeployment } from '../auth/useMayManageDeployment';
 import { serverAddress } from '../api/client';
+import { useServerReach } from '../api/connection';
 import { roleLabel } from '../auth/roleLabel';
 import { lazyComponent, loadComponent, preloadComponent, type NavItemContribution } from '../ext/types';
 import { THEME_PREFERENCES, themeMessages, useTheme, type ThemePreference } from './theme';
@@ -26,7 +27,9 @@ import { useContributions } from '../ext/useContributions';
 import { paths, UPDATES_HREF } from '../routes';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import { usePrefetchRoute } from '../ext/usePrefetchRoute';
-import { IconChevronsUpDown } from './icons';
+import { IconChevronsUpDown, IconKey, IconSignOut } from './icons';
+import { StatusDot } from './Status';
+import { Tooltip } from './Tooltip';
 import { CommandDeckTrigger } from './CommandPalette';
 import { cx } from './cx';
 import './Menu.css';
@@ -189,7 +192,18 @@ function UpdateCard({ status, onNavigate }: { status: UpdateStatus | null; onNav
 }
 
 const accountMessages = defineMessages<
-  Record<'account' | 'theme' | 'changePassword' | 'changePasswordFailed' | 'reloadHint' | 'signOut', NoMessageValues>
+  Record<
+    | 'account'
+    | 'theme'
+    | 'changePassword'
+    | 'changePasswordFailed'
+    | 'reloadHint'
+    | 'signOut'
+    | 'serverUnreachable'
+    | 'scopeAll'
+    | 'scopeLimited',
+    NoMessageValues
+  >
 >({
   account: { id: 'sidebar.account', defaultMessage: 'Account:', description: 'Read before the user’s name' },
   theme: { id: 'sidebar.account.theme', defaultMessage: 'Theme' },
@@ -200,6 +214,18 @@ const accountMessages = defineMessages<
     defaultMessage: 'The console was probably updated while this tab was open. Reload to get the current version.',
   },
   signOut: { id: 'sidebar.account.signOut', defaultMessage: 'Sign out' },
+  serverUnreachable: { id: 'sidebar.account.unreachable', defaultMessage: 'Unreachable' },
+  scopeAll: { id: 'sidebar.account.scopeAll', defaultMessage: 'All devices' },
+  scopeLimited: { id: 'sidebar.account.scopeLimited', defaultMessage: 'Scoped access' },
+});
+const updateAvailableMsg = defineMessages<{
+  version: { version: string };
+  versionOnly: { version: string };
+  versionWithChannel: { version: string; channel: string };
+}>({
+  version: { id: 'sidebar.account.updateBadge', defaultMessage: 'Update {version}' },
+  versionOnly: { id: 'sidebar.account.versionOnly', defaultMessage: 'v{version}' },
+  versionWithChannel: { id: 'sidebar.account.versionWithChannel', defaultMessage: 'v{version} · {channel}' },
 });
 
 function hostOf(address: string): string {
@@ -218,12 +244,18 @@ const ChangePasswordModal = lazyComponent(() => import('../pages/settings/Change
  * The signed-in user's row (name and role), and its menu: the server you are signed in to, the theme (Light, Dark,
  * or Match system, as in Settings), Change password and Sign out.
  */
-function AccountMenu() {
+function AccountMenu({ update }: { update: UpdateStatus | null }) {
   const intl = useIntl();
   const { user, signOut } = useAuth();
+  const reach = useServerReach();
   const { preference, setPreference } = useTheme();
   const name = user?.login || user?.name || '—';
   const role = roleLabel(intl, user);
+  const host = hostOf(serverAddress());
+  const offer = update ? updateOffer(update) : null;
+  const scope = user?.allDevicesAvailable === false || user?.allConfigAvailable === false
+    ? intl.formatMessage(accountMessages.scopeLimited)
+    : intl.formatMessage(accountMessages.scopeAll);
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
@@ -297,12 +329,50 @@ function AccountMenu() {
               );
             }}
           >
-            <DM.Label id={whoId} className="v2-acctmenu__who">
-              <FormattedMessage
-                id="sidebar.account.signedInTo"
-                defaultMessage="Signed in to {host}"
-                values={{ host: <code className="v2-acctmenu__host">{hostOf(serverAddress())}</code> }}
-              />
+            <DM.Label id={whoId} className="v2-acctmenu__head">
+              <Tooltip content={host}>
+                <span className="v2-acctmenu__who">
+                  <StatusDot tone={reach.reachable ? 'ok' : 'alert'} size={7} />
+                  <span className="v2-visually-hidden">
+                    <FormattedMessage
+                      id="sidebar.account.signedInTo"
+                      defaultMessage="Signed in to {host}"
+                      values={{ host }}
+                    />
+                  </span>
+                  <code className="v2-acctmenu__host" aria-hidden="true">
+                    {host}
+                  </code>
+                  {!reach.reachable ? (
+                    <span className="v2-acctmenu__badge is-warn">
+                      {intl.formatMessage(accountMessages.serverUnreachable)}
+                    </span>
+                  ) : null}
+                </span>
+              </Tooltip>
+              {update ? (
+                <span className="v2-acctmenu__meta">
+                  <span className="v2-acctmenu__ellipsis">
+                    {update.channel
+                      ? intl.formatMessage(updateAvailableMsg.versionWithChannel, {
+                          version: update.current,
+                          channel: update.channel,
+                        })
+                      : intl.formatMessage(updateAvailableMsg.versionOnly, { version: update.current })}
+                  </span>
+                  {offer ? (
+                    <span className="v2-acctmenu__badge is-warn">
+                      {intl.formatMessage(updateAvailableMsg.version, { version: offer.latest })}
+                    </span>
+                  ) : null}
+                </span>
+              ) : null}
+              <span className="v2-acctmenu__meta">
+                {role ? <span className="v2-acctmenu__badge">{role}</span> : null}
+                <Tooltip content={user?.email || scope}>
+                  <span className="v2-acctmenu__ellipsis">{user?.email || scope}</span>
+                </Tooltip>
+              </span>
             </DM.Label>
             <div className="v2-acctmenu__theme">
               <span id={themeLabel}>{intl.formatMessage(accountMessages.theme)}</span>
@@ -315,16 +385,22 @@ function AccountMenu() {
                 {THEME_PREFERENCES.map((t) => (
                   // The menu stays open, so the choice shows at once, as on a segmented control.
                   <DM.RadioItem key={t} value={t} className="v2-acctmenu__segitem" onSelect={(e) => e.preventDefault()}>
-                    {intl.formatMessage(themeMessages[t])}
+                    <span className="v2-acctmenu__seglabel">{intl.formatMessage(themeMessages[t])}</span>
                   </DM.RadioItem>
                 ))}
               </DM.RadioGroup>
             </div>
             <DM.Item className="v2-menu__item" disabled={!user} onSelect={() => (pwNext.current = true)}>
+              <span className="v2-menu__icon" aria-hidden="true">
+                <IconKey size={15} />
+              </span>
               {intl.formatMessage(accountMessages.changePassword)}
             </DM.Item>
             <DM.Separator className="v2-menu__sep" />
             <DM.Item className="v2-menu__item" onSelect={() => void signOut()}>
+              <span className="v2-menu__icon" aria-hidden="true">
+                <IconSignOut size={15} />
+              </span>
               {intl.formatMessage(accountMessages.signOut)}
             </DM.Item>
           </DM.Content>
@@ -427,7 +503,7 @@ export function Sidebar({ onNavigate, id, className }: SidebarProps) {
       </div>
       <div className="v2-sidebar__foot">
         <UpdateCard status={update} onNavigate={onNavigate} />
-        <AccountMenu />
+        <AccountMenu update={update} />
       </div>
     </nav>
   );

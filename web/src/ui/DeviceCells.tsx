@@ -61,6 +61,24 @@ export function DeviceIdentity({ name, number, kind, model, dupCount, to, varian
           </span>
         </span>
       </>
+    ) : variant === 'row' ? (
+      <>
+        <Tooltip content={type}>
+          <span className="v2-devid__glyph">
+            <DeviceGlyph kind={kind} size={16} />
+            <span className="v2-visually-hidden">{type}: </span>
+          </span>
+        </Tooltip>
+        <span className="v2-devid__text">
+          <span className={cx('v2-devid__name', sameId && 'is-mono')}>{name}</span>
+          {!sameId || dup ? (
+            <span className="v2-devid__subline">
+              {sameId ? null : <span className="v2-devid__num">{number}</span>}
+              {dup}
+            </span>
+          ) : null}
+        </span>
+      </>
     ) : (
       <>
         <Tooltip content={type}>

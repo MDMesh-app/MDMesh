@@ -235,3 +235,184 @@ describe('DevicesPage agent version column, filter, and sort', () => {
     await settled();
   }, SLOW);
 });
+
+describe('DevicesPage live tokens, kiosk derivation, persistent catalogs, and cross-config duplicates', () => {
+  afterEach(() => {
+    clearSwr();
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  const RICH_DEVICES: DeviceView[] = [
+    {
+      id: 1,
+      number: 'K-1',
+      description: 'Lobby Kiosk',
+      configurationId: 3,
+      kioskMode: false,
+      lastUpdate: NOW,
+      androidVersion: '14',
+      agentVersion: '0.7.0',
+      groups: [{ id: 10, name: 'Warehouse' }],
+      hardwareId: 'HW-DUP',
+    },
+    {
+      id: 2,
+      number: 'K-2',
+      description: 'Backroom Scanner',
+      configurationId: 4,
+      kioskMode: false,
+      lastUpdate: NOW - 48 * 3600_000,
+      androidVersion: '13',
+      agentVersion: '0.7.0',
+      groups: [{ id: 11, name: 'Retail' }],
+      hardwareId: 'HW-DUP',
+    },
+    {
+      id: 3,
+      number: 'K-3',
+      description: 'Front Tablet',
+      configurationId: 3,
+      kioskMode: true,
+      lastUpdate: NOW,
+      androidVersion: '12',
+      agentVersion: '0.6.5',
+      groups: [{ id: 10, name: 'Warehouse' }],
+      hardwareId: 'HW-UNIQUE',
+    },
+  ];
+
+  function stubRichFleet() {
+    const searchBodies: Array<Record<string, unknown>> = [];
+    stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname;
+      if (p === '/update/status') return null;
+      const apiPath = p.replace('/rest/private', '');
+      if (apiPath === '/devices/agentVersions') return ['0.7.0', '0.6.5'];
+      if (apiPath === '/groups/search') {
+        return [
+          { id: 10, name: 'Warehouse' },
+          { id: 11, name: 'Retail' },
+        ];
+      }
+      if (apiPath === '/configurations/search') {
+        return [
+          { id: 3, name: 'Field Ops' },
+          { id: 4, name: 'Store Floor' },
+        ];
+      }
+      if (apiPath === '/devices/search') {
+        const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+        searchBodies.push(body);
+        let items = RICH_DEVICES;
+        if (typeof body.configurationId === 'number') {
+          items = items.filter((d) => d.configurationId === body.configurationId);
+        }
+        if (typeof body.groupId === 'number') {
+          items = items.filter((d) => (d.groups ?? []).some((g) => g.id === body.groupId));
+        }
+        if (typeof body.androidVersion === 'string') {
+          items = items.filter((d) => d.androidVersion === body.androidVersion);
+        }
+        if (typeof body.kioskMode === 'boolean') {
+          items = items.filter((d) => Boolean(d.kioskMode) === body.kioskMode);
+        }
+        return {
+          devices: { items, totalItemsCount: items.length },
+          configurations: { 3: { id: 3, name: 'Field Ops' }, 4: { id: 4, name: 'Store Floor' } },
+        };
+      }
+      if (apiPath === '/agent/v1/configurations/syncSummary') {
+        return [
+          { configurationId: 3, total: 2, inSync: 2, outOfSync: 0, unsupported: 0, neverSeen: 0, deferred: 0 },
+          { configurationId: 4, total: 1, inSync: 1, outOfSync: 0, unsupported: 0, neverSeen: 0, deferred: 0 },
+        ];
+      }
+      if (apiPath.endsWith('/configStatus')) {
+        return { configurationId: 3, currentRevision: 'a', appliedRevision: 'a', inSync: true, supported: true };
+      }
+      return null;
+    });
+    return { searchBodies };
+  }
+
+  it('strips live-parsed search tokens when clicking chip × or changing Status segmented control', async () => {
+    stubRichFleet();
+    renderInConsole(<AppRoutes />, { path: '/devices', user: ROLES.admin });
+    await main().findByText('Lobby Kiosk', {}, LOAD);
+    await settled();
+
+    const search = screen.getByLabelText('Search devices') as HTMLInputElement;
+    fireEvent.change(search, { target: { value: 'status:offline group:Warehouse' } });
+
+    const strip = await screen.findByRole('region', { name: 'Active filters' });
+    expect(strip.textContent).toContain('Offline');
+    expect(strip.textContent).toContain('Warehouse');
+
+    // Removing the status chip strips status:offline from the search box while keeping group:Warehouse.
+    fireEvent.click(within(strip).getByRole('button', { name: 'Remove filter status: Offline' }));
+    await waitFor(() => expect(search.value).toBe('group:Warehouse'));
+    expect(screen.getByRole('region', { name: 'Active filters' }).textContent).not.toContain('Offline');
+
+    // Typing status:offline again and clicking All in Status segmented control also strips status:offline.
+    fireEvent.change(search, { target: { value: 'status:offline' } });
+    await screen.findByRole('button', { name: 'Remove filter status: Offline' });
+    fireEvent.click(screen.getByRole('radio', { name: /^All/ }));
+    await waitFor(() => expect(search.value).toBe(''));
+    expect(screen.queryByRole('button', { name: 'Remove filter status: Offline' })).toBeNull();
+    await settled();
+  }, SLOW);
+
+  it('keeps name-derived kiosks under type:kiosk (matching Views → Kiosks) and preserves sibling Group/Android/Type options after server filtering', async () => {
+    const { searchBodies } = stubRichFleet();
+    renderInConsole(<AppRoutes />, { path: '/devices', user: ROLES.admin });
+    await main().findByText('Lobby Kiosk', {}, LOAD);
+    await settled();
+
+    // Filter by Type → Kiosk: includes both name-derived "Lobby Kiosk" (kioskMode: false) and "Front Tablet" (kioskMode: true).
+    const filterPop = () => within(document.querySelector('.v2-fpop') as HTMLElement);
+    fireEvent.click(filterButton());
+    fireEvent.click(filterPop().getByRole('button', { name: /^Type/ }));
+    fireEvent.click(within(screen.getByRole('listbox', { name: 'Type' })).getByRole('button', { name: 'Kiosk' }));
+    await settled();
+    expect(main().getByText('Lobby Kiosk')).toBeTruthy();
+    expect(main().getByText('Front Tablet')).toBeTruthy();
+    expect(main().queryByText('Backroom Scanner')).toBeNull();
+    expect(searchBodies.some((b) => 'kioskMode' in b)).toBe(false);
+
+    // Clear type filter, then apply server filter Android 14: sibling groups (Retail) and Android versions (13, 12) remain in + Filter.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove filter type: Kiosk' }));
+    fireEvent.click(filterButton());
+    fireEvent.click(filterPop().getByRole('button', { name: /^Android/ }));
+    fireEvent.click(within(screen.getByRole('listbox', { name: 'Android' })).getByRole('button', { name: '14' }));
+    await waitFor(() => expect(main().queryByText('Backroom Scanner')).toBeNull());
+    await settled();
+
+    fireEvent.click(filterButton());
+    fireEvent.click(filterPop().getByRole('button', { name: /^Android/ }));
+    const androidOpts = within(screen.getByRole('listbox', { name: 'Android' }))
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(androidOpts).toEqual(['All versions', '14', '13', '12']);
+
+    fireEvent.click(filterPop().getByRole('button', { name: 'All filter fields' }));
+    fireEvent.click(filterPop().getByRole('button', { name: /^Group/ }));
+    const groupOpts = within(screen.getByRole('listbox', { name: 'Group' }))
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(groupOpts).toEqual(['All groups', 'Retail', 'Warehouse']);
+    await settled();
+  }, SLOW);
+
+  it('preserves cross-config duplicate pairs when dup=1 is combined with a config filter', async () => {
+    stubRichFleet();
+    renderInConsole(<AppRoutes />, { path: '/devices?config=3&dup=1', user: ROLES.admin });
+    await main().findByText('Lobby Kiosk', {}, LOAD);
+    await settled();
+
+    // K-1 (config 3) is still recognized as a duplicate of K-2 (config 4) and dup chip stays active.
+    expect(main().getByText('Lobby Kiosk')).toBeTruthy();
+    expect(main().queryByText('Front Tablet')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Active filters' }).textContent).toContain('dup:yes');
+  }, SLOW);
+});

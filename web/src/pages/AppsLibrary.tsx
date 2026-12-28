@@ -155,6 +155,7 @@ export function AppsLibrary({
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<SourceFilter>('all');
   const [removing, setRemoving] = useState<number | null>(null);
+  const removingRef = useRef(false);
   // "Used in" failed for some apps: one line says so, and stays (Retrying) while Retry asks again, so focus stays on it.
   const usedInFailed = !!apps?.some((a) => usedIn[a.id] === 'error');
   const usedInLoading = !!apps?.some((a) => usedIn[a.id] === undefined);
@@ -243,7 +244,8 @@ export function AppsLibrary({
   }
 
   async function remove(app: Application) {
-    if (removing !== null) return;
+    if (removingRef.current) return;
+    removingRef.current = true;
     setRemoving(app.id);
     try {
       await deleteApplication(app.id);
@@ -255,6 +257,7 @@ export function AppsLibrary({
       const key = e instanceof Error ? e.message : '';
       toast.push('err', 'Remove failed', /config\.reference\.exists/.test(key) ? 'A configuration still uses this app.' : errorText(e));
     } finally {
+      removingRef.current = false;
       setRemoving(null);
     }
   }

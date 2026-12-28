@@ -454,6 +454,8 @@
   color: var(--secondary);
   font-size: var(--text-caps);
   line-height: var(--lh-caps);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
   outline: none;

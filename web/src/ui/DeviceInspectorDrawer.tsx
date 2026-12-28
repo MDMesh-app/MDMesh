@@ -21,6 +21,7 @@ import { getTelemetry, type TelemetrySnapshot } from '../api/telemetry';
 import { apiErrorText } from '../api/errorText';
 import { isOnline, notConnected } from '../data/presence';
 import type { Presence } from '../data/fleetHealth';
+import { useNow } from '../data/useNow';
 import { useSyncNow } from '../data/useSyncNow';
 import { CORE_PAGE_ACCESS } from '../ext/core/access';
 import { usePermission } from '../ext/permissions';
@@ -485,23 +486,31 @@ export function DeviceInspectorDrawer({
     };
   }, [deviceId, deviceNumber, isOpen, hasInFlight, loadHistory]);
 
-  // Escape closes the drawer.
+  // Clear any open confirmation dialog whenever the drawer closes so it never floats detached.
+  useEffect(() => {
+    if (!isOpen) setConfirmAction(null);
+  }, [isOpen]);
+
+  // Escape closes the drawer. When a confirmation dialog is open, ActionDialog/Modal owns Escape
+  // so it honors `busy` instead of force-closing mid-flight.
   useEffect(() => {
     if (deviceId === null || !isOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
-        if (confirmAction) {
-          e.preventDefault();
-          setConfirmAction(null);
-        } else {
-          e.preventDefault();
-          onClose();
-        }
+        if (confirmAction) return;
+        e.preventDefault();
+        onClose();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [deviceId, isOpen, confirmAction, onClose]);
+
+  const latestDeliveredRing = useMemo(
+    () => commands.find((c) => c.type === 'device.ring' && isDeliveredOrDone(c.status)) ?? null,
+    [commands],
+  );
+  const ringClock = useNow(5_000, isOpen && latestDeliveredRing !== null);
 
   if (!device) return null;
 
@@ -531,10 +540,9 @@ export function DeviceInspectorDrawer({
 
   const pendingRing = commands.find((c) => c.type === 'device.ring' && isPendingCancellable(c));
   const recentRingDelivered = (() => {
-    const latestRing = commands.find((c) => c.type === 'device.ring' && isDeliveredOrDone(c.status));
-    if (!latestRing) return false;
-    const ringAt = latestRing.completedAt ?? latestRing.createdAt ?? 0;
-    if (Date.now() - ringAt > RING_RECENT_WINDOW_MS) return false;
+    if (!latestDeliveredRing) return false;
+    const ringAt = latestDeliveredRing.completedAt ?? latestDeliveredRing.createdAt ?? 0;
+    if (ringClock - ringAt > RING_RECENT_WINDOW_MS) return false;
     const newerStop = commands.find(
       (c) => c.type === 'device.ringStop' && (c.completedAt ?? c.createdAt ?? 0) >= ringAt,
     );
@@ -560,7 +568,8 @@ export function DeviceInspectorDrawer({
 
   const runQueuedAction = async (key: 'ring' | 'ring-stop' | 'lock' | 'reboot') => {
     const now = Date.now();
-    if (busyActionRef.current !== null || now < actionCooldownRef.current) return;
+    // Exempt `ring-stop` from the post-action cooldown so an operator can silence a ring immediately.
+    if (busyActionRef.current !== null || (key !== 'ring-stop' && now < actionCooldownRef.current)) return;
     const tpl = DRAWER_TEMPLATE[key];
     if (!tpl) return;
     const targetId = device.id;
@@ -707,9 +716,9 @@ export function DeviceInspectorDrawer({
         placement === 'container' && 'v2-inspector--container',
         placement === 'docked' && 'v2-inspector--docked',
       )}
-      role="dialog"
-      aria-modal="false"
-      aria-label={intl.formatMessage(inspectorMessages.inspectLabel, { title })}
+      role={isOpen ? 'dialog' : undefined}
+      aria-modal={isOpen ? 'false' : undefined}
+      aria-label={isOpen ? intl.formatMessage(inspectorMessages.inspectLabel, { title }) : undefined}
     >
         <header className="v2-inspector__head">
           <div className="v2-inspector__identity">
@@ -854,7 +863,7 @@ export function DeviceInspectorDrawer({
                   icon={<IconRing size={14} />}
                   pending={busyAction === 'ring'}
                   pendingLabel={intl.formatMessage(inspectorMessages.ringing)}
-                  disabled={busyAction !== null}
+                  disabled={busyAction !== null && busyAction !== 'ring'}
                   onClick={() => void runQueuedAction('ring')}
                 >
                   {intl.formatMessage(inspectorMessages.ring)}
@@ -877,7 +886,7 @@ export function DeviceInspectorDrawer({
                     icon={<IconStopRing size={14} />}
                     pending={busyAction === 'ring-stop'}
                     pendingLabel={intl.formatMessage(inspectorMessages.stopping)}
-                    disabled={busyAction !== null}
+                    disabled={busyAction !== null && busyAction !== 'ring-stop'}
                     onClick={() => void runQueuedAction('ring-stop')}
                   >
                     {intl.formatMessage(inspectorMessages.stopRinging)}
@@ -978,13 +987,13 @@ export function DeviceInspectorDrawer({
   const confirmDialog = shownConfirm ? (
     <ActionDialog
       key={shownConfirm}
-      open={confirmAction !== null}
+      open={isOpen && confirmAction !== null}
       template={DRAWER_TEMPLATE[shownConfirm]}
       device={device}
       busy={confirmAction !== null && busyAction === confirmAction}
       onCancel={() => setConfirmAction(null)}
       onSend={() => {
-        if (confirmAction) void runQueuedAction(confirmAction);
+        if (isOpen && confirmAction) void runQueuedAction(confirmAction);
       }}
     />
   ) : null;

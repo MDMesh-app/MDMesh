@@ -379,6 +379,7 @@
   max-width: 180px;
 }
 .v2 .v2-fchip__rm {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -391,6 +392,13 @@
   color: var(--secondary);
   cursor: pointer;
   transition: background-color var(--dur-micro) var(--ease), color var(--dur-micro) var(--ease);
+}
+@media (max-width: 860px) {
+  .v2 .v2-fchip__rm::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, (100% - var(--touch)) / 2);
+  }
 }
 @media (hover: hover) {
   .v2 .v2-fchip__rm:hover {

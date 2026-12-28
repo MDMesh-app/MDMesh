@@ -157,6 +157,33 @@ describe('useBulkSync', () => {
     expect(btn.getAttribute('data-syncing')).toBe('false');
   });
 
+  it('resolves run() cleanly if unmounted during the minimum spin delay', async () => {
+    vi.useFakeTimers();
+    bulkSync.mockResolvedValueOnce({ woken: 1, notConnected: 0, skipped: 0 });
+    let runner!: ReturnType<typeof useBulkSync>;
+    function Capture() {
+      runner = useBulkSync();
+      return null;
+    }
+    const { unmount } = render(
+      <IntlProvider locale="en" defaultLocale="en">
+        <ToastProvider>
+          <Capture />
+        </ToastProvider>
+      </IntlProvider>,
+    );
+
+    const pending = runner.run('devices', { deviceIds: [1] });
+    // Let bulkForceSync resolve so run() is now awaiting the 850ms spin floor timer.
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    unmount();
+    const res = await pending;
+    expect(res).toEqual({ woken: 1, notConnected: 0, skipped: 0 });
+  });
+
   it('toasts translated server errors on failure', async () => {
     bulkSync.mockRejectedValueOnce(new ApiError('error.agent.sync.tooMany', 'ERROR', 200));
 

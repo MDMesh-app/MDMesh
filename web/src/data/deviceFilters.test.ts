@@ -6,6 +6,7 @@ import {
   extractFilterTokens,
   hasActiveServerFilters,
   readFiltersFromParams,
+  stripFilterTokensFor,
   tokenizeQuery,
   toServerFilters,
   writeFiltersToParams,
@@ -92,7 +93,7 @@ describe('deviceFilters AST, tokenized search, and URL sync', () => {
     expect(cleared.toString()).toBe('view=cards&sort=name');
   });
 
-  it('maps server-supported facets into DeviceServerFilters while leaving client-only facets out', () => {
+  it('maps server-supported facets into DeviceServerFilters while leaving type:kiosk and dup client-side', () => {
     const server = toServerFilters({
       ...EMPTY_DEVICE_FILTERS,
       config: '3',
@@ -100,7 +101,7 @@ describe('deviceFilters AST, tokenized search, and URL sync', () => {
       android: '14',
       agent: '0.7.0',
       type: 'kiosk',
-      dup: true,
+      dup: false,
       batteryMax: 25,
     });
     expect(server).toEqual({
@@ -108,13 +109,51 @@ describe('deviceFilters AST, tokenized search, and URL sync', () => {
       groupId: 10,
       androidVersion: '14',
       agentVersion: '0.7.0',
-      kioskMode: true,
     });
     expect(hasActiveServerFilters(server)).toBe(true);
+
+    // type:kiosk stays client-side so name-derived kiosks match deriveDeviceKind() and Views → Kiosks.
+    expect(toServerFilters({ ...EMPTY_DEVICE_FILTERS, type: 'kiosk' })).toEqual({});
+
+    // When duplicates filter is active, omit narrowing server facets so cross-config duplicate pairs aren't split.
+    expect(
+      toServerFilters({
+        ...EMPTY_DEVICE_FILTERS,
+        config: '3',
+        group: '10',
+        android: '14',
+        dup: true,
+      }),
+    ).toEqual({});
 
     const unassigned = toServerFilters({ ...EMPTY_DEVICE_FILTERS, config: 'none', type: 'phone' });
     expect(unassigned).toEqual({});
     expect(hasActiveServerFilters(unassigned)).toBe(false);
+  });
+
+  it('strips only targeted live filter tokens while preserving unrelated tokens and free text', () => {
+    const raw = 'WH-1 status:offline config:"Field Ops" group:"North Dock"';
+    expect(stripFilterTokensFor(raw, ['status'], LOOKUPS)).toBe('WH-1 config:"Field Ops" group:"North Dock"');
+    expect(stripFilterTokensFor(raw, ['status', 'group'], LOOKUPS)).toBe('WH-1 config:"Field Ops"');
+    expect(stripFilterTokensFor('status:offline', ['status'], LOOKUPS)).toBe('');
+    expect(stripFilterTokensFor('aa:bb:cc:dd status:offline', ['status'], LOOKUPS)).toBe('aa:bb:cc:dd');
+  });
+
+  it('preserves literal search text "all" in URLSearchParams', () => {
+    const written = writeFiltersToParams(new URLSearchParams(), { ...EMPTY_DEVICE_FILTERS, text: 'all' });
+    expect(written.get('q')).toBe('all');
+    expect(readFiltersFromParams(written).text).toBe('all');
+  });
+
+  it('does not silently coerce battery:<=25 into exclusive < 25', () => {
+    const inclusive = extractFilterTokens('battery:<=25', LOOKUPS);
+    expect(inclusive.matchedCount).toBe(0);
+    expect(inclusive.patch.batteryMax).toBeUndefined();
+    expect(inclusive.remainingText).toBe('battery:<=25');
+
+    const exclusive = extractFilterTokens('battery:<25', LOOKUPS);
+    expect(exclusive.matchedCount).toBe(1);
+    expect(exclusive.patch.batteryMax).toBe(25);
   });
 
   it('suggests matching field starters and facet values for inline autocomplete', () => {

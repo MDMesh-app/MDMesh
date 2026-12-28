@@ -459,8 +459,7 @@
 .v2 .v2-device-cmds__name {
   font-weight: var(--weight-medium);
 }
-.v2 .v2-device-cmds__by,
-.v2 .v2-device-cmds__detail {
+.v2 .v2-device-cmds__by {
   color: var(--secondary);
 }
 .v2 .v2-device-cmds__detail {
@@ -469,6 +468,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: bottom;
+  color: var(--secondary);
 }
 .v2 .v2-device-cmds__when {
   color: var(--secondary);

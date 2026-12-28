@@ -129,7 +129,7 @@ export interface ServerCardProps {
   error?: string | null;
   loading?: boolean;
   syncCheck?: SyncCheck;
-  onRefresh?: () => void;
+  onRefresh?: () => void | Promise<void>;
 }
 
 /**
@@ -148,18 +148,37 @@ export function ServerCard({
 }: ServerCardProps) {
   const intl = useIntl();
   const reach = useServerReach();
-  const [spinUntil, setSpinUntil] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshingRef = useRef(false);
+  const mountedRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timerRef.current), []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearTimeout(timerRef.current);
+    };
+  }, []);
 
-  const spinning = loading || spinUntil > Date.now();
+  const spinning = loading || refreshing;
   const triggerRefresh = () => {
-    if (!onRefresh) return;
-    const until = Date.now() + SPIN_FLOOR_MS;
-    setSpinUntil(until);
-    clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setSpinUntil(0), SPIN_FLOOR_MS);
-    onRefresh();
+    if (!onRefresh || refreshingRef.current) return;
+    refreshingRef.current = true;
+    setRefreshing(true);
+    const floor = new Promise<void>((resolve) => {
+      clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(resolve, SPIN_FLOOR_MS);
+    });
+    let req: Promise<unknown>;
+    try {
+      req = Promise.resolve(onRefresh());
+    } catch (e) {
+      req = Promise.reject(e);
+    }
+    void Promise.allSettled([req, floor]).finally(() => {
+      refreshingRef.current = false;
+      if (mountedRef.current) setRefreshing(false);
+    });
   };
 
   const apply = status?.apply;

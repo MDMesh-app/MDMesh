@@ -3,7 +3,7 @@
 // dialogs, on <Modal> (Escape, focus trap, focus return). Each takes `open`: keep it mounted while closed (its content
 // from useStickyValue, a fresh `key` per opening) so it animates out. Not in the barrel (API code): import from
 // '../ui/BulkModals'.
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
 import { listApplications, type Application } from '../api/applications';
 import {
@@ -127,25 +127,22 @@ const bulkActionPickerMessages = defineMessages<
     | 'installAppLabel'
     | 'installAppDesc'
     | 'moveContinue'
-    | 'moveConfirmTitle'
-    | 'moveConfirmSummary'
-    | 'moveConfirmButton'
-    | 'moveUndoTitle'
-    | 'moveUndoDetail'
-    | 'moveUndoDetailWithUnassigned'
+    | 'moveBack'
+    | 'movePending'
     | 'moveUndoRestored'
     | 'moveUndoFailed'
-    | 'moveUnassigned'
-    | 'moveAlreadyOnTarget',
+    | 'moveUnassigned',
     NoMessageValues
   > & {
     moveConfirmTitleVars: { count: number; name: string };
     moveConfirmSummaryVars: { count: number; name: string };
     moveConfirmButtonVars: { count: number };
+    moveBlastCountVars: { count: number };
     moveUndoTitleVars: { count: number; name: string };
     moveUndoDetailVars: { from: string };
     moveUndoDetailWithUnassignedVars: { from: string; unassigned: number; name: string };
     moveUndoRestoredVars: { count: number };
+    moveUndoPartialVars: { restored: number; total: number };
     moveAlreadyOnTargetVars: { count: number };
   }
 >({
@@ -169,35 +166,32 @@ const bulkActionPickerMessages = defineMessages<
     defaultMessage: 'Deploy an APK or split bundle from the Library.',
   },
   moveContinue: { id: 'devices.bulk.move.continue', defaultMessage: 'Review move' },
-  moveConfirmTitle: { id: 'devices.bulk.move.confirmTitlePlain', defaultMessage: 'Move devices?' },
+  moveBack: { id: 'devices.bulk.move.back', defaultMessage: 'Back' },
+  movePending: { id: 'devices.bulk.move.pending', defaultMessage: 'Moving' },
   moveConfirmTitleVars: {
     id: 'devices.bulk.move.confirmTitle',
     defaultMessage: 'Move {count, plural, one {# device} other {# devices}} to {name}?',
   },
-  moveConfirmSummary: { id: 'devices.bulk.move.confirmSummaryPlain', defaultMessage: 'Policies change at next check-in.' },
   moveConfirmSummaryVars: {
     id: 'devices.bulk.move.confirmSummary',
     defaultMessage:
       '{count, plural, one {# device switches} other {# devices switch}} to {name} at the next check-in. Policies, apps and kiosk settings from the new configuration replace the current ones.',
   },
-  moveConfirmButton: { id: 'devices.bulk.move.confirmButtonPlain', defaultMessage: 'Move' },
   moveConfirmButtonVars: {
     id: 'devices.bulk.move.confirmButton',
     defaultMessage: 'Move {count, plural, one {# device} other {# devices}}',
   },
-  moveUndoTitle: { id: 'devices.bulk.move.undoTitlePlain', defaultMessage: 'Configuration changed' },
+  moveBlastCountVars: {
+    id: 'devices.bulk.move.blastCount',
+    defaultMessage: '{count, plural, one {# device} other {# devices}}',
+  },
   moveUndoTitleVars: {
     id: 'devices.bulk.move.undoTitle',
     defaultMessage: 'Moved {count, plural, one {# device} other {# devices}} to {name}',
   },
-  moveUndoDetail: { id: 'devices.bulk.move.undoDetailPlain', defaultMessage: 'Previously assigned elsewhere' },
   moveUndoDetailVars: {
     id: 'devices.bulk.move.undoDetail',
     defaultMessage: 'Previously on {from}',
-  },
-  moveUndoDetailWithUnassigned: {
-    id: 'devices.bulk.move.undoDetailUnassignedPlain',
-    defaultMessage: 'Previously unassigned devices stay on the new configuration.',
   },
   moveUndoDetailWithUnassignedVars: {
     id: 'devices.bulk.move.undoDetailUnassigned',
@@ -209,9 +203,12 @@ const bulkActionPickerMessages = defineMessages<
     id: 'devices.bulk.move.undoRestored',
     defaultMessage: 'Restored {count, plural, one {# device} other {# devices}} to previous configurations.',
   },
+  moveUndoPartialVars: {
+    id: 'devices.bulk.move.undoPartial',
+    defaultMessage: 'Restored {restored} of {total} devices before an error occurred.',
+  },
   moveUndoFailed: { id: 'devices.bulk.move.undoFailed', defaultMessage: 'Could not undo configuration move' },
   moveUnassigned: { id: 'devices.bulk.move.unassigned', defaultMessage: 'Unassigned' },
-  moveAlreadyOnTarget: { id: 'devices.bulk.move.alreadyOnTargetPlain', defaultMessage: 'Already on this configuration' },
   moveAlreadyOnTargetVars: {
     id: 'devices.bulk.move.alreadyOnTarget',
     defaultMessage: '{count, plural, one {# device is} other {# devices are}} already on this configuration.',
@@ -881,28 +878,21 @@ function ActionPickerTile({
   disabled?: boolean;
   onClick: () => void;
 }) {
-  const descId = useId();
   return (
-    <Tooltip content={description}>
-      <button
-        type="button"
-        className={cx('v2-actioncard', danger && 'is-danger')}
-        aria-label={label}
-        aria-describedby={descId}
-        disabled={disabled}
-        onClick={onClick}
-      >
-        <span className="v2-actioncard__icon" aria-hidden="true">
-          {icon}
-        </span>
-        <span className="v2-actioncard__body">
-          <span className="v2-actioncard__title">{label}</span>
-          <span id={descId} className="v2-actioncard__desc">
-            {description}
-          </span>
-        </span>
-      </button>
-    </Tooltip>
+    <button
+      type="button"
+      className={cx('v2-actioncard', danger && 'is-danger')}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <span className="v2-actioncard__icon" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="v2-actioncard__body">
+        <span className="v2-actioncard__title">{label}</span>{' '}
+        <span className="v2-actioncard__desc">{description}</span>
+      </span>
+    </button>
   );
 }
 
@@ -951,6 +941,7 @@ export function ChangeConfigurationModal({
   const [target, setTarget] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const n = ids.length;
   const targetId = target ? Number(target) : null;
   const targetName = targetId != null ? (configurations.find((c) => c.id === targetId)?.name ?? 'configuration') : '';
@@ -988,7 +979,8 @@ export function ChangeConfigurationModal({
   }, [devices, ids, targetId, configurations, intl]);
 
   async function apply() {
-    if (targetId == null) return;
+    if (targetId == null || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       await bulkSetConfiguration(ids, targetId);
@@ -1009,9 +1001,11 @@ export function ChangeConfigurationModal({
                 })
               : intl.formatMessage(bulkActionPickerMessages.moveUndoDetailVars, { from: fromSummary }),
           onUndo: async () => {
+            let restoredCount = 0;
             try {
               for (const g of revertible) {
                 await bulkSetConfiguration(g.ids, g.cid);
+                restoredCount += g.ids.length;
               }
               await onDone();
               toast.push(
@@ -1020,7 +1014,21 @@ export function ChangeConfigurationModal({
                 intl.formatMessage(bulkActionPickerMessages.moveUndoRestoredVars, { count: revertCount }),
               );
             } catch (err) {
-              toast.push('err', intl.formatMessage(bulkActionPickerMessages.moveUndoFailed), bulkErrorText(err, 'configuration'));
+              const detail = bulkErrorText(err, 'configuration');
+              if (restoredCount > 0) {
+                await onDone();
+                const partial = intl.formatMessage(bulkActionPickerMessages.moveUndoPartialVars, {
+                  restored: restoredCount,
+                  total: revertCount,
+                });
+                toast.push(
+                  'err',
+                  intl.formatMessage(bulkActionPickerMessages.moveUndoFailed),
+                  detail ? `${partial} ${detail}` : partial,
+                );
+              } else {
+                toast.push('err', intl.formatMessage(bulkActionPickerMessages.moveUndoFailed), detail);
+              }
             }
           },
         });
@@ -1030,6 +1038,7 @@ export function ChangeConfigurationModal({
     } catch (e) {
       toast.push('err', 'Change failed', bulkErrorText(e, 'configuration') || 'The server didn’t accept the change.');
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -1047,13 +1056,13 @@ export function ChangeConfigurationModal({
         footer={
           <>
             <Button size="lg" disabled={busy} onClick={() => setConfirming(false)}>
-              Back
+              {intl.formatMessage(bulkActionPickerMessages.moveBack)}
             </Button>
             <Button
               size="lg"
               variant="primary"
               pending={busy}
-              pendingLabel="Moving"
+              pendingLabel={intl.formatMessage(bulkActionPickerMessages.movePending)}
               onClick={() => {
                 void apply();
               }}
@@ -1070,7 +1079,9 @@ export function ChangeConfigurationModal({
           <ul className="v2-bulkmodal__blast">
             {breakdown.priorGroups.map((g) => (
               <li key={String(g.cid ?? 'none')}>
-                <strong>{g.name}</strong> · {plural(g.ids.length)} → <strong>{targetName}</strong>
+                <strong>{g.name}</strong> ·{' '}
+                {intl.formatMessage(bulkActionPickerMessages.moveBlastCountVars, { count: g.ids.length })} →{' '}
+                <strong>{targetName}</strong>
               </li>
             ))}
           </ul>

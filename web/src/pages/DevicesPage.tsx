@@ -4,12 +4,15 @@ import { FormattedMessage, defineMessages, useIntl, type NoMessageValues } from 
 import type { CommandTemplateExt } from '../api/commands';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import { AGENT_VERSION_NONE, listAgentVersions, type DeviceView } from '../api/devices';
+import { listGroups } from '../api/users';
 import { devicesCsv } from '../data/devicesCsv';
 import {
   EMPTY_DEVICE_FILTERS,
   extractFilterTokens,
+  filterKeysFromPatch,
   hasActiveServerFilters,
   readFiltersFromParams,
+  stripFilterTokensFor,
   toServerFilters,
   writeFiltersToParams,
   type DeviceFilterState,
@@ -179,6 +182,12 @@ const messages = defineMessages<{
   exportCsvCappedHint: { count: number; loaded: number; total: number };
   exportCsvCappedTitle: NoMessageValues;
   exportCsvCappedBody: { count: number; loaded: number; total: number };
+  chipOnline: NoMessageValues;
+  chipAttention: NoMessageValues;
+  chipOffline: NoMessageValues;
+  chipWiped: NoMessageValues;
+  chipUnassigned: NoMessageValues;
+  chipDupYes: NoMessageValues;
 }>({
   reversed: { id: 'devices.sort.reversed', defaultMessage: '{sort}, reversed' },
   otherColumn: { id: 'devices.sort.otherColumn', defaultMessage: 'Another column' },
@@ -217,6 +226,12 @@ const messages = defineMessages<{
     id: 'devices.exportCsv.cappedBody',
     defaultMessage: 'Exported {count, plural, one {# device} other {# devices}} (from first {loaded} of {total} loaded)',
   },
+  chipOnline: { id: 'devices.filter.chip.online', defaultMessage: 'Online' },
+  chipAttention: { id: 'devices.filter.chip.attention', defaultMessage: 'Needs attention' },
+  chipOffline: { id: 'devices.filter.chip.offline', defaultMessage: 'Offline' },
+  chipWiped: { id: 'devices.filter.chip.wiped', defaultMessage: 'Wiped' },
+  chipUnassigned: { id: 'devices.filter.chip.unassigned', defaultMessage: 'Unassigned' },
+  chipDupYes: { id: 'devices.filter.chip.dupYes', defaultMessage: 'yes' },
 });
 /** Table and cards: needs attention first, then the most recently seen. */
 const DEFAULT_SORT: Sort = { key: 'attention', dir: SORT_DEFAULT_DIR.attention };
@@ -303,6 +318,15 @@ export function DevicesPage() {
   // ---- filters (canonical AST synced 1:1 with URL search params) ----
   const urlFilters = useMemo(() => readFiltersFromParams(params), [params]);
   const [q, setQ] = useState(() => urlFilters.text);
+  const qRef = useRef(q);
+  qRef.current = q;
+  const filterLookupsRef = useRef<FilterLookups>({
+    configs: [],
+    groups: [],
+    androidVersions: [],
+    agentVersions: [],
+    types: Object.keys(DEVICE_KIND_LABEL) as DeviceKind[],
+  });
   const lastUrlQRef = useRef(urlFilters.text);
   useEffect(() => {
     if (urlFilters.text !== lastUrlQRef.current) {
@@ -313,6 +337,16 @@ export function DevicesPage() {
 
   const updateFilters = useCallback(
     (patch: Partial<DeviceFilterState>) => {
+      if (patch.text === undefined) {
+        const keys = filterKeysFromPatch(patch);
+        if (keys.length > 0) {
+          const stripped = stripFilterTokensFor(qRef.current, keys, filterLookupsRef.current);
+          if (stripped !== qRef.current) {
+            qRef.current = stripped;
+            setQ(stripped);
+          }
+        }
+      }
       setParams(
         (p) => {
           const cur = readFiltersFromParams(p);
@@ -328,6 +362,9 @@ export function DevicesPage() {
 
   const [issue, setIssue] = useState<IssueKind | null>(null);
   const [serverAgentVersions, setServerAgentVersions] = useState<string[]>([]);
+  const [serverGroups, setServerGroups] = useState<Array<{ id: string; name: string }>>([]);
+  const [knownGroups, setKnownGroups] = useState<Map<string, string>>(() => new Map());
+  const [knownAndroidVersions, setKnownAndroidVersions] = useState<Set<string>>(() => new Set());
   const [filterPopOpen, setFilterPopOpen] = useState(false);
   // Slide-over Device Inspector Drawer (#2), anchored cleanly to the table/card surface.
   const [inspectedId, setInspectedId] = useState<number | null>(null);
@@ -383,6 +420,51 @@ export function DevicesPage() {
     return () => ctl.abort();
   }, []);
 
+  useEffect(() => {
+    const ctl = new AbortController();
+    listGroups(ctl.signal)
+      .then((gs) => {
+        if (!ctl.signal.aborted) {
+          setServerGroups(gs.map((g) => ({ id: String(g.id), name: g.name })));
+        }
+      })
+      .catch(() => {
+        // Roles without group-list access fall back to groups discovered across loaded devices.
+      });
+    return () => ctl.abort();
+  }, []);
+
+  // Retain discovered groups and Android versions across loads so applying a server filter never wipes
+  // out sibling options in `+ Filter` or token resolution.
+  useEffect(() => {
+    if (devices.length === 0) return;
+    setKnownGroups((prev) => {
+      let changed = false;
+      const next = new Map(prev);
+      for (const d of devices) {
+        for (const g of d.groups ?? []) {
+          const id = String(g.id);
+          if (next.get(id) !== g.name) {
+            next.set(id, g.name);
+            changed = true;
+          }
+        }
+      }
+      return changed ? next : prev;
+    });
+    setKnownAndroidVersions((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const d of devices) {
+        if (d.androidVersion && !next.has(d.androidVersion)) {
+          next.add(d.androidVersion);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [devices]);
+
   // Online / offline decays as devices go quiet.
   const now = useNow(30_000);
 
@@ -436,7 +518,8 @@ export function DevicesPage() {
   }, [devices, configName, urlFilters.config, configurations, allConfigs]);
 
   const groupOptions = useMemo(() => {
-    const m = new Map<string, string>();
+    const m = new Map<string, string>(knownGroups);
+    for (const g of serverGroups) m.set(g.id, g.name);
     for (const d of devices) {
       for (const g of d.groups ?? []) m.set(String(g.id), g.name);
     }
@@ -444,21 +527,16 @@ export function DevicesPage() {
       m.set(urlFilters.group, `Group #${urlFilters.group}`);
     }
     return [...m.entries()].sort((a, b) => compareText(a[1], b[1])).map(([id, name]) => ({ id, name }));
-  }, [devices, urlFilters.group]);
+  }, [knownGroups, serverGroups, devices, urlFilters.group]);
 
-  const typeOptions = useMemo(() => {
-    const s = new Set<DeviceKind>();
-    for (const d of devices) s.add(kind(d));
-    if (urlFilters.type !== 'all') s.add(urlFilters.type);
-    return (Object.keys(DEVICE_KIND_LABEL) as DeviceKind[]).filter((k) => s.has(k));
-  }, [devices, kind, urlFilters.type]);
+  const typeOptions = useMemo(() => Object.keys(DEVICE_KIND_LABEL) as DeviceKind[], []);
 
   const androidOptions = useMemo(() => {
-    const s = new Set<string>();
+    const s = new Set<string>(knownAndroidVersions);
     for (const d of devices) if (d.androidVersion) s.add(d.androidVersion);
     if (urlFilters.android !== 'all') s.add(urlFilters.android);
     return [...s].sort((a, b) => compareText(b, a));
-  }, [devices, urlFilters.android]);
+  }, [knownAndroidVersions, devices, urlFilters.android]);
 
   const agentVersionOptions = useMemo(() => {
     const s = new Set<string>(serverAgentVersions);
@@ -473,12 +551,13 @@ export function DevicesPage() {
       groups: groupOptions,
       androidVersions: androidOptions,
       agentVersions: agentVersionOptions,
-      types: typeOptions.length > 0 ? typeOptions : (Object.keys(DEVICE_KIND_LABEL) as DeviceKind[]),
+      types: typeOptions,
       hasUnassignedConfig: configOptions.unassigned,
       hasDuplicates: dupTotal > 0,
     }),
     [configOptions, groupOptions, androidOptions, agentVersionOptions, typeOptions, dupTotal],
   );
+  filterLookupsRef.current = filterLookups;
 
   // Live-parse any complete `key:value` tokens in the search input so typing filters immediately;
   // picking a suggestion or pressing Enter commits them cleanly into URL params + visible chips.
@@ -534,8 +613,10 @@ export function DevicesPage() {
   }, [desiredQuery, desiredServerKey, desiredServerFilters, reload, liveTokens.matchedCount, urlFilters.text, updateFilters]);
 
   useEffect(() => {
-    if (dupTotal === 0 && urlFilters.dup && !loading) updateFilters({ dup: false });
-  }, [dupTotal, urlFilters.dup, loading, updateFilters]);
+    if (dupTotal === 0 && urlFilters.dup && !loading && !hasActiveServerFilters(serverFilters) && serverQuery === '') {
+      updateFilters({ dup: false });
+    }
+  }, [dupTotal, urlFilters.dup, loading, serverFilters, serverQuery, updateFilters]);
 
   // ---- filter, sort, page ----
   const needle = desiredQuery.toLowerCase();
@@ -1109,12 +1190,12 @@ export function DevicesPage() {
     if (status !== 'all') {
       const statusText =
         status === 'online'
-          ? 'Online'
+          ? intl.formatMessage(messages.chipOnline)
           : status === 'attention'
-            ? 'Needs attention'
+            ? intl.formatMessage(messages.chipAttention)
             : status === 'offline'
-              ? 'Offline'
-              : 'Wiped';
+              ? intl.formatMessage(messages.chipOffline)
+              : intl.formatMessage(messages.chipWiped);
       list.push({
         key: 'status',
         prefix: 'status',
@@ -1128,7 +1209,7 @@ export function DevicesPage() {
     if (configFilter !== 'all') {
       const label =
         configFilter === 'none'
-          ? 'Unassigned'
+          ? intl.formatMessage(messages.chipUnassigned)
           : (configOptions.list.find(([id]) => id === configFilter)?.[1] ?? `#${configFilter}`);
       list.push({
         key: 'config',
@@ -1182,7 +1263,7 @@ export function DevicesPage() {
       list.push({
         key: 'dup',
         prefix: 'dup',
-        valueLabel: 'yes',
+        valueLabel: intl.formatMessage(messages.chipDupYes),
         onRemove: () => updateFilters({ dup: false }),
       });
     }

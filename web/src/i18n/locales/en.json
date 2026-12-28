@@ -1017,29 +1017,26 @@
   "devices.bulk.move.alreadyOnTarget": {
     "defaultMessage": "{count, plural, one {# device is} other {# devices are}} already on this configuration."
   },
-  "devices.bulk.move.alreadyOnTargetPlain": {
-    "defaultMessage": "Already on this configuration"
+  "devices.bulk.move.back": {
+    "defaultMessage": "Back"
+  },
+  "devices.bulk.move.blastCount": {
+    "defaultMessage": "{count, plural, one {# device} other {# devices}}"
   },
   "devices.bulk.move.confirmButton": {
     "defaultMessage": "Move {count, plural, one {# device} other {# devices}}"
   },
-  "devices.bulk.move.confirmButtonPlain": {
-    "defaultMessage": "Move"
-  },
   "devices.bulk.move.confirmSummary": {
     "defaultMessage": "{count, plural, one {# device switches} other {# devices switch}} to {name} at the next check-in. Policies, apps and kiosk settings from the new configuration replace the current ones."
-  },
-  "devices.bulk.move.confirmSummaryPlain": {
-    "defaultMessage": "Policies change at next check-in."
   },
   "devices.bulk.move.confirmTitle": {
     "defaultMessage": "Move {count, plural, one {# device} other {# devices}} to {name}?"
   },
-  "devices.bulk.move.confirmTitlePlain": {
-    "defaultMessage": "Move devices?"
-  },
   "devices.bulk.move.continue": {
     "defaultMessage": "Review move"
+  },
+  "devices.bulk.move.pending": {
+    "defaultMessage": "Moving"
   },
   "devices.bulk.move.unassigned": {
     "defaultMessage": "Unassigned"
@@ -1047,17 +1044,14 @@
   "devices.bulk.move.undoDetail": {
     "defaultMessage": "Previously on {from}"
   },
-  "devices.bulk.move.undoDetailPlain": {
-    "defaultMessage": "Previously assigned elsewhere"
-  },
   "devices.bulk.move.undoDetailUnassigned": {
     "defaultMessage": "Previously on {from}. {unassigned, plural, one {# unassigned device stays} other {# unassigned devices stay}} on {name}."
   },
-  "devices.bulk.move.undoDetailUnassignedPlain": {
-    "defaultMessage": "Previously unassigned devices stay on the new configuration."
-  },
   "devices.bulk.move.undoFailed": {
     "defaultMessage": "Could not undo configuration move"
+  },
+  "devices.bulk.move.undoPartial": {
+    "defaultMessage": "Restored {restored} of {total} devices before an error occurred."
   },
   "devices.bulk.move.undoRestored": {
     "defaultMessage": "Restored {count, plural, one {# device} other {# devices}} to previous configurations."
@@ -1067,9 +1061,6 @@
   },
   "devices.bulk.move.undoTitle": {
     "defaultMessage": "Moved {count, plural, one {# device} other {# devices}} to {name}"
-  },
-  "devices.bulk.move.undoTitlePlain": {
-    "defaultMessage": "Configuration changed"
   },
   "devices.bulk.nothingQueued": {
     "defaultMessage": "{action}: nothing queued"
@@ -1171,6 +1162,24 @@
   },
   "devices.filter.atLeast": {
     "defaultMessage": "{name}, at least {count}"
+  },
+  "devices.filter.chip.attention": {
+    "defaultMessage": "Needs attention"
+  },
+  "devices.filter.chip.dupYes": {
+    "defaultMessage": "yes"
+  },
+  "devices.filter.chip.offline": {
+    "defaultMessage": "Offline"
+  },
+  "devices.filter.chip.online": {
+    "defaultMessage": "Online"
+  },
+  "devices.filter.chip.unassigned": {
+    "defaultMessage": "Unassigned"
+  },
+  "devices.filter.chip.wiped": {
+    "defaultMessage": "Wiped"
   },
   "devices.filter.notKnown": {
     "defaultMessage": "{name}, not known"

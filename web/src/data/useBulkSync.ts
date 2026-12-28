@@ -106,7 +106,7 @@ export function useBulkSync(): BulkSyncRunner {
   const [inFlight, setInFlight] = useState<ReadonlySet<string>>(new Set());
   // Synchronous lock so double-clicks before React re-renders never fire duplicate requests or toasts.
   const inFlightRef = useRef(new Set<string>());
-  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const timers = useRef(new Set<{ id: ReturnType<typeof setTimeout>; resolve: () => void }>());
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -114,7 +114,10 @@ export function useBulkSync(): BulkSyncRunner {
     const activeTimers = timers.current;
     return () => {
       mounted.current = false;
-      for (const id of activeTimers) clearTimeout(id);
+      for (const entry of activeTimers) {
+        clearTimeout(entry.id);
+        entry.resolve();
+      }
       activeTimers.clear();
     };
   }, []);
@@ -135,11 +138,14 @@ export function useBulkSync(): BulkSyncRunner {
       const remaining = BULK_SYNC_SPIN_MS - (Date.now() - startedAt);
       if (remaining > 0 && mounted.current) {
         await new Promise<void>((resolve) => {
-          const id = setTimeout(() => {
-            timers.current.delete(id);
-            resolve();
-          }, remaining);
-          timers.current.add(id);
+          const entry = {
+            id: setTimeout(() => {
+              timers.current.delete(entry);
+              resolve();
+            }, remaining),
+            resolve,
+          };
+          timers.current.add(entry);
         });
       }
       inFlightRef.current.delete(key);

@@ -83,7 +83,7 @@ export function readFiltersFromParams(params: URLSearchParams): DeviceFilterStat
 export function writeFiltersToParams(prev: URLSearchParams, next: DeviceFilterState): URLSearchParams {
   const out = new URLSearchParams(prev);
   const setOrDel = (key: string, value: string | null) => {
-    if (value && value !== 'all') out.set(key, value);
+    if (value) out.set(key, value);
     else out.delete(key);
   };
   setOrDel('q', next.text.trim() ? next.text.trim() : null);
@@ -100,6 +100,9 @@ export function writeFiltersToParams(prev: URLSearchParams, next: DeviceFilterSt
 
 /** Maps the canonical filter AST into the server-side facets supported by POST /private/devices/search. */
 export function toServerFilters(state: DeviceFilterState): DeviceServerFilters {
+  // When filtering by duplicates, fetch the full fleet so cross-facet duplicate pairs
+  // (e.g. same hardwareId enrolled under two configs) aren't split before duplicate detection.
+  if (state.dup) return {};
   const out: DeviceServerFilters = {};
   if (state.agent !== 'all') out.agentVersion = state.agent;
   if (state.config !== 'all' && state.config !== 'none') {
@@ -111,7 +114,8 @@ export function toServerFilters(state: DeviceFilterState): DeviceServerFilters {
     if (Number.isInteger(id) && id > 0) out.groupId = id;
   }
   if (state.android !== 'all') out.androidVersion = state.android;
-  if (state.type === 'kiosk') out.kioskMode = true;
+  // `type` stays consistently derived client-side via `deriveDeviceKind()` so `type:kiosk` matches
+  // name-derived kiosks and `Views → Kiosks` counts rather than narrowing to SQL `kioskMode = true`.
   return out;
 }
 
@@ -181,6 +185,83 @@ export interface ParsedTokensResult {
   matchedCount: number;
 }
 
+interface MatchedFilterToken {
+  field: FilterFieldKey;
+  patch: Partial<DeviceFilterState>;
+}
+
+function matchFilterToken(token: string, lookups: FilterLookups): MatchedFilterToken | null {
+  const colon = token.indexOf(':');
+  if (colon <= 0) return null;
+  const key = token.slice(0, colon).toLowerCase();
+  const rawVal = token.slice(colon + 1);
+  const val = unquote(rawVal);
+  if (!val) return null;
+
+  switch (key) {
+    case 'status': {
+      const lower = val.toLowerCase();
+      if (lower === 'online' || lower === 'offline' || lower === 'attention' || lower === 'wiped') {
+        return { field: 'status', patch: { status: lower } };
+      }
+      return null;
+    }
+    case 'config':
+    case 'configuration': {
+      const lower = val.toLowerCase();
+      if (lower === 'none' || lower === 'unassigned') {
+        return { field: 'config', patch: { config: 'none' } };
+      }
+      const resolved = resolveOptionId(val, lookups.configs);
+      return resolved ? { field: 'config', patch: { config: resolved } } : null;
+    }
+    case 'group': {
+      const resolved = resolveOptionId(val, lookups.groups);
+      return resolved ? { field: 'group', patch: { group: resolved } } : null;
+    }
+    case 'android':
+      return { field: 'android', patch: { android: val } };
+    case 'agent': {
+      const lower = val.toLowerCase();
+      if (lower === 'none' || lower === 'unreported' || lower === AGENT_VERSION_NONE) {
+        return { field: 'agent', patch: { agent: AGENT_VERSION_NONE } };
+      }
+      return { field: 'agent', patch: { agent: val } };
+    }
+    case 'type': {
+      const lower = val.toLowerCase() as DeviceKind;
+      return VALID_TYPES.has(lower) ? { field: 'type', patch: { type: lower } } : null;
+    }
+    case 'dup':
+    case 'duplicates': {
+      const lower = val.toLowerCase();
+      if (lower === 'yes' || lower === 'true' || lower === '1' || lower === 'on') {
+        return { field: 'dup', patch: { dup: true } };
+      }
+      if (lower === 'no' || lower === 'false' || lower === '0') {
+        return { field: 'dup', patch: { dup: false } };
+      }
+      return null;
+    }
+    case 'battery': {
+      const lower = val.toLowerCase();
+      if (lower === 'low') {
+        return { field: 'battery', patch: { batteryMax: LOW_BATTERY_THRESHOLD } };
+      }
+      const m = /^<?(\d{1,3})%?$/.exec(lower);
+      if (m) {
+        const n = Number(m[1]);
+        if (n >= 1 && n <= 100) {
+          return { field: 'battery', patch: { batteryMax: n } };
+        }
+      }
+      return null;
+    }
+    default:
+      return null;
+  }
+}
+
 /**
  * Extracts structured `key:value` filter tokens from a search string (`status:offline`, `config:"Field Ops"`,
  * `group:Warehouse`, `android:14`, `agent:0.7.0`, `type:kiosk`, `dup:yes`, `battery:<25`).
@@ -193,114 +274,55 @@ export function extractFilterTokens(raw: string, lookups: FilterLookups): Parsed
   let matchedCount = 0;
 
   for (const token of tokens) {
-    const colon = token.indexOf(':');
-    if (colon <= 0) {
+    const matched = matchFilterToken(token, lookups);
+    if (matched) {
+      Object.assign(patch, matched.patch);
+      matchedCount += 1;
+    } else {
       rest.push(token);
-      continue;
     }
-    const key = token.slice(0, colon).toLowerCase();
-    const rawVal = token.slice(colon + 1);
-    const val = unquote(rawVal);
-    if (!val) {
-      rest.push(token);
-      continue;
-    }
-
-    let matched = false;
-    switch (key) {
-      case 'status': {
-        const lower = val.toLowerCase();
-        if (lower === 'online' || lower === 'offline' || lower === 'attention' || lower === 'wiped') {
-          patch.status = lower;
-          matched = true;
-        }
-        break;
-      }
-      case 'config':
-      case 'configuration': {
-        const lower = val.toLowerCase();
-        if (lower === 'none' || lower === 'unassigned') {
-          patch.config = 'none';
-          matched = true;
-        } else {
-          const resolved = resolveOptionId(val, lookups.configs);
-          if (resolved) {
-            patch.config = resolved;
-            matched = true;
-          }
-        }
-        break;
-      }
-      case 'group': {
-        const resolved = resolveOptionId(val, lookups.groups);
-        if (resolved) {
-          patch.group = resolved;
-          matched = true;
-        }
-        break;
-      }
-      case 'android': {
-        patch.android = val;
-        matched = true;
-        break;
-      }
-      case 'agent': {
-        const lower = val.toLowerCase();
-        if (lower === 'none' || lower === 'unreported' || lower === AGENT_VERSION_NONE) {
-          patch.agent = AGENT_VERSION_NONE;
-          matched = true;
-        } else {
-          patch.agent = val;
-          matched = true;
-        }
-        break;
-      }
-      case 'type': {
-        const lower = val.toLowerCase() as DeviceKind;
-        if (VALID_TYPES.has(lower)) {
-          patch.type = lower;
-          matched = true;
-        }
-        break;
-      }
-      case 'dup':
-      case 'duplicates': {
-        const lower = val.toLowerCase();
-        if (lower === 'yes' || lower === 'true' || lower === '1' || lower === 'on') {
-          patch.dup = true;
-          matched = true;
-        } else if (lower === 'no' || lower === 'false' || lower === '0') {
-          patch.dup = false;
-          matched = true;
-        }
-        break;
-      }
-      case 'battery': {
-        const lower = val.toLowerCase();
-        if (lower === 'low') {
-          patch.batteryMax = LOW_BATTERY_THRESHOLD;
-          matched = true;
-        } else {
-          const m = /^(?:<=?)?(\d{1,3})%?$/.exec(lower);
-          if (m) {
-            const n = Number(m[1]);
-            if (n >= 1 && n <= 100) {
-              patch.batteryMax = n;
-              matched = true;
-            }
-          }
-        }
-        break;
-      }
-      default:
-        break;
-    }
-
-    if (matched) matchedCount += 1;
-    else rest.push(token);
   }
 
   return { patch, remainingText: rest.join(' '), matchedCount };
+}
+
+/** Maps a filter-state patch to the structured `FilterFieldKey`s it touches. */
+export function filterKeysFromPatch(patch: Partial<DeviceFilterState>): FilterFieldKey[] {
+  const keys: FilterFieldKey[] = [];
+  if (patch.status !== undefined) keys.push('status');
+  if (patch.config !== undefined) keys.push('config');
+  if (patch.group !== undefined) keys.push('group');
+  if (patch.android !== undefined) keys.push('android');
+  if (patch.agent !== undefined) keys.push('agent');
+  if (patch.type !== undefined) keys.push('type');
+  if (patch.dup !== undefined) keys.push('dup');
+  if (patch.batteryMax !== undefined) keys.push('battery');
+  return keys;
+}
+
+/**
+ * Removes live-parsed structured filter tokens matching any field in `keys` from a raw search string while
+ * preserving unrelated tokens and free-text terms cleanly.
+ */
+export function stripFilterTokensFor(
+  raw: string,
+  keys: ReadonlySet<FilterFieldKey> | readonly FilterFieldKey[],
+  lookups: FilterLookups,
+): string {
+  const keySet = keys instanceof Set ? keys : new Set(keys);
+  if (keySet.size === 0 || !raw.trim()) return raw;
+  const tokens = tokenizeQuery(raw);
+  const kept: string[] = [];
+  let removed = false;
+  for (const token of tokens) {
+    const matched = matchFilterToken(token, lookups);
+    if (matched && keySet.has(matched.field)) {
+      removed = true;
+    } else {
+      kept.push(token);
+    }
+  }
+  return removed ? kept.join(' ') : raw;
 }
 
 export type FilterSuggestionHint =

@@ -205,7 +205,8 @@ describe('multi-host command confirmation invariants', () => {
         </IntlProvider>,
       );
 
-      fireEvent.click(await screen.findByRole('button', { name: t.label }));
+      const labelPattern = new RegExp(`^${t.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+      fireEvent.click(await screen.findByRole('button', { name: labelPattern }));
 
       // Clicking a disruptive action must move to its confirmation step, never queue immediately.
       expect(sent).toEqual([]);

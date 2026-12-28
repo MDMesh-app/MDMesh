@@ -57,7 +57,7 @@ function open({
   renderInConsole(<AppRoutes />, { path: '/' });
   const overviewLoad = ([url, init]: Parameters<typeof globalThis.fetch>) =>
     String(url).includes('/devices/search') && JSON.parse(String(init?.body)).pageSize > 1;
-  return { searches: () => fetch.mock.calls.filter(overviewLoad).length };
+  return { fetch, searches: () => fetch.mock.calls.filter(overviewLoad).length };
 }
 
 const serverCard = () => within(screen.getByRole('main')).findByRole('region', { name: 'Server' }, { timeout: 10_000 });
@@ -180,5 +180,52 @@ describe('Overview ServerCard & moved freshness telemetry', () => {
     const head = document.querySelector('.v2-pagehead')!;
     expect(head.textContent).toContain('1 device is offline.');
     expect(head.textContent).toContain('Configuration sync could not be checked.');
+  });
+
+  it('keeps ServerCard Refresh pending until a slow refresh settles, ignores overlapping clicks, and clears on failure', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    let releaseRefresh!: () => void;
+    let shouldFail = false;
+    let holdNext = false;
+    const { fetch, searches } = open();
+    const baseImpl = fetch.getMockImplementation()!;
+    fetch.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/devices/search') && holdNext) {
+        holdNext = false;
+        return new Promise<Response>((resolve, reject) => {
+          releaseRefresh = () => {
+            if (shouldFail) reject(new TypeError('Failed to fetch'));
+            else void Promise.resolve(baseImpl(input, init)).then(resolve, reject);
+          };
+        });
+      }
+      return baseImpl(input, init);
+    });
+
+    const card = await vi.waitFor(() => {
+      const el = document.querySelector('.v2-ov-srv') as HTMLElement | null;
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    await vi.waitFor(() => expect(searches()).toBe(1));
+
+    const refreshBtn = await vi.waitFor(() => within(card).getByRole('button', { name: 'Refresh overview' }));
+    // Trigger a slow refresh (> 850ms floor) and verify overlapping clicks are ignored while pending.
+    holdNext = true;
+    fireEvent.click(refreshBtn);
+    fireEvent.click(refreshBtn);
+    expect(searches()).toBe(2);
+    expect(refreshBtn.getAttribute('aria-busy')).toBe('true');
+
+    // Past the 850ms floor: STILL pending because the refresh promise hasn't settled yet.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(refreshBtn.getAttribute('aria-busy')).toBe('true');
+
+    // Failing refresh still clears pending cleanly.
+    shouldFail = true;
+    releaseRefresh();
+    await vi.waitFor(() => expect(refreshBtn.getAttribute('aria-busy')).toBeNull());
+    vi.useRealTimers();
+    await settled();
   });
 });

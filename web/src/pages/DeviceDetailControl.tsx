@@ -429,6 +429,8 @@ interface Tile {
   variant?: 'primary' | 'subtle';
   /** Can't run on this device: left out, and the row's hint says why. */
   disabled?: boolean;
+  /** Per-tile in-flight state (shows spinner and ignores repeated clicks without hiding the tile). */
+  pending?: boolean;
   /** Whether it is available isn't known yet: a placeholder of its size stands in for it. */
   loading?: boolean;
 }
@@ -471,7 +473,7 @@ function ActionRow({
               <Button
                 variant={t.variant ?? 'subtle'}
                 icon={t.icon}
-                pending={busy}
+                pending={busy || t.pending}
                 onClick={t.run}
               >
                 {t.label}
@@ -512,6 +514,7 @@ export function RemoteActions({
   busy,
   onAction,
   pendingRing,
+  ringCancelling = false,
   onCancelRing,
   onEnterKiosk,
   kioskReturn,
@@ -530,6 +533,7 @@ export function RemoteActions({
   onAction: ActionRunner;
   /** When a ring command is still pending delivery, offer Cancel ring instead of queueing a second ringStop. */
   pendingRing?: CommandHistoryItem;
+  ringCancelling?: boolean;
   onCancelRing?: (cmd: CommandHistoryItem) => void;
   /** Opens the custom (one-time) kiosk dialog. */
   onEnterKiosk: () => void;
@@ -578,6 +582,7 @@ export function RemoteActions({
           label: intl.formatMessage(remoteActionMessages.cancelRing),
           icon: <IconStopRing />,
           tip: intl.formatMessage(remoteActionMessages.cancelRingTip),
+          pending: ringCancelling,
           run: () => onCancelRing(pendingRing),
         }
       : tile('ring-stop', 'Stop ringing', <IconStopRing />);

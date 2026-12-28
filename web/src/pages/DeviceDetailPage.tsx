@@ -788,8 +788,13 @@ export function DeviceDetailPage() {
     void send(t, {});
   }
 
+  const cancellingIdsRef = useRef(new Set<string | number>());
+  const [cancellingIds, setCancellingIds] = useState<ReadonlySet<string | number>>(() => new Set());
+
   async function cancelPending(cmd: CommandHistoryItem) {
-    if (!number) return;
+    if (!number || cancellingIdsRef.current.has(cmd.id)) return;
+    cancellingIdsRef.current.add(cmd.id);
+    setCancellingIds((s) => new Set(s).add(cmd.id));
     try {
       await cancelCommand(number, cmd.id);
       toast.push('ok', intl.formatMessage(commandCancelMessages.cancelled, { name: commandName(cmd.type) }), '');
@@ -798,6 +803,14 @@ export function DeviceDetailPage() {
       const tone = e instanceof ApiError && e.message === 'error.agent.command.notPending' ? 'warn' : 'err';
       toast.push(tone, intl.formatMessage(commandCancelMessages.cancelFailed), commandErrorText(e));
       refresh();
+    } finally {
+      cancellingIdsRef.current.delete(cmd.id);
+      setCancellingIds((s) => {
+        if (!s.has(cmd.id)) return s;
+        const next = new Set(s);
+        next.delete(cmd.id);
+        return next;
+      });
     }
   }
 
@@ -1144,11 +1157,16 @@ export function DeviceDetailPage() {
                 configName={configName}
               />
             ) : null}
-            {canEdit ? (
+            {canEdit ? (() => {
+              const pendingRing = history.find(
+                (c) => c.type === 'device.ring' && (c.status === 'pending' || c.status === 'queued'),
+              );
+              return (
               <RemoteActions
                 busy={busy || wiped}
                 onAction={runAction}
-                pendingRing={history.find((c) => c.type === 'device.ring' && (c.status === 'pending' || c.status === 'queued'))}
+                pendingRing={pendingRing}
+                ringCancelling={pendingRing ? cancellingIds.has(pendingRing.id) : false}
                 onCancelRing={(cmd) => void cancelPending(cmd)}
                 onEnterKiosk={openKiosk}
                 kioskReturn={kioskReturn}
@@ -1163,7 +1181,8 @@ export function DeviceDetailPage() {
                 agentVersion={ds?.agentVersion}
                 settling={firstRound}
               />
-            ) : null}
+              );
+            })() : null}
           </>
         ),
         telemetry: <TelemetryTab telemetry={tele} loaded={teleLoaded} reportedAt={ds?.telemetryAt ?? ds?.updatedAt} waitsForSetup={waitsForSetup} />,

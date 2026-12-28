@@ -495,4 +495,154 @@ describe('DeviceInspectorDrawer & InspectorStage', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     await settled();
   });
+
+  it('does not let drawer Escape close a busy Lock ActionDialog, keeps pending Ring focusable, and closes confirmation when drawer closes', async () => {
+    let releaseLock!: () => void;
+    let releaseRing!: () => void;
+    const fetch = stubApi((path, init) => {
+      if (path.endsWith('/state')) return { battery: 80 };
+      if (path.endsWith('/telemetry')) return {};
+      if (path.endsWith('/commands') && (!init?.method || init.method === 'GET')) return [];
+      if (path.includes('/sync') && init?.method === 'POST') return { connected: true };
+      return null;
+    });
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation((input, init) => {
+      if (String(input).endsWith('/commands') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { type: string };
+        if (body.type === 'device.lock') {
+          return new Promise<Response>((resolve) => {
+            releaseLock = () =>
+              resolve(new Response(JSON.stringify({ status: 'OK', message: null, data: { id: 51 } }), { status: 200 }));
+          });
+        }
+        if (body.type === 'device.ring') {
+          return new Promise<Response>((resolve) => {
+            releaseRing = () =>
+              resolve(new Response(JSON.stringify({ status: 'OK', message: null, data: { id: 52 } }), { status: 200 }));
+          });
+        }
+      }
+      return base(input, init);
+    });
+
+    const onClose = vi.fn();
+    let setDrawerOpen!: (next: boolean) => void;
+    function Harness() {
+      const [drawerOpen, setOpen] = useState(true);
+      setDrawerOpen = setOpen;
+      return (
+        <UndoProvider>
+          <DeviceInspectorDrawer open={drawerOpen} device={DEV_A} configurations={CONFIGS} canEdit placement="docked" onClose={onClose} />
+        </UndoProvider>
+      );
+    }
+    renderInConsole(<Harness />, { user: ROLES.admin });
+    await screen.findByText('80%');
+    await settled();
+
+    // 1) Ring button stays focusable (aria-disabled, NOT native disabled) while pending.
+    const ringBtn = screen.getByRole('button', { name: 'Ring' });
+    fireEvent.click(ringBtn);
+    await waitFor(() => expect(ringBtn.getAttribute('aria-disabled')).toBe('true'));
+    expect(ringBtn.hasAttribute('disabled')).toBe(false);
+    releaseRing();
+    await waitFor(() => expect(ringBtn.getAttribute('aria-disabled')).toBeNull());
+    await settled();
+
+    // 2) Opening Lock confirmation and closing the drawer closes the confirmation too.
+    fireEvent.click(screen.getByRole('button', { name: 'Lock' }));
+    const dlg = await screen.findByRole('alertdialog', { name: 'Lock device?' });
+    act(() => setDrawerOpen(false));
+    await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Lock device?' })).toBeNull());
+    expect(dlg).toBeTruthy();
+
+    // 3) Reopen drawer, start a busy Lock request, and verify Escape does NOT dismiss the busy dialog or drawer.
+    act(() => setDrawerOpen(true));
+    await new Promise((r) => setTimeout(r, 950));
+    fireEvent.click(screen.getByRole('button', { name: 'Lock' }));
+    const busyDlg = await screen.findByRole('alertdialog', { name: 'Lock device?' });
+    const lockConfirmBtn = within(busyDlg).getByRole('button', { name: 'Lock' });
+    fireEvent.click(lockConfirmBtn);
+    await waitFor(() => expect(lockConfirmBtn.getAttribute('aria-disabled')).toBe('true'));
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('alertdialog', { name: 'Lock device?' })).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+
+    releaseLock();
+    await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Lock device?' })).toBeNull());
+    await settled();
+  }, 15_000);
+
+  it('allows Stop ringing immediately after Ring (bypassing 900ms cooldown) and decays recentRingDelivered after 60s', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const queued: string[] = [];
+    const now = Date.now();
+    stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname;
+      if (p.endsWith('/state')) return { battery: 80 };
+      if (p.endsWith('/telemetry')) return {};
+      if (p.endsWith('/commands') && (!init?.method || init.method === 'GET')) {
+        return [{ id: 88, type: 'device.ring', status: 'done', completedAt: now - 5_000, createdAt: now - 10_000 }];
+      }
+      if (p.endsWith('/commands') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { type: string };
+        queued.push(body.type);
+        return { id: 89 + queued.length };
+      }
+      if (p.includes('/sync') && init?.method === 'POST') return { connected: true };
+      return null;
+    });
+
+    renderInConsole(
+      <UndoProvider>
+        <DeviceInspectorDrawer open device={DEV_A} configurations={CONFIGS} canEdit placement="docked" onClose={() => {}} />
+      </UndoProvider>,
+      { user: ROLES.admin },
+    );
+
+    const stopBtn = await screen.findByRole('button', { name: 'Stop ringing' });
+    // Recently delivered ring elevates Stop ringing to primary variant.
+    await waitFor(() => expect(stopBtn.className).toContain('v2-btn--primary'));
+
+    // Fire Ring, wait for its request to finish, then immediately click Stop ringing within the 900ms cooldown window — must NOT be dropped.
+    fireEvent.click(screen.getByRole('button', { name: 'Ring' }));
+    await waitFor(() => expect(queued).toEqual(['device.ring']));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Stop ringing' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop ringing' }));
+    await waitFor(() => expect(queued).toEqual(['device.ring', 'device.ringStop']));
+
+    vi.useRealTimers();
+    await settled();
+  });
+
+  it('automatically decays recentRingDelivered emphasis after 60 seconds via useNow', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    const start = Date.now();
+    stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname;
+      if (p.endsWith('/state')) return { battery: 80 };
+      if (p.endsWith('/telemetry')) return {};
+      if (p.endsWith('/commands') && (!init?.method || init.method === 'GET')) {
+        return [{ id: 91, type: 'device.ring', status: 'done', completedAt: start - 5_000, createdAt: start - 8_000 }];
+      }
+      return null;
+    });
+
+    renderInConsole(
+      <UndoProvider>
+        <DeviceInspectorDrawer open device={DEV_A} configurations={CONFIGS} canEdit placement="docked" onClose={() => {}} />
+      </UndoProvider>,
+      { user: ROLES.admin },
+    );
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Stop ringing' }).className).toContain('v2-btn--primary');
+    });
+
+    await vi.advanceTimersByTimeAsync(62_000);
+    expect(screen.getByRole('button', { name: 'Stop ringing' }).className).not.toContain('v2-btn--primary');
+    vi.useRealTimers();
+  });
 });

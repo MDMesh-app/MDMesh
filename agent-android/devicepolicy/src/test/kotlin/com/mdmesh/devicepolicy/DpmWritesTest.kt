@@ -288,6 +288,41 @@ class DpmWritesTest {
             return privateDnsHost
         }
 
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setSystemSetting(
+            @Suppress("UNUSED_PARAMETER") admin: ComponentName?,
+            setting: String?,
+            value: String?,
+        ) {
+            record("system:$setting=$value")
+            if (throwOnSystemSetting) throw SecurityException("not device owner")
+        }
+
+        @Implementation
+        override fun setTimeZone(admin: ComponentName?, timeZone: String?): Boolean {
+            record("timeZone:$timeZone")
+            if (throwOnTimeZone) throw SecurityException("not device owner")
+            return !refuseTimeZone
+        }
+
+        @Implementation
+        override fun setAutoTimeEnabled(admin: ComponentName?, enabled: Boolean) {
+            record("autoTime:$enabled")
+            autoTimeEnabled = enabled
+        }
+
+        @Implementation
+        override fun getAutoTimeEnabled(admin: ComponentName?): Boolean = autoTimeEnabled
+
+        @Implementation
+        override fun setAutoTimeZoneEnabled(admin: ComponentName?, enabled: Boolean) {
+            record("autoTimeZone:$enabled")
+            autoTimeZoneEnabled = enabled
+        }
+
+        @Implementation
+        override fun getAutoTimeZoneEnabled(admin: ComponentName?): Boolean = autoTimeZoneEnabled
         private fun record(write: String) {
             writes += write
         }
@@ -318,6 +353,11 @@ class DpmWritesTest {
             var privateDnsMode = DevicePolicyManager.PRIVATE_DNS_MODE_UNKNOWN
             var privateDnsHost: String? = null
             var nextPrivateDnsStatus = DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
+            var throwOnSystemSetting = false
+            var refuseTimeZone = false
+            var throwOnTimeZone = false
+            var autoTimeEnabled = false
+            var autoTimeZoneEnabled = true
         }
     }
 
@@ -356,6 +396,11 @@ class DpmWritesTest {
         Recording.privateDnsMode = DevicePolicyManager.PRIVATE_DNS_MODE_UNKNOWN
         Recording.privateDnsHost = null
         Recording.nextPrivateDnsStatus = DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
+        Recording.throwOnSystemSetting = false
+        Recording.refuseTimeZone = false
+        Recording.throwOnTimeZone = false
+        Recording.autoTimeEnabled = false
+        Recording.autoTimeZoneEnabled = true
     }
 
     /** Sets every gated value twice: the writes the second pass makes are the ones a verified level skips. */
@@ -583,6 +628,42 @@ class DpmWritesTest {
             ),
             Recording.writes,
         )
+    }
+
+    @Test fun `systemSetting and timeZone write directly and propagate errors`() {
+        val gate = gate(setOf(SDK))
+        gate.systemSetting("screen_off_timeout", "60000")
+        assertTrue(gate.timeZone("UTC"))
+        Recording.refuseTimeZone = true
+        assertFalse(gate.timeZone("UTC"))
+        assertEquals(
+            listOf("system:screen_off_timeout=60000", "timeZone:UTC", "timeZone:UTC"),
+            Recording.writes,
+        )
+        Recording.throwOnSystemSetting = true
+        val systemErr = runCatching { gate.systemSetting("screen_off_timeout", "60000") }.exceptionOrNull()
+        assertTrue(systemErr is SecurityException)
+        Recording.throwOnTimeZone = true
+        val tzErr = runCatching { gate.timeZone("UTC") }.exceptionOrNull()
+        assertTrue(tzErr is SecurityException)
+    }
+
+    @Test fun `autoTime skips identical value on API 30+ verified level and writes when changed`() {
+        val gate = gate(setOf(SDK))
+        gate.autoTime(true)
+        gate.autoTime(true)
+        gate.autoTime(false)
+        gate.autoTime(false)
+        assertEquals(listOf("autoTime:true", "autoTime:false"), Recording.writes)
+    }
+
+    @Test fun `autoTimeZone skips identical value on API 30+ verified level and writes when changed`() {
+        val gate = gate(setOf(SDK))
+        gate.autoTimeZone(true) // already true -> skipped
+        gate.autoTimeZone(false)
+        gate.autoTimeZone(false) // already false -> skipped
+        gate.autoTimeZone(true)
+        assertEquals(listOf("autoTimeZone:false", "autoTimeZone:true"), Recording.writes)
     }
 }
 

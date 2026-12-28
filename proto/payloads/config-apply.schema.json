@@ -33,7 +33,8 @@
         "keyguard": {"type":"boolean", "description":"1.14: Device Owner only; false = disable lock screen via setKeyguardDisabled(true) (deferred when a secure screen lock is set), true or omitting after managing re-enables the lock screen"},
         "screenshots": {"type":"boolean"},
         "factoryReset": {"type":"boolean"},
-        "safeBoot": {"type":"boolean"}
+        "safeBoot": {"type":"boolean"},
+        "dateTime": {"type":"boolean", "description":"1.14: Android 9+ (API 28), false = block changing date and time (DISALLOW_CONFIG_DATE_TIME)"}
       },
       "description": "Only keys the configuration manages are present. true = allowed/enabled."
     },
@@ -98,6 +99,19 @@
         "lockScreenInfo": { "type": "string", "maxLength": 256, "description": "Lock-screen notice (setDeviceOwnerLockScreenInfo). Desired state on reconcile; overrides an earlier ad-hoc device.lockscreenMessage." },
         "shortSupportMessage": { "type": "string", "maxLength": 200, "description": "Short message shown when an admin-blocked setting is tapped (setShortSupportMessage)." },
         "longSupportMessage": { "type": "string", "maxLength": 1000, "description": "Detailed message shown in Android Device Admin details (setLongSupportMessage)." }
+      }
+    },
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "1.14 (agent 0.7.0): Device system and display settings (Device Owner, gated on policy.systemSettings). Each sub-key is optional; absent means unmanaged. screenTimeout, timeZone, autoBrightness, and brightness require Android 9+ (API 28); autoTime and keepScreenOn work on API 24+.",
+      "properties": {
+        "screenTimeout": { "type": "integer", "minimum": 15, "maximum": 3600, "description": "Screen sleep timeout in seconds (15..3600); applied in milliseconds via Settings.System.SCREEN_OFF_TIMEOUT (API 28+)." },
+        "timeZone": { "type": "string", "description": "IANA timezone ID (e.g. UTC, America/New_York); applied via DevicePolicyManager.setTimeZone (API 28+)." },
+        "autoTime": { "type": "boolean", "description": "Automatic network date and time (DevicePolicyManager.setAutoTimeEnabled on API 30+, Settings.Global.AUTO_TIME on API 24..29)." },
+        "autoBrightness": { "type": "boolean", "description": "Adaptive/automatic screen brightness via Settings.System.SCREEN_BRIGHTNESS_MODE (API 28+)." },
+        "brightness": { "type": "integer", "minimum": 0, "maximum": 100, "description": "Manual screen brightness percentage (0..100), mapped to AOSP 0..255 Settings.System.SCREEN_BRIGHTNESS (API 28+)." },
+        "keepScreenOn": { "type": "boolean", "description": "Keep screen awake while plugged in via Settings.Global.STAY_ON_WHILE_PLUGGED_IN (AC|USB|WIRELESS = 7, off = 0; API 24+). Omitting after managing resets to 0." }
       }
     },
     "passwordPolicy": {

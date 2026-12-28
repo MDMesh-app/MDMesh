@@ -22,7 +22,7 @@ const hazardMessages = defineMessages({
   clock: {
     id: 'ui.policyHazard.clock',
     defaultMessage:
-      'Wrong device time breaks HTTPS certificates and stops devices from checking in to the server.',
+      'Locking date and time without working automatic time (NTP) can break HTTPS certificates and TLS connections if the device clock drifts.',
   },
 });
 

@@ -105,6 +105,7 @@ class ConfigSectionContractTest {
                 "appPermissions",
                 "systemUpdate",
                 "organization",
+                "system",
                 "passwordPolicy",
                 "privateDns",
             ),

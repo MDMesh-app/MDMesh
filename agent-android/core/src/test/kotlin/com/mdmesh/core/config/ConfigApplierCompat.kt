@@ -14,6 +14,8 @@ import com.mdmesh.policy.password.PasswordPolicyControl
 import com.mdmesh.policy.password.UnsupportedPasswordPolicyControl
 import com.mdmesh.policy.privatedns.PrivateDnsControl
 import com.mdmesh.policy.privatedns.UnsupportedPrivateDnsControl
+import com.mdmesh.policy.systemsettings.SystemSettingsControl
+import com.mdmesh.policy.systemsettings.UnsupportedSystemSettingsControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
 import com.mdmesh.policy.systemupdate.UnsupportedSystemUpdateControl
 
@@ -31,6 +33,7 @@ fun ConfigApplier(
     installs: PendingInstalls = PendingInstalls(),
     systemUpdate: SystemUpdateControl = UnsupportedSystemUpdateControl,
     organization: OrganizationControl = UnsupportedOrganizationControl,
+    systemSettings: SystemSettingsControl = UnsupportedSystemSettingsControl,
     passwordPolicy: PasswordPolicyControl = UnsupportedPasswordPolicyControl,
     privateDns: PrivateDnsControl = UnsupportedPrivateDnsControl,
     privateDnsRetry: PrivateDnsRetryScheduler = PrivateDnsRetryScheduler.NoOp,
@@ -45,6 +48,7 @@ fun ConfigApplier(
         installs,
         systemUpdate,
         organization,
+        systemSettings,
         passwordPolicy,
         privateDns,
     ),

@@ -311,6 +311,44 @@ public class CorePoliciesTest {
     }
 
     @Test
+    public void dateTimeAndSystemPoliciesAreRegisteredAndValidated() {
+        assertTrue(CorePolicies.BOOLEAN_KEYS.contains("dateTime"));
+        Configuration cfg = new Configuration();
+
+        ObjectNode raw = MAPPER.createObjectNode();
+        raw.put("dateTime", false);
+        ObjectNode sys = raw.putObject("system");
+        sys.put("screenTimeout", 120);
+        sys.put("timeZone", "Europe/Berlin");
+        sys.put("autoTime", true);
+        sys.put("autoBrightness", false);
+        sys.put("brightness", 75);
+        sys.put("keepScreenOn", true);
+
+        ObjectNode normalized = CorePolicies.validateAndNormalize(raw, cfg);
+        assertFalse(normalized.get("dateTime").booleanValue());
+        assertEquals(120, normalized.get("system").get("screenTimeout").asInt());
+        assertEquals("Europe/Berlin", normalized.get("system").get("timeZone").asText());
+        assertEquals(75, normalized.get("system").get("brightness").asInt());
+
+        // Empty system object normalizes to omitted for zero revision drift.
+        ObjectNode emptySystem = MAPPER.createObjectNode();
+        emptySystem.putObject("system");
+        ObjectNode emptyNormalized = CorePolicies.validateAndNormalize(emptySystem, cfg);
+        assertEquals(0, emptyNormalized.size());
+        assertFalse(emptyNormalized.has("system"));
+
+        ObjectNode badSystem = MAPPER.createObjectNode();
+        badSystem.putObject("system").put("brightness", 200);
+        expectValidationError(SystemPolicies.ERROR_BRIGHTNESS_INVALID,
+                () -> CorePolicies.validateAndNormalize(badSystem, cfg));
+
+        expectValidationError(CorePolicies.ERROR_INVALID_VALUE,
+                () -> CorePolicies.validateAndNormalize(
+                        MAPPER.createObjectNode().put("dateTime", "false"), cfg));
+    }
+
+    @Test
     public void registersPasswordPolicyAndPrivateDnsStructuredValidators() {
         Configuration cfg = new Configuration();
 

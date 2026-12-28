@@ -11,6 +11,13 @@ const outcomeMessages = defineMessages<{
   organizationLockScreenInfoLabel: NoMessageValues;
   organizationShortSupportLabel: NoMessageValues;
   organizationLongSupportLabel: NoMessageValues;
+  systemLabel: NoMessageValues;
+  systemScreenTimeoutLabel: NoMessageValues;
+  systemTimeZoneLabel: NoMessageValues;
+  systemAutoTimeLabel: NoMessageValues;
+  systemAutoBrightnessLabel: NoMessageValues;
+  systemBrightnessLabel: NoMessageValues;
+  systemKeepScreenOnLabel: NoMessageValues;
   passwordPolicyLabel: NoMessageValues;
   privateDnsLabel: NoMessageValues;
   deviceOwnerRequired: NoMessageValues;
@@ -25,6 +32,7 @@ const outcomeMessages = defineMessages<{
   privateDnsHostNotServing: NoMessageValues;
   systemUpdateFreezeAndroid9: { sdkInt: number };
   systemUpdateAgent: NoMessageValues;
+  systemSettingsAgent: NoMessageValues;
   keyguardDeviceSecure: NoMessageValues;
   installUnknownSourcesInKiosk: NoMessageValues;
   uninstallAppsInProgress: NoMessageValues;
@@ -44,6 +52,13 @@ const outcomeMessages = defineMessages<{
     id: 'configOutcomes.organization.longSupportMessage',
     defaultMessage: 'Long support message',
   },
+  systemLabel: { id: 'configOutcomes.system', defaultMessage: 'System and display' },
+  systemScreenTimeoutLabel: { id: 'configOutcomes.system.screenTimeout', defaultMessage: 'Screen timeout' },
+  systemTimeZoneLabel: { id: 'configOutcomes.system.timeZone', defaultMessage: 'Time zone' },
+  systemAutoTimeLabel: { id: 'configOutcomes.system.autoTime', defaultMessage: 'Automatic time' },
+  systemAutoBrightnessLabel: { id: 'configOutcomes.system.autoBrightness', defaultMessage: 'Adaptive brightness' },
+  systemBrightnessLabel: { id: 'configOutcomes.system.brightness', defaultMessage: 'Screen brightness' },
+  systemKeepScreenOnLabel: { id: 'configOutcomes.system.keepScreenOn', defaultMessage: 'Keep screen on' },
   passwordPolicyLabel: { id: 'configOutcomes.passwordPolicy', defaultMessage: 'Password policy' },
   privateDnsLabel: { id: 'configOutcomes.privateDns', defaultMessage: 'Private DNS' },
   deviceOwnerRequired: {
@@ -93,6 +108,10 @@ const outcomeMessages = defineMessages<{
   systemUpdateAgent: {
     id: 'configOutcomes.unsupported.systemUpdateAgent',
     defaultMessage: 'Requires an agent that supports OS update policies.',
+  },
+  systemSettingsAgent: {
+    id: 'configOutcomes.unsupported.systemSettingsAgent',
+    defaultMessage: 'Requires agent 0.7.0 or later.',
   },
   keyguardDeviceSecure: {
     id: 'device.config.deferred.keyguardDeviceSecure',
@@ -162,6 +181,13 @@ export function outcomeKeyLabel(key: string): string {
   if (k === 'organization.lockScreenInfo') return defaultIntl.formatMessage(outcomeMessages.organizationLockScreenInfoLabel);
   if (k === 'organization.shortSupportMessage') return defaultIntl.formatMessage(outcomeMessages.organizationShortSupportLabel);
   if (k === 'organization.longSupportMessage') return defaultIntl.formatMessage(outcomeMessages.organizationLongSupportLabel);
+  if (k === 'system') return defaultIntl.formatMessage(outcomeMessages.systemLabel);
+  if (k === 'system.screenTimeout') return defaultIntl.formatMessage(outcomeMessages.systemScreenTimeoutLabel);
+  if (k === 'system.timeZone') return defaultIntl.formatMessage(outcomeMessages.systemTimeZoneLabel);
+  if (k === 'system.autoTime') return defaultIntl.formatMessage(outcomeMessages.systemAutoTimeLabel);
+  if (k === 'system.autoBrightness') return defaultIntl.formatMessage(outcomeMessages.systemAutoBrightnessLabel);
+  if (k === 'system.brightness') return defaultIntl.formatMessage(outcomeMessages.systemBrightnessLabel);
+  if (k === 'system.keepScreenOn') return defaultIntl.formatMessage(outcomeMessages.systemKeepScreenOnLabel);
   if (k === 'passwordPolicy') return defaultIntl.formatMessage(outcomeMessages.passwordPolicyLabel);
   if (k === 'privateDns') return defaultIntl.formatMessage(outcomeMessages.privateDnsLabel);
   const plugin = key.startsWith('policies.') ? PLUGIN_KEY.exec(k) : null;
@@ -192,6 +218,11 @@ const VERSION_GATED_POLICY: Readonly<Record<string, { minApi: number; android: s
   'policies.locationServices': { minApi: 30, android: '11' },
   'policies.airplaneMode': { minApi: 28, android: '9' },
   'policies.bluetoothSharing': { minApi: 26, android: '8.0' },
+  'policies.dateTime': { minApi: 28, android: '9' },
+  'system.screenTimeout': { minApi: 28, android: '9' },
+  'system.timeZone': { minApi: 28, android: '9' },
+  'system.autoBrightness': { minApi: 28, android: '9' },
+  'system.brightness': { minApi: 28, android: '9' },
 };
 
 /**
@@ -223,6 +254,10 @@ export function unsupportedOutcomeReason(
       });
     }
     return fmt.formatMessage(outcomeMessages.systemUpdateAgent);
+  }
+  if (key === 'system' || key === 'system.autoTime' || key === 'system.keepScreenOn') {
+    if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);
+    return fmt.formatMessage(outcomeMessages.systemSettingsAgent);
   }
   if (key === 'policies.usbDataSignaling') {
     if (context.isDeviceOwner === false) return fmt.formatMessage(outcomeMessages.deviceOwnerRequired);

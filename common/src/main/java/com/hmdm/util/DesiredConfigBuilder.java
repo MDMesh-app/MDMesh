@@ -9,6 +9,7 @@ import com.hmdm.policy.CorePolicies;
 import com.hmdm.policy.OrganizationPolicies;
 import com.hmdm.policy.PasswordPolicies;
 import com.hmdm.policy.PrivateDnsPolicies;
+import com.hmdm.policy.SystemPolicies;
 import com.hmdm.policy.UpdatePolicies;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
@@ -24,6 +25,7 @@ import com.hmdm.rest.json.agent.DesiredAppPermissions;
 import com.hmdm.rest.json.agent.DesiredOrganization;
 import com.hmdm.rest.json.agent.DesiredPasswordPolicy;
 import com.hmdm.rest.json.agent.DesiredPrivateDns;
+import com.hmdm.rest.json.agent.DesiredSystemSettings;
 import com.hmdm.rest.json.agent.DesiredSystemUpdate;
 import com.hmdm.persistence.domain.ManagedAppPermission;
 
@@ -59,6 +61,8 @@ public final class DesiredConfigBuilder {
     public static final String SYSTEM_UPDATE_CAPABILITY = "policy.systemUpdatePolicy";
     /** Agent support token for the optional organization identity and lock-screen text section. */
     public static final String ORGANIZATION_CAPABILITY = "device.organization";
+    /** Agent support token for the optional device system and display settings document section. */
+    public static final String SYSTEM_SETTINGS_CAPABILITY = "policy.systemSettings";
     /** Agent support token for the optional screen-lock password policy document section. */
     public static final String PASSWORD_POLICY_CAPABILITY = "policy.password";
     /** Agent support token for the optional global Private DNS document section. */
@@ -68,6 +72,7 @@ public final class DesiredConfigBuilder {
     public static final String KEY_LOCATION = "location";
     public static final String KEY_SYSTEM_UPDATE = "systemUpdate";
     public static final String KEY_ORGANIZATION = "organization";
+    public static final String KEY_SYSTEM = "system";
     public static final String KEY_PASSWORD_POLICY = "passwordPolicy";
     public static final String KEY_PRIVATE_DNS = "privateDns";
     public static final String CONNECTIVITY_ADAPTIVE = "adaptive";
@@ -108,6 +113,7 @@ public final class DesiredConfigBuilder {
         d.setAppPermissions(appPermissions(cfg, appList));
         d.setSystemUpdate(systemUpdate(cfg));
         d.setOrganization(organization(cfg));
+        d.setSystem(system(cfg));
         d.setPasswordPolicy(passwordPolicy(cfg));
         d.setPrivateDns(privateDns(cfg));
         // Last, once core's sections are built from cfg, so a contributor can't change them.
@@ -160,6 +166,19 @@ public final class DesiredConfigBuilder {
             return null;
         }
         return OrganizationPolicies.toDesired(policies.get(CorePolicies.KEY_ORGANIZATION));
+    }
+
+    /**
+     * Projects {@code configurations.policies["system"]} only. Never reads legacy Headwind
+     * {@code autoBrightness}/{@code brightness}/{@code manageTimeout}/{@code timeout}/{@code timeZone}/
+     * {@code kioskScreenOn} columns so existing configurations keep zero revision drift.
+     */
+    private static DesiredSystemSettings system(Configuration cfg) {
+        ObjectNode policies = cfg.getPolicies();
+        if (policies == null) {
+            return null;
+        }
+        return SystemPolicies.toDesired(policies.get(CorePolicies.KEY_SYSTEM));
     }
 
     private static String kioskTitle(Configuration cfg) {

@@ -114,6 +114,8 @@ import com.mdmesh.policy.password.DpmPasswordPolicyControl
 import com.mdmesh.policy.password.PasswordPolicyControl
 import com.mdmesh.policy.privatedns.DpmPrivateDnsControl
 import com.mdmesh.policy.privatedns.PrivateDnsControl
+import com.mdmesh.policy.systemsettings.DpmSystemSettingsControl
+import com.mdmesh.policy.systemsettings.SystemSettingsControl
 import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
 import com.mdmesh.policy.uninstallapps.SharedPrefsUninstallAppsHoldStore
@@ -178,6 +180,13 @@ object AgentModule {
 
     @Provides
     @Singleton
+    fun provideSystemSettingsControl(
+        @ApplicationContext context: Context,
+        handle: DpmHandle,
+    ): SystemSettingsControl = DpmSystemSettingsControl(handle, context.contentResolver)
+
+    @Provides
+    @Singleton
     fun providePasswordPolicyControl(handle: DpmHandle): PasswordPolicyControl =
         DpmPasswordPolicyControl(handle)
 
@@ -197,6 +206,7 @@ object AgentModule {
         guard: KioskGuard,
         systemUpdate: SystemUpdateControl,
         organization: OrganizationControl,
+        systemSettings: SystemSettingsControl,
         uninstallAppsHold: UninstallAppsHold,
         passwordPolicy: PasswordPolicyControl,
         privateDns: PrivateDnsControl,
@@ -206,6 +216,7 @@ object AgentModule {
             kioskHold = guard,
             systemUpdate = systemUpdate,
             organization = organization,
+            systemSettings = systemSettings,
             usbDebuggingSettings = AndroidUsbDebuggingSettings(context.contentResolver, handle.writes),
             unknownSourcesKioskHold = guard.unknownSourcesHold,
             uninstallAppsHold = uninstallAppsHold,
@@ -648,6 +659,7 @@ object AgentModule {
         installs: PendingInstalls,
         systemUpdate: SystemUpdateControl,
         organization: OrganizationControl,
+        systemSettings: SystemSettingsControl,
         passwordPolicy: PasswordPolicyControl,
         privateDns: PrivateDnsControl,
     ): ConfigApplier = ConfigApplier(
@@ -663,6 +675,7 @@ object AgentModule {
             installs,
             systemUpdate,
             organization,
+            systemSettings,
             passwordPolicy,
             privateDns,
         ),

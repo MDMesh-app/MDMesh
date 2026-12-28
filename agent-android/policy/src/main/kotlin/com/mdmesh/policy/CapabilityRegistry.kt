@@ -1,6 +1,7 @@
 package com.mdmesh.policy
 
 import android.util.Log
+import java.util.concurrent.ConcurrentHashMap
 import com.mdmesh.policy.camera.CameraPolicy
 import com.mdmesh.policy.camera.CameraPolicyFactory
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
@@ -22,6 +23,8 @@ import com.mdmesh.policy.safeboot.SafeBootPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicyFactory
 import com.mdmesh.policy.screenshots.ScreenshotsPolicy
 import com.mdmesh.policy.screenshots.ScreenshotsPolicyFactory
+import com.mdmesh.policy.systemsettings.SystemSettingsControl
+import com.mdmesh.policy.systemsettings.UnsupportedSystemSettingsControl
 import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
 import com.mdmesh.policy.uninstallapps.UninstallAppsHold
@@ -77,6 +80,8 @@ class CapabilityRegistry(
     private val systemUpdate: SystemUpdateControl = DpmSystemUpdateControl(handle),
     /** Organization identity, lock-screen text, and support messages (`config.apply.organization`). */
     private val organization: OrganizationControl = DpmOrganizationControl(handle),
+    /** System and display settings surface (`config.apply.system`). */
+    private val systemSettings: SystemSettingsControl = UnsupportedSystemSettingsControl,
     /** Global settings surface for `usbDebugging`; null leaves that key unadvertised. */
     private val usbDebuggingSettings: UsbDebuggingSettings? = null,
     /** Holds Install unknown apps: Block on while the device is in kiosk (the kiosk guard). */
@@ -92,17 +97,8 @@ class CapabilityRegistry(
     /** Global Private DNS policy surface (`config.apply.privateDns`). */
     private val privateDns: PrivateDnsControl = DpmPrivateDnsControl(handle, restrictions),
 ) {
-    @Volatile
-    private var systemUpdateSupportedOnce = false
-
-    @Volatile
-    private var organizationSupportedOnce = false
-
-    @Volatile
-    private var passwordPolicySupportedOnce = false
-
-    @Volatile
-    private var privateDnsSupportedOnce = false
+    /** Capability keys that probed supported at least once, so transient probe errors stay advertised. */
+    private val stickySupported = ConcurrentHashMap.newKeySet<String>()
 
     /** Probe errors, logged once per key and error class per interval, plus the recovery. */
     private val probeLog = ProbeErrorLog { message, error ->
@@ -135,6 +131,7 @@ class CapabilityRegistry(
             restrictionToggle("sms"),
             restrictionToggle("networkReset"),
             restrictionToggle("bluetoothSharing"),
+            restrictionToggle("dateTime"),
             UsbDebuggingPolicy.CAPABILITY_KEY to {
                 UsbDebuggingPolicyFactory.create(restrictions, usbDebuggingSettings)
             },
@@ -177,10 +174,13 @@ class CapabilityRegistry(
      */
     fun supportedPolicyKeys(): List<String> = buildList {
         addAll(togglePolicies().advertisedKeys)
-        if (isSystemUpdateSupported()) {
+        if (probeStickySupport(SystemUpdateControl.CAPABILITY_KEY, systemUpdate::isSupported)) {
             add(SystemUpdateControl.CAPABILITY_KEY)
         }
-        if (isPasswordPolicySupported()) {
+        if (probeStickySupport(SystemSettingsControl.CAPABILITY_KEY, systemSettings::isSupported)) {
+            add(SystemSettingsControl.CAPABILITY_KEY)
+        }
+        if (probeStickySupport(PasswordPolicyControl.CAPABILITY_KEY, passwordPolicy::isSupported)) {
             add(PasswordPolicyControl.CAPABILITY_KEY)
         }
     }
@@ -190,66 +190,30 @@ class CapabilityRegistry(
      * server-side to `network.<key>` (see `proto/registry.md` § network).
      */
     fun supportedNetworkKeys(): List<String> = buildList {
-        if (isPrivateDnsSupported()) {
+        if (probeStickySupport(PrivateDnsControl.CAPABILITY_KEY, privateDns::isSupported)) {
             add(PrivateDnsControl.CAPABILITY_KEY)
         }
     }
-
-    private fun isSystemUpdateSupported(): Boolean = runCatching { systemUpdate.isSupported() }.fold(
-        onSuccess = { supported ->
-            probeLog.recovered(SystemUpdateControl.CAPABILITY_KEY)
-            if (supported) systemUpdateSupportedOnce = true
-            supported
-        },
-        onFailure = { error ->
-            probeLog.failed(SystemUpdateControl.CAPABILITY_KEY, error)
-            systemUpdateSupportedOnce
-        },
-    )
 
     /**
      * Dynamically probed `capabilities.device` keys (flattened to `device.<key>` by the server).
      * Each entry corresponds to a row in `proto/registry.md` § device.
      */
     fun supportedDeviceKeys(): List<String> = buildList {
-        if (isOrganizationSupported()) {
+        if (probeStickySupport(OrganizationControl.CAPABILITY_KEY, organization::isSupported)) {
             add(OrganizationControl.CAPABILITY_KEY)
         }
     }
 
-    private fun isOrganizationSupported(): Boolean = runCatching { organization.isSupported() }.fold(
+    private fun probeStickySupport(key: String, probe: () -> Boolean): Boolean = runCatching(probe).fold(
         onSuccess = { supported ->
-            probeLog.recovered(OrganizationControl.CAPABILITY_KEY)
-            if (supported) organizationSupportedOnce = true
+            probeLog.recovered(key)
+            if (supported) stickySupported.add(key)
             supported
         },
         onFailure = { error ->
-            probeLog.failed(OrganizationControl.CAPABILITY_KEY, error)
-            organizationSupportedOnce
-        },
-    )
-
-    private fun isPasswordPolicySupported(): Boolean = runCatching { passwordPolicy.isSupported() }.fold(
-        onSuccess = { supported ->
-            probeLog.recovered(PasswordPolicyControl.CAPABILITY_KEY)
-            if (supported) passwordPolicySupportedOnce = true
-            supported
-        },
-        onFailure = { error ->
-            probeLog.failed(PasswordPolicyControl.CAPABILITY_KEY, error)
-            passwordPolicySupportedOnce
-        },
-    )
-
-    private fun isPrivateDnsSupported(): Boolean = runCatching { privateDns.isSupported() }.fold(
-        onSuccess = { supported ->
-            probeLog.recovered(PrivateDnsControl.CAPABILITY_KEY)
-            if (supported) privateDnsSupportedOnce = true
-            supported
-        },
-        onFailure = { error ->
-            probeLog.failed(PrivateDnsControl.CAPABILITY_KEY, error)
-            privateDnsSupportedOnce
+            probeLog.failed(key, error)
+            stickySupported.contains(key)
         },
     )
 

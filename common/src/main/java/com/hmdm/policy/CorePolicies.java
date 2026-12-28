@@ -53,7 +53,8 @@ public final class CorePolicies {
                     "mobileNetworks", "dataRoaming", "airplaneMode", "tethering",
                     "outgoingCalls", "sms", "networkReset", "bluetoothSharing",
                     "usbDebugging",
-                    "installUnknownSources", "uninstallApps", "usbDataSignaling", "keyguard")));
+                    "installUnknownSources", "uninstallApps", "usbDataSignaling", "keyguard",
+                    "dateTime")));
 
     /** Structured policy key for Android OS system updates ({@link UpdatePolicies}). */
     public static final String KEY_SYSTEM_UPDATE = "systemUpdate";
@@ -66,6 +67,9 @@ public final class CorePolicies {
     /** Structured policy key for global Private DNS ({@link PrivateDnsPolicies}). */
     public static final String KEY_PRIVATE_DNS = "privateDns";
 
+    /** Structured policy key for device system and display settings ({@link SystemPolicies}). */
+    public static final String KEY_SYSTEM = "system";
+
     @FunctionalInterface
     interface StructuredValidator {
         JsonNode validate(JsonNode value, Configuration configuration);
@@ -77,6 +81,7 @@ public final class CorePolicies {
         validators.put(KEY_SYSTEM_UPDATE, UpdatePolicies::validateSystemUpdate);
         validators.put(KEY_ORGANIZATION, OrganizationPolicies::validateOrganization);
         validators.put(KEY_KIOSK_TITLE, OrganizationPolicies::validateKioskTitle);
+        validators.put(KEY_SYSTEM, SystemPolicies::validateSystem);
         validators.put(KEY_PASSWORD_POLICY, PasswordPolicies::validatePasswordPolicy);
         validators.put(KEY_PRIVATE_DNS, PrivateDnsPolicies::validatePrivateDns);
         STRUCTURED_VALIDATORS = Collections.unmodifiableMap(validators);

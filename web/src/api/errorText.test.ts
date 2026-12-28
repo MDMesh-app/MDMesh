@@ -150,6 +150,25 @@ describe('apiErrorText', () => {
     expect(apiErrorText(refused('error.policies.kioskTitle.tooLong'))).toBe(
       'Kiosk title must be 80 characters or fewer.',
     );
+    expect(apiErrorText(refused('error.policies.system.invalid'))).toBe('System and display settings are not valid.');
+    expect(apiErrorText(refused('error.policies.system.screenTimeout.invalid'))).toBe(
+      'Screen timeout must be between 15 and 3,600 seconds.',
+    );
+    expect(apiErrorText(refused('error.policies.system.timeZone.invalid'))).toBe(
+      'Enter a valid IANA time zone (for example, UTC or America/New_York).',
+    );
+    expect(apiErrorText(refused('error.policies.system.autoTime.invalid'))).toBe(
+      'Automatic time must be on or off.',
+    );
+    expect(apiErrorText(refused('error.policies.system.autoBrightness.invalid'))).toBe(
+      'Adaptive brightness must be on or off.',
+    );
+    expect(apiErrorText(refused('error.policies.system.brightness.invalid'))).toBe(
+      'Screen brightness must be between 0% and 100%.',
+    );
+    expect(apiErrorText(refused('error.policies.system.keepScreenOn.invalid'))).toBe(
+      'Keep screen on while plugged in must be on or off.',
+    );
     expect(apiErrorText(refused('error.policies.passwordPolicy.invalid'))).toBe('Password policy is not valid.');
     expect(apiErrorText(refused('error.policies.passwordPolicy.complexity.invalid'))).toBe(
       'Choose None, Low, Medium, or High for required passcode complexity.',

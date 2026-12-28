@@ -935,6 +935,53 @@ public class DesiredConfigBuilderTest {
     }
 
     @Test
+    public void dateTime_and_system_project_only_from_policies_with_zero_drift_when_absent_or_empty() {
+        ObjectMapper mapper = new ObjectMapper();
+
+        // Legacy Headwind display/system columns must NEVER emit system or drift revision.
+        Configuration legacyOnly = policiesConfig();
+        legacyOnly.setAutoBrightness(true);
+        legacyOnly.setBrightness(180);
+        legacyOnly.setManageTimeout(true);
+        legacyOnly.setTimeout(90);
+        legacyOnly.setTimeZone("America/New_York");
+        legacyOnly.setKioskScreenOn(true);
+        ObjectNode emptySystem = mapper.createObjectNode();
+        emptySystem.putObject("system");
+        legacyOnly.setPolicies(emptySystem);
+
+        DesiredConfig dLegacy = build(legacyOnly, Collections.<Application>emptyList());
+        assertNull(dLegacy.getSystem());
+        assertFalse(dLegacy.getPolicies().containsKey("dateTime"));
+        assertEquals(resource("desired-config-policies.json"), DesiredConfigBuilder.canonicalJson(dLegacy));
+        assertEquals(resource("desired-config-policies.sha256"), dLegacy.getRevision());
+
+        // Structured policies.system + policies.dateTime project cleanly.
+        Configuration managed = policiesConfig();
+        ObjectNode policies = mapper.createObjectNode();
+        policies.put("dateTime", false);
+        ObjectNode sys = policies.putObject("system");
+        sys.put("screenTimeout", 300);
+        sys.put("timeZone", "UTC");
+        sys.put("autoTime", true);
+        sys.put("autoBrightness", false);
+        sys.put("brightness", 80);
+        sys.put("keepScreenOn", true);
+        managed.setPolicies(policies);
+
+        DesiredConfig dManaged = build(managed, Collections.<Application>emptyList());
+        assertEquals(Boolean.FALSE, dManaged.getPolicies().get("dateTime"));
+        assertNotNull(dManaged.getSystem());
+        assertEquals(Integer.valueOf(300), dManaged.getSystem().getScreenTimeout());
+        assertEquals("UTC", dManaged.getSystem().getTimeZone());
+        assertEquals(Boolean.TRUE, dManaged.getSystem().getAutoTime());
+        assertEquals(Boolean.FALSE, dManaged.getSystem().getAutoBrightness());
+        assertEquals(Integer.valueOf(80), dManaged.getSystem().getBrightness());
+        assertEquals(Boolean.TRUE, dManaged.getSystem().getKeepScreenOn());
+        assertNotEquals(resource("desired-config-policies.sha256"), dManaged.getRevision());
+    }
+
+    @Test
     public void password_policy_and_private_dns_project_with_zero_drift_when_absent_or_empty() {
         ObjectMapper mapper = new ObjectMapper();
         DesiredConfig baseline = build(policiesConfig(), Collections.<Application>emptyList());

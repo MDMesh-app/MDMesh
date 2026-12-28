@@ -53,6 +53,7 @@ class UserRestrictionsTest {
         assertEquals("no_install_unknown_sources", UserRestrictions.DISALLOW_INSTALL_UNKNOWN_SOURCES)
         assertEquals("no_install_unknown_sources_globally", UserRestrictions.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY)
         assertEquals("no_uninstall_apps", UserRestrictions.DISALLOW_UNINSTALL_APPS)
+        assertEquals("no_config_date_time", UserRestrictions.DISALLOW_CONFIG_DATE_TIME)
     }
 
     @Test
@@ -66,6 +67,7 @@ class UserRestrictionsTest {
             Triple("sms", UserRestrictions.DISALLOW_SMS, 24),
             Triple("networkReset", UserRestrictions.DISALLOW_NETWORK_RESET, 24),
             Triple("bluetoothSharing", UserRestrictions.DISALLOW_BLUETOOTH_SHARING, 26),
+            Triple("dateTime", UserRestrictions.DISALLOW_CONFIG_DATE_TIME, 28),
         )
         for ((key, restriction, minSdk) in expected) {
             assertTrue("$key is registered in TOGGLE_KEYS", key in UserRestrictions.TOGGLE_KEYS)

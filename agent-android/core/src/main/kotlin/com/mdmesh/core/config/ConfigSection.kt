@@ -11,6 +11,8 @@ import com.mdmesh.policy.password.PasswordPolicyControl
 import com.mdmesh.policy.password.UnsupportedPasswordPolicyControl
 import com.mdmesh.policy.privatedns.PrivateDnsControl
 import com.mdmesh.policy.privatedns.UnsupportedPrivateDnsControl
+import com.mdmesh.policy.systemsettings.SystemSettingsControl
+import com.mdmesh.policy.systemsettings.UnsupportedSystemSettingsControl
 import com.mdmesh.policy.systemupdate.SystemUpdateControl
 import com.mdmesh.policy.systemupdate.UnsupportedSystemUpdateControl
 import com.mdmesh.proto.ConfigApplyPayload
@@ -128,6 +130,7 @@ fun standardSections(
     installs: PendingInstalls,
     systemUpdate: SystemUpdateControl = UnsupportedSystemUpdateControl,
     organization: OrganizationControl = UnsupportedOrganizationControl,
+    systemSettings: SystemSettingsControl = UnsupportedSystemSettingsControl,
     passwordPolicy: PasswordPolicyControl = UnsupportedPasswordPolicyControl,
     privateDns: PrivateDnsControl = UnsupportedPrivateDnsControl,
 ): List<ConfigSection> = listOf(
@@ -136,6 +139,7 @@ fun standardSections(
     AppPermissionsSection(store, appPermissions, grantLock, installs),
     SystemUpdateSection(systemUpdate),
     OrganizationSection(organization),
+    SystemSettingsSection(systemSettings),
     PasswordPolicySection(passwordPolicy),
     PrivateDnsSection(privateDns),
 )

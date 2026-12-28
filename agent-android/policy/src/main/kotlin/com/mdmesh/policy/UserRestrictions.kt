@@ -55,6 +55,7 @@ object UserRestrictions {
     const val DISALLOW_SMS = "no_sms"
     const val DISALLOW_NETWORK_RESET = "no_network_reset"
     const val DISALLOW_BLUETOOTH_SHARING = "no_bluetooth_sharing"
+    const val DISALLOW_CONFIG_DATE_TIME = "no_config_date_time"
 
     /**
      * Blocks adding and removing accounts; accounts already on the device stay. As Android documents, an installed
@@ -71,8 +72,8 @@ object UserRestrictions {
     /** `DISALLOW_BLUETOOTH_SHARING` was added in API 26 (Android 8.0). */
     private const val BLUETOOTH_SHARING_MIN_SDK = 26
 
-    /** `DISALLOW_AIRPLANE_MODE` was added in API 28 (Android 9). */
-    private const val AIRPLANE_MODE_MIN_SDK = 28
+    /** `DISALLOW_AIRPLANE_MODE` and `DISALLOW_CONFIG_DATE_TIME` were added in API 28 (Android 9). */
+    private const val API_28_MIN_SDK = 28
 
     /** API 33. Used by the `wifiRadio` policy (not by [forKey]: it is added only on "off"). */
     const val DISALLOW_CHANGE_WIFI_STATE = "no_change_wifi_state"
@@ -119,6 +120,7 @@ object UserRestrictions {
         "sms" to "SMS",
         "networkReset" to "Network reset",
         "bluetoothSharing" to "Bluetooth sharing",
+        "dateTime" to "Date and time",
     )
 
     private val RESTRICTIONS_BY_KEY = mapOf(
@@ -135,6 +137,7 @@ object UserRestrictions {
         "sms" to setOf(DISALLOW_SMS),
         "networkReset" to setOf(DISALLOW_NETWORK_RESET),
         "bluetoothSharing" to setOf(DISALLOW_BLUETOOTH_SHARING),
+        "dateTime" to setOf(DISALLOW_CONFIG_DATE_TIME),
     )
 
     /**
@@ -172,7 +175,7 @@ object UserRestrictions {
         "modifyAccounts" -> MODIFY_ACCOUNTS_MIN_SDK
         "mobileNetworks", "dataRoaming", "tethering", "outgoingCalls", "sms", "networkReset" -> MODULE_FLOOR_MIN_SDK
         "bluetoothSharing" -> BLUETOOTH_SHARING_MIN_SDK
-        "airplaneMode" -> AIRPLANE_MODE_MIN_SDK
+        "airplaneMode", "dateTime" -> API_28_MIN_SDK
         else -> null
     }
 }

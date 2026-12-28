@@ -5,6 +5,7 @@ import type { CommandHistoryItem } from '../api/commands';
 import type { ConfigApp, Configuration } from '../api/configurations';
 import { parseOutcomes } from '../api/configSync';
 import { CONFIG_FIELDS } from './configFields';
+import { readNormalizedKioskTitle } from './organizationPolicy';
 
 /**
  * The configuration's own help for the exit PIN, so every kiosk dialog says the same: with agent 0.3.6+, an empty PIN
@@ -30,6 +31,8 @@ export type KioskTheme = {
   backgroundColor?: string;
   textColor?: string;
   iconSize?: string;
+  /** Optional custom launcher header title (protocol 1.14 / agent 0.7.0+). */
+  title?: string;
   /** Optional server-managed launcher image; agent validates HTTPS and SHA-256 before using it. */
   backgroundImage?: { url: string; sha256: string; fit?: 'fit'; focalX?: number; focalY?: number };
 };
@@ -278,10 +281,12 @@ export function kioskTheme(configuration: Configuration | undefined): KioskTheme
   const backgroundImage = managed
     ? { url: imageUrl, sha256: imageSha256, ...imagePlacement(configuration) }
     : undefined;
+  const title = readNormalizedKioskTitle(configuration);
   const theme = {
     backgroundColor: value('backgroundColor'),
     textColor: value('textColor'),
     iconSize: value('iconSize'),
+    ...(title !== null ? { title } : {}),
     ...(backgroundImage ? { backgroundImage } : {}),
   };
   return Object.values(theme).some((v) => v !== undefined) ? theme : undefined;

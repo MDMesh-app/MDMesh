@@ -132,6 +132,37 @@ class DpmWrites(
     }
 
     /**
+     * Sets or clears ([name] = null) the organization name shown in Android management banners
+     * (Device Owner API 26+).
+     */
+    fun organizationName(name: String?) {
+        write({ dpm.getOrganizationName(admin)?.toString() == name }) {
+            dpm.setOrganizationName(admin, name)
+        }
+    }
+
+    /** Sets or clears ([text] = null) the Device Owner lock-screen notice (API 24+). */
+    fun lockScreenInfo(text: String?) {
+        write({ dpm.deviceOwnerLockScreenInfo?.toString() == text }) {
+            dpm.setDeviceOwnerLockScreenInfo(admin, text)
+        }
+    }
+
+    /** Sets or clears ([text] = null) the short support message shown on admin-blocked settings (API 24+). */
+    fun shortSupportMessage(text: String?) {
+        write({ dpm.getShortSupportMessage(admin)?.toString() == text }) {
+            dpm.setShortSupportMessage(admin, text)
+        }
+    }
+
+    /** Sets or clears ([text] = null) the long support message shown in Device Admin details (API 24+). */
+    fun longSupportMessage(text: String?) {
+        write({ dpm.getLongSupportMessage(admin)?.toString() == text }) {
+            dpm.setLongSupportMessage(admin, text)
+        }
+    }
+
+    /**
      * Enables or disables USB data signaling (API 31+, requires USB HAL 1.3). Below API 31 this does nothing.
      */
     fun usbDataSignalingEnabled(enabled: Boolean) {

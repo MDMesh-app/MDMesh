@@ -116,6 +116,7 @@ public class ConfigSectionsTest {
         cfg.setConnectivityMode(DesiredConfigBuilder.CONNECTIVITY_ALWAYS_ON);
         ObjectNode policies = MAPPER.createObjectNode();
         policies.putObject("systemUpdate").put("policy", "automatic");
+        policies.putObject("organization").put("name", "Acme");
         policies.putObject("system").put("keepScreenOn", true);
         cfg.setPolicies(policies);
         DesiredConfig doc = DesiredConfigBuilder.build(cfg, Collections.<Application>emptyList(), Collections.emptyList());

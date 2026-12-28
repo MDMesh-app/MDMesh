@@ -73,6 +73,7 @@ import {
   PolicyHazardBanner,
   SectionLayout,
   SectionNav,
+  Segmented,
   Select,
   Skeleton,
   SkeletonFacts,
@@ -104,6 +105,23 @@ import {
   validateSystemSettingsPolicy,
   writeSystemSettingsPolicy,
 } from '../data/systemSettingsPolicy';
+import {
+  kioskTitleChanged,
+  organizationFieldChanged,
+  organizationPolicyChanged,
+  readKioskTitle,
+  readKioskTitleMode,
+  readNormalizedKioskTitle,
+  readOrganizationPolicy,
+  validateKioskTitle,
+  validateOrganizationPolicy,
+  writeKioskTitle,
+  writeOrganizationField,
+  writeOrganizationPolicy,
+  type KioskTitleMode,
+  type OrganizationFieldKey,
+  type TextProblem,
+} from '../data/organizationPolicy';
 import { KioskBackgroundField, KioskBackgroundHow, hostedPath, useKioskBackgroundInfo } from './configurations/KioskBackground';
 import { KioskBackgroundPreview } from './configurations/KioskPreview';
 import { LiveKioskPolicyPreview } from './configurations/LiveKioskPolicyPreview';
@@ -185,6 +203,106 @@ const systemInvalid = defineMessages({
     id: 'configEditor.system.invalidBody',
     defaultMessage: 'Fix the highlighted system or display values before saving.',
   },
+});
+const organizationMessages = defineMessages({
+  eyebrow: { id: 'configEditor.organization.eyebrow', defaultMessage: 'Organization and lock-screen text' },
+  subtitle: {
+    id: 'configEditor.organization.subtitle',
+    defaultMessage:
+      'Shown on Device Owner devices (Android 7+; organization name requires Android 8.0+). Clear a field to stop managing it on devices.',
+  },
+  nameLabel: { id: 'configEditor.organization.name.label', defaultMessage: 'Organization name' },
+  nameHelp: {
+    id: 'configEditor.organization.name.help',
+    defaultMessage: 'Shown in Android’s managed-device disclosure (up to 128 characters).',
+  },
+  nameInvalid: {
+    id: 'configEditor.organization.name.invalid',
+    defaultMessage: 'Organization name must be single-line text without control characters.',
+  },
+  nameTooLong: {
+    id: 'configEditor.organization.name.tooLong',
+    defaultMessage: 'Organization name must be 128 characters or fewer.',
+  },
+  lockScreenLabel: { id: 'configEditor.organization.lockScreenInfo.label', defaultMessage: 'Lock-screen text' },
+  lockScreenHelp: {
+    id: 'configEditor.organization.lockScreenInfo.help',
+    defaultMessage:
+      'Shown on the Android lock screen (up to 256 characters). When set, replaces one-off lock-screen messages on the next configuration sync.',
+  },
+  lockScreenInvalid: {
+    id: 'configEditor.organization.lockScreenInfo.invalid',
+    defaultMessage: 'Lock-screen text contains invalid control characters.',
+  },
+  lockScreenTooLong: {
+    id: 'configEditor.organization.lockScreenInfo.tooLong',
+    defaultMessage: 'Lock-screen text must be 256 characters or fewer.',
+  },
+  shortSupportLabel: {
+    id: 'configEditor.organization.shortSupportMessage.label',
+    defaultMessage: 'Short support message',
+  },
+  shortSupportHelp: {
+    id: 'configEditor.organization.shortSupportMessage.help',
+    defaultMessage: 'Shown when a user taps a setting blocked by your organization (up to 200 characters).',
+  },
+  shortSupportInvalid: {
+    id: 'configEditor.organization.shortSupportMessage.invalid',
+    defaultMessage: 'Short support message contains invalid control characters.',
+  },
+  shortSupportTooLong: {
+    id: 'configEditor.organization.shortSupportMessage.tooLong',
+    defaultMessage: 'Short support message must be 200 characters or fewer.',
+  },
+  longSupportLabel: {
+    id: 'configEditor.organization.longSupportMessage.label',
+    defaultMessage: 'Long support message',
+  },
+  longSupportHelp: {
+    id: 'configEditor.organization.longSupportMessage.help',
+    defaultMessage: 'Shown on Android’s Device Admin details screen (up to 1,000 characters).',
+  },
+  longSupportInvalid: {
+    id: 'configEditor.organization.longSupportMessage.invalid',
+    defaultMessage: 'Long support message contains invalid control characters.',
+  },
+  longSupportTooLong: {
+    id: 'configEditor.organization.longSupportMessage.tooLong',
+    defaultMessage: 'Long support message must be 1,000 characters or fewer.',
+  },
+  navInvalid: { id: 'configEditor.organization.navInvalid', defaultMessage: 'Check organization' },
+  toastTitle: { id: 'configEditor.organization.invalidTitle', defaultMessage: 'Check organization text' },
+  toastBody: {
+    id: 'configEditor.organization.invalidBody',
+    defaultMessage: 'Fix the highlighted organization or lock-screen fields before saving.',
+  },
+});
+const kioskTitleMessages = defineMessages({
+  label: { id: 'configEditor.kiosk.title.label', defaultMessage: 'Kiosk title' },
+  modeLabel: { id: 'configEditor.kiosk.title.modeLabel', defaultMessage: 'Kiosk header mode' },
+  modeDefault: { id: 'configEditor.kiosk.title.mode.default', defaultMessage: 'Default' },
+  modeCustom: { id: 'configEditor.kiosk.title.mode.custom', defaultMessage: 'Custom' },
+  modeHidden: { id: 'configEditor.kiosk.title.mode.hidden', defaultMessage: 'Hidden' },
+  help: {
+    id: 'configEditor.kiosk.title.help',
+    defaultMessage:
+      'Header shown at the top of the kiosk launcher grid. Default shows “MDMesh Kiosk”; Hidden removes the header bar.',
+  },
+  placeholder: { id: 'configEditor.kiosk.title.placeholder', defaultMessage: 'Enter custom title (up to 80 characters)' },
+  empty: {
+    id: 'configEditor.kiosk.title.empty',
+    defaultMessage: 'Enter a custom kiosk title, or choose Default or Hidden.',
+  },
+  invalid: {
+    id: 'configEditor.kiosk.title.invalid',
+    defaultMessage: 'Kiosk title must be single-line text without control characters.',
+  },
+  tooLong: {
+    id: 'configEditor.kiosk.title.tooLong',
+    defaultMessage: 'Kiosk title must be 80 characters or fewer.',
+  },
+  navInvalid: { id: 'configEditor.kiosk.title.navInvalid', defaultMessage: 'Check title' },
+  toastTitle: { id: 'configEditor.kiosk.title.invalidTitle', defaultMessage: 'Check the kiosk title' },
 });
 
 const qrUnchecked = defineMessage<{ keys: string }>({
@@ -403,6 +521,7 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = 
     'kioskExit',
     'password',
     { eyebrow: 'Launcher look' },
+    'kioskTitle',
     'backgroundColor',
     'textColor',
     'iconSize',
@@ -449,7 +568,7 @@ for (const [sec, items] of Object.entries(LAYOUT) as Array<[keyof typeof LAYOUT,
 
 /** Kiosk rows whose control is wide (long or three choices, a field with a button): it goes under the label, as the
  *  background image's does. Switches and Allow/Block stay on the right. */
-const UNDER_LABEL = new Set(['kioskExit', 'password', 'backgroundColor', 'textColor', 'iconSize']);
+const UNDER_LABEL = new Set(['kioskExit', 'password', 'kioskTitle', 'backgroundColor', 'textColor', 'iconSize']);
 
 /** Board help where it is clearer and still accurate; otherwise configFields help is used. */
 const HELP: Record<string, string> = {
@@ -509,6 +628,8 @@ function changedKeys(before: Configuration, after: Configuration): Set<string> {
   if (appsSignature(before) !== appsSignature(after)) out.add('applications');
   if (appPermissionsSignature(before) !== appPermissionsSignature(after)) out.add('managedAppPermissions');
   if (systemUpdateChanged(before, after)) out.add('systemUpdate');
+  if (organizationPolicyChanged(before, after)) out.add('organization');
+  if (kioskTitleChanged(before, after)) out.add('kioskTitle');
   if (systemSettingsChanged(before, after)) out.add('system');
   return out;
 }
@@ -572,6 +693,11 @@ function Editor({
   // Discards so far: the apps table files its rows again by their restored state.
   const [discards, setDiscards] = useState(0);
   const nameRef = useRef<HTMLInputElement>(null);
+  const kioskTitleInputRef = useRef<HTMLInputElement>(null);
+  const [kioskTitleMode, setKioskTitleMode] = useState<KioskTitleMode>(() => readKioskTitleMode(initial));
+  const [customKioskTitle, setCustomKioskTitle] = useState<string>(() =>
+    readKioskTitleMode(initial) === 'custom' ? (readKioskTitle(initial) ?? '') : '',
+  );
   const [backgroundUploading, setBackgroundUploading] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const mayDeleteFiles = usePermission(CORE_ACTION_ACCESS.uploadFile);
@@ -611,7 +737,11 @@ function Editor({
     return def ? writeConfigField(d, def, value) : { ...d, [key]: value };
   }), []);
 
-  const changed = useMemo(() => changedKeys(baseline, draft), [baseline, draft]);
+  const changed = useMemo(() => {
+    const keys = changedKeys(baseline, draft);
+    if (kioskTitleMode !== readKioskTitleMode(baseline)) keys.add('kioskTitle');
+    return keys;
+  }, [baseline, draft, kioskTitleMode]);
 
   const kioskOn = draft.kioskMode === true;
   const allowed: ConfigApp[] = draft.applications ?? [];
@@ -631,7 +761,7 @@ function Editor({
   // Kiosk mode off folds the kiosk rows into one line; Show them opens them, disabled, until kiosk mode is turned on.
   const [kioskShown, setKioskShown] = useState(false);
   if (kioskOn && kioskShown) setKioskShown(false);
-  // A PIN that stops the save stays out of the fold, editable, until kiosk mode is on: fixing it doesn't fold it away.
+  // A PIN or kiosk title that stops the save stays out of the fold, editable, until kiosk mode is on.
   const [pinKept, setPinKept] = useState(false);
   const pinOut = !kioskOn && (pinKept || pinProblem != null);
   if (pinOut !== pinKept) setPinKept(pinOut);
@@ -645,6 +775,8 @@ function Editor({
     for (const k of changed) {
       if (k === 'applications') n += sec === 'apps' ? 1 : 0;
       else if (k === 'systemUpdate') n += sec === 'updates' ? 1 : 0;
+      else if (k === 'organization') n += sec === 'identity' ? 1 : 0;
+      else if (k === 'kioskTitle') n += sec === 'kiosk' ? 1 : 0;
       else if (k === 'system') n += sec === 'security' ? 1 : 0;
       else if (k === 'backgroundImageFileId') n += sec === 'kiosk' ? 1 : 0;
       else if (FIELD[k] && sectionOf(FIELD[k]) === sec) n++;
@@ -664,11 +796,30 @@ function Editor({
     [systemSettingsDraft],
   );
   const systemSettingsInvalid = !readOnly && !systemSettingsValidation.valid;
+  const organizationDraft = readOrganizationPolicy(draft);
+  const organizationValidation = useMemo(
+    () => validateOrganizationPolicy(organizationDraft),
+    [organizationDraft],
+  );
+  const organizationInvalid = !readOnly && !organizationValidation.valid;
+  const kioskTitleValidation = useMemo(
+    () => validateKioskTitle(kioskTitleMode === 'custom' ? customKioskTitle : readKioskTitle(draft), kioskTitleMode),
+    [kioskTitleMode, customKioskTitle, draft],
+  );
+  const kioskTitleInvalid = !readOnly && !kioskTitleValidation.valid;
+  const [titleKept, setTitleKept] = useState(false);
+  const titleOut = !kioskOn && (titleKept || kioskTitleInvalid);
+  if (titleOut !== titleKept) setTitleKept(titleOut);
   const kioskChanged = changedIn('kiosk');
   const appsChanged = changedIn('apps');
   const hwChanged = changedIn('headwind');
   const coreMeta: Record<CoreConfigSection, ConfigSectionMeta> = {
-    identity: { meta: changedLabel(changedIn('identity')) },
+    identity: {
+      meta: organizationInvalid
+        ? intl.formatMessage(organizationMessages.navInvalid)
+        : changedLabel(changedIn('identity')),
+      metaTone: organizationInvalid ? 'alert' : 'default',
+    },
     apps: { meta: appsChanged ? changedLabel(appsChanged) : String(allowed.length) },
     updates: {
       meta: systemUpdateInvalid
@@ -679,16 +830,23 @@ function Editor({
     kiosk: {
       meta: pinProblem
         ? 'Check PIN'
-        : kioskChanged
-          ? changedLabel(kioskChanged)
-          : defaultPin
-            ? 'Default PIN'
-            : noPin
-              ? 'No PIN'
-              : legacyPin
-                ? 'Old PIN'
-                : '',
-      metaTone: pinProblem ? 'alert' : !kioskChanged && (defaultPin || noPin || legacyPin) ? 'warn' : 'default',
+        : kioskTitleInvalid
+          ? intl.formatMessage(kioskTitleMessages.navInvalid)
+          : kioskChanged
+            ? changedLabel(kioskChanged)
+            : defaultPin
+              ? 'Default PIN'
+              : noPin
+                ? 'No PIN'
+                : legacyPin
+                  ? 'Old PIN'
+                  : '',
+      metaTone:
+        pinProblem || kioskTitleInvalid
+          ? 'alert'
+          : !kioskChanged && (defaultPin || noPin || legacyPin)
+            ? 'warn'
+            : 'default',
     },
     network: { meta: changedLabel(changedIn('network')) },
     security: {
@@ -769,9 +927,31 @@ function Editor({
       saving.fail('Still loading', 'The assigned apps are still loading — try again in a moment.');
       return;
     }
+    if (!organizationValidation.valid) {
+      saving.fail(
+        intl.formatMessage(organizationMessages.toastTitle),
+        intl.formatMessage(organizationMessages.toastBody),
+      );
+      scrollToProblem(document.getElementById('identity'));
+      return;
+    }
     if (pinProblem) {
       saving.fail('Check the exit PIN', pinProblem);
       scrollToProblem(document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-password"]`) ?? document.getElementById('kiosk'));
+      return;
+    }
+    if (!kioskTitleValidation.valid) {
+      const msg =
+        kioskTitleValidation.problem === 'empty'
+          ? intl.formatMessage(kioskTitleMessages.empty)
+          : kioskTitleValidation.problem === 'tooLong'
+            ? intl.formatMessage(kioskTitleMessages.tooLong)
+            : intl.formatMessage(kioskTitleMessages.invalid);
+      saving.fail(intl.formatMessage(kioskTitleMessages.toastTitle), msg);
+      scrollToProblem(
+        document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-kioskTitle"]`) ??
+          document.getElementById('kiosk'),
+      );
       return;
     }
     if (!systemUpdateValidation.valid) {
@@ -822,6 +1002,12 @@ function Editor({
         systemUpdateDraft != null || changed.has('systemUpdate')
           ? writeSystemUpdatePolicy(draft, systemUpdateValidation.normalized)
           : draft;
+      if (organizationDraft != null || changed.has('organization')) {
+        toSave = writeOrganizationPolicy(toSave, organizationValidation.normalized);
+      }
+      if (readKioskTitle(draft) !== null || changed.has('kioskTitle')) {
+        toSave = writeKioskTitle(toSave, kioskTitleValidation.normalized);
+      }
       if (systemSettingsDraft != null || changed.has('system')) {
         toSave = writeSystemSettingsPolicy(toSave, systemSettingsValidation.normalized);
       }
@@ -850,7 +1036,11 @@ function Editor({
 
   function discard() {
     // Back to the loaded values; the leave guard then drops its extra history entry by itself.
+    const baseMode = readKioskTitleMode(baseline);
     setDraft(baseline);
+    setKioskTitleMode(baseMode);
+    setCustomKioskTitle(baseMode === 'custom' ? (readKioskTitle(baseline) ?? '') : '');
+    setTitleKept(false);
     setDiscards((n) => n + 1);
     setNameError(null);
     host.reset();
@@ -871,7 +1061,87 @@ function Editor({
         ? 'This PIN was saved before exit PINs had to be 6 to 12 digits. Devices keep using it, but it is easier to guess. Set a new one.'
         : null;
 
+  const kioskTitleError = kioskTitleInvalid
+    ? kioskTitleValidation.problem === 'empty'
+      ? intl.formatMessage(kioskTitleMessages.empty)
+      : kioskTitleValidation.problem === 'tooLong'
+        ? intl.formatMessage(kioskTitleMessages.tooLong)
+        : intl.formatMessage(kioskTitleMessages.invalid)
+    : null;
+
+  const kioskTitleOff = !kioskOn && !titleOut;
+  const selectKioskTitleMode = (mode: KioskTitleMode) => {
+    setKioskTitleMode(mode);
+    if (mode === 'default') {
+      setDraft((d) => writeKioskTitle(d, null));
+    } else if (mode === 'hidden') {
+      setDraft((d) => writeKioskTitle(d, ''));
+    } else {
+      setDraft((d) => writeKioskTitle(d, customKioskTitle.trim() === '' ? null : customKioskTitle));
+      queueMicrotask(() => kioskTitleInputRef.current?.focus());
+    }
+  };
+
+  const kioskTitleRow = (
+    <FieldRow
+      key="kioskTitle"
+      id={`${ids}-kioskTitle`}
+      label={intl.formatMessage(kioskTitleMessages.label)}
+      help={intl.formatMessage(kioskTitleMessages.help)}
+      adornment={
+        <>
+          <AgentTag version="0.7.0" />
+          {changed.has('kioskTitle') && !readOnly ? <ChangedChip /> : null}
+        </>
+      }
+      disabled={kioskTitleOff}
+      className="v2-cfged-row--under"
+      below={
+        kioskTitleError && !kioskTitleOff ? (
+          <Callout tone="alert" icon={<IconWarning size={16} />}>
+            {kioskTitleError}
+          </Callout>
+        ) : undefined
+      }
+    >
+      {({ labelId, helpId }) => (
+        <div className="v2-cfged-ktitle">
+          <Segmented<KioskTitleMode>
+            aria-label={intl.formatMessage(kioskTitleMessages.modeLabel)}
+            aria-describedby={helpId}
+            value={kioskTitleMode}
+            disabled={readOnly || kioskTitleOff}
+            onChange={selectKioskTitleMode}
+            options={[
+              { value: 'default', label: intl.formatMessage(kioskTitleMessages.modeDefault) },
+              { value: 'custom', label: intl.formatMessage(kioskTitleMessages.modeCustom) },
+              { value: 'hidden', label: intl.formatMessage(kioskTitleMessages.modeHidden) },
+            ]}
+          />
+          {kioskTitleMode === 'custom' ? (
+            <Input
+              ref={kioskTitleInputRef}
+              className="v2-cfged-ctl v2-cfged-ctl--wide"
+              aria-labelledby={labelId}
+              aria-describedby={helpId}
+              placeholder={intl.formatMessage(kioskTitleMessages.placeholder)}
+              value={customKioskTitle}
+              disabled={readOnly || kioskTitleOff}
+              tone={kioskTitleError && !kioskTitleOff ? 'invalid' : undefined}
+              onChange={(e) => {
+                const next = e.target.value;
+                setCustomKioskTitle(next);
+                setDraft((d) => writeKioskTitle(d, next.trim() === '' ? null : next));
+              }}
+            />
+          ) : null}
+        </div>
+      )}
+    </FieldRow>
+  );
+
   const row = (key: string, opts: { divider?: boolean } = {}) => {
+    if (key === 'kioskTitle') return kioskTitleRow;
     const def = FIELD[key];
     if (!def) return null;
     // A PIN kept out of the fold stays editable with kiosk off, so it can be fixed, cleared or retyped key by key.
@@ -1059,6 +1329,7 @@ function Editor({
                 pinned={pinnedApp}
                 exitVisible={draft.kioskExit === true}
                 iconSize={draft.iconSize as string | undefined}
+                title={readNormalizedKioskTitle(draft)}
                 fit={imageFitMode}
                 focal={imageFocal}
               />
@@ -1125,13 +1396,16 @@ function Editor({
     });
 
   // Kiosk mode off: the kiosk rows fold into one line. Both wrappers move at once, the line closing as the rows open.
-  const kioskRows = LAYOUT.kiosk.filter((it) => it !== 'kioskMode' && !(pinOut && it === 'password'));
+  const kioskRows = LAYOUT.kiosk.filter(
+    (it) => it !== 'kioskMode' && !(pinOut && it === 'password') && !(titleOut && it === 'kioskTitle'),
+  );
   const kioskOpen = kioskOn || kioskShown;
   const kioskSwitch = () => document.querySelector<HTMLElement>(`[aria-labelledby="${ids}-kioskMode"]`);
   const kioskBody = (
     <>
       {row('kioskMode')}
       {pinOut ? row('password') : null}
+      {titleOut ? row('kioskTitle') : null}
       <div className={`v2-cfged-grow v2-cfged-fold${kioskOn ? '' : ' is-open'}`} inert={kioskOn}>
         <div className="v2-cfged-grow__in">
           <div className="v2-cfged-fold__line">
@@ -1294,6 +1568,20 @@ function Editor({
   else if (wipedOnly(syncRow) > 0) message = `${wipedOnlyLine(syncRow)}.`;
   else if (syncKnown) message = 'No device uses this configuration yet.';
 
+  const orgFieldError = (field: OrganizationFieldKey, problem: TextProblem): string | null => {
+    if (readOnly || problem == null) return null;
+    if (field === 'name') {
+      return intl.formatMessage(problem === 'tooLong' ? organizationMessages.nameTooLong : organizationMessages.nameInvalid);
+    }
+    if (field === 'lockScreenInfo') {
+      return intl.formatMessage(problem === 'tooLong' ? organizationMessages.lockScreenTooLong : organizationMessages.lockScreenInvalid);
+    }
+    if (field === 'shortSupportMessage') {
+      return intl.formatMessage(problem === 'tooLong' ? organizationMessages.shortSupportTooLong : organizationMessages.shortSupportInvalid);
+    }
+    return intl.formatMessage(problem === 'tooLong' ? organizationMessages.longSupportTooLong : organizationMessages.longSupportInvalid);
+  };
+
   // ---- sections ----
   // Core's cards, which its contributions render among the extensions' sections (ext/core/config.tsx).
   const coreParts: Record<CoreConfigSection, ReactNode> = {
@@ -1338,6 +1626,102 @@ function Editor({
               onChange={(e) =>
                 set('description', e.target.value === '' && baseline.description == null ? baseline.description : e.target.value)
               }
+            />
+          </Field>
+        </div>
+
+        <div className="v2-cfged-org-head">
+          <div className="v2-cfged-labelline">
+            <Eyebrow as="h3">{intl.formatMessage(organizationMessages.eyebrow)}</Eyebrow>
+            <AgentTag version="0.7.0" />
+          </div>
+          <p className="v2-cfged-org-sub">{intl.formatMessage(organizationMessages.subtitle)}</p>
+        </div>
+
+        <div className="v2-cfged-org">
+          {(() => {
+            const nameErrorMsg = orgFieldError('name', organizationValidation.fields.name);
+            const nameId = `${ids}-org-name`;
+            const nameHelpId = `${nameId}-help`;
+            const nameErrId = nameErrorMsg ? `${nameId}-err` : undefined;
+            return (
+              <div className="v2-field">
+                <div className="v2-cfged-labelline">
+                  <label className="v2-field__label" htmlFor={nameId}>
+                    {intl.formatMessage(organizationMessages.nameLabel)}
+                  </label>
+                  <MinApiTag api={26} />
+                  {organizationFieldChanged(baseline, draft, 'name') && !readOnly ? <ChangedChip /> : null}
+                </div>
+                <Input
+                  id={nameId}
+                  aria-describedby={[nameHelpId, nameErrId].filter(Boolean).join(' ')}
+                  aria-invalid={nameErrorMsg ? true : undefined}
+                  tone={nameErrorMsg ? 'invalid' : undefined}
+                  value={organizationDraft?.name ?? ''}
+                  disabled={readOnly}
+                  onChange={(e) => setDraft((d) => writeOrganizationField(d, 'name', e.target.value))}
+                />
+                <span id={nameHelpId} className="v2-field__help">
+                  {intl.formatMessage(organizationMessages.nameHelp)}
+                </span>
+                {nameErrorMsg ? (
+                  <span id={nameErrId} className="v2-field__error">
+                    {nameErrorMsg}
+                  </span>
+                ) : null}
+              </div>
+            );
+          })()}
+          <Field
+            label={
+              <span className="v2-cfged-labelline">
+                {intl.formatMessage(organizationMessages.lockScreenLabel)}
+                {organizationFieldChanged(baseline, draft, 'lockScreenInfo') && !readOnly ? <ChangedChip /> : null}
+              </span>
+            }
+            help={intl.formatMessage(organizationMessages.lockScreenHelp)}
+            error={orgFieldError('lockScreenInfo', organizationValidation.fields.lockScreenInfo)}
+          >
+            <Textarea
+              rows={2}
+              value={organizationDraft?.lockScreenInfo ?? ''}
+              disabled={readOnly}
+              onChange={(e) => setDraft((d) => writeOrganizationField(d, 'lockScreenInfo', e.target.value))}
+            />
+          </Field>
+          <Field
+            label={
+              <span className="v2-cfged-labelline">
+                {intl.formatMessage(organizationMessages.shortSupportLabel)}
+                {organizationFieldChanged(baseline, draft, 'shortSupportMessage') && !readOnly ? <ChangedChip /> : null}
+              </span>
+            }
+            help={intl.formatMessage(organizationMessages.shortSupportHelp)}
+            error={orgFieldError('shortSupportMessage', organizationValidation.fields.shortSupportMessage)}
+          >
+            <Textarea
+              rows={2}
+              value={organizationDraft?.shortSupportMessage ?? ''}
+              disabled={readOnly}
+              onChange={(e) => setDraft((d) => writeOrganizationField(d, 'shortSupportMessage', e.target.value))}
+            />
+          </Field>
+          <Field
+            label={
+              <span className="v2-cfged-labelline">
+                {intl.formatMessage(organizationMessages.longSupportLabel)}
+                {organizationFieldChanged(baseline, draft, 'longSupportMessage') && !readOnly ? <ChangedChip /> : null}
+              </span>
+            }
+            help={intl.formatMessage(organizationMessages.longSupportHelp)}
+            error={orgFieldError('longSupportMessage', organizationValidation.fields.longSupportMessage)}
+          >
+            <Textarea
+              rows={3}
+              value={organizationDraft?.longSupportMessage ?? ''}
+              disabled={readOnly}
+              onChange={(e) => setDraft((d) => writeOrganizationField(d, 'longSupportMessage', e.target.value))}
             />
           </Field>
         </div>

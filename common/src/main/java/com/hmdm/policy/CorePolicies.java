@@ -58,6 +58,10 @@ public final class CorePolicies {
 
     /** Structured policy key for Android OS system updates ({@link UpdatePolicies}). */
     public static final String KEY_SYSTEM_UPDATE = "systemUpdate";
+    /** Structured policy key for organization identity, lock-screen text, and support messages ({@link OrganizationPolicies}). */
+    public static final String KEY_ORGANIZATION = "organization";
+    /** Structured policy key for custom kiosk launcher header title ({@link OrganizationPolicies}). */
+    public static final String KEY_KIOSK_TITLE = "kioskTitle";
 
     /** Structured policy key for device system and display settings ({@link SystemPolicies}). */
     public static final String KEY_SYSTEM = "system";
@@ -67,13 +71,14 @@ public final class CorePolicies {
         JsonNode validate(JsonNode value, Configuration configuration);
     }
 
-    static final Map<String, StructuredValidator> STRUCTURED_VALIDATORS = buildStructuredValidators();
-
-    private static Map<String, StructuredValidator> buildStructuredValidators() {
-        Map<String, StructuredValidator> map = new LinkedHashMap<String, StructuredValidator>();
-        map.put(KEY_SYSTEM_UPDATE, UpdatePolicies::validateSystemUpdate);
-        map.put(KEY_SYSTEM, SystemPolicies::validateSystem);
-        return Collections.unmodifiableMap(map);
+    static final Map<String, StructuredValidator> STRUCTURED_VALIDATORS;
+    static {
+        Map<String, StructuredValidator> m = new LinkedHashMap<String, StructuredValidator>();
+        m.put(KEY_SYSTEM_UPDATE, UpdatePolicies::validateSystemUpdate);
+        m.put(KEY_ORGANIZATION, OrganizationPolicies::validateOrganization);
+        m.put(KEY_KIOSK_TITLE, OrganizationPolicies::validateKioskTitle);
+        m.put(KEY_SYSTEM, SystemPolicies::validateSystem);
+        STRUCTURED_VALIDATORS = Collections.unmodifiableMap(m);
     }
 
     private static final ObjectMapper MAPPER = new ObjectMapper();

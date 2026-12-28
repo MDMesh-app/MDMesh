@@ -2,9 +2,31 @@
 
 <sub>[← README](../README.md) · [Create a configuration](CONFIGURATIONS.md) · **Configuration settings** · [Put devices on it](ASSIGN_CONFIGURATION.md) · [When it doesn't apply](CONFIGURATION_PROBLEMS.md)</sub>
 
-A configuration covers device settings from kiosk options to Wi-Fi, camera, factory reset and Safe Mode. This page
-explains the **Network**, **Security** and **Enrollment** sections of the editor. The others are on
-[Create a configuration](CONFIGURATIONS.md#apps) (apps and their permissions) and [Kiosk settings](KIOSK_SETTINGS.md).
+A configuration covers device settings from organization identity and kiosk options to Wi-Fi, camera, factory reset and
+Safe Mode. This page explains the **Identity** (organization and lock-screen text), **Network**, **Security** and
+**Enrollment** sections of the editor. The others are on [Create a configuration](CONFIGURATIONS.md#apps) (apps and
+their permissions) and [Kiosk settings](KIOSK_SETTINGS.md).
+
+## Organization and lock-screen text
+
+In the **Identity** section, **Organization and lock-screen text** (Device Owner only, agent 0.7.0 or later) lets a
+configuration manage four Android device-owner identity fields:
+
+| Field | Requirement | Limit | Where Android shows it |
+|-------|-------------|-------|------------------------|
+| **Organization name** | Android 8.0+ (API 26+) | 128 characters (single line) | Android's managed-device disclosure. |
+| **Lock-screen text** | Android 7+ (API 24+) | 256 characters | The Android lock screen. |
+| **Short support message** | Android 7+ (API 24+) | 200 characters | The dialog shown when a user taps a setting blocked by your organization. |
+| **Long support message** | Android 7+ (API 24+) | 1,000 characters | Android's Device Admin details screen. |
+
+Each field is managed independently:
+
+- Leaving a field blank leaves that field unmanaged on devices that never had it set by a configuration.
+- Clearing a field that was previously set by a configuration clears only that field on the device, without touching the
+  other fields.
+- **Interaction with one-off lock-screen messages:** if **Lock-screen text** is set in the configuration, it is the
+  desired state and replaces any text sent with a one-off **Lock-screen message** command on the next configuration
+  reconcile. Leave **Lock-screen text** blank if you want to manage the lock screen only with one-off commands.
 
 ## Network and Security
 

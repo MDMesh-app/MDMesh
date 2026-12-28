@@ -48,7 +48,7 @@
         "features": { "type": "object", "properties": { "home": {"type":"boolean"}, "recents": {"type":"boolean"}, "notifications": {"type":"boolean"}, "systemInfo": {"type":"boolean"}, "keyguard": {"type":"boolean"}, "lockButtons": {"type":"boolean", "description":"true = block the power menu (no LOCK_TASK_FEATURE_GLOBAL_ACTIONS); does not touch volume"}, "lockVolume": {"type":"boolean", "description":"1.4: true = DISALLOW_ADJUST_VOLUME while in kiosk (the platform mutes the device meanwhile); released on exit"} } },
         "exitMode": { "enum": ["gesture", "visible", "remote"] },
         "password": { "type": "string" },
-        "theme": { "type": "object", "properties": { "backgroundColor": {"type":"string"}, "textColor": {"type":"string"}, "iconSize": {"type":"string"}, "backgroundImage": { "type": "object", "description": "Agent 0.5.0: an image the server hosts, drawn behind the launcher. Sent only for a configuration's uploaded image (PNG, JPEG or WebP, at most 10 MB and 16 megapixels, checked on save). The agent downloads it over HTTPS only, checks the SHA-256 and the size, and keeps backgroundColor on any failure. Older agents ignore it.", "required": ["url", "sha256"], "properties": { "url": {"type":"string", "description":"<base.url>/files/... of the uploaded file"}, "sha256": {"type":"string", "pattern":"^[0-9a-f]{64}$", "description":"lowercase hex SHA-256 of the file"}, "fit": {"type":"string", "enum":["fit"], "description":"1.10: the whole image, letterboxed with backgroundColor; absent = fill (cropped). See docs/kiosk-background-scrim.md."}, "focalX": {"type":"number", "minimum":0, "maximum":1, "description":"1.10: what a fill crop keeps in view, 0..1 across the image; absent = 0.5; never sent with fit"}, "focalY": {"type":"number", "minimum":0, "maximum":1, "description":"1.10: 0..1 down the image; absent = 0.5"} } } } }
+        "theme": { "type": "object", "properties": { "backgroundColor": {"type":"string"}, "textColor": {"type":"string"}, "iconSize": {"type":"string"}, "title": {"type":"string", "maxLength": 80, "description":"1.14 (agent 0.7.0): optional launcher header text; absent = agent default (MDMesh Kiosk), \"\" = hide header, non-empty = custom title. Older agents ignore it."}, "backgroundImage": { "type": "object", "description": "Agent 0.5.0: an image the server hosts, drawn behind the launcher. Sent only for a configuration's uploaded image (PNG, JPEG or WebP, at most 10 MB and 16 megapixels, checked on save). The agent downloads it over HTTPS only, checks the SHA-256 and the size, and keeps backgroundColor on any failure. Older agents ignore it.", "required": ["url", "sha256"], "properties": { "url": {"type":"string", "description":"<base.url>/files/... of the uploaded file"}, "sha256": {"type":"string", "pattern":"^[0-9a-f]{64}$", "description":"lowercase hex SHA-256 of the file"}, "fit": {"type":"string", "enum":["fit"], "description":"1.10: the whole image, letterboxed with backgroundColor; absent = fill (cropped). See docs/kiosk-background-scrim.md."}, "focalX": {"type":"number", "minimum":0, "maximum":1, "description":"1.10: what a fill crop keeps in view, 0..1 across the image; absent = 0.5; never sent with fit"}, "focalY": {"type":"number", "minimum":0, "maximum":1, "description":"1.10: 0..1 down the image; absent = 0.5"} } } } }
       }
     },
     "location": { "type": "object", "properties": { "mode": { "enum": ["passive", "active", "off"], "description": "active = fresh fix each check-in (GPS), passive = last-known (console: Last known (passive), formerly Network), off = read no location (Do not track; 1.4, older agents treat it as passive and the server drops what they report)" } } },
@@ -90,6 +90,17 @@
         }
       }
     },
+    "organization": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "1.14 (agent 0.7.0): Organization identity, lock-screen text, and support messages (Device Owner; name requires API 26+, other fields API 24+). Only managed keys are present; omitting a previously managed key (or the whole section) clears only that managed field.",
+      "properties": {
+        "name": { "type": "string", "maxLength": 128, "description": "Organization name shown in Android management banners (setOrganizationName; Device Owner API 26+)." },
+        "lockScreenInfo": { "type": "string", "maxLength": 256, "description": "Lock-screen notice (setDeviceOwnerLockScreenInfo). Desired state on reconcile; overrides an earlier ad-hoc device.lockscreenMessage." },
+        "shortSupportMessage": { "type": "string", "maxLength": 200, "description": "Short message shown when an admin-blocked setting is tapped (setShortSupportMessage)." },
+        "longSupportMessage": { "type": "string", "maxLength": 1000, "description": "Detailed message shown in Android Device Admin details (setLongSupportMessage)." }
+      }
+    },
     "system": {
       "type": "object",
       "additionalProperties": false,
@@ -97,7 +108,7 @@
       "properties": {
         "screenTimeout": { "type": "integer", "minimum": 15, "maximum": 3600, "description": "Screen sleep timeout in seconds (15..3600); applied in milliseconds via Settings.System.SCREEN_OFF_TIMEOUT (API 28+)." },
         "timeZone": { "type": "string", "description": "IANA timezone ID (e.g. UTC, America/New_York); applied via DevicePolicyManager.setTimeZone (API 28+)." },
-        "autoTime": { "type": "boolean", "description": "Automatic network date and time (DevicePolicyManager.setAutoTime on API 30+, Settings.Global.AUTO_TIME on API 24..29)." },
+        "autoTime": { "type": "boolean", "description": "Automatic network date and time (DevicePolicyManager.setAutoTimeEnabled on API 30+, Settings.Global.AUTO_TIME on API 24..29)." },
         "autoBrightness": { "type": "boolean", "description": "Adaptive/automatic screen brightness via Settings.System.SCREEN_BRIGHTNESS_MODE (API 28+)." },
         "brightness": { "type": "integer", "minimum": 0, "maximum": 100, "description": "Manual screen brightness percentage (0..100), mapped to AOSP 0..255 Settings.System.SCREEN_BRIGHTNESS (API 28+)." },
         "keepScreenOn": { "type": "boolean", "description": "Keep screen awake while plugged in via Settings.Global.STAY_ON_WHILE_PLUGGED_IN (AC|USB|WIRELESS = 7, off = 0; API 24+). Omitting after managing resets to 0." }

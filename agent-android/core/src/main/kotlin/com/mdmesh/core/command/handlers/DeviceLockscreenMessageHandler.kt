@@ -9,7 +9,12 @@ import com.mdmesh.proto.DeviceAction
 import com.mdmesh.proto.ProtocolJson
 import kotlinx.serialization.Serializable
 
-/** `device.lockscreenMessage` — set/clear the Device-Owner lock-screen info string. */
+/**
+ * `device.lockscreenMessage` — ad-hoc one-shot write to the Device-Owner lock-screen info string.
+ *
+ * When a configuration manages `policies.organization.lockScreenInfo`, the next `config.apply` reconcile
+ * restores the configured desired state.
+ */
 class DeviceLockscreenMessageHandler(
     private val handle: DpmHandle,
 ) : CommandHandler {
@@ -23,7 +28,7 @@ class DeviceLockscreenMessageHandler(
         val msg = command.payload
             ?.let { ProtocolJson.json.decodeFromJsonElement(Payload.serializer(), it) }
             ?.message
-        handle.dpm.setDeviceOwnerLockScreenInfo(handle.admin, msg?.ifBlank { null })
+        handle.writes.lockScreenInfo(msg?.ifBlank { null })
         CommandResults.done(command)
     }.getOrElse { CommandResults.failed(command, it.message ?: "lockscreen message failed") }
 }

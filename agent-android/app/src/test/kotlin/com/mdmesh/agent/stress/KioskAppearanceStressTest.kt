@@ -159,4 +159,30 @@ class KioskAppearanceStressTest : KioskHarness() {
             assertEquals("'${l.label}' laid out at the new paint", lines.joinToString("\n"), l.text.toString())
         }
     }
+
+    @Test fun customKioskTitleRendersHidesAndRestylesInPlaceWithSingleLineEllipsize() {
+        launch(grid)
+        val defaultHeader = findText(decor, s(R.string.kiosk_header))
+        assertNotNull("default header shown when title absent", defaultHeader)
+        assertEquals(1, defaultHeader!!.maxLines)
+        assertEquals(android.text.TextUtils.TruncateAt.END, defaultHeader.ellipsize)
+
+        change(styled(grid, KioskThemeDto(title = "Store #42 POS")))
+        val customHeader = findText(decor, "Store #42 POS")
+        assertNotNull("custom header rendered", customHeader)
+        assertEquals(1, customHeader!!.maxLines)
+        assertEquals(android.text.TextUtils.TruncateAt.END, customHeader.ellipsize)
+        assertEquals(null, findText(decor, s(R.string.kiosk_header)))
+
+        // Empty string explicitly hides the header view while keeping the TalkBack accessibility pane title.
+        change(styled(grid, KioskThemeDto(title = "")))
+        assertEquals(null, findText(decor, s(R.string.kiosk_header)))
+        assertEquals(null, findText(decor, "Store #42 POS"))
+        val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
+        assertEquals(s(R.string.kiosk_header), androidx.core.view.ViewCompat.getAccessibilityPaneTitle(content))
+
+        // Clearing title back to null restores the default header in place.
+        change(styled(grid, KioskThemeDto(title = null)))
+        assertNotNull("null title restores default header", findText(decor, s(R.string.kiosk_header)))
+    }
 }

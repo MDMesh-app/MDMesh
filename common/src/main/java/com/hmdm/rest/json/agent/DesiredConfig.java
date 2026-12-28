@@ -42,6 +42,11 @@ public class DesiredConfig {
      */
     private DesiredSystemUpdate systemUpdate;
     /**
+     * Present (1.14) = Organization identity, lock-screen text, and support messages (Device Owner, API 24+).
+     * Absent (null) = not managed.
+     */
+    private DesiredOrganization organization;
+    /**
      * Present (1.14) = device system and display settings. Absent (null) = not managed.
      */
     private DesiredSystemSettings system;

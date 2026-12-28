@@ -93,6 +93,18 @@ public final class PrivateDnsPolicies {
         if (raw == null || raw.isEmpty() || raw.length() > MAX_HOST_LENGTH) {
             return null;
         }
+        // Validate strict ASCII before case folding so Unicode code points such as U+212A (Kelvin sign)
+        // never fold into ASCII letters.
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            boolean asciiOk = (c >= 'a' && c <= 'z')
+                    || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9')
+                    || c == '-' || c == '.';
+            if (!asciiOk) {
+                return null;
+            }
+        }
         String lower = raw.toLowerCase(Locale.ROOT);
         if (lower.charAt(0) == '.' || lower.charAt(lower.length() - 1) == '.') {
             return null;

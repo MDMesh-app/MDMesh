@@ -5,9 +5,7 @@ import com.mdmesh.proto.ConfigPrivateDns
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -97,20 +95,6 @@ class PrivateDnsControlTest {
         }
     }
 
-    private fun hasStrictJsonTypes(inputEl: JsonElement): Boolean {
-        val inputObj = inputEl as? JsonObject ?: return false
-        val modeOk = inputObj["mode"].let { it == null || (it as? JsonPrimitive)?.isString == true }
-        val hostOk = inputObj["host"].let {
-            it == null || it is JsonNull || (it as? JsonPrimitive)?.isString == true
-        }
-        val lockOk = inputObj["lock"].let {
-            it == null ||
-                it is JsonNull ||
-                ((it as? JsonPrimitive)?.isString == false && it.booleanOrNull != null)
-        }
-        return modeOk && hostOk && lockOk
-    }
-
     @Test fun `shared vectors invalid cases are rejected`() {
         val invalid = loadVectors().getValue("invalid").jsonArray
         assertTrue(invalid.isNotEmpty())
@@ -118,7 +102,7 @@ class PrivateDnsControlTest {
             val obj = entry.jsonObject
             val name = obj.getValue("name").jsonPrimitive.content
             val inputEl: JsonElement = obj.getValue("input")
-            val accepted = hasStrictJsonTypes(inputEl) && try {
+            val accepted = try {
                 val decoded = strictJson.decodeFromString(ConfigPrivateDns.serializer(), inputEl.toString())
                 PrivateDnsValidator.validate(decoded) is PrivateDnsValidator.Result.Valid
             } catch (_: SerializationException) {
@@ -186,5 +170,42 @@ class PrivateDnsControlTest {
         platform.nextHostStatus = PrivateDnsControl.SET_NO_ERROR
         platform.hostReadOverride = Result.success("other.dns.example")
         assertTrue(control.apply(ConfigPrivateDns(mode = "hostname", host = "dns.google")) is PolicyOutcome.Failed)
+    }
+
+    @Test fun `transitioning lock from true to false clears lock before returning Deferred on host_not_serving`() {
+        val platform = FakePlatform(sdkInt = 31)
+        val control = DpmPrivateDnsControl(platform)
+
+        assertEquals(
+            PolicyOutcome.Applied,
+            control.apply(ConfigPrivateDns(mode = "hostname", host = "dns.quad9.net", lock = true)),
+        )
+        assertTrue(platform.locked)
+
+        platform.calls.clear()
+        platform.nextHostStatus = PrivateDnsControl.SET_ERROR_HOST_NOT_SERVING
+        val outcome = control.apply(ConfigPrivateDns(mode = "hostname", host = "unreachable.example.com", lock = false))
+        assertEquals(PolicyOutcome.Deferred(PrivateDnsControl.DEFERRED_HOST_NOT_SERVING), outcome)
+        assertEquals(listOf("lock:false", "host:unreachable.example.com"), platform.calls)
+        assertFalse("lock: true -> false must not leave a stale lockout when host is unreachable", platform.locked)
+    }
+
+    @Test fun `unlock readback mismatch returns Failed in both apply and release`() {
+        val platform = FakePlatform(sdkInt = 31)
+        platform.locked = true
+        platform.lockReadOverride = Result.success(true)
+        val control = DpmPrivateDnsControl(platform)
+
+        val applyOutcome = control.apply(ConfigPrivateDns(mode = "opportunistic", lock = false))
+        assertTrue(
+            "unlock readback mismatch in apply must fail, got $applyOutcome",
+            applyOutcome is PolicyOutcome.Failed,
+        )
+
+        val releaseOutcome = control.release()
+        assertTrue(
+            "unlock readback mismatch in release must fail, got $releaseOutcome",
+            releaseOutcome is PolicyOutcome.Failed,
+        )
     }
 }

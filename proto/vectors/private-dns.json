@@ -1,5 +1,5 @@
 {
-  "$comment": "Shared Private DNS (DNS-over-TLS) policy vectors, version 1. Tested by server (PrivateDnsPoliciesTest), agent-android (PrivateDnsControlTest), and console (privateDnsPolicy.test.ts). Canonical shape: { mode: 'opportunistic'|'hostname', host?: lowercase ASCII FQDN (required iff mode == 'hostname', max 253 chars, >= 2 labels, each label 1..63 [a-z0-9-] with no leading/trailing hyphen, TLD not all digits), lock?: true (omitted when false/null) }.",
+  "$comment": "Shared Private DNS (DNS-over-TLS) policy vectors, version 1. Tested by server (PrivateDnsPoliciesTest), agent-android (PrivateDnsControlTest), and console (privateDnsPolicy.test.ts). Canonical shape: { mode: 'opportunistic'|'hostname', host?: lowercase ASCII FQDN (required iff mode == 'hostname', max 253 chars, >= 2 labels, each label 1..63 [a-z0-9-] with no leading/trailing hyphen, TLD containing at least one ASCII letter), lock?: true (omitted when false/null) }.",
   "version": 1,
   "valid": [
     {
@@ -102,11 +102,13 @@
     { "name": "hostname-ipv6", "input": { "mode": "hostname", "host": "2606:4700:4700::1111" } },
     { "name": "hostname-ipv6-bracketed", "input": { "mode": "hostname", "host": "[2606:4700:4700::1111]" } },
     { "name": "hostname-numeric-tld", "input": { "mode": "hostname", "host": "dns.123" } },
+    { "name": "hostname-hyphenated-numeric-tld", "input": { "mode": "hostname", "host": "dns.1-2" } },
     { "name": "hostname-scheme-https", "input": { "mode": "hostname", "host": "https://dns.google" } },
     { "name": "hostname-scheme-tls", "input": { "mode": "hostname", "host": "tls://dns.quad9.net" } },
     { "name": "hostname-port", "input": { "mode": "hostname", "host": "dns.google:853" } },
     { "name": "hostname-path", "input": { "mode": "hostname", "host": "dns.google/dns-query" } },
     { "name": "hostname-non-ascii", "input": { "mode": "hostname", "host": "bücher.example.com" } },
+    { "name": "hostname-kelvin-sign-non-ascii", "input": { "mode": "hostname", "host": "\u212A.example.com" } },
     {
       "name": "hostname-64-char-label-too-long",
       "input": {

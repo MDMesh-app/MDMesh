@@ -61,12 +61,13 @@ class DpmPasswordPolicyPlatformTest {
 
     @Test
     @Config(sdk = [30])
-    fun `API 30 returns Unsupported for complexity and applies maxTimeToLockSec cleanly`() {
+    fun `API 30 applies maxTimeToLockSec before returning Unsupported for complexity`() {
         assertTrue(control.isSupported())
         assertEquals(
             PolicyOutcome.Unsupported,
             control.apply(ConfigPasswordPolicy(complexity = "medium", maxTimeToLockSec = 60)),
         )
+        assertEquals(60_000L, dpm.getMaximumTimeToLock(admin))
 
         assertEquals(
             PolicyOutcome.Applied,

@@ -813,7 +813,10 @@ function Editor({
     }
     if (privateDnsInvalid) {
       saving.fail(intl.formatMessage(privateDnsInvalidMsg.toastTitle), intl.formatMessage(privateDnsInvalidMsg.toastBody));
-      scrollToProblem(document.getElementById('network'));
+      scrollToProblem(
+        document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-privateDns-host"]`) ??
+          document.getElementById('network'),
+      );
       return;
     }
     if (passwordKeyguardConflict) {
@@ -821,7 +824,10 @@ function Editor({
         intl.formatMessage(passwordPolicyInvalidMsg.conflictTitle),
         intl.formatMessage(passwordPolicyInvalidMsg.conflictBody),
       );
-      scrollToProblem(document.getElementById('security'));
+      scrollToProblem(
+        document.querySelector<HTMLElement>(`[aria-labelledby="${ids}-passwordPolicy-complexity"]`) ??
+          document.getElementById('security'),
+      );
       return;
     }
     if (!passwordPolicyValidation.valid) {
@@ -829,7 +835,10 @@ function Editor({
         intl.formatMessage(passwordPolicyInvalidMsg.toastTitle),
         intl.formatMessage(passwordPolicyInvalidMsg.toastBody),
       );
-      scrollToProblem(document.getElementById('security'));
+      scrollToProblem(
+        document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-passwordPolicy-maxTimeToLockSec"]`) ??
+          document.getElementById('security'),
+      );
       return;
     }
     // The Extra QR parameters are stored as one JSON object: typed text that can't be read as one isn't saved.
@@ -1250,6 +1259,7 @@ function Editor({
       {id === 'kiosk' ? kioskBody : renderItems(LAYOUT[id])}
       {id === 'network' ? (
         <PrivateDnsControls
+          idPrefix={ids}
           value={privateDnsDraft}
           rawValue={draft.policies?.privateDns}
           changed={changed.has('privateDns')}
@@ -1259,6 +1269,7 @@ function Editor({
       ) : null}
       {id === 'security' ? (
         <PasswordPolicyControls
+          idPrefix={ids}
           value={passwordPolicyDraft}
           rawValue={draft.policies?.passwordPolicy}
           changed={changed.has('passwordPolicy')}

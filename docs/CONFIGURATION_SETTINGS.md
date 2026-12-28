@@ -82,13 +82,13 @@ These four Device Owner policies (agent 0.7.0 or later) sit under **Security and
 These Device Owner settings (agent 0.7.0 or later) sit under **Security and restrictions → Passcode and auto-lock**:
 
 - **Passcode complexity** (Android 12 / API 31 or later): sets the minimum screen-lock complexity (`None`, `Low`,
-  `Medium`, or `High`) via `setRequiredPasswordComplexity`. Devices on Android 11 or earlier report **Not supported**
-  for complexity while still applying **Auto-lock timeout**. MDMesh rejects requiring `Low`, `Medium`, or `High`
-  complexity when **Device lock screen** is set to **Block**.
+  `Medium`, or `High`) via `setRequiredPasswordComplexity`. On Android 7–11, MDMesh still applies **Auto-lock
+  timeout** first and reports **Not supported** for the section when **Passcode complexity** is configured. MDMesh
+  rejects requiring `Low`, `Medium`, or `High` complexity when **Device lock screen** is set to **Block**.
 - **Auto-lock timeout (seconds)** (Android 7 / API 24 or later): sets the maximum idle time before the screen locks
   (`15` to `86,400` seconds; leave blank or `0` for no limit).
 - **Passcode compliance telemetry**: devices report `passwordCompliant` (`isActivePasswordSufficient`) on check-in;
-  the device detail **Security** tab displays **Compliant** or **Non-compliant**.
+  the device detail **Security** tab displays **Meets policy** or **Does not meet policy**.
 
 ### Private DNS
 
@@ -99,7 +99,7 @@ DNS** and configures system-wide DNS-over-TLS:
 - **Custom hostname**: enforces strict DNS-over-TLS to one fully qualified domain name (for example `dns.quad9.net`;
   schemes, ports, whitespace, and IP literals are rejected). If the resolver cannot be reached when config applies
   (`PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING`), the agent reports **Deferred** instead of **Failed** and retries
-  automatically every 30 minutes until connectivity returns.
+  automatically every 30 minutes while connected until it applies.
 - **Lock Private DNS settings**: holds `DISALLOW_CONFIG_PRIVATE_DNS` so users cannot change or turn off Private DNS
   in Android Settings.
 - **Not managed**: clears `DISALLOW_CONFIG_PRIVATE_DNS` (if held) and resets Private DNS to **Automatic**.

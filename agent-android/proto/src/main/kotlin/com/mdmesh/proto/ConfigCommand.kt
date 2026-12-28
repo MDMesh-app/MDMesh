@@ -75,6 +75,7 @@ data class ConfigPasswordPolicy(
 data class ConfigPrivateDns(
     val mode: String,
     val host: String? = null,
+    @Serializable(with = StrictBooleanSerializer::class)
     val lock: Boolean? = null,
 )
 

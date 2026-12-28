@@ -65,7 +65,7 @@ class PasswordPolicyControlTest {
         assertEquals(listOf(120_000L), platform.timeoutCalls)
     }
 
-    @Test fun `complexity returns Unsupported on API 30 while timeout-only applies`() {
+    @Test fun `API 30 applies maxTimeToLockSec before Unsupported for complexity and preserves timeout failures`() {
         val platform = FakePlatform(sdkInt = 30)
         val control = DpmPasswordPolicyControl(platform)
 
@@ -74,14 +74,22 @@ class PasswordPolicyControlTest {
             control.apply(ConfigPasswordPolicy(complexity = "medium", maxTimeToLockSec = 60)),
         )
         assertTrue(platform.complexityCalls.isEmpty())
-        assertTrue(platform.timeoutCalls.isEmpty())
+        assertEquals(listOf(60_000L), platform.timeoutCalls)
 
+        platform.timeoutCalls.clear()
+        platform.nextTimeoutOutcome = PolicyOutcome.Failed("dpm rejected timeout")
+        assertTrue(
+            control.apply(ConfigPasswordPolicy(complexity = "medium", maxTimeToLockSec = 60)) is PolicyOutcome.Failed,
+        )
+
+        platform.nextTimeoutOutcome = PolicyOutcome.Applied
+        platform.timeoutCalls.clear()
         assertEquals(
             PolicyOutcome.Applied,
-            control.apply(ConfigPasswordPolicy(maxTimeToLockSec = 60)),
+            control.apply(ConfigPasswordPolicy(maxTimeToLockSec = 90)),
         )
         assertTrue(platform.complexityCalls.isEmpty())
-        assertEquals(listOf(60_000L), platform.timeoutCalls)
+        assertEquals(listOf(90_000L), platform.timeoutCalls)
     }
 
     @Test fun `unknown complexity returns Unsupported and invalid timeout returns Failed`() {

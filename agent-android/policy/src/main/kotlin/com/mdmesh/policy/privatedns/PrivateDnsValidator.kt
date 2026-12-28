@@ -55,6 +55,9 @@ object PrivateDnsValidator {
     @Suppress("ReturnCount")
     fun normalizeHostname(raw: String?): String? {
         if (raw.isNullOrEmpty() || raw.length > MAX_HOST_LENGTH) return null
+        // Validate strict ASCII before case folding so Unicode code points such as U+212A (Kelvin sign)
+        // never fold into ASCII letters.
+        if (!raw.all(::isAsciiHostChar)) return null
         val lower = raw.lowercase(Locale.ROOT)
         if (lower.first() == '.' || lower.last() == '.') return null
         val labels = lower.split('.')
@@ -66,6 +69,12 @@ object PrivateDnsValidator {
         if (tld.none { it in 'a'..'z' }) return null
         return lower
     }
+
+    private fun isAsciiHostChar(c: Char): Boolean =
+        isAsciiAlnum(c) || c == '-' || c == '.'
+
+    private fun isAsciiAlnum(c: Char): Boolean =
+        c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9'
 
     private fun isValidLabel(label: String): Boolean =
         label.length in 1..MAX_LABEL_LENGTH &&

@@ -76,6 +76,13 @@ class DpmPrivateDnsControl(
             is PrivateDnsValidator.Result.Valid -> result
         }
 
+        // Clear the user-settings lock BEFORE applying Private DNS when lock=false so a transition
+        // lock: true -> false against an unreachable hostname (HOST_NOT_SERVING) never leaves a stale lockout.
+        if (!validated.lock) {
+            val unlockOutcome = applyLock(false)
+            if (unlockOutcome != PolicyOutcome.Applied) return unlockOutcome
+        }
+
         val dnsOutcome = when (validated.mode) {
             PrivateDnsValidator.MODE_OPPORTUNISTIC -> applyOpportunistic()
             PrivateDnsValidator.MODE_HOSTNAME -> applyHostname(requireNotNull(validated.host))
@@ -83,17 +90,15 @@ class DpmPrivateDnsControl(
         }
         if (dnsOutcome != PolicyOutcome.Applied) return dnsOutcome
 
-        return applyLock(validated.lock)
+        return if (validated.lock) applyLock(true) else PolicyOutcome.Applied
     }
 
     @Suppress("ReturnCount")
     override fun release(): PolicyOutcome {
         if (!isSupported()) return PolicyOutcome.Unsupported
 
-        val unlockResult = platform.setConfigLock(false)
-        if (unlockResult.isFailure) {
-            return PolicyOutcome.Failed(unlockResult.exceptionOrNull()?.message ?: "failed to clear Private DNS lock")
-        }
+        val unlockOutcome = applyLock(false)
+        if (unlockOutcome != PolicyOutcome.Applied) return unlockOutcome
         return applyOpportunistic()
     }
 
@@ -146,8 +151,9 @@ class DpmPrivateDnsControl(
             return PolicyOutcome.Failed(writeResult.exceptionOrNull()?.message ?: "failed to update Private DNS lock")
         }
         val readBack = platform.hasConfigLock()
-        if (locked && readBack.isSuccess && readBack.getOrNull() != true) {
-            return PolicyOutcome.Failed("Private DNS lock did not take effect after write")
+        if (readBack.isSuccess && readBack.getOrNull() != locked) {
+            val action = if (locked) "enable" else "clear"
+            return PolicyOutcome.Failed("Private DNS lock did not $action after write")
         }
         return PolicyOutcome.Applied
     }

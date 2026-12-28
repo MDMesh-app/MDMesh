@@ -8,6 +8,7 @@ import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.policy.ReleasablePolicy
 import com.mdmesh.policy.ResolvedToggles
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
+import com.mdmesh.policy.privatedns.PrivateDnsControl
 import com.mdmesh.policy.safeboot.SafeBootPolicy
 import com.mdmesh.policy.unknownsources.InstallUnknownSourcesPolicy
 import com.mdmesh.policy.wifi.WifiRadioPolicy
@@ -42,6 +43,24 @@ import kotlinx.coroutines.withContext
  * @param sections the sections after Safe Mode, in order ([standardSections]).
  * @param userSetup the setup wizard, which a configuration's kiosk waits for ([UserSetup]). The default is for tests.
  */
+/**
+ * Schedules or cancels the periodic 30-minute Private DNS retry while `privateDns` is deferred with
+ * `host_not_serving`, and nudges a check-in once a deferred retry converges so the server clears `in_sync_deferred`.
+ */
+interface PrivateDnsRetryScheduler {
+    fun schedule()
+    fun cancel()
+    fun onRecovered()
+
+    companion object {
+        val NoOp: PrivateDnsRetryScheduler = object : PrivateDnsRetryScheduler {
+            override fun schedule() = Unit
+            override fun cancel() = Unit
+            override fun onRecovered() = Unit
+        }
+    }
+}
+
 // Coordinator for independently releasable desired-state sections; each collaborator is one section's device side.
 @Suppress("TooManyFunctions")
 class ConfigApplier(
@@ -50,6 +69,7 @@ class ConfigApplier(
     private val store: ConfigStateStore,
     private val sections: List<ConfigSection>,
     private val userSetup: UserSetup = UserSetup.Complete,
+    private val privateDnsRetry: PrivateDnsRetryScheduler = PrivateDnsRetryScheduler.NoOp,
 ) {
     private val mutex = Mutex()
 
@@ -220,6 +240,7 @@ class ConfigApplier(
         val run = SectionRun(doc, previous, unreleased, outcomes)
         // One that throws outside its keys (its record) fails on its name; the keys it reported stay.
         sections.forEach { s -> section<String?>(s.name) { s.apply(run); null }?.let { outcomes[s.name] = it } }
+        reconcilePrivateDnsRetry(outcomes[PrivateDnsSection.NAME])
         // The guard settled while the released rules still held: again, so MDMesh's app is granted now (best effort).
         if (run.released.any { it.startsWith("${AppPermissionsSection.NAME}.") }) {
             section(KIOSK_GUARD) { kiosk.reconcileGuard(); null }
@@ -362,21 +383,48 @@ class ConfigApplier(
     }
 
     /**
-     * Periodic self-heal for `privateDns` only (e.g. retrying after `deferred: host_not_serving` once connectivity
-     * returns, or correcting drift) without touching kiosk state. Serialized under the configuration lock.
+     * Periodic self-heal for a deferred `privateDns` (`host_not_serving`) without touching kiosk state.
+     * Serialized under the configuration lock. When the retry converges to `applied`, cancels the periodic worker,
+     * marks the configuration stale, and nudges a check-in so the server clears `in_sync_deferred`.
      */
     suspend fun reapplyPrivateDns(): String? = locked {
         val saved = store.load()
-        val doc = store.delivered ?: saved ?: return@locked null
-        if (doc.privateDns == null) return@locked null
+        val doc = store.delivered ?: saved
+        if (doc?.privateDns == null) {
+            runCatching { privateDnsRetry.cancel() }
+            return@locked null
+        }
         val outcome = sections
             .firstOrNull { it.name == PrivateDnsSection.NAME }
             ?.applyKeys(doc, setOf(PrivateDnsSection.NAME))
             ?.get(PrivateDnsSection.NAME)
-            ?: return@locked null
-        if (ConfigOutcome.isFailed(outcome) && doc.revision == saved?.revision) store.markStale()
+        if (outcome == null) {
+            runCatching { privateDnsRetry.cancel() }
+            return@locked null
+        }
+        when {
+            isPrivateDnsHostDeferred(outcome) -> Unit
+            outcome == ConfigOutcome.APPLIED -> {
+                runCatching { privateDnsRetry.cancel() }
+                if (doc.revision == saved?.revision) store.markStale()
+                runCatching { privateDnsRetry.onRecovered() }
+            }
+            outcome == ConfigOutcome.UNSUPPORTED -> runCatching { privateDnsRetry.cancel() }
+            ConfigOutcome.isFailed(outcome) && doc.revision == saved?.revision -> store.markStale()
+        }
         outcome
     }
+
+    private fun reconcilePrivateDnsRetry(outcome: String?) {
+        if (isPrivateDnsHostDeferred(outcome)) {
+            runCatching { privateDnsRetry.schedule() }
+        } else {
+            runCatching { privateDnsRetry.cancel() }
+        }
+    }
+
+    private fun isPrivateDnsHostDeferred(outcome: String?): Boolean =
+        outcome == ConfigOutcome.deferred(PrivateDnsControl.DEFERRED_HOST_NOT_SERVING)
 
     /**
      * Heartbeat: undo a `wifiRadio` Off after which the device could not reach the server ([WifiRadioPolicy.selfHeal]).

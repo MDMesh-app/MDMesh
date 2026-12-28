@@ -1,8 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { defineMessages, useIntl } from 'react-intl';
 import {
-  MAX_MAX_TIME_TO_LOCK_SEC,
-  MIN_MAX_TIME_TO_LOCK_SEC,
   validatePasswordPolicyInput,
   type PasswordComplexity,
   type PasswordPolicyConfig,
@@ -30,7 +28,7 @@ const messages = defineMessages({
   complexityMore: {
     id: 'configEditor.passwordPolicy.complexity.more',
     defaultMessage:
-      'Low allows a pattern or 4-digit PIN. Medium requires a non-repeating 4-digit PIN or 4-character password. High requires a 6-digit PIN or 8-character password. Not managed clears any complexity rule MDMesh set.',
+      'Low allows a pattern or 4-digit PIN. Medium requires a non-repeating 4-digit PIN or 4-character password. High requires an 8-digit PIN or 6-character password. Not managed clears any complexity rule MDMesh set.',
   },
   optUnmanaged: { id: 'configEditor.passwordPolicy.complexity.unmanaged', defaultMessage: 'Not managed' },
   optNone: { id: 'configEditor.passwordPolicy.complexity.none', defaultMessage: 'None' },
@@ -50,7 +48,7 @@ const messages = defineMessages({
   timeoutMore: {
     id: 'configEditor.passwordPolicy.maxTimeToLock.more',
     defaultMessage:
-      'Applies on Android 7 or later. Leaving this blank or entering 0 removes any auto-lock limit MDMesh previously set.',
+      'Applies on Android 7 or later (devices on Android 7–11 still apply the timeout and report Not supported when Passcode complexity is also set). Leaving this blank or entering 0 removes any auto-lock limit MDMesh previously set.',
   },
   timeoutPlaceholder: { id: 'configEditor.passwordPolicy.maxTimeToLock.placeholder', defaultMessage: 'No limit' },
   timeoutError: {
@@ -60,6 +58,7 @@ const messages = defineMessages({
 });
 
 export interface PasswordPolicyControlsProps {
+  idPrefix?: string;
   value: PasswordPolicyConfig | null;
   rawValue: unknown;
   changed: boolean;
@@ -76,6 +75,7 @@ function formatTimeout(n: number | undefined): string {
 
 /** Editor controls for `policies.passwordPolicy` inside the Security card (#153). */
 export function PasswordPolicyControls({
+  idPrefix,
   value,
   rawValue,
   changed,
@@ -85,7 +85,8 @@ export function PasswordPolicyControls({
   onChange,
 }: PasswordPolicyControlsProps) {
   const intl = useIntl();
-  const ids = useId();
+  const autoIds = useId();
+  const ids = idPrefix ?? autoIds;
   const [timeoutText, setTimeoutText] = useState<string>(() => formatTimeout(value?.maxTimeToLockSec));
 
   useEffect(() => {
@@ -139,7 +140,7 @@ export function PasswordPolicyControls({
       </div>
 
       <FieldRow
-        id={`${ids}-complexity`}
+        id={`${ids}-passwordPolicy-complexity`}
         label={complexityLabel}
         help={intl.formatMessage(messages.complexityHelp)}
         className="v2-cfged-row--under"
@@ -178,7 +179,7 @@ export function PasswordPolicyControls({
       </FieldRow>
 
       <FieldRow
-        id={`${ids}-maxTimeToLockSec`}
+        id={`${ids}-passwordPolicy-maxTimeToLockSec`}
         label={timeoutLabel}
         help={intl.formatMessage(messages.timeoutHelp)}
         adornment={
@@ -206,8 +207,6 @@ export function PasswordPolicyControls({
             disabled={readOnly}
             value={timeoutText}
             placeholder={intl.formatMessage(messages.timeoutPlaceholder)}
-            min={MIN_MAX_TIME_TO_LOCK_SEC}
-            max={MAX_MAX_TIME_TO_LOCK_SEC}
             onChange={(e) => handleTimeoutChange(e.target.value)}
             className="v2-cfged-ctl v2-cfged-ctl--num"
           />

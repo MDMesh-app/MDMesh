@@ -88,8 +88,9 @@ describe('Security telemetry: pending system update and patch staleness', () => 
       <TelemetryTab loaded telemetry={{ security: { isDeviceOwner: true, passwordCompliant: true } }} />,
     );
     const secOk = screen.getByRole('region', { name: 'Security' });
-    const okBadge = within(rowCell(secOk, 'Passcode compliance')!).getByText('Compliant');
+    const okBadge = within(rowCell(secOk, 'Passcode compliance')!).getByText('Meets policy');
     expect(okBadge.classList.contains('v2-badge--ok')).toBe(true);
+    expect(okBadge.parentElement?.getAttribute('aria-description')).toBe('Device meets the active passcode policy.');
     expect(screen.queryByRole('region', { name: 'Other' })).toBeNull();
     unmount();
 
@@ -97,8 +98,11 @@ describe('Security telemetry: pending system update and patch staleness', () => 
       <TelemetryTab loaded telemetry={{ security: { isDeviceOwner: true, passwordCompliant: false } }} />,
     );
     const secWarn = screen.getByRole('region', { name: 'Security' });
-    const warnBadge = within(rowCell(secWarn, 'Passcode compliance')!).getByText('Non-compliant');
+    const warnBadge = within(rowCell(secWarn, 'Passcode compliance')!).getByText('Does not meet policy');
     expect(warnBadge.classList.contains('v2-badge--warn')).toBe(true);
+    expect(warnBadge.parentElement?.getAttribute('aria-description')).toBe(
+      'Device does not meet the active passcode policy.',
+    );
     expect(screen.queryByRole('region', { name: 'Other' })).toBeNull();
     unmountWarn();
 

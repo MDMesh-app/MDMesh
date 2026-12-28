@@ -34,7 +34,7 @@ const ALLOWED_KEYS: ReadonlySet<string> = new Set(['mode', 'host', 'lock']);
  * Validates and canonicalizes an ASCII DNS-over-TLS hostname (RFC 1035/1123 FQDN):
  * - No whitespace, schemes, ports, paths, IPv4/IPv6 literals, or trailing/leading dot.
  * - Max 253 characters, at least 2 labels, each label 1..63 ASCII `[a-z0-9-]` with no leading/trailing `-`.
- * - Final label (TLD) must not be all digits (rejects numeric TLDs and IPv4).
+ * - Final label (TLD) must contain at least one ASCII letter (rejects numeric/hyphenated-numeric TLDs and IPv4).
  * - ASCII-only lowercase folding (locale-independent).
  */
 export function normalizePrivateDnsHostname(raw: unknown): string | null {
@@ -62,7 +62,7 @@ export function normalizePrivateDnsHostname(raw: unknown): string | null {
   }
 
   const tld = labels[labels.length - 1];
-  if (/^[0-9]+$/.test(tld)) return null;
+  if (!/[a-z]/.test(tld)) return null;
 
   return lowered;
 }

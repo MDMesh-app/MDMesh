@@ -54,6 +54,7 @@ const messages = defineMessages({
 });
 
 export interface PrivateDnsControlsProps {
+  idPrefix?: string;
   value: PrivateDnsPolicyConfig | null;
   rawValue: unknown;
   changed: boolean;
@@ -63,6 +64,7 @@ export interface PrivateDnsControlsProps {
 
 /** Editor controls for `policies.privateDns` inside the Network card (#191). */
 export function PrivateDnsControls({
+  idPrefix,
   value,
   rawValue,
   changed,
@@ -70,7 +72,8 @@ export function PrivateDnsControls({
   onChange,
 }: PrivateDnsControlsProps) {
   const intl = useIntl();
-  const ids = useId();
+  const autoIds = useId();
+  const ids = idPrefix ?? autoIds;
   const selection: ModeSelection = value?.mode ?? 'unmanaged';
   const validation = validatePrivateDnsPolicy(rawValue);
   const hostError =
@@ -121,7 +124,7 @@ export function PrivateDnsControls({
       </div>
 
       <FieldRow
-        id={`${ids}-mode`}
+        id={`${ids}-privateDns-mode`}
         label={modeLabel}
         help={intl.formatMessage(messages.modeHelp)}
         className="v2-cfged-row--under"
@@ -152,7 +155,7 @@ export function PrivateDnsControls({
 
       {value?.mode === 'hostname' ? (
         <FieldRow
-          id={`${ids}-host`}
+          id={`${ids}-privateDns-host`}
           label={intl.formatMessage(messages.hostLabel)}
           help={intl.formatMessage(messages.hostHelp)}
           below={
@@ -185,7 +188,7 @@ export function PrivateDnsControls({
 
       {value != null ? (
         <FieldRow
-          id={`${ids}-lock`}
+          id={`${ids}-privateDns-lock`}
           label={intl.formatMessage(messages.lockLabel)}
           help={intl.formatMessage(messages.lockHelp)}
         >

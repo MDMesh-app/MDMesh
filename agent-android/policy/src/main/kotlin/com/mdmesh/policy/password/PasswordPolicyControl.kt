@@ -70,18 +70,18 @@ class DpmPasswordPolicyControl(
         if (!isValidTimeoutSec(config.maxTimeToLockSec)) {
             return PolicyOutcome.Failed("maxTimeToLockSec must be 0 or 15..86400")
         }
-        // Never silently drop password complexity on API < 31 where setRequiredPasswordComplexity does not exist.
-        if (complexityCode != COMPLEXITY_OMITTED && platform.sdkInt < COMPLEXITY_MIN_SDK) {
-            return PolicyOutcome.Unsupported
-        }
-        if (platform.sdkInt >= COMPLEXITY_MIN_SDK) {
-            val desiredComplexity =
-                if (complexityCode == COMPLEXITY_OMITTED) PasswordPolicyControl.CODE_COMPLEXITY_NONE else complexityCode
-            val complexityOutcome = applyComplexity(desiredComplexity)
-            if (complexityOutcome != PolicyOutcome.Applied) return complexityOutcome
-        }
         val desiredTimeoutMs = (config.maxTimeToLockSec ?: 0).toLong() * MS_PER_SECOND
-        return applyMaxTimeToLock(desiredTimeoutMs)
+        // Apply maxTimeToLockSec first (API 24+) so Android 7-11 devices still get auto-lock timeout even when
+        // complexity is also set (which then reports Unsupported below, preserving any timeout failure).
+        val timeoutOutcome = applyMaxTimeToLock(desiredTimeoutMs)
+        if (timeoutOutcome != PolicyOutcome.Applied) return timeoutOutcome
+
+        if (platform.sdkInt < COMPLEXITY_MIN_SDK) {
+            return if (complexityCode != COMPLEXITY_OMITTED) PolicyOutcome.Unsupported else PolicyOutcome.Applied
+        }
+        val desiredComplexity =
+            if (complexityCode == COMPLEXITY_OMITTED) PasswordPolicyControl.CODE_COMPLEXITY_NONE else complexityCode
+        return applyComplexity(desiredComplexity)
     }
 
     @Suppress("ReturnCount")

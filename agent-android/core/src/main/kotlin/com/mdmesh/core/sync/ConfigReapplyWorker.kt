@@ -3,9 +3,11 @@ package com.mdmesh.core.sync
 import android.content.Context
 import android.util.Log
 import androidx.hilt.work.HiltWorker
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -88,19 +90,32 @@ class ConfigReapplyWorker @AssistedInject constructor(
         fun scheduleNow(context: Context) = enqueue(context, UNIQUE_NAME, ExistingWorkPolicy.KEEP)
 
         /**
-         * Periodic 30-minute self-heal (retries deferred `privateDns` `host_not_serving` once connectivity returns,
-         * without re-entering a manually exited kiosk).
+         * Periodic 30-minute self-heal for a deferred `privateDns` (`host_not_serving`), gated on
+         * [NetworkType.CONNECTED] and scheduled only while Private DNS is deferred (cancelled on convergence,
+         * `unsupported`, or removal).
          */
         fun schedulePeriodic(context: Context) {
             val request = PeriodicWorkRequestBuilder<ConfigReapplyWorker>(
                 PERIODIC_INTERVAL_MINUTES,
                 TimeUnit.MINUTES,
-            ).setInputData(workDataOf(KEY_PERIODIC to true)).build()
+            )
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build(),
+                )
+                .setInputData(workDataOf(KEY_PERIODIC to true))
+                .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 UNIQUE_PERIODIC_NAME,
                 ExistingPeriodicWorkPolicy.KEEP,
                 request,
             )
+        }
+
+        /** Cancels the periodic Private DNS retry once it converges, is unsupported, or is removed. */
+        fun cancelPeriodic(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_PERIODIC_NAME)
         }
 
         /**

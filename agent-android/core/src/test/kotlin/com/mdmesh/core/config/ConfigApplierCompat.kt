@@ -30,6 +30,7 @@ fun ConfigApplier(
     systemUpdate: SystemUpdateControl = UnsupportedSystemUpdateControl,
     passwordPolicy: PasswordPolicyControl = UnsupportedPasswordPolicyControl,
     privateDns: PrivateDnsControl = UnsupportedPrivateDnsControl,
+    privateDnsRetry: PrivateDnsRetryScheduler = PrivateDnsRetryScheduler.NoOp,
 ): ConfigApplier = ConfigApplier(
     toggles, kiosk, store,
     standardSections(
@@ -44,4 +45,5 @@ fun ConfigApplier(
         privateDns,
     ),
     userSetup,
+    privateDnsRetry,
 )

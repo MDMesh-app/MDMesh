@@ -10,6 +10,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 /**
  * Rejects quoted numeric strings (such as `"60"`), floats, and out-of-Int32 numbers when decoding
@@ -34,6 +35,32 @@ internal object StrictIntSerializer : KSerializer<Int> {
             null
         }
         return parsed ?: throw SerializationException("Expected JSON integer, got $element")
+    }
+}
+
+/**
+ * Rejects quoted boolean strings (such as `"true"`) and numbers when decoding JSON.
+ * `kotlinx.serialization`'s default `Boolean` serializer accepts quoted `"true"`/`"false"` even when
+ * `isLenient = false`, which would diverge from the server and web validators.
+ */
+internal object StrictBooleanSerializer : KSerializer<Boolean> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("StrictBoolean", PrimitiveKind.BOOLEAN)
+
+    override fun serialize(encoder: Encoder, value: Boolean) {
+        encoder.encodeBoolean(value)
+    }
+
+    override fun deserialize(decoder: Decoder): Boolean {
+        if (decoder !is JsonDecoder) {
+            return decoder.decodeBoolean()
+        }
+        val element = decoder.decodeJsonElement()
+        val parsed = if (element is JsonPrimitive && !element.isString) {
+            element.booleanOrNull
+        } else {
+            null
+        }
+        return parsed ?: throw SerializationException("Expected JSON boolean, got $element")
     }
 }
 

@@ -35,6 +35,7 @@ import com.mdmesh.core.command.handlers.DeviceRingStopHandler
 import com.mdmesh.core.command.handlers.DeviceWipeHandler
 import com.mdmesh.core.command.handlers.DpmWipeTarget
 import com.mdmesh.core.config.ConfigApplier
+import com.mdmesh.core.config.PrivateDnsRetryScheduler
 import com.mdmesh.core.config.standardSections
 import com.mdmesh.core.location.LocationModeStore
 import com.mdmesh.core.power.PowerModeStore
@@ -53,6 +54,8 @@ import com.mdmesh.core.kiosk.SharedPrefsExitJournal
 import com.mdmesh.core.command.handlers.PolicyApplyHandler
 import com.mdmesh.core.device.AppInventoryCollector
 import com.mdmesh.core.device.HardwareIdCollector
+import com.mdmesh.core.sync.CheckInWorker
+import com.mdmesh.core.sync.ConfigReapplyWorker
 import com.mdmesh.core.sync.HardwareIdSource
 import com.mdmesh.core.sync.KioskGuardWorker
 import com.mdmesh.core.sync.LastCheckIn
@@ -623,6 +626,7 @@ object AgentModule {
     @Singleton
     @Suppress("LongParameterList") // Hilt's explicit configuration-section bindings make this wiring auditable.
     fun provideConfigApplier(
+        @ApplicationContext context: Context,
         registry: CapabilityRegistry,
         kiosk: KioskApplier,
         location: LocationModeStore,
@@ -651,6 +655,11 @@ object AgentModule {
             privateDns,
         ),
         userSetup,
+        privateDnsRetry = object : PrivateDnsRetryScheduler {
+            override fun schedule() = ConfigReapplyWorker.schedulePeriodic(context)
+            override fun cancel() = ConfigReapplyWorker.cancelPeriodic(context)
+            override fun onRecovered() = CheckInWorker.scheduleAfterCurrent(context)
+        },
     )
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */

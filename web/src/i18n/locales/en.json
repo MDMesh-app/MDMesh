@@ -576,7 +576,7 @@
     "defaultMessage": "Medium"
   },
   "configEditor.passwordPolicy.complexity.more": {
-    "defaultMessage": "Low allows a pattern or 4-digit PIN. Medium requires a non-repeating 4-digit PIN or 4-character password. High requires a 6-digit PIN or 8-character password. Not managed clears any complexity rule MDMesh set."
+    "defaultMessage": "Low allows a pattern or 4-digit PIN. Medium requires a non-repeating 4-digit PIN or 4-character password. High requires an 8-digit PIN or 6-character password. Not managed clears any complexity rule MDMesh set."
   },
   "configEditor.passwordPolicy.complexity.none": {
     "defaultMessage": "None"
@@ -612,7 +612,7 @@
     "defaultMessage": "Auto-lock timeout (seconds)"
   },
   "configEditor.passwordPolicy.maxTimeToLock.more": {
-    "defaultMessage": "Applies on Android 7 or later. Leaving this blank or entering 0 removes any auto-lock limit MDMesh previously set."
+    "defaultMessage": "Applies on Android 7 or later (devices on Android 7–11 still apply the timeout and report Not supported when Passcode complexity is also set). Leaving this blank or entering 0 removes any auto-lock limit MDMesh previously set."
   },
   "configEditor.passwordPolicy.maxTimeToLock.placeholder": {
     "defaultMessage": "No limit"
@@ -1412,13 +1412,19 @@
     "defaultMessage": "Network"
   },
   "device.telemetry.passwordCompliance.compliant": {
-    "defaultMessage": "Compliant"
+    "defaultMessage": "Meets policy"
+  },
+  "device.telemetry.passwordCompliance.compliantTip": {
+    "defaultMessage": "Device meets the active passcode policy."
   },
   "device.telemetry.passwordCompliance.label": {
     "defaultMessage": "Passcode compliance"
   },
   "device.telemetry.passwordCompliance.nonCompliant": {
-    "defaultMessage": "Non-compliant"
+    "defaultMessage": "Does not meet policy"
+  },
+  "device.telemetry.passwordCompliance.nonCompliantTip": {
+    "defaultMessage": "Device does not meet the active passcode policy."
   },
   "device.telemetry.patchAgeDays": {
     "defaultMessage": "{days, plural, one {# day} other {# days}}"

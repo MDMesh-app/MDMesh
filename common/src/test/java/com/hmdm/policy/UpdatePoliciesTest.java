@@ -11,17 +11,60 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hmdm.persistence.ValidationException;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.rest.json.agent.DesiredSystemUpdate;
+import com.hmdm.testsupport.RepoRoot;
 import org.junit.Test;
+
+import java.io.File;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 public class UpdatePoliciesTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private static JsonNode loadVectors() throws Exception {
+        return MAPPER.readTree(new File(RepoRoot.get(), "proto/vectors/system-update-policy.json"));
+    }
+
+    @Test
+    public void sharedVectorsValidCasesValidateAndRoundTrip() throws Exception {
+        JsonNode valid = loadVectors().get("valid");
+        assertTrue(valid.isArray() && valid.size() > 0);
+        Configuration cfg = new Configuration();
+        for (JsonNode entry : valid) {
+            String name = entry.get("name").asText();
+            JsonNode input = entry.get("input");
+            ObjectNode normalized = UpdatePolicies.validateSystemUpdate(input, cfg);
+            assertNotNull(name, normalized);
+            ObjectNode reparsed = UpdatePolicies.validateSystemUpdate(normalized, cfg);
+            assertEquals(name + ": canonical round-trip", normalized, reparsed);
+            assertNotNull(name + ": toDesired", UpdatePolicies.toDesired(normalized));
+        }
+    }
+
+    @Test
+    public void sharedVectorsInvalidCasesAreRejected() throws Exception {
+        JsonNode invalid = loadVectors().get("invalid");
+        assertTrue(invalid.isArray() && invalid.size() > 0);
+        Configuration cfg = new Configuration();
+        for (JsonNode entry : invalid) {
+            String name = entry.get("name").asText();
+            JsonNode input = entry.get("input");
+            try {
+                UpdatePolicies.validateSystemUpdate(input, cfg);
+                fail(name + ": expected ValidationException");
+            } catch (ValidationException expected) {
+                assertTrue(name + ": error key prefix",
+                        expected.getErrorKey().startsWith("error.policies.systemUpdate."));
+            }
+            assertNull(name + ": toDesired must return null", UpdatePolicies.toDesired(input));
+        }
+    }
 
     @Test
     public void acceptsAutomaticPostponeAndWindowedIncludingOvernight() {

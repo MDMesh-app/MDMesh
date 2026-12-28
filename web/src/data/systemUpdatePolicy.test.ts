@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Configuration } from '../api/configurations';
 import {
@@ -5,9 +7,20 @@ import {
   patchStaleness,
   readSystemUpdatePolicy,
   systemUpdateChanged,
+  validateSystemUpdateInput,
   validateSystemUpdatePolicy,
   writeSystemUpdatePolicy,
 } from './systemUpdatePolicy';
+
+interface VectorFile {
+  version: number;
+  valid: Array<{ name: string; input: unknown }>;
+  invalid: Array<{ name: string; input: unknown }>;
+}
+
+const VECTORS = JSON.parse(
+  readFileSync(resolve(__dirname, '../../../proto/vectors/system-update-policy.json'), 'utf8'),
+) as VectorFile;
 
 describe('parseMonthDay', () => {
   it('accepts valid MM-DD calendar dates including 02-29', () => {
@@ -23,7 +36,29 @@ describe('parseMonthDay', () => {
     expect(parseMonthDay('04-31')).toBeNull();
     expect(parseMonthDay('13-01')).toBeNull();
     expect(parseMonthDay('00-10')).toBeNull();
+    expect(parseMonthDay(' 11-20')).toBeNull();
+    expect(parseMonthDay('11-20 ')).toBeNull();
     expect(parseMonthDay('')).toBeNull();
+  });
+});
+
+describe('proto/vectors/system-update-policy.json parity', () => {
+  it('accepts every valid vector and round-trips its normalized form', () => {
+    expect(VECTORS.valid.length).toBeGreaterThan(0);
+    for (const entry of VECTORS.valid) {
+      const res = validateSystemUpdateInput(entry.input);
+      expect(res.valid, `expected valid: ${entry.name}`).toBe(true);
+      expect(res.normalized, `expected normalized: ${entry.name}`).not.toBeNull();
+      expect(validateSystemUpdateInput(res.normalized).valid, `round-trip: ${entry.name}`).toBe(true);
+    }
+  });
+
+  it('rejects every invalid vector', () => {
+    expect(VECTORS.invalid.length).toBeGreaterThan(0);
+    for (const entry of VECTORS.invalid) {
+      const res = validateSystemUpdateInput(entry.input);
+      expect(res.valid, `expected invalid: ${entry.name}`).toBe(false);
+    }
   });
 });
 

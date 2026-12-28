@@ -44,7 +44,9 @@ data class ConfigAppPermissions(
 @Serializable
 data class ConfigSystemUpdate(
     val policy: String,
+    @Serializable(with = StrictIntSerializer::class)
     val windowStart: Int? = null,
+    @Serializable(with = StrictIntSerializer::class)
     val windowEnd: Int? = null,
     val freezePeriods: List<ConfigFreezePeriod>? = null,
 )

@@ -44,7 +44,7 @@ describe('Security telemetry: pending system update and patch staleness', () => 
     );
     const security = screen.getByRole('region', { name: 'Security' });
     const cell = rowCell(security, 'System update');
-    expect(cell?.textContent).toContain('Waiting since');
+    expect(cell?.textContent).toContain('Pending, received');
     expect(cell?.textContent).toContain('(security patch)');
     expect(screen.queryByRole('region', { name: 'Other' })).toBeNull();
     unmount();
@@ -62,7 +62,7 @@ describe('Security telemetry: pending system update and patch staleness', () => 
     );
     const sec2 = screen.getByRole('region', { name: 'Security' });
     const cell2 = rowCell(sec2, 'System update');
-    expect(cell2?.textContent).toContain('Waiting since');
+    expect(cell2?.textContent).toContain('Pending, received');
     expect(cell2?.textContent).not.toContain('(security patch)');
     expect(screen.queryByRole('region', { name: 'Other' })).toBeNull();
     unmountNonSec();

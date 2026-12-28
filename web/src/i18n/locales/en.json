@@ -1190,10 +1190,10 @@
     "defaultMessage": "None reported"
   },
   "device.telemetry.systemUpdate.waiting": {
-    "defaultMessage": "Waiting since {when}"
+    "defaultMessage": "Pending, received {when}"
   },
   "device.telemetry.systemUpdate.waitingSecurityPatch": {
-    "defaultMessage": "Waiting since {when} (security patch)"
+    "defaultMessage": "Pending, received {when} (security patch)"
   },
   "device.telemetry.vpn": {
     "defaultMessage": "VPN"

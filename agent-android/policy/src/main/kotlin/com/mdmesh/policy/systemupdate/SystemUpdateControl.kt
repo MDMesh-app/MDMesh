@@ -3,12 +3,12 @@ package com.mdmesh.policy.systemupdate
 import android.app.admin.FreezePeriod
 import android.app.admin.SystemUpdatePolicy
 import android.os.Build
+import androidx.annotation.RequiresApi
 import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.wifi.DpmHandle
 import com.mdmesh.proto.ConfigFreezePeriod
 import com.mdmesh.proto.ConfigSystemUpdate
 import java.time.MonthDay
-import java.time.format.DateTimeParseException
 import java.util.Locale
 
 /**
@@ -72,21 +72,11 @@ class DpmSystemUpdateControl(
     @Suppress("ReturnCount")
     override fun apply(config: ConfigSystemUpdate): PolicyOutcome {
         if (!isSupported()) return PolicyOutcome.Unsupported
-        if (config.policy !in VALID_POLICIES) return PolicyOutcome.Unsupported
 
-        val windowStart: Int?
-        val windowEnd: Int?
-        if (config.policy == SystemUpdateControl.POLICY_WINDOWED) {
-            val start = config.windowStart
-            val end = config.windowEnd
-            if (start == null || end == null || !isValidWindow(start, end)) {
-                return PolicyOutcome.Failed("invalid system update window")
-            }
-            windowStart = start
-            windowEnd = end
-        } else {
-            windowStart = null
-            windowEnd = null
+        val validated = when (val result = SystemUpdateValidator.validate(config)) {
+            SystemUpdateValidator.Result.UnknownPolicy -> return PolicyOutcome.Unsupported
+            is SystemUpdateValidator.Result.Invalid -> return PolicyOutcome.Failed(result.reason)
+            is SystemUpdateValidator.Result.Valid -> result
         }
 
         val freezePeriods = config.freezePeriods.orEmpty()
@@ -95,10 +85,20 @@ class DpmSystemUpdateControl(
             return PolicyOutcome.Unsupported
         }
 
-        val writeOutcome = platform.apply(config.policy, windowStart, windowEnd, freezePeriods)
+        val writeOutcome = platform.apply(
+            validated.policy,
+            validated.windowStart,
+            validated.windowEnd,
+            freezePeriods,
+        )
         if (writeOutcome != PolicyOutcome.Applied) return writeOutcome
 
-        val expected = SystemUpdateSnapshot(config.policy, windowStart, windowEnd, freezePeriods)
+        val expected = SystemUpdateSnapshot(
+            validated.policy,
+            validated.windowStart,
+            validated.windowEnd,
+            freezePeriods,
+        )
         val readBack = platform.read()
         if (readBack.isSuccess && !matches(readBack.getOrNull(), expected)) {
             return PolicyOutcome.Failed("system update policy did not match after write")
@@ -106,12 +106,17 @@ class DpmSystemUpdateControl(
         return PolicyOutcome.Applied
     }
 
-    private fun matches(actual: SystemUpdateSnapshot?, expected: SystemUpdateSnapshot): Boolean =
-        actual != null &&
+    private fun matches(actual: SystemUpdateSnapshot?, expected: SystemUpdateSnapshot): Boolean {
+        // Compare canonical non-leap day-of-year pairs so AOSP reordering and 02-29 -> 02-28 projection match.
+        val actualDays = actual?.let { SystemUpdateValidator.canonicalDayPairs(it.freezePeriods) }
+        val expectedDays = SystemUpdateValidator.canonicalDayPairs(expected.freezePeriods)
+        return actual != null &&
             actual.policy == expected.policy &&
             actual.windowStart == expected.windowStart &&
             actual.windowEnd == expected.windowEnd &&
-            actual.freezePeriods.toSet() == expected.freezePeriods.toSet()
+            actualDays != null &&
+            actualDays == expectedDays
+    }
 
     override fun release(): PolicyOutcome {
         if (!isSupported()) return PolicyOutcome.Unsupported
@@ -125,23 +130,18 @@ class DpmSystemUpdateControl(
         }
     }
 
-    private fun isValidWindow(start: Int, end: Int): Boolean =
-        start in MIN_MINUTE..MAX_MINUTE && end in MIN_MINUTE..MAX_MINUTE && start != end
-
     companion object {
         const val MIN_SDK = Build.VERSION_CODES.N
         const val FREEZE_PERIOD_MIN_SDK = Build.VERSION_CODES.P
-        private const val MIN_MINUTE = 0
-        private const val MAX_MINUTE = 1439
-        private val VALID_POLICIES = setOf(
-            SystemUpdateControl.POLICY_AUTOMATIC,
-            SystemUpdateControl.POLICY_WINDOWED,
-            SystemUpdateControl.POLICY_POSTPONE,
-        )
     }
 }
 
-/** Android Device Owner platform implementation routing writes through [com.mdmesh.devicepolicy.DpmWrites]. */
+/**
+ * Android Device Owner platform implementation routing writes through [com.mdmesh.devicepolicy.DpmWrites].
+ *
+ * All API 28+ (`FreezePeriod`, `java.time.MonthDay`, `SystemUpdatePolicy.ValidationFailedException`) references
+ * stay isolated in [Api28FreezePeriods] so API 24-27 runtimes never verify or load API 26/28 classes.
+ */
 internal class DpmSystemUpdatePlatform(
     private val handle: DpmHandle,
 ) : SystemUpdatePlatform {
@@ -151,26 +151,31 @@ internal class DpmSystemUpdatePlatform(
     override fun isDeviceOwner(): Boolean =
         handle.dpm.isDeviceOwnerApp(handle.admin.packageName)
 
+    @Suppress("ReturnCount")
     override fun apply(
         policy: String,
         windowStart: Int?,
         windowEnd: Int?,
         freezePeriods: List<ConfigFreezePeriod>,
     ): PolicyOutcome {
+        if (freezePeriods.isNotEmpty() && Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            return PolicyOutcome.Unsupported
+        }
         return try {
             val androidPolicy = buildPolicy(policy, windowStart, windowEnd)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                val periods = freezePeriods.map { fp ->
-                    FreezePeriod(MonthDay.parse("--${fp.start}"), MonthDay.parse("--${fp.end}"))
+                val parsed = freezePeriods.map { fp ->
+                    val start = SystemUpdateValidator.parseMonthDay(fp.start)
+                        ?: return PolicyOutcome.Failed("invalid freeze period date")
+                    val end = SystemUpdateValidator.parseMonthDay(fp.end)
+                        ?: return PolicyOutcome.Failed("invalid freeze period date")
+                    start to end
                 }
-                androidPolicy.setFreezePeriods(periods)
+                val freezeFailure = Api28FreezePeriods.applyFreezePeriods(androidPolicy, parsed)
+                if (freezeFailure != null) return freezeFailure
             }
             handle.writes.systemUpdatePolicy(androidPolicy)
             PolicyOutcome.Applied
-        } catch (e: SystemUpdatePolicy.ValidationFailedException) {
-            PolicyOutcome.Failed(e.message ?: "invalid freeze period")
-        } catch (e: DateTimeParseException) {
-            PolicyOutcome.Failed(e.message ?: "invalid freeze period date")
         } catch (e: IllegalArgumentException) {
             PolicyOutcome.Failed(e.message ?: "invalid system update policy")
         } catch (e: SecurityException) {
@@ -206,9 +211,7 @@ internal class DpmSystemUpdatePlatform(
         }
         val isWindowed = policy.policyType == SystemUpdatePolicy.TYPE_INSTALL_WINDOWED
         val freezes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            policy.freezePeriods.map { fp ->
-                ConfigFreezePeriod(formatMonthDay(fp.start), formatMonthDay(fp.end))
-            }
+            Api28FreezePeriods.readFreezePeriods(policy)
         } else {
             emptyList()
         }
@@ -219,6 +222,28 @@ internal class DpmSystemUpdatePlatform(
             freezePeriods = freezes,
         )
     }
+}
+
+/** Isolated API 28+ helper so ART on API 24-27 never loads [FreezePeriod], [MonthDay], or ValidationFailedException. */
+@RequiresApi(Build.VERSION_CODES.P)
+private object Api28FreezePeriods {
+    fun applyFreezePeriods(
+        androidPolicy: SystemUpdatePolicy,
+        periods: List<Pair<SystemUpdateValidator.MonthDaySpec, SystemUpdateValidator.MonthDaySpec>>,
+    ): PolicyOutcome? = try {
+        val frameworkPeriods = periods.map { (start, end) ->
+            FreezePeriod(MonthDay.of(start.month, start.day), MonthDay.of(end.month, end.day))
+        }
+        androidPolicy.setFreezePeriods(frameworkPeriods)
+        null
+    } catch (e: SystemUpdatePolicy.ValidationFailedException) {
+        PolicyOutcome.Failed(e.message ?: "invalid freeze period")
+    }
+
+    fun readFreezePeriods(policy: SystemUpdatePolicy): List<ConfigFreezePeriod> =
+        policy.freezePeriods.map { fp ->
+            ConfigFreezePeriod(formatMonthDay(fp.start), formatMonthDay(fp.end))
+        }
 
     private fun formatMonthDay(md: MonthDay): String =
         String.format(Locale.US, "%02d-%02d", md.monthValue, md.dayOfMonth)

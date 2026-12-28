@@ -39,7 +39,6 @@ import {
   SkeletonRows,
   RelativeTime,
   Segmented,
-  Tooltip,
   type KeyValueItem,
 } from '../ui';
 import { CommandsCard } from './DeviceDetailControl';
@@ -344,21 +343,17 @@ const GROUPS: Array<{ title: string; rows: RowSpec[] }> = [
           const ts = validTime(s.security.pendingSystemUpdateAt);
           if (ts == null) return intl.formatMessage(securityUpdateMessages.systemUpdateNone);
           const isSecurityPatch = s.security.pendingSystemUpdateSecurityPatch === true;
-          const when = (
-            <Tooltip content={fmtDateTime(ts)}>
-              <RelativeTime value={ts} style="short" />
-            </Tooltip>
-          );
+          const when = <RelativeTime value={ts} style="short" />;
           return isSecurityPatch ? (
             <FormattedMessage
               id="device.telemetry.systemUpdate.waitingSecurityPatch"
-              defaultMessage="Waiting since {when} (security patch)"
+              defaultMessage="Pending, received {when} (security patch)"
               values={{ when }}
             />
           ) : (
             <FormattedMessage
               id="device.telemetry.systemUpdate.waiting"
-              defaultMessage="Waiting since {when}"
+              defaultMessage="Pending, received {when}"
               values={{ when }}
             />
           );

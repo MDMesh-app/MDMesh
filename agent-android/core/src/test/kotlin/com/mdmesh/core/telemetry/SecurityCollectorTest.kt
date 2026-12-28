@@ -24,4 +24,26 @@ class SecurityCollectorTest {
         assertEquals(false, SecurityCollector.mapSecurityPatchState(SystemUpdateInfo.SECURITY_PATCH_STATE_FALSE))
         assertNull(SecurityCollector.mapSecurityPatchState(SystemUpdateInfo.SECURITY_PATCH_STATE_UNKNOWN))
     }
+
+    @Test fun guardsPendingUpdateTimestamp() {
+        val ts = 1_735_689_600_000L
+        assertEquals(
+            ts to true,
+            SecurityCollector.toPendingSystemUpdate(ts, SystemUpdateInfo.SECURITY_PATCH_STATE_TRUE),
+        )
+        assertEquals(
+            ts to false,
+            SecurityCollector.toPendingSystemUpdate(ts, SystemUpdateInfo.SECURITY_PATCH_STATE_FALSE),
+        )
+        assertEquals(
+            ts to null,
+            SecurityCollector.toPendingSystemUpdate(ts, SystemUpdateInfo.SECURITY_PATCH_STATE_UNKNOWN),
+        )
+        assertNull(
+            SecurityCollector.toPendingSystemUpdate(0L, SystemUpdateInfo.SECURITY_PATCH_STATE_TRUE),
+        )
+        assertNull(
+            SecurityCollector.toPendingSystemUpdate(-1L, SystemUpdateInfo.SECURITY_PATCH_STATE_FALSE),
+        )
+    }
 }

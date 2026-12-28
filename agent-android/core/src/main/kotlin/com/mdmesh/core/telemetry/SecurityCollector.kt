@@ -47,7 +47,7 @@ class SecurityCollector @Inject constructor(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
         return runCatching {
             val info = handle.dpm.getPendingSystemUpdate(handle.admin) ?: return@runCatching null
-            info.receivedTime to mapSecurityPatchState(info.securityPatchState)
+            toPendingSystemUpdate(info.receivedTime, info.securityPatchState)
         }.getOrNull()
     }
 
@@ -63,6 +63,12 @@ class SecurityCollector @Inject constructor(
         fun patchAgeDays(patch: String?, nowEpochDay: Long): Int? = runCatching {
             (nowEpochDay - LocalDate.parse(patch).toEpochDay()).toInt()
         }.getOrNull()
+
+        /** Guards bogus non-positive timestamps (`<= 0`) so epoch-1970 values are never emitted. */
+        fun toPendingSystemUpdate(receivedTime: Long, securityPatchState: Int): Pair<Long, Boolean?>? {
+            if (receivedTime <= 0L) return null
+            return receivedTime to mapSecurityPatchState(securityPatchState)
+        }
 
         /** Maps [SystemUpdateInfo.getSecurityPatchState] to a nullable boolean (UNKNOWN -> null). */
         fun mapSecurityPatchState(state: Int): Boolean? = when (state) {

@@ -1,5 +1,6 @@
 // Client-side validation, normalization, and patch-staleness helpers for Android OS system update policies
-// (`configurations.policies["systemUpdate"]`). Mirrors server UpdatePolicies.java and Android FreezePeriod rules.
+// (`configurations.policies["systemUpdate"]`). Mirrors proto/vectors/system-update-policy.json, server
+// UpdatePolicies.java, and Android SystemUpdateValidator.kt.
 import type {
   Configuration,
   CorePoliciesMap,
@@ -18,6 +19,8 @@ export const MAX_FREEZE_DAYS = 90;
 export const MIN_FREEZE_SEPARATION_DAYS = 60;
 
 const VALID_MODES: ReadonlySet<string> = new Set<SystemUpdatePolicyMode>(['automatic', 'windowed', 'postpone']);
+const ALLOWED_TOP_KEYS: ReadonlySet<string> = new Set(['policy', 'windowStart', 'windowEnd', 'freezePeriods']);
+const ALLOWED_FREEZE_KEYS: ReadonlySet<string> = new Set(['start', 'end']);
 const MONTH_DAY_RE = /^(\d{2})-(\d{2})$/;
 // Days per month in a leap year (for calendar validation: 02-29 is valid, 02-30 and 04-31 are not).
 const LEAP_MONTH_DAYS = [0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -32,10 +35,10 @@ export interface ParsedMonthDay {
   dayOfYear: number;
 }
 
-/** Parses strict MM-DD (including 02-29); returns null on malformed or impossible calendar dates. */
+/** Parses strict MM-DD (no surrounding whitespace, including 02-29); returns null on malformed or impossible dates. */
 export function parseMonthDay(raw: unknown): ParsedMonthDay | null {
   if (typeof raw !== 'string') return null;
-  const match = MONTH_DAY_RE.exec(raw.trim());
+  const match = MONTH_DAY_RE.exec(raw);
   if (!match) return null;
   const month = Number(match[1]);
   const day = Number(match[2]);
@@ -62,7 +65,8 @@ export type FreezePeriodProblem = 'invalid' | 'tooLong';
 export interface SystemUpdateValidation {
   valid: boolean;
   policyInvalid?: boolean;
-  windowProblem?: 'sameTime' | 'invalid';
+  windowProblem?: 'sameTime' | 'invalid' | 'forbidden';
+  freezeInvalid?: boolean;
   freezeCountExceeded?: boolean;
   periodProblems: Array<FreezePeriodProblem | null>;
   separationProblem?: boolean;
@@ -74,6 +78,10 @@ interface ParsedFreeze {
   startDay: number;
   endDay: number;
   wraps: boolean;
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 function isIntMinute(v: unknown): v is number {
@@ -108,38 +116,64 @@ function hasSeparationViolation(periods: ParsedFreeze[]): boolean {
   return wrapGap < MIN_FREEZE_SEPARATION_DAYS;
 }
 
-/** Validates and canonicalizes a `policies.systemUpdate` draft. `null` / `undefined` means unmanaged (valid). */
-export function validateSystemUpdatePolicy(value: SystemUpdatePolicyConfig | null | undefined): SystemUpdateValidation {
-  if (value == null) {
-    return { valid: true, periodProblems: [], normalized: null };
-  }
-  if (!VALID_MODES.has(value.policy)) {
+/**
+ * Strictly validates an untrusted JSON value against the `policies.systemUpdate` schema
+ * (`proto/vectors/system-update-policy.json`). Unlike [validateSystemUpdatePolicy], `null` is rejected.
+ */
+export function validateSystemUpdateInput(raw: unknown): SystemUpdateValidation {
+  if (!isPlainObject(raw)) {
     return { valid: false, policyInvalid: true, periodProblems: [], normalized: null };
   }
+  for (const key of Object.keys(raw)) {
+    if (!ALLOWED_TOP_KEYS.has(key)) {
+      return { valid: false, policyInvalid: true, periodProblems: [], normalized: null };
+    }
+  }
+  if (typeof raw.policy !== 'string' || !VALID_MODES.has(raw.policy)) {
+    return { valid: false, policyInvalid: true, periodProblems: [], normalized: null };
+  }
+  const policy = raw.policy as SystemUpdatePolicyMode;
 
-  let windowProblem: 'sameTime' | 'invalid' | undefined;
+  let windowProblem: 'sameTime' | 'invalid' | 'forbidden' | undefined;
   let windowStart: number | undefined;
   let windowEnd: number | undefined;
-  if (value.policy === 'windowed') {
-    if (!isIntMinute(value.windowStart) || !isIntMinute(value.windowEnd)) {
+  const hasStart = raw.windowStart !== undefined && raw.windowStart !== null;
+  const hasEnd = raw.windowEnd !== undefined && raw.windowEnd !== null;
+  if (policy === 'windowed') {
+    if (!isIntMinute(raw.windowStart) || !isIntMinute(raw.windowEnd)) {
       windowProblem = 'invalid';
-    } else if (value.windowStart === value.windowEnd) {
+    } else if (raw.windowStart === raw.windowEnd) {
       windowProblem = 'sameTime';
     } else {
-      windowStart = value.windowStart;
-      windowEnd = value.windowEnd;
+      windowStart = raw.windowStart;
+      windowEnd = raw.windowEnd;
+    }
+  } else if (hasStart || hasEnd) {
+    windowProblem = 'forbidden';
+  }
+
+  let freezeInvalid = false;
+  let rawPeriods: unknown[] = [];
+  if (raw.freezePeriods !== undefined && raw.freezePeriods !== null) {
+    if (!Array.isArray(raw.freezePeriods)) {
+      freezeInvalid = true;
+    } else {
+      rawPeriods = raw.freezePeriods;
     }
   }
 
-  const rawPeriods = Array.isArray(value.freezePeriods) ? value.freezePeriods : [];
-  const freezeCountExceeded = rawPeriods.length > MAX_FREEZE_PERIODS;
+  const freezeCountExceeded = !freezeInvalid && rawPeriods.length > MAX_FREEZE_PERIODS;
   const periodProblems: Array<FreezePeriodProblem | null> = [];
   const parsed: ParsedFreeze[] = [];
   const normalizedPeriods: SystemUpdateFreezePeriod[] = [];
 
   for (const item of rawPeriods) {
-    const startMd = parseMonthDay(item?.start);
-    const endMd = parseMonthDay(item?.end);
+    if (!isPlainObject(item) || Object.keys(item).some((k) => !ALLOWED_FREEZE_KEYS.has(k))) {
+      periodProblems.push('invalid');
+      continue;
+    }
+    const startMd = parseMonthDay(item.start);
+    const endMd = parseMonthDay(item.end);
     if (!startMd || !endMd) {
       periodProblems.push('invalid');
       continue;
@@ -158,13 +192,16 @@ export function validateSystemUpdatePolicy(value: SystemUpdatePolicyConfig | nul
   }
 
   const hasPeriodProblem = periodProblems.some((p) => p !== null);
-  const separationProblem = !hasPeriodProblem && !freezeCountExceeded && hasSeparationViolation(parsed);
+  const separationProblem =
+    !freezeInvalid && !hasPeriodProblem && !freezeCountExceeded && hasSeparationViolation(parsed);
 
-  const valid = !windowProblem && !freezeCountExceeded && !hasPeriodProblem && !separationProblem;
+  const valid =
+    !windowProblem && !freezeInvalid && !freezeCountExceeded && !hasPeriodProblem && !separationProblem;
   if (!valid) {
     return {
       valid: false,
       windowProblem,
+      freezeInvalid: freezeInvalid || undefined,
       freezeCountExceeded: freezeCountExceeded || undefined,
       periodProblems,
       separationProblem: separationProblem || undefined,
@@ -172,8 +209,8 @@ export function validateSystemUpdatePolicy(value: SystemUpdatePolicyConfig | nul
     };
   }
 
-  const normalized: SystemUpdatePolicyConfig = { policy: value.policy };
-  if (value.policy === 'windowed' && windowStart != null && windowEnd != null) {
+  const normalized: SystemUpdatePolicyConfig = { policy };
+  if (policy === 'windowed' && windowStart != null && windowEnd != null) {
     normalized.windowStart = windowStart;
     normalized.windowEnd = windowEnd;
   }
@@ -181,6 +218,14 @@ export function validateSystemUpdatePolicy(value: SystemUpdatePolicyConfig | nul
     normalized.freezePeriods = normalizedPeriods;
   }
   return { valid: true, periodProblems, normalized };
+}
+
+/** Validates and canonicalizes a `policies.systemUpdate` draft. `null` / `undefined` means unmanaged (valid). */
+export function validateSystemUpdatePolicy(value: SystemUpdatePolicyConfig | null | undefined): SystemUpdateValidation {
+  if (value == null) {
+    return { valid: true, periodProblems: [], normalized: null };
+  }
+  return validateSystemUpdateInput(value);
 }
 
 /** Reads `config.policies.systemUpdate`, returning null when absent or not a plain object. */

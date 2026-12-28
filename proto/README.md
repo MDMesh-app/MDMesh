@@ -75,6 +75,7 @@ readers disagree, a reader's test fails.
 | `vectors/wake-signal.json` | server `AgentWakeHubTest`, agent `WakeSignalTest` |
 | `vectors/network-telemetry.json` | agent `NetworkTelemetryVectorsTest`, console `deviceDetailFormat.test.ts` and `deviceTelemetryNetwork.test.tsx` |
 | `vectors/daily-time-window.json` | server `TimeWindowsTest`, agent `DailyTimeWindowTest`, console `timeWindow.test.ts` |
+| `vectors/system-update-policy.json` | server `UpdatePoliciesTest`, agent `SystemUpdateControlTest`, console `systemUpdatePolicy.test.ts` |
 
 The console's `configFields.test.ts` also reads `payloads/config-apply.schema.json`. The rules behind
 `kiosk-scrim.json` are in [docs/kiosk-background-scrim.md](../docs/kiosk-background-scrim.md).

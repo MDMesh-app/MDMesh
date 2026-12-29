@@ -49,8 +49,8 @@ most 100 at a time ([VERSIONING](../proto/VERSIONING.md)).
 Agent 0.7.0 speaks protocol 1.14: it blocks adding and removing accounts when a configuration says so, enforces the new
 configuration policies (OS updates, passcode complexity and auto-lock, Private DNS, system and display controls,
 cellular/app/hardware locks, USB debugging, organization and lock-screen text, and custom kiosk titles), and reports
-when a configured kiosk waits for the setup wizard. Older agents report the unsupported policy keys and sections
-accordingly.
+when a configured kiosk waits for the setup wizard. Older agents report unsupported policy keys; the server withholds
+unsupported capability-gated sections and reports them once the rest of the configuration applies.
 
 A kiosk held for the setup wizard reports **Applied**, where agent 0.6.2 reported it deferred. Older servers and
 consoles ignore the new report ([VERSIONING](../proto/VERSIONING.md)).

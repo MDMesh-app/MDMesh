@@ -129,7 +129,7 @@ These Device Owner settings (agent 0.7.0 or later) sit under **Security and rest
 - **Auto-lock timeout (seconds)** (Android 7 / API 24 or later): sets the maximum idle time before the screen locks
   (`15` to `86,400` seconds; leave blank or `0` for no limit).
 - **Passcode compliance telemetry**: devices report `passwordCompliant` (`isActivePasswordSufficient`) on check-in;
-  the device detail **Security** tab displays **Meets policy** or **Does not meet policy**.
+  under **Security** on the device's **Telemetry** tab, MDMesh displays **Meets policy** or **Does not meet policy**.
 
 ### Private DNS
 

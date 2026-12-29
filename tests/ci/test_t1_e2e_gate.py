@@ -13,6 +13,8 @@ import importlib.util
 import itertools
 import json
 import os
+import re
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -395,11 +397,53 @@ class T1AgentE2eGateTests(unittest.TestCase):
                 self.assertEqual(gate_rc, 0, gate_log)
 
     def test_agent_e2e_runs_plugin_schema_check(self) -> None:
-        steps = self.workflow["jobs"]["agent-e2e-run"].get("steps", [])
-        runs = [step.get("run", "") for step in steps if isinstance(step, dict)]
-        self.assertTrue(
-            any("scripts/plugin-schema-check.sh" in cmd for cmd in runs),
-            "agent-e2e-run must invoke scripts/plugin-schema-check.sh",
+        steps = [s for s in self.workflow["jobs"]["agent-e2e-run"].get("steps", []) if isinstance(s, dict)]
+
+        env_assign_re = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=.*")
+
+        def invokes_command(step: dict[str, Any], target: str) -> bool:
+            run_body = str(step.get("run", ""))
+            for raw_line in run_body.splitlines():
+                line = raw_line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                for segment in re.split(r"&&|\|\||;", line):
+                    try:
+                        tokens = shlex.split(segment, comments=True)
+                    except ValueError:
+                        continue
+                    idx = 0
+                    while idx < len(tokens) and env_assign_re.match(tokens[idx]):
+                        idx += 1
+                    if idx < len(tokens) and tokens[idx] in (target, f"./{target}"):
+                        return True
+            return False
+
+        ready_indices = [i for i, s in enumerate(steps) if invokes_command(s, "server_ready")]
+        schema_indices = [i for i, s in enumerate(steps) if invokes_command(s, "scripts/plugin-schema-check.sh")]
+        seed_indices = [i for i, s in enumerate(steps) if invokes_command(s, "scripts/dev-seed.sh")]
+
+        self.assertTrue(ready_indices, "agent-e2e-run must wait for server_ready")
+        self.assertEqual(
+            len(schema_indices),
+            1,
+            f"agent-e2e-run must invoke scripts/plugin-schema-check.sh directly once, found at {schema_indices}",
+        )
+        self.assertTrue(seed_indices, "agent-e2e-run must invoke scripts/dev-seed.sh")
+
+        schema_idx = schema_indices[0]
+        schema_step = steps[schema_idx]
+        self.assertNotIn("if", schema_step, "plugin schema check step must not be conditionally skipped")
+        self.assertFalse(schema_step.get("continue-on-error", False), "plugin schema check must fail the job")
+        self.assertGreater(
+            schema_idx,
+            ready_indices[0],
+            "scripts/plugin-schema-check.sh must run after server_ready",
+        )
+        self.assertLess(
+            schema_idx,
+            seed_indices[0],
+            "scripts/plugin-schema-check.sh must run before scripts/dev-seed.sh",
         )
 
 

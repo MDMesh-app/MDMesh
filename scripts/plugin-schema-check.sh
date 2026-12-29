@@ -58,7 +58,7 @@ tables=$("${PSQL[@]}" -v ON_ERROR_STOP=1 -tA -c \
 
 missing_tables=()
 for t in "${EXPECTED_TABLES[@]}"; do
-  if ! printf '%s\n' "$tables" | grep -Fxq "$t"; then
+  if ! grep -Fxq -- "$t" <<< "$tables"; then
     missing_tables+=("$t")
   fi
 done
@@ -73,7 +73,7 @@ plugins=$("${PSQL[@]}" -v ON_ERROR_STOP=1 -tA -c "SELECT identifier FROM plugins
 
 missing_plugins=()
 for p in "${EXPECTED_PLUGINS[@]}"; do
-  if ! printf '%s\n' "$plugins" | grep -Fxq "$p"; then
+  if ! grep -Fxq -- "$p" <<< "$plugins"; then
     missing_plugins+=("$p")
   fi
 done

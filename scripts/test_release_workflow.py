@@ -194,27 +194,21 @@ def discover_android_modules(agent_dir: Path) -> tuple[list[GradleModule], list[
     return modules, errors
 
 
-def _update_shell_flags(seg: list[str], errexit_disabled: bool, pipefail_disabled: bool) -> tuple[bool, bool]:
-    """Track `set +e` / `set -e` and `set +o pipefail` / `set -o pipefail` across shell commands."""
+def _update_shell_flags(seg: list[str], errexit_disabled: bool) -> bool:
+    """Track `set +e` / `set -e` across shell commands."""
     if not seg or seg[0] != "set":
-        return errexit_disabled, pipefail_disabled
+        return errexit_disabled
     i = 1
     while i < len(seg):
         tok = seg[i]
         if tok == "+o" and i + 1 < len(seg):
-            opt = seg[i + 1]
-            if opt == "errexit":
+            if seg[i + 1] == "errexit":
                 errexit_disabled = True
-            elif opt == "pipefail":
-                pipefail_disabled = True
             i += 2
             continue
         if tok == "-o" and i + 1 < len(seg):
-            opt = seg[i + 1]
-            if opt == "errexit":
+            if seg[i + 1] == "errexit":
                 errexit_disabled = False
-            elif opt == "pipefail":
-                pipefail_disabled = False
             i += 2
             continue
         if tok.startswith("+") and not tok.startswith("++") and "e" in tok[1:]:
@@ -222,7 +216,7 @@ def _update_shell_flags(seg: list[str], errexit_disabled: bool, pipefail_disable
         elif tok.startswith("-") and not tok.startswith("--") and "e" in tok[1:]:
             errexit_disabled = False
         i += 1
-    return errexit_disabled, pipefail_disabled
+    return errexit_disabled
 
 
 def _tokenize_shell_line(line: str) -> list[str]:
@@ -236,8 +230,8 @@ def _tokenize_shell_line(line: str) -> list[str]:
 
 
 def _is_explicit_nonzero_exit_handler(seg: list[str]) -> bool:
-    """Return True when a `||` fallback segment is an explicit nonzero `exit N` (N > 0)."""
-    return len(seg) == 2 and seg[0] == "exit" and seg[1].isdigit() and int(seg[1]) > 0
+    """Return True when a `||` fallback segment is an explicit nonzero `exit N` (1 <= N <= 255)."""
+    return len(seg) == 2 and seg[0] == "exit" and seg[1].isdigit() and 1 <= int(seg[1]) <= 255
 
 
 def parse_gradle_invocations(run_script: str) -> list[GradleInvocation]:
@@ -245,8 +239,8 @@ def parse_gradle_invocations(run_script: str) -> list[GradleInvocation]:
 
     Requires `gradlew` (or `.../gradlew`) to be the command executable (optionally preceded by
     `VAR=val` env assignments), ignoring non-executable occurrences such as `echo ./gradlew ...`.
-    Records whether shell constructs (`||`, `set +e`, `if`/`while`/`until`/`!`, `&`, or pipes
-    under `set +o pipefail`) discard the invocation's non-zero exit status.
+    Records whether shell constructs (`||`, `set +e`, `if`/`while`/`until`/`!`, `&`, or pipelines
+    attached to Gradle or its `||` handler) discard the invocation's non-zero exit status.
     """
     if not run_script:
         return []
@@ -254,7 +248,6 @@ def parse_gradle_invocations(run_script: str) -> list[GradleInvocation]:
     joined = re.sub(r"\\\r?\n", " ", run_script)
     invocations: list[GradleInvocation] = []
     errexit_disabled = False
-    pipefail_disabled = False
     in_condition_kw: str | None = None
 
     for line in joined.splitlines():
@@ -277,12 +270,12 @@ def parse_gradle_invocations(run_script: str) -> list[GradleInvocation]:
             statements.append((cur_stmt, None))
 
         for stmt_tokens, stmt_term in statements:
-            # Split each statement into pipeline/list segments delimited by `&&`, `||`, `|`.
+            # Split each statement into pipeline/list segments delimited by `&&`, `||`, `|`, `|&`.
             segments: list[list[str]] = []
             ops: list[str] = []
             cur_seg: list[str] = []
             for tok in stmt_tokens:
-                if tok in ("&&", "||", "|"):
+                if tok in ("&&", "||", "|", "|&"):
                     if cur_seg:
                         segments.append(cur_seg)
                         ops.append(tok)
@@ -318,9 +311,7 @@ def parse_gradle_invocations(run_script: str) -> list[GradleInvocation]:
                 if pos >= len(seg):
                     continue
 
-                errexit_disabled, pipefail_disabled = _update_shell_flags(
-                    seg[pos:], errexit_disabled, pipefail_disabled
-                )
+                errexit_disabled = _update_shell_flags(seg[pos:], errexit_disabled)
 
                 # Skip leading shell env assignments (`VAR=val`) before the executable.
                 cmd_idx = pos
@@ -366,26 +357,28 @@ def parse_gradle_invocations(run_script: str) -> list[GradleInvocation]:
                     idx += 1
 
                 trailing_ops = ops[seg_idx:]
+                gradle_piped = seg_idx < len(ops) and ops[seg_idx] in ("|", "|&")
                 or_masks_failure = False
                 if "||" in trailing_ops:
                     or_rel_idx = trailing_ops.index("||")
                     handler_idx = seg_idx + 1 + or_rel_idx
                     handler_seg = segments[handler_idx] if handler_idx < len(segments) else []
-                    or_masks_failure = not _is_explicit_nonzero_exit_handler(handler_seg)
+                    handler_piped = handler_idx < len(ops) and ops[handler_idx] in ("|", "|&")
+                    or_masks_failure = handler_piped or not _is_explicit_nonzero_exit_handler(handler_seg)
 
                 swallow_reason: str | None = None
                 if seg_condition_kw is not None:
                     swallow_reason = f"runs inside shell `{seg_condition_kw}` condition"
                 elif negated:
                     swallow_reason = "negated with `!`"
+                elif gradle_piped:
+                    swallow_reason = "piped with `|`"
                 elif or_masks_failure:
                     swallow_reason = "followed by `||`"
                 elif stmt_term == "&":
                     swallow_reason = "backgrounded with `&`"
                 elif errexit_disabled:
                     swallow_reason = "runs with errexit disabled (`set +e`)"
-                elif pipefail_disabled and "|" in trailing_ops:
-                    swallow_reason = "piped with pipefail disabled (`set +o pipefail`)"
 
                 invocations.append(
                     GradleInvocation(
@@ -1165,6 +1158,10 @@ jobs:
         cases = [
             ("./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test || true", "||"),
             ("./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test || exit 0", "||"),
+            ("./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test || exit 256", "||"),
+            ("./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test || exit 1 | cat", "||"),
+            ("./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test | tee /dev/null || exit 1", "`|`"),
+            ("./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test | tee gradle.log", "`|`"),
             ("./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test && echo ok || true", "||"),
             ("set +e\n          ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test; true", "set +e"),
             ("if ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test; then echo ok; fi", "`if`"),
@@ -1186,10 +1183,10 @@ jobs:
                     (cmd, errors),
                 )
 
-            # Explicit nonzero exit handlers still propagate failure and are allowed.
+            # Explicit nonzero exit handlers (1..255) still propagate failure and are allowed.
             for ok_cmd in (
                 "./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test || exit 1",
-                "./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test || exit 2",
+                "./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test || exit 255",
             ):
                 allowed = GOOD_RELEASE_YML.replace(
                     "run: ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test",

@@ -65,6 +65,7 @@ public class AuditBodyMaskingTest {
         route(ResourceAuditInfo.UPDATE_GROUP, "PUT", "/rest/private/groups");
         route(ResourceAuditInfo.REMOVE_GROUP, "DELETE", "/rest/private/groups/5");
         route(ResourceAuditInfo.REMOVE_DEVICE, "DELETE", "/rest/private/devices/1");
+        route(ResourceAuditInfo.REMOVE_DEVICES, "POST", "/rest/private/devices/deleteBulk");
         route(ResourceAuditInfo.REMOVE_CONFIG, "DELETE", "/rest/private/configurations/1");
         route(ResourceAuditInfo.REMOVE_APP, "DELETE", "/rest/private/applications/1");
         route(ResourceAuditInfo.REMOVE_APP_VERSION, "DELETE", "/rest/private/applications/versions/1");

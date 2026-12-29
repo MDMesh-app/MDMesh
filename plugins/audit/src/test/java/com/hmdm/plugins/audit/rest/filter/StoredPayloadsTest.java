@@ -78,6 +78,14 @@ public class StoredPayloadsTest {
     }
 
     @Test
+    public void aDeviceDeleteKeepsItsDeviceIds() {
+        // Device removed is also the single delete's key, whose rule masks: the bulk record, stored through
+        // AuditBody.DEVICE, comes out of the scrub as it went in.
+        String payload = "Method: POST\nURI: /rest/private/devices/deleteBulk\nBody: {\"ids\":[4,7],\"custom1\":\"<set>\"}" + UA;
+        assertEquals(payload, StoredPayloads.scrub("plugin.audit.action.remove.device", payload));
+    }
+
+    @Test
     public void aBodyUnderTheLimitIsMaskedAsANewOneWouldBe() {
         assertEquals(HEAD + "\nBody: {\"login\":\"rbk\",\"password\":\"******\"}" + UA,
                 StoredPayloads.scrub("plugin.audit.action.update.user",

@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { configurationsFixtures } from './fixtures.mjs';
-import { DIST, fx, newContext, startServer } from './harness.mjs';
+import { DIST, fx, newContext, routeStaticFile, startServer } from './harness.mjs';
 import { updateScenarios } from './fixtures.mjs';
 
 const arg = (k) => {
@@ -118,7 +118,7 @@ const KIOSK_IMAGE = (() => {
         total: 2, page: 0, size: 20,
       }),
     },
-    files: { '**/files/acme/kiosk-*': { contentType: 'image/png', body: png } },
+    files: [{ match: /^\/files\/acme\/kiosk-[^/]+\.png$/, contentType: 'image/png', body: png }],
   };
 })();
 
@@ -467,8 +467,8 @@ async function openState(browser, base, state, theme, vp) {
         : route.fallback()),
     );
   }
-  for (const [pattern, file] of Object.entries(state.files ?? {})) {
-    await context.route(pattern, (route) => route.fulfill({ status: 200, ...file }));
+  for (const { match, ...file } of state.files ?? []) {
+    await routeStaticFile(context, match, file);
   }
   const page = await context.newPage();
   const errors = [];

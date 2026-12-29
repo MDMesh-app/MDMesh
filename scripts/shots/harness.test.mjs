@@ -16,6 +16,8 @@ import {
   matchUpdate,
   newContext,
   restData,
+  routeApi,
+  routeStaticFile,
 } from './harness.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -387,6 +389,122 @@ describe('harness Playwright strict enforcement', () => {
         assert.ok(err instanceof UnexpectedApiCallsError);
         assert.match(err.message, /\[rest\] GET \/private\/xhr-immediate-miss/);
         assert.match(err.message, /scenario: xhr-immediate-close/);
+        return true;
+      },
+    );
+  });
+
+  it('drains delayed-fallback fetches on explicit page.close() before context.close() across 10 iterations', async () => {
+    for (let i = 0; i < 10; i++) {
+      const path = `/private/page-close-miss-${i}`;
+      const context = await newContext(browser, fx.user, {
+        deviceScaleFactor: 1,
+        scenario: `page-close-race-${i}`,
+      });
+      await context.route(
+        (u) => u.pathname === `/rest${path}`,
+        async (route) => {
+          await new Promise((r) => setTimeout(r, 15));
+          return route.fallback();
+        },
+      );
+      const page = await context.newPage();
+      await page.goto(`${base}/devices`);
+      await page.evaluate((p) => { void fetch(`/rest${p}`).catch(() => {}); }, path);
+      await page.close();
+      // Closing an already-closed page stays idempotent.
+      await page.close();
+
+      await assert.rejects(
+        () => context.close(),
+        (err) => {
+          assert.ok(err instanceof UnexpectedApiCallsError);
+          assert.match(err.message, new RegExp(`\\[rest\\] GET ${path}`));
+          assert.match(err.message, new RegExp(`scenario: page-close-race-${i}`));
+          return true;
+        },
+      );
+    }
+  });
+
+  it('rejects malformed percent-encoding in dynamic routeApi overrides without URIError', async () => {
+    const context = await newContext(browser, fx.user, {
+      deviceScaleFactor: 1,
+      scenario: 'malformed-dynamic-routeApi',
+    });
+    await routeApi(context, 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/events$/, (r) =>
+      r.fulfill({ contentType: 'application/json', body: JSON.stringify({ status: 'OK', message: null, data: [{ id: 1 }] }) }));
+    await routeApi(context, 'GET', /^\/rest\/private\/devices\/number\/[^/]+$/, (r) => {
+      const n = decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop());
+      return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ status: 'OK', message: null, data: { number: n } }) });
+    });
+
+    const page = await context.newPage();
+    await page.goto(`${base}/devices`);
+    const res = await page.evaluate(async () => {
+      const validEvents = await fetch('/rest/private/agent/v1/devices/KIOSK-FRONT/events');
+      const validNum = await fetch('/rest/private/devices/number/WH-SCAN-07');
+      const badEvents = await fetch('/rest/private/agent/v1/devices/%ZZ/events');
+      const badNum = await fetch('/rest/private/devices/number/%ZZ');
+      return {
+        validEvents: validEvents.status,
+        validNum: validNum.status,
+        badEvents: badEvents.status,
+        badNum: badNum.status,
+      };
+    });
+    assert.equal(res.validEvents, 200);
+    assert.equal(res.validNum, 200);
+    assert.equal(res.badEvents, 501);
+    assert.equal(res.badNum, 501);
+
+    await assert.rejects(
+      () => context.close(),
+      (err) => {
+        assert.ok(err instanceof UnexpectedApiCallsError);
+        assert.match(err.message, /\[rest\] GET \/private\/agent\/v1\/devices\/%ZZ\/events/);
+        assert.match(err.message, /\[rest\] GET \/private\/devices\/number\/%ZZ/);
+        return true;
+      },
+    );
+  });
+
+  it('scopes static kiosk file routes strictly so API paths and query strings fall through to 501', async () => {
+    const context = await newContext(browser, fx.user, {
+      deviceScaleFactor: 1,
+      scenario: 'kiosk-static-file-scope',
+    });
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+    await routeStaticFile(context, /^\/files\/acme\/kiosk-[^/]+\.png$/, { contentType: 'image/png', body: png });
+
+    const page = await context.newPage();
+    await page.goto(`${base}/configurations/5`);
+    const res = await page.evaluate(async () => {
+      const good = await fetch('/files/acme/kiosk-bg.png');
+      const restProbe = await fetch('/rest/private/files/acme/kiosk-a.png');
+      const updateProbe = await fetch('/update/files/acme/kiosk-b.png', { method: 'POST' });
+      const queryProbe = await fetch('/rest/private/unmocked?next=/files/acme/kiosk-c.png');
+      return {
+        goodStatus: good.status,
+        goodType: good.headers.get('content-type'),
+        restStatus: restProbe.status,
+        updateStatus: updateProbe.status,
+        queryStatus: queryProbe.status,
+      };
+    });
+    assert.equal(res.goodStatus, 200);
+    assert.equal(res.goodType, 'image/png');
+    assert.equal(res.restStatus, 501);
+    assert.equal(res.updateStatus, 501);
+    assert.equal(res.queryStatus, 501);
+
+    await assert.rejects(
+      () => context.close(),
+      (err) => {
+        assert.ok(err instanceof UnexpectedApiCallsError);
+        assert.match(err.message, /\[rest\] GET \/private\/files\/acme\/kiosk-a\.png/);
+        assert.match(err.message, /\[update\] POST \/update\/files\/acme\/kiosk-b\.png/);
+        assert.match(err.message, /\[rest\] GET \/private\/unmocked/);
         return true;
       },
     );

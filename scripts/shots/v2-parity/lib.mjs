@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DIST } from '../harness.mjs';
+import { DIST, routeApi } from '../harness.mjs';
 
 const arg = (k) => {
   const i = process.argv.indexOf(k);
@@ -17,18 +17,7 @@ export const dist = arg('--dist') ?? process.env.V2_PARITY_DIST ?? (fs.existsSyn
 export const outDir = arg('--out') ?? process.env.V2_PARITY_OUT ?? fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'v2-parity-'));
 fs.mkdirSync(outDir, { recursive: true });
 
-/**
- * Registers an exact-pathname, method-checked Playwright route so consumer overrides never swallow
- * unrelated API paths or wrong HTTP methods (which must fall through to the harness's strict 501).
- * Returns an async function that unroutes only this override without removing the harness handler.
- */
-export async function routeApi(target, method, pathOrRe, handler) {
-  const methods = Array.isArray(method) ? method : [method];
-  const matchPath = typeof pathOrRe === 'string' ? (u) => u.pathname === pathOrRe : (u) => pathOrRe.test(u.pathname);
-  const wrapped = (route) => (methods.includes(route.request().method()) ? handler(route) : route.fallback());
-  await target.route(matchPath, wrapped);
-  return () => target.unroute(matchPath, wrapped);
-}
+export { routeApi };
 
 // ---- Radix widgets: the console's selects and dialogs ----
 /** Any open dialog: Radix Dialog / AlertDialog render divs with role dialog / alertdialog (no native <dialog>). */

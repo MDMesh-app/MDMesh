@@ -161,6 +161,37 @@ function decodeSegment(raw) {
   }
 }
 
+/** True when every path segment has valid percent-encoding (rejects malformed sequences like %ZZ). */
+export function hasValidPercentEncoding(pathname) {
+  for (const seg of pathname.split('/')) {
+    if (seg && decodeSegment(seg) === null) return false;
+  }
+  return true;
+}
+
+/**
+ * Registers an exact-pathname, method-checked Playwright route so consumer overrides never swallow
+ * unrelated API paths, wrong HTTP methods, or malformed percent-encoded paths (which must fall
+ * through to the harness's strict 501). Returns an async function that unroutes only this override.
+ */
+export async function routeApi(target, method, pathOrRe, handler) {
+  const methods = Array.isArray(method) ? method : [method];
+  const matchPath = typeof pathOrRe === 'string'
+    ? (u) => u.pathname === pathOrRe && hasValidPercentEncoding(u.pathname)
+    : (u) => pathOrRe.test(u.pathname) && hasValidPercentEncoding(u.pathname);
+  const wrapped = (route) => (methods.includes(route.request().method()) ? handler(route) : route.fallback());
+  await target.route(matchPath, wrapped);
+  return () => target.unroute(matchPath, wrapped);
+}
+
+/**
+ * Registers a GET-only static asset route scoped strictly by URL pathname and valid percent-encoding
+ * so static file mocks cannot shadow /rest/ or /update/ API endpoints or match query-string values.
+ */
+export async function routeStaticFile(target, pathOrRe, file) {
+  return routeApi(target, 'GET', pathOrRe, (route) => route.fulfill({ status: 200, ...file }));
+}
+
 /** Clone a user snapshot and strip secrets GET /private/users/current never returns, keeping role flags intact. */
 function sanitizeUser(u) {
   if (!u || typeof u !== 'object') return null;
@@ -188,9 +219,7 @@ function rolloutSummaryFor(targetVersion) {
  */
 export function matchRest(method, p, page = '', { user = fx.user, searchParams = null, body = null } = {}) {
   // Reject malformed percent-encoding anywhere in path segments so callers never hit uncaught URIError.
-  for (const seg of p.split('/')) {
-    if (seg && decodeSegment(seg) === null) return { matched: false };
-  }
+  if (!hasValidPercentEncoding(p)) return { matched: false };
 
   // --- v2 device-detail fixtures --- (its telemetry, configStatus and command history are for the detail page only)
   if (/^\/devices\/[^/]+$/.test(page)) {
@@ -393,22 +422,19 @@ export async function newContext(
     try { return req.postDataJSON(); } catch { return null; }
   };
 
-  // Track in-flight /rest/ and /update/ requests (both in Node and inside pages) so context.close()
-  // drains or records them deterministically even when close() races ahead of CDP request events.
+  // Track in-flight /rest/ and /update/ requests (both in Node and inside pages) so page.close() and
+  // context.close() drain or record them deterministically even when teardown races ahead of CDP request events.
   const inFlight = new Map();
   const settledRequests = new WeakSet();
-  let wakeRequestWaiter = null;
+  const requestWaiters = new Set();
   const waitForRequestOr = (ms) => new Promise((resolve) => {
-    const t = setTimeout(() => {
-      if (wakeRequestWaiter === wake) wakeRequestWaiter = null;
-      resolve();
-    }, ms);
     const wake = () => {
       clearTimeout(t);
-      wakeRequestWaiter = null;
+      requestWaiters.delete(wake);
       resolve();
     };
-    wakeRequestWaiter = wake;
+    const t = setTimeout(wake, ms);
+    requestWaiters.add(wake);
   });
   const markSettled = (req) => {
     settledRequests.add(req);
@@ -417,6 +443,9 @@ export async function newContext(
       inFlight.delete(req);
       entry.resolve();
     }
+  };
+  const requestPage = (req) => {
+    try { return req.frame().page(); } catch { return null; }
   };
   context.on('request', (req) => {
     let url;
@@ -427,6 +456,7 @@ export async function newContext(
     const done = new Promise((r) => { resolve = r; });
     inFlight.set(req, {
       req,
+      pageObj: requestPage(req),
       kind,
       method: req.method(),
       url,
@@ -436,7 +466,7 @@ export async function newContext(
       done,
       resolve,
     });
-    if (wakeRequestWaiter) wakeRequestWaiter();
+    for (const wake of [...requestWaiters]) wake();
   });
   context.on('requestfinished', markSettled);
   context.on('requestfailed', markSettled);
@@ -602,9 +632,9 @@ export async function newContext(
     markSettled(req);
   });
 
-  const snapshotPagePending = async () => {
+  const snapshotPagesPending = async (pages) => {
     const pending = [];
-    for (const p of context.pages()) {
+    for (const p of pages) {
       if (p.isClosed()) continue;
       for (const f of p.frames()) {
         if (f.isDetached()) continue;
@@ -625,28 +655,40 @@ export async function newContext(
     return pending;
   };
 
-  const drainInFlight = async () => {
+  const pendingPageDrains = new Set();
+
+  const drainInFlight = async (targetPages = null) => {
+    if (!targetPages && pendingPageDrains.size > 0) {
+      await Promise.allSettled([...pendingPageDrains]);
+    }
+    const pageSet = targetPages ? new Set(targetPages) : null;
+    const activePages = () => (targetPages ?? context.pages());
+    const matchingInFlight = () => (
+      pageSet
+        ? [...inFlight.values()].filter((e) => e.pageObj === null || pageSet.has(e.pageObj))
+        : [...inFlight.values()]
+    );
     const deadline = Date.now() + IN_FLIGHT_DRAIN_MS;
-    let pagePending = await snapshotPagePending();
-    while (inFlight.size > 0 || pagePending.length > 0) {
+    let pagePending = await snapshotPagesPending(activePages());
+    while (matchingInFlight().length > 0 || pagePending.length > 0) {
       const remaining = deadline - Date.now();
       if (remaining <= 0) break;
-      if (inFlight.size > 0) {
-        const waiters = [...inFlight.values()].map((e) => e.done);
+      const entries = matchingInFlight();
+      if (entries.length > 0) {
         await Promise.race([
-          Promise.all(waiters),
+          Promise.all(entries.map((e) => e.done)),
           new Promise((r) => setTimeout(r, remaining)),
         ]);
       } else {
         // A page started fetch/XHR before close() and Node has not received its request event yet.
         await waitForRequestOr(Math.min(remaining, 25));
       }
-      pagePending = await snapshotPagePending();
+      pagePending = await snapshotPagesPending(activePages());
     }
     // Any API request still unresolved at shutdown that has no explicit fixture is recorded as a miss.
     const missKey = (m) => `${m.kind} ${m.method} ${m.path}`;
     const alreadyRecorded = new Set(contextMisses.map(missKey));
-    for (const entry of inFlight.values()) {
+    for (const entry of matchingInFlight()) {
       const matched = entry.kind === 'rest'
         ? matchRest(entry.method, entry.path, entry.page, {
             user: currentUser,
@@ -659,6 +701,7 @@ export async function newContext(
         recordMiss(miss);
         alreadyRecorded.add(missKey(miss));
       }
+      if (pageSet) inFlight.delete(entry.req);
     }
     for (const entry of pagePending) {
       const key = missKey(entry);
@@ -675,8 +718,34 @@ export async function newContext(
         alreadyRecorded.add(key);
       }
     }
-    inFlight.clear();
+    if (!pageSet) inFlight.clear();
   };
+
+  // Drain each page's in-page tracker before an explicit page.close() tears down its frames.
+  const wrappedPages = new WeakSet();
+  const wrapPage = (page) => {
+    if (!page || wrappedPages.has(page)) return page;
+    wrappedPages.add(page);
+    const origPageClose = page.close.bind(page);
+    let drained = false;
+    page.close = async (...args) => {
+      if (!drained && !page.isClosed()) {
+        drained = true;
+        const drain = drainInFlight([page]);
+        pendingPageDrains.add(drain);
+        try {
+          await drain;
+        } finally {
+          pendingPageDrains.delete(drain);
+        }
+      }
+      return origPageClose(...args);
+    };
+    return page;
+  };
+  context.on('page', wrapPage);
+  const origNewPage = context.newPage.bind(context);
+  context.newPage = async (...args) => wrapPage(await origNewPage(...args));
 
   const origClose = context.close.bind(context);
   context.close = async (...args) => {

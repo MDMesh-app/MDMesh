@@ -12,6 +12,7 @@ import {
   clearUnexpectedApiCalls,
   fx,
   getUnexpectedApiCalls,
+  isHostname,
   matchRest,
   matchUpdate,
   newContext,
@@ -505,6 +506,46 @@ describe('harness Playwright strict enforcement', () => {
         assert.match(err.message, /\[rest\] GET \/private\/files\/acme\/kiosk-a\.png/);
         assert.match(err.message, /\[update\] POST \/update\/files\/acme\/kiosk-b\.png/);
         assert.match(err.message, /\[rest\] GET \/private\/unmocked/);
+        return true;
+      },
+    );
+  });
+
+  it('scopes external-host blockers strictly by hostname so API query params still fail with 501', async () => {
+    const context = await newContext(browser, fx.user, {
+      deviceScaleFactor: 1,
+      scenario: 'external-host-blocker-scope',
+    });
+    await context.route((u) => isHostname(u, 'tile.openstreetmap.org'), (r) => r.abort());
+
+    const page = await context.newPage();
+    await page.goto(`${base}/devices/WH-SCAN-07`);
+    const res = await page.evaluate(async () => {
+      let tileAborted = false;
+      try {
+        await fetch('https://a.tile.openstreetmap.org/0/0/0.png');
+      } catch {
+        tileAborted = true;
+      }
+      const restProbe = await fetch('/rest/private/unmocked?next=tile.openstreetmap.org');
+      const updateProbe = await fetch('/update/unmocked?next=tile.openstreetmap.org');
+      return {
+        tileAborted,
+        restStatus: restProbe.status,
+        updateStatus: updateProbe.status,
+      };
+    });
+    assert.equal(res.tileAborted, true);
+    assert.equal(res.restStatus, 501);
+    assert.equal(res.updateStatus, 501);
+
+    await assert.rejects(
+      () => context.close(),
+      (err) => {
+        assert.ok(err instanceof UnexpectedApiCallsError);
+        assert.match(err.message, /\[rest\] GET \/private\/unmocked/);
+        assert.match(err.message, /\[update\] GET \/update\/unmocked/);
+        assert.doesNotMatch(err.message, /openstreetmap/);
         return true;
       },
     );

@@ -1,7 +1,7 @@
 // Parity walk-through of /devices/:id against the shots fixtures.
 //   node scripts/shots/v2-parity/device-detail.mjs [--dist <dir>] [--out <dir>]
 import { chromium } from 'playwright';
-import { fx, newContext, startServer } from '../harness.mjs';
+import { fx, isHostname, newContext, startServer } from '../harness.mjs';
 import { DIALOG, dist, outDir, routeApi } from './lib.mjs';
 const { server, base } = await startServer(dist);
 const browser = await chromium.launch();
@@ -637,7 +637,7 @@ for (const slowLookup of [true, false]) {
       };
       const sp = await page({ viewport: { width: 1280, height: 844 } });
       // No map tiles: they aren't part of this, and every load would wait for them.
-      await sp.context().route(/tile\.openstreetmap\.org/, (r) => r.abort());
+      await sp.context().route((u) => isHostname(u, 'tile.openstreetmap.org'), (r) => r.abort());
       if (swap) await sp.context().addInitScript(swapText, swap);
       // Opened at each phone width.
       for (const width of widths.filter((w) => w <= 860)) {

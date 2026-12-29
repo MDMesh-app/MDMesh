@@ -161,6 +161,11 @@ function decodeSegment(raw) {
   }
 }
 
+/** True when `url.hostname` equals `host` or is a subdomain of `host` (never matches query strings or paths). */
+export function isHostname(url, host) {
+  return url.hostname === host || url.hostname.endsWith(`.${host}`);
+}
+
 /** True when every path segment has valid percent-encoding (rejects malformed sequences like %ZZ). */
 export function hasValidPercentEncoding(pathname) {
   for (const seg of pathname.split('/')) {
@@ -489,7 +494,10 @@ export async function newContext(
 
   if (NOW !== undefined) await context.clock.install({ time: NOW });
   if (blockGoogleFonts) {
-    await context.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) => route.abort());
+    await context.route(
+      (u) => isHostname(u, 'fonts.googleapis.com') || isHostname(u, 'fonts.gstatic.com'),
+      (route) => route.abort(),
+    );
   }
   await context.addInitScript(({ u, t, seen }) => {
     if (u) localStorage.setItem('hmdm.admin.user', JSON.stringify(u));

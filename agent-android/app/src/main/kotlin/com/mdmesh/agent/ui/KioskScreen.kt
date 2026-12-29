@@ -44,7 +44,7 @@ sealed interface KioskScreen {
         val title: String? = null,
     ) : KioskScreen
 
-    /** The pinned app closed too often: "App closed" and Open again. */
+    /** Automatic reopening paused after repeated returns: "Automatic reopening paused" and Open again. */
     data class Hold(override val palette: KioskPalette, override val exit: KioskExit) : KioskScreen
 }
 

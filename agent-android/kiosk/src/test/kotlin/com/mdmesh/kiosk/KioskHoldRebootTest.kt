@@ -26,4 +26,19 @@ class KioskHoldRebootTest {
         nowMs += 600_000L
         assertEquals("single return after reboot on a healthy app", Action.REOPEN, after.onReturned())
     }
+
+    @Test fun `without boot count a reboot within 60000 ms inclusive still holds, at 60001 ms reopens`() {
+        val p = policy()
+        repeat(CrashLoopGuard.LOOP_CRASHES + 1) { p.onReturned() }
+
+        // Reboot at exact +60,000 ms from first return: guard window is still active.
+        nowMs += CrashLoopGuard.LOOP_TIME_SPAN
+        uptime = 5_000L
+        assertEquals(Action.HOLD, policy().onApplied(changed = false))
+
+        // Reboot past +60,000 ms (+60,001 ms from first return): guard window expired and hold clears.
+        nowMs += 1L
+        uptime = 1_000L
+        assertEquals(Action.REOPEN, policy().onApplied(changed = false))
+    }
 }

@@ -1,5 +1,6 @@
 // #222: the agent reports `wipeNotStarted` when an accepted factory reset didn't reboot the device in time. It is a
 // warning wherever device events show, like the kiosk's crash loop, never the plain info row.
+import { createIntl } from 'react-intl';
 import { screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -28,7 +29,7 @@ describe('wipeNotStarted event', () => {
   });
 
   it('is a warning with the alert icon on the Overview', () => {
-    const view = eventView({ id: 1, type: 'wipeNotStarted', ts: 0, detail: 'x' }, {});
+    const view = eventView(createIntl({ locale: 'en' }), { id: 1, type: 'wipeNotStarted', ts: 0, detail: 'x' }, {});
     expect(view.tone).toBe('warn');
     expect(view.what).toBe('didn’t start its factory reset');
     expect(view.detail).toBe('x');

@@ -129,7 +129,7 @@ class KioskRenderer(private val activity: ComponentActivity, private val actions
             is KioskScreen.Hold -> root.addView(hold(v))
         }
         addExit(v, s.exit)
-        // TalkBack announces the pane title when the screen changes (grid to "App closed", splash to grid).
+        // TalkBack announces the pane title when the screen changes (grid to hold, splash to grid).
         ViewCompat.setAccessibilityPaneTitle(root, s.paneTitle(activity))
     }
 
@@ -221,7 +221,7 @@ class KioskRenderer(private val activity: ComponentActivity, private val actions
     }
 
     private fun hold(v: KioskViews): View = v.centredColumn().apply {
-        addView(v.icon(R.drawable.ic_v2_warning, HOLD_ICON_DP, v.palette.text))
+        addView(v.icon(R.drawable.ic_v2_info, HOLD_ICON_DP, v.palette.text))
         val title =
             v.centredLine(activity.getString(R.string.kiosk_hold_title), TITLE_SP, v.palette.text, SPACE_16, true)
         ViewCompat.setAccessibilityHeading(title, true)

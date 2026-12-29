@@ -860,7 +860,19 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
   await k.getByRole('tab', { name: /Activity/ }).click();
   await k.getByText('Exit PIN locked').first().waitFor({ timeout: 6000 }).catch(() => {});
   ok(await k.getByText('Exit PIN locked').first().isVisible(), 'kiosk event: Exit PIN locked');
-  ok(await k.getByText('Kiosk app keeps closing').first().isVisible(), 'kiosk event: Kiosk app keeps closing');
+  ok(
+    await k.getByText('Kiosk paused automatic reopening').first().isVisible(),
+    'kiosk event: Kiosk paused automatic reopening',
+  );
+  ok(
+    await k
+      .getByText(
+        'Repeated returns to the kiosk can follow Back presses or an app problem. Check whether the app stays open without input.',
+      )
+      .first()
+      .isVisible(),
+    'kiosk event: reopening-paused detail',
+  );
   ok((await k.getByText(/kioskPinLockout|kioskCrashLoop/).count()) === 0, 'kiosk events: no raw type');
   await k.context().close();
 }

@@ -4,7 +4,16 @@ import { createIntl, createIntlCache } from 'react-intl';
 import { describe, expect, it } from 'vitest';
 import { DEVICE_RESET_REVISION } from '../api/configSync';
 import { LOCATION_HISTORY_LIMIT } from '../api/deviceLocations';
-import { EVENT_LABELS, EVENT_VERBS } from '../data/deviceActivity';
+import {
+  EVENT_LABELS,
+  EVENT_VERBS,
+  LEGACY_KIOSK_CRASH_LOOP_DETAIL,
+  eventDetail,
+  eventDetailMessages,
+  eventLabel,
+  eventLabelMessages,
+  eventVerbMessages,
+} from '../data/deviceActivity';
 import {
   formatDnsServers,
   MAC_RANDOMIZATION_MESSAGES,
@@ -103,9 +112,58 @@ describe('an eventsDropped event', () => {
 });
 
 describe('the enrollment hide’s events', () => {
+  const intl = createIntl({ locale: 'en', messages: {} }, createIntlCache());
   it.each(['appsNotHidden', 'launchersUnhidden'])('%s is a warning on the device page and the Overview', (type) => {
     expect(eventTone(type)).toBe('warn');
-    expect(eventView({ id: 1, type, ts: 0, detail: 'x' }, {}).tone).toBe('warn');
+    expect(eventView(intl, { id: 1, type, ts: 0, detail: 'x' }, {}).tone).toBe('warn');
+  });
+});
+
+describe('kioskCrashLoop reopening-paused wording and warning presentation', () => {
+  const intl = createIntl({ locale: 'en', messages: {} }, createIntlCache());
+  const expectedDetail =
+    'Repeated returns to the kiosk can follow Back presses or an app problem. Check whether the app stays open without input.';
+
+  it('keeps warn severity on both Activity and Overview (distinct from kioskPinLockout alert)', () => {
+    expect(eventTone('kioskCrashLoop')).toBe('warn');
+    expect(eventTone('kioskPinLockout')).toBe('alert');
+    expect(eventLabel(intl, 'kioskCrashLoop')).toBe('Kiosk paused automatic reopening');
+    expect(eventDetail(intl, { type: 'kioskCrashLoop', detail: LEGACY_KIOSK_CRASH_LOOP_DETAIL })).toBe(expectedDetail);
+    expect(eventDetail(intl, { type: 'kioskCrashLoop', detail: null })).toBe(expectedDetail);
+    expect(eventDetail(intl, { type: 'kioskCrashLoop', detail: 'unfamiliar detail' })).toBe('unfamiliar detail');
+
+    const legacyView = eventView(intl, { id: 1, type: 'kioskCrashLoop', ts: 0, detail: LEGACY_KIOSK_CRASH_LOOP_DETAIL }, {});
+    expect(legacyView.tone).toBe('warn');
+    expect(legacyView.what).toBe('paused automatic reopening of the kiosk app');
+    expect(legacyView.detail).toBe(expectedDetail);
+
+    const emptyView = eventView(intl, { id: 2, type: 'kioskCrashLoop', ts: 0, detail: null }, {});
+    expect(emptyView.tone).toBe('warn');
+    expect(emptyView.what).toBe('paused automatic reopening of the kiosk app');
+    expect(emptyView.detail).toBe(expectedDetail);
+
+    const customView = eventView(intl, { id: 3, type: 'kioskCrashLoop', ts: 0, detail: 'custom reason' }, {});
+    expect(customView.tone).toBe('warn');
+    expect(customView.detail).toBe('custom reason');
+
+    expect(eventView(intl, { id: 4, type: 'kioskPinLockout', ts: 0, detail: null }, {}).tone).toBe('alert');
+  });
+
+  it('passes active intl locale through Overview eventView', () => {
+    const de = createIntl(
+      {
+        locale: 'de',
+        messages: {
+          [eventLabelMessages.kioskCrashLoop.id!]: 'Kiosk hat automatisches Wiederöffnen pausiert',
+          [eventVerbMessages.kioskCrashLoop.id!]: 'hat automatisches Wiederöffnen pausiert',
+          [eventDetailMessages.kioskCrashLoop.id!]: 'Wiederholte Rückkehr zum Kiosk.',
+        },
+      },
+      createIntlCache(),
+    );
+    const view = eventView(de, { id: 1, type: 'kioskCrashLoop', ts: 0, detail: LEGACY_KIOSK_CRASH_LOOP_DETAIL }, {});
+    expect(view.what).toBe('hat automatisches Wiederöffnen pausiert');
+    expect(view.detail).toBe('Wiederholte Rückkehr zum Kiosk.');
   });
 });
 

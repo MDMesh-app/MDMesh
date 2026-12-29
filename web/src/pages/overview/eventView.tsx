@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
+import type { IntlShape } from 'react-intl';
 import type { CommandHistoryItem } from '../../api/commands';
 import type { DeviceEvent } from '../../api/events';
-import { EVENT_VERBS, eventDetail, parseCommandResult } from '../../data/deviceActivity';
+import { eventDetail, eventVerb, parseCommandResult } from '../../data/deviceActivity';
 import {
   IconAlert,
   IconBattery,
@@ -21,15 +22,17 @@ import {
 /**
  * How the Overview's recent activity shows a device event: icon, tone, verb phrase and the event's own detail in
  * words (eventDetail: a command result names its command from the device's `commands` history; an app event, the
- * library's name for the package). An event without a detail has no detail line: never the device's description.
+ * library's name for the package; a kiosk reopening pause, its localized explanation). An event without a detail has
+ * no detail line: never the device's description.
  */
 export function eventView(
+  intl: IntlShape,
   ev: DeviceEvent,
   appNames: Record<string, string>,
   commands?: CommandHistoryItem[],
 ): { icon: ReactNode; tone: StatusTone; what: string; detail?: string } {
-  const what = EVENT_VERBS[ev.type] ?? ev.type;
-  const detail = eventDetail(ev, { commands, appNames });
+  const what = eventVerb(intl, ev.type);
+  const detail = eventDetail(intl, ev, { commands, appNames });
   switch (ev.type) {
     case 'enrolled':
       return { icon: <IconPlus size={15} />, tone: 'ok', what, detail };

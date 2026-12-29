@@ -196,6 +196,33 @@ public class AuditRuleSpellingTest {
         }
     }
 
+    @Test
+    public void signedAndUnicodeIntegerDeviceIdsRouteAndAreAudited() {
+        Map<ResourceAuditInfo, String> suffixByRule = new LinkedHashMap<>();
+        suffixByRule.put(ResourceAuditInfo.NOTIFY_DEVICE_APP_SETTINGS, "/applicationSettings/notify");
+        suffixByRule.put(ResourceAuditInfo.UPDATE_DEVICE_APP_SETTINGS, "/applicationSettings");
+        suffixByRule.put(ResourceAuditInfo.UPDATE_DEVICE_DESCRIPTION, "/description");
+
+        String[] integerSpellings = {"+42", "%2B42", "%2b42", "-42", "%2D42", "%EF%BC%94%EF%BC%92", "+%EF%BC%94%EF%BC%92"};
+        for (Map.Entry<ResourceAuditInfo, String> entry : suffixByRule.entrySet()) {
+            ResourceAuditInfo expectedRule = entry.getKey();
+            String suffix = entry.getValue();
+            String plain = "/rest/private/devices/42" + suffix;
+            String plainTarget = routedTo("POST", plain);
+            assertNotNull("plain route resolves: " + plain, plainTarget);
+            List<String> plainFilters = guiceFilters(plain);
+
+            for (String idSpelling : integerSpellings) {
+                String variant = "/rest/private/devices/" + idSpelling + suffix;
+                assertTrue("edge allows " + variant, AmbiguousPathFilter.isUnambiguous(variant));
+                assertEquals("Jersey routes " + variant + " to same method", plainTarget, routedTo("POST", variant));
+                assertEquals("Guice applies same filters to " + variant, plainFilters, guiceFilters(variant));
+                assertEquals("Audit rule matches " + variant, Optional.of(expectedRule),
+                        ResourceAuditInfo.findAuditInfo("POST", variant));
+            }
+        }
+    }
+
     // ---- spellings --------------------------------------------------------------------------------------------------
 
     /**

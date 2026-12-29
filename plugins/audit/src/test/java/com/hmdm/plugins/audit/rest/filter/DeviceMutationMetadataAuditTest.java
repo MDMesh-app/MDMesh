@@ -17,15 +17,18 @@ import org.junit.After;
 import org.junit.Test;
 
 import javax.servlet.FilterChain;
+import javax.servlet.ServletException;
 import javax.servlet.ServletInputStream;
 import javax.servlet.ServletOutputStream;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.StringReader;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -43,6 +46,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 /**
  * Verifies metadata-only audit coverage for device and bulk/sync mutation routes: ordered action selection without
@@ -98,6 +102,17 @@ public class DeviceMutationMetadataAuditTest {
         assertEquals(Optional.of(ResourceAuditInfo.BULK_DEVICE_COMMAND),
                 ResourceAuditInfo.findAuditInfo("POST", "/rest/private/agent/v1/bulk/commands"));
 
+        // Signed and Unicode-digit Integer spellings accepted by Jersey @PathParam("id") Integer must also match.
+        String[] numericIdSpellings = {"+42", "%2B42", "%2b42", "-42", "%2D42", "%EF%BC%94%EF%BC%92", "+%EF%BC%94%EF%BC%92"};
+        for (String id : numericIdSpellings) {
+            assertEquals(id, Optional.of(ResourceAuditInfo.NOTIFY_DEVICE_APP_SETTINGS),
+                    ResourceAuditInfo.findAuditInfo("POST", "/rest/private/devices/" + id + "/applicationSettings/notify"));
+            assertEquals(id, Optional.of(ResourceAuditInfo.UPDATE_DEVICE_APP_SETTINGS),
+                    ResourceAuditInfo.findAuditInfo("POST", "/rest/private/devices/" + id + "/applicationSettings"));
+            assertEquals(id, Optional.of(ResourceAuditInfo.UPDATE_DEVICE_DESCRIPTION),
+                    ResourceAuditInfo.findAuditInfo("POST", "/rest/private/devices/" + id + "/description"));
+        }
+
         // Non-mutating reads, malformed paths, and device-facing agent endpoints stay unaudited.
         assertFalse(ResourceAuditInfo.findAuditInfo("POST", "/rest/private/devices/search").isPresent());
         assertFalse(ResourceAuditInfo.findAuditInfo("POST", "/rest/private/devices/autocomplete").isPresent());
@@ -106,6 +121,9 @@ public class DeviceMutationMetadataAuditTest {
         assertFalse(ResourceAuditInfo.findAuditInfo("POST", "/rest/private/devices/abc/applicationSettings").isPresent());
         assertFalse(ResourceAuditInfo.findAuditInfo("POST", "/rest/private/devices/abc/applicationSettings/notify").isPresent());
         assertFalse(ResourceAuditInfo.findAuditInfo("POST", "/rest/private/devices/abc/description").isPresent());
+        assertFalse(ResourceAuditInfo.findAuditInfo("POST", "/rest/private/devices/+/applicationSettings").isPresent());
+        assertFalse(ResourceAuditInfo.findAuditInfo("POST", "/rest/private/devices/-/description").isPresent());
+        assertFalse(ResourceAuditInfo.findAuditInfo("POST", "/rest/private/devices/++42/description").isPresent());
         assertFalse(ResourceAuditInfo.findAuditInfo("POST", "/rest/private/devices/42/applicationSettings/other").isPresent());
         assertFalse(ResourceAuditInfo.findAuditInfo("POST", "/rest/private/agent/v1/devices/a/b/sync").isPresent());
         assertFalse(ResourceAuditInfo.findAuditInfo("POST", "/rest/private/agent/v1/bulk/sync/extra").isPresent());
@@ -214,6 +232,55 @@ public class DeviceMutationMetadataAuditTest {
     }
 
     @Test
+    public void auditFilterNeverTouchesBodyQueryOrParametersBeforeOrAfterChain() throws Exception {
+        byte[] secretBody = "{\"password\":\"never-touch-me\"}".getBytes(StandardCharsets.UTF_8);
+
+        for (Map.Entry<ResourceAuditInfo, String> entry : SAMPLE_URIS.entrySet()) {
+            ResourceAuditInfo rule = entry.getKey();
+            String uri = entry.getValue();
+
+            // 1. Normal return where downstream chain does not read the request body or parameters.
+            List<String> normalForbiddenCalls = new ArrayList<>();
+            List<AuditLogRecord> normalRecords = new ArrayList<>();
+            HttpServletRequest normalReq = request("POST", uri, secretBody,
+                    user(5, "alice", 3), null, null, "TestAgent/1.0", normalForbiddenCalls);
+            auditFilter(normalRecords).doFilter(normalReq, okResponse(), okChain());
+
+            assertEquals(rule.name() + " (normal) must not touch body/query/parameters",
+                    Collections.emptyList(), normalForbiddenCalls);
+            assertEquals(1, normalRecords.size());
+            assertEquals(rule.getAuditLogAction(), normalRecords.get(0).getAction());
+            assertEquals(Integer.valueOf(0), normalRecords.get(0).getErrorCode());
+            assertEquals("Method: POST\nURI: " + uri + "\nUser-Agent: TestAgent/1.0",
+                    normalRecords.get(0).getPayload());
+
+            // 2. Downstream chain throws an exception without reading the request body or parameters.
+            List<String> failureForbiddenCalls = new ArrayList<>();
+            List<AuditLogRecord> failureRecords = new ArrayList<>();
+            HttpServletRequest failureReq = request("POST", uri, secretBody,
+                    user(5, "alice", 3), null, null, "TestAgent/1.0", failureForbiddenCalls);
+            ServletException expected = new ServletException("downstream failure");
+            try {
+                auditFilter(failureRecords).doFilter(failureReq, okResponse(), (req, res) -> {
+                    throw expected;
+                });
+                fail("expected downstream exception to propagate for " + rule.name());
+            } catch (ServletException caught) {
+                assertSame(expected, caught);
+                assertEquals(0, caught.getSuppressed().length);
+            }
+
+            assertEquals(rule.name() + " (downstream failure) must not touch body/query/parameters",
+                    Collections.emptyList(), failureForbiddenCalls);
+            assertEquals(1, failureRecords.size());
+            assertEquals(rule.getAuditLogAction(), failureRecords.get(0).getAction());
+            assertEquals(Integer.valueOf(2), failureRecords.get(0).getErrorCode());
+            assertEquals("Method: POST\nURI: " + uri + "\nUser-Agent: TestAgent/1.0",
+                    failureRecords.get(0).getPayload());
+        }
+    }
+
+    @Test
     public void refusedAndHttpErrorResponsesAreRecordedWithExpectedErrorCodes() throws Exception {
         for (Map.Entry<ResourceAuditInfo, String> entry : SAMPLE_URIS.entrySet()) {
             ResourceAuditInfo rule = entry.getKey();
@@ -310,6 +377,12 @@ public class DeviceMutationMetadataAuditTest {
 
     private static HttpServletRequest request(String httpMethod, String uri, byte[] body, User sessionUser,
                                               User tokenUser, Integer impersonatedBy, String userAgent) {
+        return request(httpMethod, uri, body, sessionUser, tokenUser, impersonatedBy, userAgent, null);
+    }
+
+    private static HttpServletRequest request(String httpMethod, String uri, byte[] body, User sessionUser,
+                                              User tokenUser, Integer impersonatedBy, String userAgent,
+                                              List<String> forbiddenCalls) {
         ByteArrayInputStream in = new ByteArrayInputStream(body);
         ServletInputStream input = new ServletInputStream() {
             @Override
@@ -352,7 +425,40 @@ public class DeviceMutationMetadataAuditTest {
                         case "getContextPath":
                             return "";
                         case "getInputStream":
+                            if (forbiddenCalls != null) {
+                                forbiddenCalls.add("getInputStream");
+                            }
                             return input;
+                        case "getReader":
+                            if (forbiddenCalls != null) {
+                                forbiddenCalls.add("getReader");
+                            }
+                            return new BufferedReader(new StringReader(new String(body, StandardCharsets.UTF_8)));
+                        case "getQueryString":
+                            if (forbiddenCalls != null) {
+                                forbiddenCalls.add("getQueryString");
+                            }
+                            return "secret=query-value";
+                        case "getParameter":
+                            if (forbiddenCalls != null) {
+                                forbiddenCalls.add("getParameter");
+                            }
+                            return null;
+                        case "getParameterMap":
+                            if (forbiddenCalls != null) {
+                                forbiddenCalls.add("getParameterMap");
+                            }
+                            return Collections.emptyMap();
+                        case "getParameterNames":
+                            if (forbiddenCalls != null) {
+                                forbiddenCalls.add("getParameterNames");
+                            }
+                            return Collections.emptyEnumeration();
+                        case "getParameterValues":
+                            if (forbiddenCalls != null) {
+                                forbiddenCalls.add("getParameterValues");
+                            }
+                            return null;
                         case "getRemoteAddr":
                             return "192.0.2.10";
                         case "getLocalAddr":

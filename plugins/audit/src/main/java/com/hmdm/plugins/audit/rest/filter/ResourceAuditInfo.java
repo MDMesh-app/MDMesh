@@ -46,10 +46,11 @@ public enum ResourceAuditInfo {
     // The console deletes devices, one or many, through this: the body names the device IDs.
     REMOVE_DEVICES("POST", "/rest/private/devices/deleteBulk", true, "plugin.audit.action.remove.device", AuditBody.DEVICE, true),
     // Device bulk regroup, app settings/notify, and description updates: metadata-only (no request body captured).
+    // Jersey binds @PathParam("id") Integer via Integer.valueOf, which accepts optional sign and Unicode digits.
     GROUP_DEVICES("POST", "/rest/private/devices/groupBulk", true, "plugin.audit.action.device.bulk.group", PayloadMode.METADATA_ONLY, true),
-    NOTIFY_DEVICE_APP_SETTINGS("POST", Pattern.compile("/rest/private/devices/\\d+/applicationSettings/notify/?"), "plugin.audit.action.device.app.settings.notify", PayloadMode.METADATA_ONLY, true),
-    UPDATE_DEVICE_APP_SETTINGS("POST", Pattern.compile("/rest/private/devices/\\d+/applicationSettings/?"), "plugin.audit.action.device.app.settings", PayloadMode.METADATA_ONLY, true),
-    UPDATE_DEVICE_DESCRIPTION("POST", Pattern.compile("/rest/private/devices/\\d+/description/?"), "plugin.audit.action.device.description", PayloadMode.METADATA_ONLY, true),
+    NOTIFY_DEVICE_APP_SETTINGS("POST", Pattern.compile("/rest/private/devices/[+-]?\\p{javaDigit}+/applicationSettings/notify/?"), "plugin.audit.action.device.app.settings.notify", PayloadMode.METADATA_ONLY, true),
+    UPDATE_DEVICE_APP_SETTINGS("POST", Pattern.compile("/rest/private/devices/[+-]?\\p{javaDigit}+/applicationSettings/?"), "plugin.audit.action.device.app.settings", PayloadMode.METADATA_ONLY, true),
+    UPDATE_DEVICE_DESCRIPTION("POST", Pattern.compile("/rest/private/devices/[+-]?\\p{javaDigit}+/description/?"), "plugin.audit.action.device.description", PayloadMode.METADATA_ONLY, true),
     UPDATE_CONFIG("PUT", "/rest/private/configurations", true, "plugin.audit.action.update.configuration", AuditBody.CONFIGURATION, true),
     COPY_CONFIG("PUT", "/rest/private/configurations/copy", true, "plugin.audit.action.copy.configuration", AuditBody.CONFIGURATION, true),
     REMOVE_CONFIG("DELETE", "/rest/private/configurations", false, "plugin.audit.action.remove.configuration", true, true),

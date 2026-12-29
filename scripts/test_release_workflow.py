@@ -19,6 +19,7 @@ Verifies:
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 import shlex
 import shutil
@@ -99,6 +100,7 @@ class GradleInvocation:
     tasks: tuple[str, ...]
     excluded_tasks: tuple[str, ...]
     project_dir: str | None
+    dry_run_flags: tuple[str, ...] = ()
     swallows_failure: bool = False
     swallow_reason: str | None = None
 
@@ -233,6 +235,11 @@ def _tokenize_shell_line(line: str) -> list[str]:
         return line.split()
 
 
+def _is_explicit_nonzero_exit_handler(seg: list[str]) -> bool:
+    """Return True when a `||` fallback segment is an explicit nonzero `exit N` (N > 0)."""
+    return len(seg) == 2 and seg[0] == "exit" and seg[1].isdigit() and int(seg[1]) > 0
+
+
 def parse_gradle_invocations(run_script: str) -> list[GradleInvocation]:
     """Extract executable `./gradlew` invocations and their tasks/exclusions from a shell `run:` script.
 
@@ -328,6 +335,7 @@ def parse_gradle_invocations(run_script: str) -> list[GradleInvocation]:
 
                 tasks: list[str] = []
                 excluded: list[str] = []
+                dry_run_flags: list[str] = []
                 project_dir: str | None = None
                 idx = cmd_idx + 1
                 while idx < len(seg):
@@ -346,6 +354,8 @@ def parse_gradle_invocations(run_script: str) -> list[GradleInvocation]:
                             continue
                     elif tok.startswith("--project-dir="):
                         project_dir = tok.split("=", 1)[1]
+                    elif tok in ("-m", "--dry-run"):
+                        dry_run_flags.append(tok)
                     elif tok in _GRADLE_OPTS_WITH_ARG:
                         idx += 2
                         continue
@@ -356,12 +366,19 @@ def parse_gradle_invocations(run_script: str) -> list[GradleInvocation]:
                     idx += 1
 
                 trailing_ops = ops[seg_idx:]
+                or_masks_failure = False
+                if "||" in trailing_ops:
+                    or_rel_idx = trailing_ops.index("||")
+                    handler_idx = seg_idx + 1 + or_rel_idx
+                    handler_seg = segments[handler_idx] if handler_idx < len(segments) else []
+                    or_masks_failure = not _is_explicit_nonzero_exit_handler(handler_seg)
+
                 swallow_reason: str | None = None
                 if seg_condition_kw is not None:
                     swallow_reason = f"runs inside shell `{seg_condition_kw}` condition"
                 elif negated:
                     swallow_reason = "negated with `!`"
-                elif "||" in trailing_ops:
+                elif or_masks_failure:
                     swallow_reason = "followed by `||`"
                 elif stmt_term == "&":
                     swallow_reason = "backgrounded with `&`"
@@ -375,6 +392,7 @@ def parse_gradle_invocations(run_script: str) -> list[GradleInvocation]:
                         tasks=tuple(tasks),
                         excluded_tasks=tuple(excluded),
                         project_dir=project_dir,
+                        dry_run_flags=tuple(dry_run_flags),
                         swallows_failure=swallow_reason is not None,
                         swallow_reason=swallow_reason,
                     )
@@ -383,13 +401,23 @@ def parse_gradle_invocations(run_script: str) -> list[GradleInvocation]:
     return invocations
 
 
-def _step_targets_agent_android(step: dict[str, Any], inv: GradleInvocation) -> bool:
-    workdir = str(step.get("working-directory") or "").strip().rstrip("/")
-    if workdir == "agent-android":
-        return True
-    if inv.project_dir and inv.project_dir.strip().rstrip("/") == "agent-android":
-        return True
-    return False
+def _effective_project_dir(step: dict[str, Any], inv: GradleInvocation) -> str:
+    workdir = str(step.get("working-directory") or ".").strip() or "."
+    if inv.project_dir is not None and inv.project_dir.strip():
+        pdir = inv.project_dir.strip()
+        if pdir.startswith("/"):
+            return posixpath.normpath(pdir)
+        return posixpath.normpath(posixpath.join(workdir, pdir))
+    return posixpath.normpath(workdir)
+
+
+def _step_targets_agent_android_root(step: dict[str, Any], inv: GradleInvocation) -> bool:
+    return _effective_project_dir(step, inv) == "agent-android"
+
+
+def _step_targets_agent_android_any(step: dict[str, Any], inv: GradleInvocation) -> bool:
+    eff = _effective_project_dir(step, inv)
+    return eff == "agent-android" or eff.startswith("agent-android/")
 
 
 def _is_unit_test_task(task: str) -> bool:
@@ -597,14 +625,18 @@ def validate_release_workflow(root: Path) -> list[str]:
         ):
             decode_indices.append(idx)
 
-        invs = [inv for inv in parse_gradle_invocations(run_s) if _step_targets_agent_android(step, inv)]
-        if invs:
-            agent_gradle_steps.append((idx, step, invs))
-            all_tasks = {t for inv in invs for t in inv.tasks}
+        parsed_invs = parse_gradle_invocations(run_s)
+        any_agent_invs = [inv for inv in parsed_invs if _step_targets_agent_android_any(step, inv)]
+        root_agent_invs = [inv for inv in parsed_invs if _step_targets_agent_android_root(step, inv)]
+        if any_agent_invs:
+            agent_gradle_steps.append((idx, step, any_agent_invs))
+            all_tasks = {t for inv in any_agent_invs for t in inv.tasks}
             if any(t in (":app:assembleRelease", "assembleRelease") for t in all_tasks):
                 assemble_indices.append(idx)
-            if any(_is_verification_task(t) for t in all_tasks):
-                gradle_test_candidates.append((idx, step, invs))
+        if root_agent_invs:
+            root_tasks = {t for inv in root_agent_invs for t in inv.tasks}
+            if any(_is_verification_task(t) for t in root_tasks):
+                gradle_test_candidates.append((idx, step, root_agent_invs))
 
         if "release/apk-checksum.sh" in run_s:
             checksum_indices.append(idx)
@@ -687,12 +719,20 @@ def validate_release_workflow(root: Path) -> list[str]:
                 f"(found: {', '.join(secret_hits)})"
             )
         for inv in invs:
+            bad_inv = False
+            if inv.dry_run_flags:
+                errors.append(
+                    f"pre-signing test step '{step_label}' must not pass Gradle dry-run flag(s) "
+                    f"({', '.join(inv.dry_run_flags)})"
+                )
+                bad_inv = True
             if inv.swallows_failure:
                 errors.append(
                     f"pre-signing test step '{step_label}' must not discard `./gradlew` failures "
                     f"({inv.swallow_reason})"
                 )
-            else:
+                bad_inv = True
+            if not bad_inv:
                 valid_pre_invocations.append(inv)
 
     # Also verify NO step before Decode release keystore touches signing secrets or release.jks.
@@ -1124,11 +1164,13 @@ jobs:
     def test_fails_when_pre_signing_gradlew_discards_shell_failure(self) -> None:
         cases = [
             ("./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test || true", "||"),
+            ("./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test || exit 0", "||"),
             ("./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test && echo ok || true", "||"),
             ("set +e\n          ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test; true", "set +e"),
             ("if ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test; then echo ok; fi", "`if`"),
             ("! ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test", "`!`"),
             ("./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test &", "`&`"),
+            ("./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test || exit 1 &", "`&`"),
         ]
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1143,6 +1185,69 @@ jobs:
                     any("must not discard `./gradlew` failures" in e and expected_hint in e for e in errors),
                     (cmd, errors),
                 )
+
+            # Explicit nonzero exit handlers still propagate failure and are allowed.
+            for ok_cmd in (
+                "./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test || exit 1",
+                "./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test || exit 2",
+            ):
+                allowed = GOOD_RELEASE_YML.replace(
+                    "run: ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test",
+                    f"run: {ok_cmd}",
+                )
+                write_fixture(root, release_yml=allowed)
+                self.assertEqual(validate_release_workflow(root), [], ok_cmd)
+
+    def test_rejects_project_dir_override_away_from_agent_android_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for flag in ("-p core", "--project-dir=core", "--project-dir core"):
+                subproj_yml = GOOD_RELEASE_YML.replace(
+                    "run: ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test",
+                    f"run: ./gradlew --no-daemon {flag} detekt detektDebug testDebugUnitTest :proto:test",
+                )
+                write_fixture(root, release_yml=subproj_yml)
+                errors = validate_release_workflow(root)
+                self.assertTrue(
+                    any("missing pre-signing Android unit-test + detekt step" in e for e in errors),
+                    (flag, errors),
+                )
+
+            # `-p .` inside `working-directory: agent-android` still resolves to `agent-android`.
+            dot_yml = GOOD_RELEASE_YML.replace(
+                "run: ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test",
+                "run: ./gradlew --no-daemon -p . detekt detektDebug testDebugUnitTest :proto:test",
+            )
+            write_fixture(root, release_yml=dot_yml)
+            self.assertEqual(validate_release_workflow(root), [])
+
+            # Post-decode `-p core testDebugUnitTest` is still caught by keystore isolation.
+            post_subproj_yml = GOOD_RELEASE_YML.replace(
+                "./gradlew --no-daemon :app:assembleRelease",
+                "./gradlew --no-daemon -p core testDebugUnitTest && ./gradlew --no-daemon :app:assembleRelease",
+            )
+            write_fixture(root, release_yml=post_subproj_yml)
+            errors = validate_release_workflow(root)
+            self.assertTrue(
+                any("at/after 'Decode release keystore'" in e and "testDebugUnitTest" in e for e in errors),
+                errors,
+            )
+
+    def test_rejects_gradle_dry_run_flags_on_verification_step(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for flag in ("-m", "--dry-run"):
+                dry_yml = GOOD_RELEASE_YML.replace(
+                    "run: ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test",
+                    f"run: ./gradlew --no-daemon {flag} detekt detektDebug testDebugUnitTest :proto:test",
+                )
+                write_fixture(root, release_yml=dry_yml)
+                errors = validate_release_workflow(root)
+                self.assertTrue(
+                    any("dry-run flag(s)" in e and flag in e for e in errors),
+                    (flag, errors),
+                )
+                self.assertTrue(any("must run `detekt`" in e for e in errors), (flag, errors))
 
     def test_scopes_exclude_task_flags_to_their_own_gradlew_invocation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

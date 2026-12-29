@@ -45,6 +45,12 @@ public enum ResourceAuditInfo {
     REMOVE_DEVICE("DELETE", "/rest/private/devices", false, "plugin.audit.action.remove.device", true, true),
     // The console deletes devices, one or many, through this: the body names the device IDs.
     REMOVE_DEVICES("POST", "/rest/private/devices/deleteBulk", true, "plugin.audit.action.remove.device", AuditBody.DEVICE, true),
+    // Device bulk regroup, app settings/notify, and description updates: metadata-only (no request body captured).
+    // Jersey binds @PathParam("id") Integer via Integer.valueOf, which accepts optional sign and Unicode digits.
+    GROUP_DEVICES("POST", "/rest/private/devices/groupBulk", true, "plugin.audit.action.device.bulk.group", PayloadMode.METADATA_ONLY, true),
+    NOTIFY_DEVICE_APP_SETTINGS("POST", Pattern.compile("/rest/private/devices/[+-]?\\p{javaDigit}+/applicationSettings/notify/?"), "plugin.audit.action.device.app.settings.notify", PayloadMode.METADATA_ONLY, true),
+    UPDATE_DEVICE_APP_SETTINGS("POST", Pattern.compile("/rest/private/devices/[+-]?\\p{javaDigit}+/applicationSettings/?"), "plugin.audit.action.device.app.settings", PayloadMode.METADATA_ONLY, true),
+    UPDATE_DEVICE_DESCRIPTION("POST", Pattern.compile("/rest/private/devices/[+-]?\\p{javaDigit}+/description/?"), "plugin.audit.action.device.description", PayloadMode.METADATA_ONLY, true),
     UPDATE_CONFIG("PUT", "/rest/private/configurations", true, "plugin.audit.action.update.configuration", AuditBody.CONFIGURATION, true),
     COPY_CONFIG("PUT", "/rest/private/configurations/copy", true, "plugin.audit.action.copy.configuration", AuditBody.CONFIGURATION, true),
     REMOVE_CONFIG("DELETE", "/rest/private/configurations", false, "plugin.audit.action.remove.configuration", true, true),
@@ -82,6 +88,8 @@ public enum ResourceAuditInfo {
     BULK_DEVICE_COMMAND("POST", Pattern.compile("/rest/private/agent/v1/bulk/commands/?"), "plugin.audit.action.device.bulk.command", true, true, true),
     SYNC_DEVICE_APPS("POST", Pattern.compile("/rest/private/agent/v1/devices/[^/]+/syncApps/?"), "plugin.audit.action.device.sync.apps", true, false, true),
     RETRY_DEVICE_CONFIG("POST", Pattern.compile("/rest/private/agent/v1/devices/[^/]+/retryConfig/?"), "plugin.audit.action.device.retry.config", true, false, true),
+    SYNC_DEVICE("POST", Pattern.compile("/rest/private/agent/v1/devices/[^/]+/sync/?"), "plugin.audit.action.device.sync", PayloadMode.METADATA_ONLY, true),
+    BULK_SYNC_DEVICES("POST", "/rest/private/agent/v1/bulk/sync", true, "plugin.audit.action.device.bulk.sync", PayloadMode.METADATA_ONLY, true),
     // The request (configuration, devices, validity) is saved; the response, which holds the code, never is.
     MINT_ENROLL_TOKEN("POST", "/rest/private/agent/v1/token", true, "plugin.audit.action.enroll.token.mint", true, true),
     REVOKE_ENROLL_TOKENS("POST", "/rest/private/agent/v1/token/revoke-all", true, "plugin.audit.action.enroll.token.revoke.all", false, true),
@@ -119,11 +127,23 @@ public enum ResourceAuditInfo {
     private final String auditLogAction;
 
     /**
-     * <p>A flag indicating if request data must be saved as a payload.</p>
+     * <p>How much of the HTTP request an audit rule stores in {@code payload}.</p>
      */
-    private final boolean payload;
+    enum PayloadMode {
+        /** Neither request metadata nor request body is stored ({@code payload} stays {@code null}). */
+        NONE,
+        /** Only request metadata (method, URI, User-Agent) is stored; the request body is never read or stored. */
+        METADATA_ONLY,
+        /** Request metadata and the masked request body ({@link AuditBody}) are stored. */
+        BODY
+    }
 
-    /** <p>How the request body is stored when {@link #payload} is set: every body is masked one way or another.</p> */
+    /**
+     * <p>How much of the incoming request is stored in the audit record's {@code payload} field.</p>
+     */
+    private final PayloadMode payloadMode;
+
+    /** <p>How the request body is stored when {@link #payloadMode} is {@link PayloadMode#BODY}: every body is masked one way or another.</p> */
     private final AuditBody body;
 
     /**
@@ -140,8 +160,24 @@ public enum ResourceAuditInfo {
         this.uriExactMatch = uriExactMatch;
         this.uriPattern = null;
         this.auditLogAction = auditLogAction;
-        this.payload = payload;
-        this.body = AuditBody.MASKED;
+        this.payloadMode = payload ? PayloadMode.BODY : PayloadMode.NONE;
+        this.body = payload ? AuditBody.MASKED : null;
+        this.checkResponse = checkResponse;
+    }
+
+    /**
+     * <p>Constructs new <code>ResourceAuditInfo</code> instance with an explicit {@link PayloadMode} (typically
+     * {@link PayloadMode#METADATA_ONLY}, which never reads or stores the request body).</p>
+     */
+    ResourceAuditInfo(String method, String uri, boolean uriExactMatch, String auditLogAction, PayloadMode payloadMode,
+                      boolean checkResponse) {
+        this.method = method;
+        this.uri = uri;
+        this.uriExactMatch = uriExactMatch;
+        this.uriPattern = null;
+        this.auditLogAction = auditLogAction;
+        this.payloadMode = payloadMode;
+        this.body = payloadMode == PayloadMode.BODY ? AuditBody.MASKED : null;
         this.checkResponse = checkResponse;
     }
 
@@ -155,7 +191,7 @@ public enum ResourceAuditInfo {
         this.uriExactMatch = uriExactMatch;
         this.uriPattern = null;
         this.auditLogAction = auditLogAction;
-        this.payload = true;
+        this.payloadMode = PayloadMode.BODY;
         this.body = body;
         this.checkResponse = checkResponse;
     }
@@ -170,8 +206,24 @@ public enum ResourceAuditInfo {
         this.uriExactMatch = false;
         this.uriPattern = uriPattern;
         this.auditLogAction = auditLogAction;
-        this.payload = payload;
-        this.body = maskCommandPayload ? AuditBody.COMMAND : AuditBody.MASKED;
+        this.payloadMode = payload ? PayloadMode.BODY : PayloadMode.NONE;
+        this.body = payload ? (maskCommandPayload ? AuditBody.COMMAND : AuditBody.MASKED) : null;
+        this.checkResponse = checkResponse;
+    }
+
+    /**
+     * <p>Constructs new <code>ResourceAuditInfo</code> instance matching a URI pattern with an explicit
+     * {@link PayloadMode} (typically {@link PayloadMode#METADATA_ONLY}).</p>
+     */
+    ResourceAuditInfo(String method, Pattern uriPattern, String auditLogAction, PayloadMode payloadMode,
+                      boolean checkResponse) {
+        this.method = method;
+        this.uri = null;
+        this.uriExactMatch = false;
+        this.uriPattern = uriPattern;
+        this.auditLogAction = auditLogAction;
+        this.payloadMode = payloadMode;
+        this.body = payloadMode == PayloadMode.BODY ? AuditBody.MASKED : null;
         this.checkResponse = checkResponse;
     }
 
@@ -198,7 +250,8 @@ public enum ResourceAuditInfo {
     public ResourceAuditor getResourceAuditor(ServletRequest request, ServletResponse response, FilterChain chain,
                                               String proxyIps, String ipHeader, List<String> trustedProxies,
                                               boolean privatePeersAreProxies) throws IOException {
-        return new ResourceAuditor(auditLogAction, request, response, chain, payload ? body : null,
+        return new ResourceAuditor(auditLogAction, request, response, chain, storesMetadata(),
+                storesBody() ? body : null,
                 isPublicSignIn() ? AuditBody.PUBLIC_BODY_CAP : 0, checkResponse,
                 proxyIps, ipHeader, trustedProxies, privatePeersAreProxies);
     }
@@ -210,7 +263,7 @@ public enum ResourceAuditInfo {
 
     /** A rule anyone can reach without signing in that keeps a masked body: the sign-in routes. */
     boolean isPublicSignIn() {
-        return payload && body == AuditBody.MASKED && uri != null && uri.startsWith("/rest/public/");
+        return storesBody() && body == AuditBody.MASKED && uri != null && uri.startsWith("/rest/public/");
     }
 
     /** How the request body is stored, when {@link #storesBody}. */
@@ -218,9 +271,19 @@ public enum ResourceAuditInfo {
         return body;
     }
 
-    /** Whether the record holds the request (method, URI, masked body, User-Agent). */
+    /** Whether the record reads and stores the masked request body. */
     boolean storesBody() {
-        return payload;
+        return payloadMode == PayloadMode.BODY;
+    }
+
+    /** Whether the record stores request metadata (method, URI, User-Agent) in {@code payload}. */
+    boolean storesMetadata() {
+        return payloadMode != PayloadMode.NONE;
+    }
+
+    /** Whether the record stores only request metadata (method, URI, User-Agent) without reading the request body. */
+    boolean isMetadataOnly() {
+        return payloadMode == PayloadMode.METADATA_ONLY;
     }
 
     /**

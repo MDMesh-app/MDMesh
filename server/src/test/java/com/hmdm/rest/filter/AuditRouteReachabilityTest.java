@@ -106,6 +106,59 @@ public class AuditRouteReachabilityTest {
     }
 
     @Test
+    public void deviceAndBulkSyncMutationRoutesReachAuditFilterOnceAndAgentDeviceEndpointsDoNot() {
+        List<PublicRouteInventoryTest.JaxRsRoute> routes = productionJaxRsRoutes();
+        PrivateRouteFilterTest.Mappings mappings =
+                PrivateRouteFilterTest.mappings(PrivateRouteFilterTest.servletModules());
+
+        Map<ResourceAuditInfo, String[]> expected = new LinkedHashMap<>();
+        expected.put(ResourceAuditInfo.GROUP_DEVICES,
+                new String[]{"/rest/private/devices/groupBulk", "/rest/private/devices/groupBulk"});
+        expected.put(ResourceAuditInfo.NOTIFY_DEVICE_APP_SETTINGS,
+                new String[]{"/rest/private/devices/{id}/applicationSettings/notify",
+                        "/rest/private/devices/1/applicationSettings/notify"});
+        expected.put(ResourceAuditInfo.UPDATE_DEVICE_APP_SETTINGS,
+                new String[]{"/rest/private/devices/{id}/applicationSettings",
+                        "/rest/private/devices/1/applicationSettings"});
+        expected.put(ResourceAuditInfo.UPDATE_DEVICE_DESCRIPTION,
+                new String[]{"/rest/private/devices/{id}/description",
+                        "/rest/private/devices/1/description"});
+        expected.put(ResourceAuditInfo.SYNC_DEVICE,
+                new String[]{"/rest/private/agent/v1/devices/{deviceId}/sync",
+                        "/rest/private/agent/v1/devices/h0001/sync"});
+        expected.put(ResourceAuditInfo.BULK_SYNC_DEVICES,
+                new String[]{"/rest/private/agent/v1/bulk/sync", "/rest/private/agent/v1/bulk/sync"});
+
+        for (Map.Entry<ResourceAuditInfo, String[]> entry : expected.entrySet()) {
+            ResourceAuditInfo rule = entry.getKey();
+            String jaxRsPath = entry.getValue()[0];
+            String sampleUri = entry.getValue()[1];
+
+            assertTrue("Production JAX-RS route exists: POST " + jaxRsPath,
+                    routes.stream().anyMatch(r -> "POST".equalsIgnoreCase(r.httpMethod)
+                            && jaxRsPath.equals(r.path)));
+
+            List<Class<?>> chain = mappings.chain(sampleUri);
+            int authIndex = chain.indexOf(AuthFilter.class);
+            int auditIndex = chain.indexOf(AuditFilter.class);
+            assertTrue("AuthFilter runs on " + sampleUri + ": " + chain, authIndex >= 0);
+            assertTrue("AuditFilter runs on " + sampleUri + ": " + chain, auditIndex >= 0);
+            assertTrue("AuthFilter runs before AuditFilter on " + sampleUri + ": " + chain, authIndex < auditIndex);
+            assertEquals("AuditFilter runs once on " + sampleUri,
+                    1L, chain.stream().filter(AuditFilter.class::equals).count());
+            assertEquals(Optional.of(rule), ResourceAuditInfo.findAuditInfo("POST", sampleUri));
+        }
+
+        // Device-facing agent endpoints must never be intercepted by AuditFilter or matched by any audit rule.
+        for (String agentPath : new String[]{"/rest/agent/v1/enroll", "/rest/agent/v1/checkin"}) {
+            List<Class<?>> chain = mappings.chain(agentPath);
+            assertEquals("AuditFilter must not intercept " + agentPath + ": " + chain,
+                    0L, chain.stream().filter(AuditFilter.class::equals).count());
+            assertEquals(Optional.empty(), ResourceAuditInfo.findAuditInfo("POST", agentPath));
+        }
+    }
+
+    @Test
     public void aRuleWithNoMatchingRouteIsReported() {
         List<RuleSpec> rules = new ArrayList<>(productionRules());
         rules.add(new RuleSpec("DEAD_ROUTE",

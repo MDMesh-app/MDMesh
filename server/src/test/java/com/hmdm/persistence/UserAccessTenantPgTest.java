@@ -63,9 +63,13 @@ public class UserAccessTenantPgTest {
         int tenantA = DB.customer();
         int tenantB = DB.customer();
         int groupA = group(tenantA, "tenant-a-group");
+        group(tenantA, "tenant-a-ungranted-group");
         int groupB = group(tenantB, "tenant-b-secret-group");
+        group(tenantB, "tenant-b-ungranted-group");
         int configA = DB.configuration(tenantA, "tenant-a-config");
+        DB.configuration(tenantA, "tenant-a-ungranted-config");
         int configB = DB.configuration(tenantB, "tenant-b-secret-config");
+        DB.configuration(tenantB, "tenant-b-ungranted-config");
 
         String tag = uniqueTag();
         String loginA = "shared-filter-" + tag + "-a";
@@ -125,12 +129,16 @@ public class UserAccessTenantPgTest {
     public void foreignOnlyAccessRowsYieldEmptyAccessAndCrossTenantUserReadIsDenied() throws Exception {
         int tenantA = DB.customer();
         int tenantB = DB.customer();
+        group(tenantA, "tenant-a-ungranted-group");
+        DB.configuration(tenantA, "tenant-a-ungranted-config");
         int groupB = group(tenantB, "tenant-b-only-group");
         int configB = DB.configuration(tenantB, "tenant-b-only-config");
 
         String tag = uniqueTag();
         String loginA = "foreign-only-" + tag + "-a";
-        int userA = limitedUser(tenantA, loginA, loginA + "@a.test", "x", null);
+        String emailA = loginA + "@a.test";
+        String tokenA = "foreign-reset-" + tag;
+        int userA = limitedUser(tenantA, loginA, emailA, LEGACY_MD5, tokenA);
         int userB = limitedUser(tenantB, "foreign-only-" + tag + "-b", "b-" + tag + "@b.test", "x", null);
 
         DB.sql(
@@ -144,7 +152,31 @@ public class UserAccessTenantPgTest {
         String tenantBConfigAccessBefore = tenantConfigAccessSnapshot(tenantB);
 
         UserMapper users = DB.get(UserMapper.class);
-        for (User read : Arrays.asList(users.findById(userA), users.findByLogin(loginA), users.findAll(tenantA).get(0))) {
+
+        List<User> allA = users.findAll(tenantA);
+        assertEquals("findAll(tenantA) must return only Tenant A's user",
+                Collections.singletonList(userA),
+                allA.stream().map(User::getId).collect(Collectors.toList()));
+
+        List<User> filteredA = users.findAllByFilter(tenantA, "%foreign-only-" + tag + "%");
+        assertEquals("findAllByFilter(tenantA) must exclude Tenant B's matching user",
+                Collections.singletonList(userA),
+                filteredA.stream().map(User::getId).collect(Collectors.toList()));
+
+        User oldPasswordA = users.findAllWithOldPassword().stream()
+                .filter(u -> Integer.valueOf(userA).equals(u.getId()))
+                .findFirst()
+                .orElse(null);
+        assertNotNull("findAllWithOldPassword must return userA", oldPasswordA);
+
+        for (User read : Arrays.asList(
+                users.findById(userA),
+                users.findByLogin(loginA),
+                users.findByEmail(emailA),
+                users.findByPasswordResetToken(tokenA),
+                allA.get(0),
+                filteredA.get(0),
+                oldPasswordA)) {
             assertNotNull(read);
             assertTrue("foreign group row must yield empty groups, got " + read.getGroups(),
                     read.getGroups() == null || read.getGroups().isEmpty());
@@ -298,7 +330,8 @@ public class UserAccessTenantPgTest {
                 versionLink(configAUngranted, 2, false),
                 versionLink(configB, 2, true)
         )));
-        dao.updateApplicationVersionConfigurations(request, userA);
+        assertEquals(Collections.singleton(configAAllowed),
+                dao.updateApplicationVersionConfigurations(request, userA));
 
         assertEquals(1, countConfigAppLinks(configAAllowed, commonVersionId));
         assertEquals(tenantAUngrantedBefore, configAppLinksSnapshot(configAUngranted));
@@ -334,6 +367,8 @@ public class UserAccessTenantPgTest {
                         + "(" + userA + ", " + configA + "), (" + userB + ", " + configB + ")"
         );
 
+        String tenantAGroupAccessBefore = tenantGroupAccessSnapshot(tenantA);
+        String tenantAConfigAccessBefore = tenantConfigAccessSnapshot(tenantA);
         String tenantBGroupAccessBefore = tenantGroupAccessSnapshot(tenantB);
         String tenantBConfigAccessBefore = tenantConfigAccessSnapshot(tenantB);
 
@@ -349,9 +384,12 @@ public class UserAccessTenantPgTest {
         assertEquals(Collections.emptyList(),
                 users.findCustomerConfigurationIds(tenantA, Collections.singletonList(configB)));
 
-        // Cross-tenant delete attempts using Tenant A's customerId against Tenant B's userId change 0 rows.
+        // Cross-tenant delete attempts using Tenant A's customerId against Tenant B's userId change 0 rows
+        // in either tenant.
         users.removeDeviceGroupsAccessByUserId(tenantA, userB);
         users.removeConfigurationAccessByUserId(tenantA, userB);
+        assertEquals(tenantAGroupAccessBefore, tenantGroupAccessSnapshot(tenantA));
+        assertEquals(tenantAConfigAccessBefore, tenantConfigAccessSnapshot(tenantA));
         assertEquals(tenantBGroupAccessBefore, tenantGroupAccessSnapshot(tenantB));
         assertEquals(tenantBConfigAccessBefore, tenantConfigAccessSnapshot(tenantB));
 
@@ -437,41 +475,32 @@ public class UserAccessTenantPgTest {
     }
 
     private static String tenantConfigAppLinksSnapshot(int customerId) throws SQLException {
-        return DB.text("SELECT COALESCE(string_agg("
-                + "id || '|' || configurationId || '|' || applicationId || '|' || applicationVersionId"
-                + " || '|' || COALESCE(action::text, '-') || '|' || COALESCE(showIcon::text, '-')"
-                + " || '|' || COALESCE(remove::text, '-'), ',' ORDER BY id), '') "
-                + "FROM configurationApplications "
-                + "WHERE configurationId IN (SELECT id FROM configurations WHERE customerId = " + customerId + ")");
+        return DB.text("SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text "
+                + "FROM configurationApplications t "
+                + "WHERE t.configurationId IN (SELECT id FROM configurations WHERE customerId = " + customerId + ")");
     }
 
     private static String configAppLinksSnapshot(int configurationId) throws SQLException {
-        return DB.text("SELECT COALESCE(string_agg("
-                + "id || '|' || configurationId || '|' || applicationId || '|' || applicationVersionId"
-                + " || '|' || COALESCE(action::text, '-') || '|' || COALESCE(showIcon::text, '-')"
-                + " || '|' || COALESCE(remove::text, '-'), ',' ORDER BY id), '') "
-                + "FROM configurationApplications WHERE configurationId = " + configurationId);
+        return DB.text("SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text "
+                + "FROM configurationApplications t WHERE t.configurationId = " + configurationId);
     }
 
     private static String configAppLinksForVersionSnapshot(int configurationId, int applicationVersionId)
             throws SQLException {
-        return DB.text("SELECT COALESCE(string_agg("
-                + "id || '|' || configurationId || '|' || applicationId || '|' || applicationVersionId"
-                + " || '|' || COALESCE(action::text, '-') || '|' || COALESCE(showIcon::text, '-')"
-                + " || '|' || COALESCE(remove::text, '-'), ',' ORDER BY id), '') "
-                + "FROM configurationApplications WHERE configurationId = " + configurationId
-                + " AND applicationVersionId = " + applicationVersionId);
+        return DB.text("SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text "
+                + "FROM configurationApplications t WHERE t.configurationId = " + configurationId
+                + " AND t.applicationVersionId = " + applicationVersionId);
     }
 
     private static String tenantGroupAccessSnapshot(int customerId) throws SQLException {
-        return DB.text("SELECT COALESCE(string_agg(id || '|' || userId || '|' || groupId, ',' ORDER BY id), '') "
-                + "FROM userDeviceGroupsAccess "
-                + "WHERE userId IN (SELECT id FROM users WHERE customerId = " + customerId + ")");
+        return DB.text("SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text "
+                + "FROM userDeviceGroupsAccess t "
+                + "WHERE t.userId IN (SELECT id FROM users WHERE customerId = " + customerId + ")");
     }
 
     private static String tenantConfigAccessSnapshot(int customerId) throws SQLException {
-        return DB.text("SELECT COALESCE(string_agg(id || '|' || userId || '|' || configurationId, ',' ORDER BY id), '') "
-                + "FROM userConfigurationAccess "
-                + "WHERE userId IN (SELECT id FROM users WHERE customerId = " + customerId + ")");
+        return DB.text("SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text "
+                + "FROM userConfigurationAccess t "
+                + "WHERE t.userId IN (SELECT id FROM users WHERE customerId = " + customerId + ")");
     }
 }

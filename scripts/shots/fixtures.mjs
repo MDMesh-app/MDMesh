@@ -219,7 +219,8 @@ export function buildDeviceDetailFixtures(base, now = Date.now()) {
     security: {
       ...base.telemetry.security,
       storageEncrypted: true, deviceSecure: true, adbEnabled: false, devOptionsEnabled: false,
-      unknownSourcesAllowed: false, patchAgeDays: 75,
+      unknownSourcesAllowed: false, patchAgeDays: 75, passwordCompliant: true,
+      pendingSystemUpdateAt: now - 12 * hour, pendingSystemUpdateSecurityPatch: true,
     },
     identity: {
       ...base.telemetry.identity,
@@ -305,9 +306,20 @@ export function configurationsFixtures(fx) {
       kioskExit: null, kioskHome: null, kioskRecents: false, kioskNotifications: null, kioskSystemInfo: true,
       kioskKeyguard: null, kioskLockButtons: true, kioskLockVolume: null,
       backgroundColor: '#15181D', textColor: '#FFFFFF', iconSize: 'LARGE',
+      backgroundImageUrl: 'https://mdm.acme.example/files/acme/kiosk-0123456789ab-lobby.png',
       wifi: true, bluetooth: false, requestUpdates: 'WIFI', usbStorage: false, disableScreenshots: true,
       disableFactoryReset: true, disableSafeBoot: true,
       wifiSSID: 'acme-setup', wifiPassword: 'setup-2026', wifiSecurityType: 'WPA',
+      policies: {
+        organization: { name: 'Acme Retail', lockScreenInfo: 'Property of Acme Retail — Front Desk' },
+        kioskTitle: 'Front Desk',
+        tethering: false,
+        installUnknownSources: false,
+        systemUpdate: { policy: 'windowed', windowStart: 120, windowEnd: 300 },
+        privateDns: { mode: 'hostname', host: 'dns.quad9.net', lock: true },
+        passwordPolicy: { complexity: 'medium', maxTimeToLockSec: 300 },
+        system: { autoTime: true, timeZone: 'America/New_York', screenTimeout: 120, keepScreenOn: true },
+      },
     },
     6: { description: 'Field tablets on the road. GPS location reporting, screenshots blocked.', requestUpdates: 'GPS', disableScreenshots: true, autoUpdate: true },
   };

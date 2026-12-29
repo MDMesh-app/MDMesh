@@ -341,7 +341,7 @@ await test('editor: Legacy launcher settings section (was Headwind only)', async
   const btn = page.getByRole('button', { name: 'Show settings' });
   assert.equal(await btn.getAttribute('aria-expanded'), 'false');
   await btn.click();
-  assert.equal(await page.locator('.v2-cfged-hw__body .v2-fieldrow').count(), 42);
+  assert.equal(await page.locator('.v2-cfged-hw__body .v2-fieldrow').count(), 38);
   await group(page, 'Keep screen on').getByRole('radio', { name: 'On' }).click();
   assert.match(await page.getByRole('navigation', { name: 'Sections' }).innerText(), /Legacy launcher settings\s*1 changed/);
 });

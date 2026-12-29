@@ -16,8 +16,19 @@ function appsKey(c: Configuration): string {
  */
 export function kioskAffectingChanges(before: Configuration, after: Configuration): string[] {
   const changed: string[] = [];
+  const bgAction = after.backgroundImageAction ?? null;
+  const managedImageAction = bgAction === 'replace' || bgAction === 'remove';
+  const bgUrlChanged = (before.backgroundImageUrl ?? null) !== (after.backgroundImageUrl ?? null);
   for (const k of KIOSK_AFFECTING_KEYS) {
     if (k === 'applications') { if (appsKey(before) !== appsKey(after)) changed.push(k); continue; }
+    if (k === 'backgroundImageFileId') {
+      if (managedImageAction || ((before[k] ?? null) !== (after[k] ?? null) && !bgUrlChanged)) changed.push(k);
+      continue;
+    }
+    if (k === 'backgroundImageUrl') {
+      if (!managedImageAction && bgUrlChanged) changed.push(k);
+      continue;
+    }
     if ((before[k] ?? null) !== (after[k] ?? null)) changed.push(k);
   }
   // Only kiosk-relevant when kiosk is/was on.

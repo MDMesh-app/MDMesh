@@ -1,7 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CONFIG_FIELDS, deepEqual, readConfigField, writeConfigField } from './configFields';
+import {
+  CONFIG_FIELDS,
+  deepEqual,
+  KIOSK_AFFECTING_KEYS,
+  LEGACY_FIELDS,
+  PRIMARY_FIELDS,
+  readConfigField,
+  writeConfigField,
+} from './configFields';
+import { CORE_CONFIG } from '../ext/core/config';
 import type { Configuration } from '../api/configurations';
 
 describe('Factory reset field', () => {
@@ -56,7 +65,7 @@ describe('Cellular and connectivity policy fields', () => {
       expect(field?.storage).toBe('policies');
       expect(field?.group).toBe('Network');
       expect(field?.type).toBe('tri');
-      expect(field?.enforced).toBe(true);
+      expect(field?.use).toBe('agent');
       expect(field?.agent).toBe('0.7.0');
       expect(field?.minApi).toBe(spec.minApi);
       expect(field?.label).toBe(spec.label);
@@ -82,7 +91,7 @@ describe('USB debugging field', () => {
     expect(field?.hazard).toBe('adb');
     expect(field?.group).toBe('Restrictions');
     expect(field?.type).toBe('tri');
-    expect(field?.enforced).toBe(true);
+    expect(field?.use).toBe('agent');
     expect(field?.agent).toBe('0.7.0');
     expect(field?.label).toBe('USB debugging');
     expect(field?.help.length).toBeLessThanOrEqual(80);
@@ -113,7 +122,7 @@ describe('App and hardware lockdown policy fields', () => {
       expect(field?.storage).toBe('policies');
       expect(field?.group).toBe('Restrictions');
       expect(field?.type).toBe('tri');
-      expect(field?.enforced).toBe(true);
+      expect(field?.use).toBe('agent');
       expect(field?.agent).toBe('0.7.0');
       expect(field?.minApi).toBe(spec.minApi);
       expect(field?.hazard).toBe(spec.hazard);
@@ -134,11 +143,11 @@ describe('App and hardware lockdown policy fields', () => {
 describe('Follow latest app versions field', () => {
   const field = CONFIG_FIELDS.find((f) => f.key === 'autoUpdate');
 
-  it('is an enforced non-kiosk switch in Apps with short help and Learn more text', () => {
+  it('is a meta non-kiosk switch in Apps with short help and Learn more text', () => {
     expect(field).toBeDefined();
     expect(field?.group).toBe('Apps');
     expect(field?.type).toBe('switch');
-    expect(field?.enforced).toBe(true);
+    expect(field?.use).toBe('meta');
     expect(field?.kioskOnly).toBeUndefined();
     expect(field?.label).toBe('Follow latest app versions');
     expect(field?.help.length).toBeLessThanOrEqual(80);
@@ -272,5 +281,110 @@ describe('deepEqual', () => {
     expect(deepEqual({ startMinute: 480, endMinute: 1020 }, { startMinute: 480, endMinute: 1080 })).toBe(false);
     expect(deepEqual({ a: { x: 1, y: 2 } }, { a: { y: 2, x: 1 } })).toBe(true);
     expect(deepEqual([1, 2], { 0: 1, 1: 2 })).toBe(false);
+  });
+});
+
+describe('field-use manifest agreement and legacy hygiene', () => {
+  const manifest = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, '../../../common/src/test/resources/config-field-use.json'), 'utf8'),
+  ) as {
+    fields: Record<string, { use: 'agent' | 'enroll' | 'meta' | 'legacy' | 'unread' | 'other' }>;
+  };
+
+  it('matches common/src/test/resources/config-field-use.json for every non-policies row', () => {
+    for (const field of CONFIG_FIELDS) {
+      if (field.storage === 'policies') {
+        expect(field.use, field.key).toBe('agent');
+        continue;
+      }
+      const entry = manifest.fields[field.key];
+      expect(entry, `${field.key} must exist in config-field-use.json`).toBeDefined();
+      expect(field.use, `${field.key} use`).toBe(entry.use);
+    }
+  });
+
+  it('has no UI row for any unread column', () => {
+    const unreadKeys = Object.entries(manifest.fields)
+      .filter(([, entry]) => entry.use === 'unread')
+      .map(([key]) => key);
+    expect(unreadKeys.length).toBeGreaterThan(0);
+    const uiKeys = new Set(CONFIG_FIELDS.map((f) => f.key));
+    for (const key of unreadKeys) {
+      expect(uiKeys.has(key), `unread column ${key} must not appear in CONFIG_FIELDS`).toBe(false);
+    }
+  });
+
+  it('derives PRIMARY_FIELDS and LEGACY_FIELDS cleanly from use', () => {
+    expect(PRIMARY_FIELDS.every((f) => f.use !== 'legacy')).toBe(true);
+    expect(LEGACY_FIELDS.every((f) => f.use === 'legacy')).toBe(true);
+    expect(PRIMARY_FIELDS.length + LEGACY_FIELDS.length).toBe(CONFIG_FIELDS.length);
+  });
+
+  it('keeps backgroundImageUrl in Kiosk appearance as an agent field affecting kiosk', () => {
+    const field = CONFIG_FIELDS.find((f) => f.key === 'backgroundImageUrl');
+    expect(field?.use).toBe('agent');
+    expect(field?.group).toBe('Kiosk appearance');
+    expect(field?.kioskOnly).toBe(true);
+    expect(field?.label).toBe('Image address');
+    expect(KIOSK_AFFECTING_KEYS.has('backgroundImageUrl')).toBe(true);
+  });
+
+  it('resolves every replacedBy target to a PRIMARY_FIELDS key, custom primary row, or non-legacy section id matching section', () => {
+    const primaryByKey = new Map(PRIMARY_FIELDS.map((f) => [f.key, f]));
+    const legacyKeys = new Set(LEGACY_FIELDS.map((f) => f.key));
+    const nonLegacySectionIds = new Set<string>(
+      Object.values(CORE_CONFIG).filter((s) => s !== CORE_CONFIG.headwind),
+    );
+    const groupToSection: Record<string, string> = {
+      Identity: CORE_CONFIG.identity,
+      Apps: CORE_CONFIG.apps,
+      Kiosk: CORE_CONFIG.kiosk,
+      'Kiosk appearance': CORE_CONFIG.kiosk,
+      Network: CORE_CONFIG.network,
+      Restrictions: CORE_CONFIG.security,
+      Security: CORE_CONFIG.security,
+      Enrollment: CORE_CONFIG.enrollment,
+    };
+    const customPrimaryRows: Record<string, string> = {
+      kioskTitle: CORE_CONFIG.kiosk,
+    };
+    const editorSrc = readFileSync(resolve(import.meta.dirname, '../pages/ConfigEditorPage.tsx'), 'utf8');
+    const withReplacement = CONFIG_FIELDS.filter((f) => f.replacedBy != null);
+    expect(withReplacement.length).toBeGreaterThan(0);
+    for (const field of withReplacement) {
+      const { target, section } = field.replacedBy!;
+      expect(legacyKeys.has(target), `${field.key}.replacedBy.target (${target}) must not target a legacy field`).toBe(false);
+      expect(
+        nonLegacySectionIds.has(section),
+        `${field.key}.replacedBy.section (${section}) must be a non-legacy core section id`,
+      ).toBe(true);
+      const primaryField = primaryByKey.get(target);
+      if (primaryField) {
+        expect(
+          groupToSection[primaryField.group],
+          `${field.key}.replacedBy.target (${target}) must belong to section ${section}`,
+        ).toBe(section);
+      } else if (target in customPrimaryRows) {
+        expect(customPrimaryRows[target], `${field.key}.replacedBy.target (${target}) section`).toBe(section);
+        expect(editorSrc, `ConfigEditorPage.tsx must render row id for ${target}`).toContain(
+          `id={\`\${ids}-${target}\`}`,
+        );
+      } else {
+        expect(
+          nonLegacySectionIds.has(target),
+          `${field.key}.replacedBy.target (${target}) must resolve to a primary field or non-legacy section id`,
+        ).toBe(true);
+        expect(target, `${field.key}.replacedBy section target must match section`).toBe(section);
+      }
+    }
+  });
+
+  it('documents every agent Configuration column row in docs/agent-architecture.md', () => {
+    const archDoc = readFileSync(resolve(import.meta.dirname, '../../../docs/agent-architecture.md'), 'utf8');
+    const agentColumns = CONFIG_FIELDS.filter((f) => f.use === 'agent' && f.storage !== 'policies');
+    expect(agentColumns.length).toBeGreaterThan(0);
+    for (const field of agentColumns) {
+      expect(archDoc, `docs/agent-architecture.md must mention agent column ${field.key}`).toContain(field.key);
+    }
   });
 });

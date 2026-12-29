@@ -393,9 +393,23 @@ export async function newContext(
     try { return req.postDataJSON(); } catch { return null; }
   };
 
-  // Track in-flight /rest/ and /update/ requests so context.close() drains or records them before tearing down.
+  // Track in-flight /rest/ and /update/ requests (both in Node and inside pages) so context.close()
+  // drains or records them deterministically even when close() races ahead of CDP request events.
   const inFlight = new Map();
   const settledRequests = new WeakSet();
+  let wakeRequestWaiter = null;
+  const waitForRequestOr = (ms) => new Promise((resolve) => {
+    const t = setTimeout(() => {
+      if (wakeRequestWaiter === wake) wakeRequestWaiter = null;
+      resolve();
+    }, ms);
+    const wake = () => {
+      clearTimeout(t);
+      wakeRequestWaiter = null;
+      resolve();
+    };
+    wakeRequestWaiter = wake;
+  });
   const markSettled = (req) => {
     settledRequests.add(req);
     const entry = inFlight.get(req);
@@ -422,6 +436,7 @@ export async function newContext(
       done,
       resolve,
     });
+    if (wakeRequestWaiter) wakeRequestWaiter();
   });
   context.on('requestfinished', markSettled);
   context.on('requestfailed', markSettled);
@@ -450,6 +465,81 @@ export async function newContext(
     if (u) localStorage.setItem('hmdm.admin.user', JSON.stringify(u));
     localStorage.setItem('mdmesh-theme', t);
     for (const v of seen) localStorage.setItem(`mdmesh-whatsnew:${v}`, 'seen');
+    if (globalThis.__mdmeshHarnessTracker) return;
+    const tracker = { nextId: 1, pending: new Map() };
+    Object.defineProperty(globalThis, '__mdmeshHarnessTracker', { value: tracker, configurable: true });
+    const parseApi = (input) => {
+      try {
+        const raw = typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input && typeof input === 'object' && typeof input.url === 'string'
+              ? input.url
+              : null;
+        if (!raw) return null;
+        const url = new URL(raw, location.href);
+        const kind = url.pathname.startsWith('/rest/')
+          ? 'rest'
+          : url.pathname.startsWith('/update/')
+            ? 'update'
+            : null;
+        if (!kind) return null;
+        return {
+          kind,
+          path: kind === 'rest' ? url.pathname.replace(/^\/rest/, '') : url.pathname,
+          search: url.search,
+          page: location.pathname,
+        };
+      } catch {
+        return null;
+      }
+    };
+    const origFetch = globalThis.fetch;
+    if (typeof origFetch === 'function') {
+      globalThis.fetch = function (input, init) {
+        const info = parseApi(input);
+        if (!info) return origFetch.apply(this, arguments);
+        const method = String(
+          (init && init.method) || (input && typeof input === 'object' && input.method) || 'GET',
+        ).toUpperCase();
+        const id = tracker.nextId++;
+        tracker.pending.set(id, { id, ...info, method });
+        const done = () => tracker.pending.delete(id);
+        let p;
+        try {
+          p = origFetch.apply(this, arguments);
+        } catch (err) {
+          done();
+          throw err;
+        }
+        Promise.resolve(p).then(done, done);
+        return p;
+      };
+    }
+    if (typeof XMLHttpRequest === 'function') {
+      const origOpen = XMLHttpRequest.prototype.open;
+      const origSend = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+        this.__mdmeshHarnessReq = { method: String(method || 'GET').toUpperCase(), url };
+        return origOpen.call(this, method, url, ...rest);
+      };
+      XMLHttpRequest.prototype.send = function (...args) {
+        const reqInfo = this.__mdmeshHarnessReq;
+        const info = reqInfo ? parseApi(reqInfo.url) : null;
+        if (!info) return origSend.apply(this, args);
+        const id = tracker.nextId++;
+        tracker.pending.set(id, { id, ...info, method: reqInfo.method });
+        const done = () => tracker.pending.delete(id);
+        this.addEventListener('loadend', done, { once: true });
+        try {
+          return origSend.apply(this, args);
+        } catch (err) {
+          done();
+          throw err;
+        }
+      };
+    }
   }, { u: currentUser, t: theme, seen: whatsNewSeen });
 
   const isRestPath = (url) => url.pathname.startsWith('/rest/');
@@ -512,18 +602,50 @@ export async function newContext(
     markSettled(req);
   });
 
+  const snapshotPagePending = async () => {
+    const pending = [];
+    for (const p of context.pages()) {
+      if (p.isClosed()) continue;
+      for (const f of p.frames()) {
+        if (f.isDetached()) continue;
+        try {
+          const entries = await Promise.race([
+            f.evaluate(() => {
+              const t = globalThis.__mdmeshHarnessTracker;
+              return t ? [...t.pending.values()] : [];
+            }),
+            new Promise((r) => setTimeout(() => r([]), 250)),
+          ]);
+          if (Array.isArray(entries)) pending.push(...entries);
+        } catch {
+          // Page or frame may have closed, navigated, or crashed.
+        }
+      }
+    }
+    return pending;
+  };
+
   const drainInFlight = async () => {
     const deadline = Date.now() + IN_FLIGHT_DRAIN_MS;
-    while (inFlight.size > 0) {
+    let pagePending = await snapshotPagePending();
+    while (inFlight.size > 0 || pagePending.length > 0) {
       const remaining = deadline - Date.now();
       if (remaining <= 0) break;
-      const waiters = [...inFlight.values()].map((e) => e.done);
-      await Promise.race([
-        Promise.all(waiters),
-        new Promise((r) => setTimeout(r, remaining)),
-      ]);
+      if (inFlight.size > 0) {
+        const waiters = [...inFlight.values()].map((e) => e.done);
+        await Promise.race([
+          Promise.all(waiters),
+          new Promise((r) => setTimeout(r, remaining)),
+        ]);
+      } else {
+        // A page started fetch/XHR before close() and Node has not received its request event yet.
+        await waitForRequestOr(Math.min(remaining, 25));
+      }
+      pagePending = await snapshotPagePending();
     }
     // Any API request still unresolved at shutdown that has no explicit fixture is recorded as a miss.
+    const missKey = (m) => `${m.kind} ${m.method} ${m.path}`;
+    const alreadyRecorded = new Set(contextMisses.map(missKey));
     for (const entry of inFlight.values()) {
       const matched = entry.kind === 'rest'
         ? matchRest(entry.method, entry.path, entry.page, {
@@ -533,7 +655,24 @@ export async function newContext(
           }).matched
         : matchUpdate(entry.method, entry.path, updateStatus, { body: entry.body }).matched;
       if (!matched) {
+        const miss = { kind: entry.kind, method: entry.method, path: entry.path, page: entry.page, scenario, consumer };
+        recordMiss(miss);
+        alreadyRecorded.add(missKey(miss));
+      }
+    }
+    for (const entry of pagePending) {
+      const key = missKey(entry);
+      if (alreadyRecorded.has(key)) continue;
+      const matched = entry.kind === 'rest'
+        ? matchRest(entry.method, entry.path, entry.page, {
+            user: currentUser,
+            searchParams: new URLSearchParams(entry.search || ''),
+            body: null,
+          }).matched
+        : matchUpdate(entry.method, entry.path, updateStatus, { body: null }).matched;
+      if (!matched) {
         recordMiss({ kind: entry.kind, method: entry.method, path: entry.path, page: entry.page, scenario, consumer });
+        alreadyRecorded.add(key);
       }
     }
     inFlight.clear();

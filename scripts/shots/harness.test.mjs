@@ -315,30 +315,78 @@ describe('harness Playwright strict enforcement', () => {
     assert.equal(getUnexpectedApiCalls().length, 0);
   });
 
-  it('catches in-flight unmocked requests from a delayed fallback override on immediate context.close()', async () => {
+  it('catches immediate-close unmocked fetch without waitForEvent across 10 iterations (no override)', async () => {
+    for (let i = 0; i < 10; i++) {
+      const path = `/private/immediate-miss-${i}`;
+      const context = await newContext(browser, fx.user, {
+        deviceScaleFactor: 1,
+        scenario: `immediate-close-${i}`,
+      });
+      const page = await context.newPage();
+      await page.goto(`${base}/devices`);
+      await page.evaluate((p) => { void fetch(`/rest${p}`).catch(() => {}); }, path);
+
+      await assert.rejects(
+        () => context.close(),
+        (err) => {
+          assert.ok(err instanceof UnexpectedApiCallsError);
+          assert.match(err.message, new RegExp(`\\[rest\\] GET ${path}`));
+          assert.match(err.message, new RegExp(`scenario: immediate-close-${i}`));
+          return true;
+        },
+      );
+    }
+  });
+
+  it('catches immediate-close unmocked fetch without waitForEvent across 10 iterations (15 ms delayed fallback)', async () => {
+    for (let i = 0; i < 10; i++) {
+      const path = `/private/delayed-miss-${i}`;
+      const context = await newContext(browser, fx.user, {
+        deviceScaleFactor: 1,
+        scenario: `delayed-fallback-race-${i}`,
+      });
+      await context.route(
+        (u) => u.pathname === `/rest${path}`,
+        async (route) => {
+          await new Promise((r) => setTimeout(r, 15));
+          return route.fallback();
+        },
+      );
+      const page = await context.newPage();
+      await page.goto(`${base}/devices`);
+      await page.evaluate((p) => { void fetch(`/rest${p}`).catch(() => {}); }, path);
+
+      await assert.rejects(
+        () => context.close(),
+        (err) => {
+          assert.ok(err instanceof UnexpectedApiCallsError);
+          assert.match(err.message, new RegExp(`\\[rest\\] GET ${path}`));
+          assert.match(err.message, new RegExp(`scenario: delayed-fallback-race-${i}`));
+          return true;
+        },
+      );
+    }
+  });
+
+  it('catches immediate-close unmocked XMLHttpRequest without waitForEvent', async () => {
     const context = await newContext(browser, fx.user, {
       deviceScaleFactor: 1,
-      scenario: 'delayed-fallback-race',
+      scenario: 'xhr-immediate-close',
     });
-    await context.route(
-      (u) => u.pathname === '/rest/private/delayed-miss',
-      async (route) => {
-        await new Promise((r) => setTimeout(r, 80));
-        return route.fallback();
-      },
-    );
     const page = await context.newPage();
     await page.goto(`${base}/devices`);
-    const started = page.waitForEvent('request', (r) => r.url().includes('/rest/private/delayed-miss'));
-    await page.evaluate(() => { void fetch('/rest/private/delayed-miss').catch(() => {}); });
-    await started;
+    await page.evaluate(() => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', '/rest/private/xhr-immediate-miss');
+      xhr.send();
+    });
 
     await assert.rejects(
       () => context.close(),
       (err) => {
         assert.ok(err instanceof UnexpectedApiCallsError);
-        assert.match(err.message, /\[rest\] GET \/private\/delayed-miss/);
-        assert.match(err.message, /scenario: delayed-fallback-race/);
+        assert.match(err.message, /\[rest\] GET \/private\/xhr-immediate-miss/);
+        assert.match(err.message, /scenario: xhr-immediate-close/);
         return true;
       },
     );

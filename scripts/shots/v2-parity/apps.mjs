@@ -2,7 +2,7 @@
 //   node scripts/shots/v2-parity/apps.mjs [--dist <dir>]
 import { chromium } from 'playwright';
 import { fx, newContext, startServer } from '../harness.mjs';
-import { DIALOG, dist, pickOption } from './lib.mjs';
+import { DIALOG, dist, pickOption, routeApi } from './lib.mjs';
 
 const { server, base } = await startServer(dist);
 const browser = await chromium.launch();
@@ -102,8 +102,8 @@ check('DELETE sent', reqs.some((r) => r.m === 'DELETE' && r.u.endsWith('/applica
 check('row gone', (await page.locator('table[aria-label="Library"] tbody tr').count()) === 7);
 check('count updated', (await page.locator('nav[aria-label="App source"] .v2-tabs__count').innerText()) === '7');
 // Remove error mapping
-await page.route('**/rest/private/applications/7', (r) => (r.request().method() === 'DELETE' ? r.fulfill(err('error.config.reference.exists')) : r.fallback()));
-await page.route('**/rest/private/applications/configurations/7', (r) => r.fulfill(ok([])));
+await routeApi(page, 'DELETE', '/rest/private/applications/7', (r) => r.fulfill(err('error.config.reference.exists')));
+await routeApi(page, 'GET', '/rest/private/applications/configurations/7', (r) => r.fulfill(ok([])));
 await rowAction('Organic Maps', /Remove from library/);
 await page.getByRole('alertdialog').getByRole('button', { name: 'Remove from library' }).click();
 check('reference.exists mapped', await waitToast('A configuration still uses this app'));
@@ -140,17 +140,17 @@ const link = reqs.find((r) => r.u.endsWith('/applications/configurations'));
 check('assign link body', !!link && /"configurationId":4,[^}]*"action":1/.test(link.b), link?.b?.slice(0, 300));
 
 // Deploy error when nothing to install
-await page.route('**/rest/private/applications/2/versions', (r) => r.fulfill(ok([])));
+await routeApi(page, 'GET', '/rest/private/applications/2/versions', (r) => r.fulfill(ok([])));
 // ---------------- Custom APK ----------------
 await page.goto(`${base}/apps?source=custom`);
 await page.getByText('Add your own app').waitFor();
 check('stepper at File', (await page.locator('.v2-stepper [aria-current="step"]').innerText()).includes('File'));
-await page.route('**/rest/private/web-ui-files', (r) =>
+await routeApi(page, 'POST', '/rest/private/web-ui-files', (r) =>
   r.fulfill(ok({ serverPath: '/tmp/up.apk', fileDetails: { pkg: 'com.acme.new', name: 'New App', version: '5.2.0', versionCode: 5020 } })),
 );
-await page.route('**/rest/private/web-ui-files/update', (r) => r.fulfill(ok({ url: 'https://mdm.acme.example/files/new.apk' })));
+await routeApi(page, 'POST', '/rest/private/web-ui-files/update', (r) => r.fulfill(ok({ url: 'https://mdm.acme.example/files/new.apk' })));
 let putBody = null;
-await page.route('**/rest/private/applications/android', (r) => {
+await routeApi(page, 'PUT', '/rest/private/applications/android', (r) => {
   putBody = r.request().postData();
   return r.fulfill(ok({ id: 901, name: 'New App', pkg: 'com.acme.new' }));
 });
@@ -175,7 +175,7 @@ check('alert panel', await page.locator('.v2-filepanel.is-alert').waitFor({ time
 check('not an apk: no toast', !(await waitToast('Not an', 1500)));
 
 // bundle
-await page.route('**/rest/private/web-ui-files/bundle', (r) =>
+await routeApi(page, 'POST', '/rest/private/web-ui-files/bundle', (r) =>
   r.fulfill(ok({ name: 'Route', packageName: 'com.acme.route', version: '', versionCode: 77, parts: [1, 2, 3].map((i) => ({ url: `https://mdm.acme.example/files/b/${i}.apk`, sha256: 'a'.repeat(64), name: `p${i}.apk` })) })),
 );
 putBody = null;
@@ -186,7 +186,7 @@ check('bundle panel', (await page.locator('.v2-filepanel').innerText()).includes
 check('bundle saved with parts + version fallback', !!putBody && putBody.includes('"parts"') && putBody.includes('"version":"77"'), putBody?.slice(0, 160));
 
 // upload failure
-await page.route('**/rest/private/web-ui-files', (r) => r.fulfill(err('Signature check failed')));
+await routeApi(page, 'POST', '/rest/private/web-ui-files', (r) => r.fulfill(err('Signature check failed')));
 await page.locator('input[type=file]').first().setInputFiles({ name: 'bad.apk', mimeType: 'application/vnd.android.package-archive', buffer: Buffer.alloc(10) });
 check('upload failed toast', await waitToast('Upload failed'));
 
@@ -215,7 +215,7 @@ check('no second add', await page.getByRole('button', { name: 'In library' }).is
 // duplicate → reuse existing entry
 await page.getByLabel('Link to the APK').fill('https://cdn.example.com/chrome.apk');
 await page.getByLabel('Package name').fill('com.android.chrome');
-await page.route('**/rest/private/applications/android', (r) => r.fulfill(err('error.duplicate.application')));
+await routeApi(page, 'PUT', '/rest/private/applications/android', (r) => r.fulfill(err('error.duplicate.application')));
 clearReqs();
 await page.getByRole('button', { name: 'Add and deploy' }).click();
 check('duplicate reuses existing', await waitToast('Already in Library'));
@@ -236,7 +236,7 @@ check('in library x2', (await page.locator('.v2-apps-fd__inlib').count()) === 2)
 check('blocked', (await page.locator('.v2-apps-fd__card', { hasText: 'Kiosk Notes' }).innerText()).includes('can’t deploy'));
 check('blocked has no deploy', (await page.locator('.v2-apps-fd__card', { hasText: 'Kiosk Notes' }).getByRole('button').count()) === 0);
 putBody = null;
-await page.route('**/rest/private/applications/android', (r) => {
+await routeApi(page, 'PUT', '/rest/private/applications/android', (r) => {
   putBody = r.request().postData();
   return r.fulfill(ok({ id: 950, name: 'AntennaPod', pkg: 'de.danoeh.antennapod' }));
 });
@@ -265,7 +265,7 @@ const searchReq = page.waitForRequest((r) => r.url().includes('/fdroid/search') 
 await page.getByRole('searchbox', { name: 'Search F-Droid' }).fill('termux');
 check('search request', !!(await searchReq.catch(() => null)));
 // error + retry
-await page.route('**/rest/private/fdroid/search*', (r) => r.fulfill(err('error.fdroid.fetch')));
+await routeApi(page, 'GET', '/rest/private/fdroid/search', (r) => r.fulfill(err('error.fdroid.fetch')));
 await page.getByRole('searchbox', { name: 'Search F-Droid' }).fill('x');
 check('fdroid error', await page.getByText('Couldn’t load the F-Droid catalogue.').waitFor({ timeout: 3000 }).then(() => true, () => false));
 
@@ -340,7 +340,7 @@ const linkProbe = /\/rest\/private\/applications\/configurations\/(\d+)$/;
 // A Deploy still resolving when the user switches tab doesn't open its dialog over the other tab.
 {
   const { c, p } = await freshPage();
-  await c.route(/\/rest\/private\/applications\/\d+\/versions$/, async (r) => {
+  await routeApi(c, 'GET', /^\/rest\/private\/applications\/\d+\/versions$/, async (r) => {
     await new Promise((res) => setTimeout(res, 1500));
     await r.fulfill(ok([])).catch(() => {});
   });
@@ -363,12 +363,12 @@ const linkProbe = /\/rest\/private\/applications\/configurations\/(\d+)$/;
 // Library load error, then Retry.
 {
   const { c, p } = await freshPage({ quietNet: true });
-  await c.route('**/rest/private/applications/search', (r) => r.fulfill({ status: 500, body: '' }));
+  const unrouteSearch = await routeApi(c, 'GET', '/rest/private/applications/search', (r) => r.fulfill({ status: 500, body: '' }));
   await p.goto(`${base}/apps`);
   const alert = p.getByText('Couldn’t load the app library.');
   check('library error shown', await alert.waitFor({ timeout: 5000 }).then(() => true, () => false));
   check('library error: no rows, no empty-library message', (await p.locator('table[aria-label="Library"] tbody tr').count()) === 0 && (await p.getByText('No apps in the library yet').count()) === 0);
-  await c.unroute('**/rest/private/applications/search');
+  await unrouteSearch();
   await p.getByRole('button', { name: 'Retry' }).click();
   check('library Retry loads it', await p.locator('table[aria-label="Library"] tbody tr').first().waitFor({ timeout: 5000 }).then(() => true, () => false) && (await p.getByText('Couldn’t load the app library.').count()) === 0);
   await c.close();
@@ -429,12 +429,12 @@ const linkProbe = /\/rest\/private\/applications\/configurations\/(\d+)$/;
 // <body>), and the state is announced.
 {
   const { c, p } = await freshPage();
-  await c.route('**/rest/private/web-ui-files', async (r) => {
+  await routeApi(c, 'POST', '/rest/private/web-ui-files', async (r) => {
     await new Promise((res) => setTimeout(res, 800));
     await r.fulfill(ok({ serverPath: '/tmp/up.apk', fileDetails: { pkg: 'com.acme.kb', name: 'KB App', version: '1.0', versionCode: 1 } })).catch(() => {});
   });
-  await c.route('**/rest/private/web-ui-files/update', (r) => r.fulfill(ok({ url: 'https://mdm.acme.example/files/kb.apk' })));
-  await c.route('**/rest/private/applications/android', (r) => r.fulfill(ok({ id: 902, name: 'KB App', pkg: 'com.acme.kb' })));
+  await routeApi(c, 'POST', '/rest/private/web-ui-files/update', (r) => r.fulfill(ok({ url: 'https://mdm.acme.example/files/kb.apk' })));
+  await routeApi(c, 'PUT', '/rest/private/applications/android', (r) => r.fulfill(ok({ id: 902, name: 'KB App', pkg: 'com.acme.kb' })));
   await p.goto(`${base}/apps?source=custom`);
   await p.getByText('Add your own app').waitFor();
   let reached = false;

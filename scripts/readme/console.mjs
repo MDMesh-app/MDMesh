@@ -23,8 +23,15 @@ export async function openConsole(browser, url, { theme, width = 1440, height, u
     await ctx.route((u) => u.origin === origin && !/^\/(rest|update)\//.test(u.pathname), async (route) =>
       route.fulfill({ response: await route.fetch({ url: route.request().url().replace(origin, from) }) }));
   }
-  for (const [glob, data] of Object.entries(rest)) {
-    await ctx.route(glob, (route) => route.fulfill({ json: { status: 'OK', message: null, data } }));
+  for (const [spec, data] of Object.entries(rest)) {
+    const [method, rawPath] = spec.includes(' ') ? spec.split(' ') : ['GET', spec];
+    const exactPath = rawPath.replace(/^\*\*/, '');
+    await ctx.route(
+      (u) => u.pathname === exactPath,
+      (route) => (route.request().method() === method
+        ? route.fulfill({ json: { status: 'OK', message: null, data } })
+        : route.fallback()),
+    );
   }
   const page = await ctx.newPage();
   const errors = [];

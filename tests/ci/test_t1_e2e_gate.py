@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Regression tests for the T1 agent-e2e fail-closed gate in .github/workflows/t1-e2e.yml.
 
-Parses the real workflow YAML, evaluates GitHub Actions job-level `if:` rules,
-and executes the actual shell/Python steps for `paths` (`e2e-flag`) and the
-`agent-e2e` required status gate across all truth-table cases and lifecycle-only
-Maven selection.
+Parses the real workflow YAML, asserts exact job/output/env/if wiring, integrates
+with `.github/actions/ci-kit/changed-paths/changed_paths.py`, and executes the
+actual `e2e-flag` and `agent-e2e` gate shell steps across all four truth-table
+cases plus lifecycle-only Maven selection.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import itertools
 import json
 import os
-import re
 import subprocess
 import tempfile
 import unittest
@@ -30,16 +30,25 @@ WORKFLOW_PATH = Path(
 )
 CHANGED_PATHS_SCRIPT = REPO_ROOT / ".github" / "actions" / "ci-kit" / "changed-paths" / "changed_paths.py"
 
-STATUS_FN_RE = re.compile(r"\b(?:always|success|failure|cancelled)\s*\(\s*\)")
-TOKEN_RE = re.compile(
-    r"""
-    \s*(?:
-        (?P<OP>&&|\|\||==|!=|[!().])
-      | (?P<STR>'(?:''|[^'])*')
-      | (?P<IDENT>[A-Za-z_][A-Za-z0-9_-]*)
-    )
-    """,
-    re.VERBOSE,
+EXPECTED_PATHS_OUTPUTS = {
+    "matched": "${{ steps.cp.outputs.matched }}",
+    "all": "${{ steps.cp.outputs.all }}",
+    "e2e": "${{ steps.e2e-flag.outputs.e2e }}",
+}
+EXPECTED_E2E_FLAG_ENV = {
+    "ALL": "${{ steps.cp.outputs.all }}",
+    "MATCHED": "${{ steps.cp.outputs.matched }}",
+}
+EXPECTED_GATE_ENV = {
+    "PATHS_RESULT": "${{ needs.paths.result }}",
+    "E2E_SELECTED": "${{ needs.paths.outputs.e2e }}",
+    "MAVEN_RESULT": "${{ needs.maven.result }}",
+    "RUN_RESULT": "${{ needs.agent-e2e-run.result }}",
+}
+EXPECTED_MAVEN_IF = (
+    "needs.paths.outputs.all == 'true' "
+    "|| fromJSON(needs.paths.outputs.matched).e2e "
+    "|| fromJSON(needs.paths.outputs.matched).lifecycle"
 )
 
 
@@ -49,247 +58,6 @@ def _load_changed_paths():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
-
-def _gha_truthy(val: Any) -> bool:
-    if val is None or val is False or val == 0 or val == "":
-        return False
-    return True
-
-
-def _gha_stringify(val: Any) -> str:
-    if val is None:
-        return ""
-    if isinstance(val, bool):
-        return "true" if val else "false"
-    return str(val)
-
-
-def _tokenize(expr: str) -> list[tuple[str, str]]:
-    tokens: list[tuple[str, str]] = []
-    pos = 0
-    while pos < len(expr):
-        m = TOKEN_RE.match(expr, pos)
-        if not m:
-            raise ValueError(f"Unsupported token in GitHub Actions expression at {pos}: {expr[pos:]!r}")
-        if m.end() == pos:
-            break
-        kind = m.lastgroup
-        assert kind is not None
-        tokens.append((kind, m.group(kind)))
-        pos = m.end()
-    return tokens
-
-
-class _GhaExprParser:
-    """Minimal recursive-descent evaluator for GitHub Actions job `if:` and `env:` expressions."""
-
-    def __init__(
-        self,
-        tokens: list[tuple[str, str]],
-        *,
-        needs: dict[str, dict[str, Any]],
-        direct_needs: list[str],
-        workflow_cancelled: bool = False,
-    ) -> None:
-        self.tokens = tokens
-        self.pos = 0
-        self.needs = needs
-        self.direct_needs = direct_needs
-        self.workflow_cancelled = workflow_cancelled
-
-    def peek(self) -> tuple[str, str] | None:
-        return self.tokens[self.pos] if self.pos < len(self.tokens) else None
-
-    def consume(self, expected: str | None = None) -> tuple[str, str]:
-        tok = self.peek()
-        if tok is None:
-            raise ValueError(f"Unexpected end of expression (expected {expected!r})")
-        if expected is not None and tok[1] != expected:
-            raise ValueError(f"Expected {expected!r}, got {tok!r}")
-        self.pos += 1
-        return tok
-
-    def parse(self) -> Any:
-        val = self.parse_or()
-        if self.peek() is not None:
-            raise ValueError(f"Trailing tokens in expression: {self.tokens[self.pos:]!r}")
-        return val
-
-    def parse_or(self) -> Any:
-        left = self.parse_and()
-        while self.peek() == ("OP", "||"):
-            self.consume("||")
-            if _gha_truthy(left):
-                self._skip_or_eval_and(evaluate=False)
-            else:
-                left = self.parse_and()
-        return left
-
-    def _skip_or_eval_and(self, *, evaluate: bool) -> Any:
-        # Short-circuit: parse RHS syntax without evaluating side effects like fromJSON().
-        saved = self._short_circuit
-        self._short_circuit = not evaluate
-        try:
-            return self.parse_and()
-        finally:
-            self._short_circuit = saved
-
-    _short_circuit: bool = False
-
-    def parse_and(self) -> Any:
-        left = self.parse_eq()
-        while self.peek() == ("OP", "&&"):
-            self.consume("&&")
-            if self._short_circuit or not _gha_truthy(left):
-                saved = self._short_circuit
-                self._short_circuit = True
-                try:
-                    self.parse_eq()
-                finally:
-                    self._short_circuit = saved
-            else:
-                left = self.parse_eq()
-        return left
-
-    def parse_eq(self) -> Any:
-        left = self.parse_unary()
-        while self.peek() in (("OP", "=="), ("OP", "!=")):
-            _, op = self.consume()
-            right = self.parse_unary()
-            if self._short_circuit:
-                left = False
-            else:
-                eq = left == right
-                left = eq if op == "==" else not eq
-        return left
-
-    def parse_unary(self) -> Any:
-        if self.peek() == ("OP", "!"):
-            self.consume("!")
-            val = self.parse_unary()
-            return False if self._short_circuit else (not _gha_truthy(val))
-        return self.parse_postfix()
-
-    def parse_postfix(self) -> Any:
-        val = self.parse_primary()
-        while self.peek() == ("OP", "."):
-            self.consume(".")
-            _, attr = self.consume()
-            if self._short_circuit:
-                val = None
-            elif isinstance(val, dict):
-                val = val.get(attr)
-            else:
-                val = None
-        return val
-
-    def parse_primary(self) -> Any:
-        tok = self.peek()
-        if tok is None:
-            raise ValueError("Unexpected end of expression")
-        kind, text = tok
-        if kind == "OP" and text == "(":
-            self.consume("(")
-            val = self.parse_or()
-            self.consume(")")
-            return val
-        if kind == "STR":
-            self.consume()
-            return text[1:-1].replace("''", "'")
-        if kind == "IDENT":
-            self.consume()
-            if self.peek() == ("OP", "("):
-                self.consume("(")
-                args: list[Any] = []
-                if self.peek() != ("OP", ")"):
-                    args.append(self.parse_or())
-                    while self.peek() == ("OP", ","):
-                        self.consume(",")
-                        args.append(self.parse_or())
-                self.consume(")")
-                if self._short_circuit:
-                    return None
-                return self._call_fn(text, args)
-            if self._short_circuit:
-                return None
-            if text == "true":
-                return True
-            if text == "false":
-                return False
-            if text == "null":
-                return None
-            if text == "needs":
-                return self.needs
-            raise ValueError(f"Unsupported identifier in expression: {text!r}")
-        raise ValueError(f"Unexpected token in primary: {tok!r}")
-
-    def _call_fn(self, name: str, args: list[Any]) -> Any:
-        if name == "always":
-            return True
-        if name == "success":
-            if self.workflow_cancelled:
-                return False
-            return all(
-                self.needs.get(dep, {}).get("result") == "success"
-                for dep in self.direct_needs
-            )
-        if name == "failure":
-            return any(
-                self.needs.get(dep, {}).get("result") == "failure"
-                for dep in self.direct_needs
-            )
-        if name == "cancelled":
-            return self.workflow_cancelled
-        if name == "fromJSON":
-            if len(args) != 1:
-                raise ValueError("fromJSON expects 1 argument")
-            return json.loads(_gha_stringify(args[0]))
-        raise ValueError(f"Unsupported function in expression: {name!r}")
-
-
-def _unwrap_expr(raw: Any) -> str:
-    text = str(raw).strip()
-    if text.startswith("${{") and text.endswith("}}"):
-        return text[3:-2].strip()
-    return text
-
-
-def eval_job_if(
-    job: dict[str, Any],
-    needs_ctx: dict[str, dict[str, Any]],
-    *,
-    workflow_cancelled: bool = False,
-) -> bool:
-    """Evaluate whether GitHub Actions runs `job` given upstream `needs_ctx`."""
-    raw_needs = job.get("needs", [])
-    direct_needs = [raw_needs] if isinstance(raw_needs, str) else list(raw_needs)
-    raw_if = job.get("if")
-    if raw_if is None:
-        expr = "success()"
-    else:
-        expr = _unwrap_expr(raw_if)
-        if not STATUS_FN_RE.search(expr):
-            expr = f"success() && ({expr})"
-    parser = _GhaExprParser(
-        _tokenize(expr),
-        needs=needs_ctx,
-        direct_needs=direct_needs,
-        workflow_cancelled=workflow_cancelled,
-    )
-    return _gha_truthy(parser.parse())
-
-
-def eval_env_value(raw: Any, needs_ctx: dict[str, dict[str, Any]]) -> str:
-    """Resolve `${{ ... }}` expressions inside a step's `env:` mapping."""
-    text = str(raw)
-
-    def _replace(match: re.Match[str]) -> str:
-        inner = match.group(1).strip()
-        parser = _GhaExprParser(_tokenize(inner), needs=needs_ctx, direct_needs=list(needs_ctx))
-        return _gha_stringify(parser.parse())
-
-    return re.sub(r"\$\{\{(.*?)\}\}", _replace, text)
 
 
 def _load_yaml_file(path: Path) -> Any:
@@ -311,11 +79,39 @@ def load_workflow(path: Path = WORKFLOW_PATH) -> dict[str, Any]:
     return data
 
 
+def _unwrap_expr(raw: Any) -> str:
+    text = str(raw).strip()
+    if text.startswith("${{") and text.endswith("}}"):
+        return text[3:-2].strip()
+    return text
+
+
+def _normalize_ws(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _needs_set(job: dict[str, Any]) -> set[str]:
+    raw = job.get("needs", [])
+    return {raw} if isinstance(raw, str) else set(raw)
+
+
 def _find_step_by_id(job: dict[str, Any], step_id: str) -> dict[str, Any]:
     for step in job.get("steps", []):
         if isinstance(step, dict) and step.get("id") == step_id:
             return step
     raise AssertionError(f"step with id={step_id!r} not found")
+
+
+def _run_bash_step(script: str, env_overrides: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    env = os.environ.copy()
+    env.update(env_overrides)
+    return subprocess.run(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 
 
 def _run_e2e_flag_step(
@@ -324,23 +120,14 @@ def _run_e2e_flag_step(
     all_flag: str,
     matched_json: str,
 ) -> tuple[int, dict[str, str], str]:
-    """Execute the `paths` job's `e2e-flag` step with real GITHUB_OUTPUT."""
-    paths_job = workflow["jobs"]["paths"]
-    step = _find_step_by_id(paths_job, "e2e-flag")
-    script = step["run"]
+    """Execute the `paths` job's `e2e-flag` step with a real GITHUB_OUTPUT file."""
+    step = _find_step_by_id(workflow["jobs"]["paths"], "e2e-flag")
     with tempfile.NamedTemporaryFile(mode="w+", encoding="utf-8", delete=False) as out_fh:
         out_path = Path(out_fh.name)
     try:
-        env = os.environ.copy()
-        env["ALL"] = all_flag
-        env["MATCHED"] = matched_json
-        env["GITHUB_OUTPUT"] = str(out_path)
-        proc = subprocess.run(
-            ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
+        proc = _run_bash_step(
+            step["run"],
+            {"ALL": all_flag, "MATCHED": matched_json, "GITHUB_OUTPUT": str(out_path)},
         )
         outputs: dict[str, str] = {}
         for line in out_path.read_text(encoding="utf-8").splitlines():
@@ -352,41 +139,28 @@ def _run_e2e_flag_step(
         out_path.unlink(missing_ok=True)
 
 
-def _evaluate_gate(
+def _run_gate_step(
     workflow: dict[str, Any],
-    needs_ctx: dict[str, dict[str, Any]],
     *,
-    workflow_cancelled: bool = False,
-) -> tuple[str, str]:
-    """Evaluate the required `agent-e2e` job: returns (conclusion, combined_output).
-
-    Matches GitHub branch protection semantics: if `agent-e2e` is skipped,
-    conclusion is `'skipped'` (which branch protection treats as passed!).
-    """
+    paths_result: str,
+    e2e_selected: str,
+    maven_result: str,
+    run_result: str,
+) -> tuple[int, str]:
+    """Execute the `agent-e2e` gate job's shell step directly."""
     gate_job = workflow["jobs"]["agent-e2e"]
-    if not eval_job_if(gate_job, needs_ctx, workflow_cancelled=workflow_cancelled):
-        return "skipped", ""
-
     steps = gate_job.get("steps", [])
-    assert steps, "agent-e2e gate job must have at least one step"
-    combined_logs: list[str] = []
-    for step in steps:
-        if "run" not in step:
-            return "failure", f"unexpected non-run step in lightweight gate: {step!r}"
-        env = os.environ.copy()
-        for k, v in (step.get("env") or {}).items():
-            env[k] = eval_env_value(v, needs_ctx)
-        proc = subprocess.run(
-            ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        combined_logs.append(proc.stdout + proc.stderr)
-        if proc.returncode != 0:
-            return "failure", "".join(combined_logs)
-    return "success", "".join(combined_logs)
+    assert len(steps) == 1 and "run" in steps[0], "agent-e2e gate must have a single shell step"
+    proc = _run_bash_step(
+        steps[0]["run"],
+        {
+            "PATHS_RESULT": paths_result,
+            "E2E_SELECTED": e2e_selected,
+            "MAVEN_RESULT": maven_result,
+            "RUN_RESULT": run_result,
+        },
+    )
+    return proc.returncode, proc.stdout + proc.stderr
 
 
 class T1AgentE2eGateTests(unittest.TestCase):
@@ -395,7 +169,7 @@ class T1AgentE2eGateTests(unittest.TestCase):
         cls.workflow = load_workflow()
         cls.changed_paths = _load_changed_paths()
 
-    def test_required_check_name_is_unique_and_lightweight_gate(self) -> None:
+    def test_workflow_structure_and_exact_bindings(self) -> None:
         jobs = self.workflow["jobs"]
         check_names = [
             job.get("name", job_id)
@@ -410,21 +184,36 @@ class T1AgentE2eGateTests(unittest.TestCase):
         self.assertIn("agent-e2e", jobs)
         self.assertIn("agent-e2e-run", jobs)
 
-        gate = jobs["agent-e2e"]
-        worker = jobs["agent-e2e-run"]
-        self.assertEqual(gate.get("name", "agent-e2e"), "agent-e2e")
-        self.assertEqual(worker.get("name", "agent-e2e-run"), "agent-e2e-run")
-        self.assertEqual(_unwrap_expr(gate.get("if", "")), "always()")
-        self.assertEqual(set(gate["needs"]), {"paths", "maven", "agent-e2e-run"})
-        self.assertIn("timeout-minutes", gate)
-        self.assertFalse(
-            any("uses" in s and "actions/checkout" in str(s["uses"]) for s in gate.get("steps", [])),
-            "lightweight agent-e2e gate must not run actions/checkout",
-        )
-        self.assertEqual(set(worker["needs"]), {"paths", "maven"})
-        self.assertNotIn("always()", str(worker.get("if", "")))
-        self.assertIn("e2e", jobs["paths"].get("outputs", {}))
-        self.assertIn("agent-e2e", jobs["report"]["needs"])
+        # paths job: exact outputs and e2e-flag env bindings (prevents wiring all/hardcoded values).
+        paths_job = jobs["paths"]
+        self.assertEqual(paths_job.get("outputs"), EXPECTED_PATHS_OUTPUTS)
+        e2e_flag_step = _find_step_by_id(paths_job, "e2e-flag")
+        self.assertEqual(e2e_flag_step.get("env"), EXPECTED_E2E_FLAG_ENV)
+
+        # maven job: depends on paths (implicit success()) and preserves lifecycle-only selection.
+        maven_job = jobs["maven"]
+        self.assertEqual(_needs_set(maven_job), {"paths"})
+        self.assertEqual(_normalize_ws(_unwrap_expr(maven_job.get("if", ""))), EXPECTED_MAVEN_IF)
+
+        # Heavy worker job: distinct name, runs only when paths + maven succeeded and e2e == 'true'.
+        worker_job = jobs["agent-e2e-run"]
+        self.assertEqual(worker_job.get("name", "agent-e2e-run"), "agent-e2e-run")
+        self.assertEqual(_needs_set(worker_job), {"paths", "maven"})
+        self.assertEqual(_unwrap_expr(worker_job.get("if", "")), "needs.paths.outputs.e2e == 'true'")
+
+        # Required gate job: exact check name, always() (never skipped!), lightweight, exact env bindings.
+        gate_job = jobs["agent-e2e"]
+        self.assertEqual(gate_job.get("name", "agent-e2e"), "agent-e2e")
+        self.assertEqual(_needs_set(gate_job), {"paths", "maven", "agent-e2e-run"})
+        self.assertEqual(_unwrap_expr(gate_job.get("if", "")), "always()")
+        self.assertIn("timeout-minutes", gate_job)
+        gate_steps = gate_job.get("steps", [])
+        self.assertEqual(len(gate_steps), 1, "lightweight agent-e2e gate should have one verification step")
+        self.assertNotIn("uses", gate_steps[0], "lightweight agent-e2e gate must not run actions/checkout")
+        self.assertEqual(gate_steps[0].get("env"), EXPECTED_GATE_ENV)
+
+        # Main failure reporter still tracks agent-e2e.
+        self.assertIn("agent-e2e", _needs_set(jobs["report"]))
 
     def test_paths_e2e_flag_step_valid_and_malformed_inputs(self) -> None:
         valid_cases = [
@@ -461,198 +250,99 @@ class T1AgentE2eGateTests(unittest.TestCase):
                 self.assertNotEqual(rc, 0, "malformed paths output must fail the e2e-flag step")
                 self.assertNotIn("e2e", outputs)
 
-    def test_case1_paths_failed_cancelled_or_malformed_fails_gate(self) -> None:
-        # 1a: paths failed -> maven and worker skipped -> gate MUST run and FAIL (never skipped!).
-        for paths_result in ("failure", "cancelled"):
-            with self.subTest(paths_result=paths_result):
-                paths_ctx = {"result": paths_result, "outputs": {"all": "", "matched": "", "e2e": ""}}
-                maven_runs = eval_job_if(self.workflow["jobs"]["maven"], {"paths": paths_ctx})
-                self.assertFalse(maven_runs)
-                maven_ctx = {"result": "skipped", "outputs": {}}
-                if "agent-e2e-run" in self.workflow["jobs"]:
-                    worker_runs = eval_job_if(
-                        self.workflow["jobs"]["agent-e2e-run"],
-                        {"paths": paths_ctx, "maven": maven_ctx},
+    def test_case1_paths_unsuccessful_or_malformed_fails_gate(self) -> None:
+        # 1a: paths not 'success' MUST fail even when E2E_SELECTED is empty OR valid ('false'/'true').
+        unsuccessful_combos = [
+            ("", "skipped", "skipped"),
+            ("false", "skipped", "skipped"),
+            ("true", "success", "success"),
+        ]
+        for paths_result in ("failure", "cancelled", "skipped"):
+            for e2e_selected, maven_result, run_result in unsuccessful_combos:
+                with self.subTest(
+                    paths_result=paths_result,
+                    e2e_selected=e2e_selected,
+                    maven_result=maven_result,
+                    run_result=run_result,
+                ):
+                    rc, log = _run_gate_step(
+                        self.workflow,
+                        paths_result=paths_result,
+                        e2e_selected=e2e_selected,
+                        maven_result=maven_result,
+                        run_result=run_result,
                     )
-                    self.assertFalse(worker_runs)
-                conclusion, log = _evaluate_gate(
-                    self.workflow,
-                    {
-                        "paths": paths_ctx,
-                        "maven": maven_ctx,
-                        "agent-e2e-run": {"result": "skipped", "outputs": {}},
-                    },
-                    workflow_cancelled=(paths_result == "cancelled"),
-                )
-                self.assertEqual(conclusion, "failure", f"expected failure, got {conclusion}: {log}")
+                    self.assertNotEqual(
+                        rc,
+                        0,
+                        f"paths={paths_result} with e2e={e2e_selected!r} must fail gate: {log}",
+                    )
 
-        # 1b: paths succeeded, but outputs.e2e is missing or malformed -> gate MUST FAIL.
+        # 1b: paths succeeded, but E2E_SELECTED is missing or malformed -> gate MUST FAIL.
         for bad_e2e in ("", "null", "True", "False", "1", "yes", "invalid"):
             with self.subTest(bad_e2e=bad_e2e):
-                paths_ctx = {
-                    "result": "success",
-                    "outputs": {"all": "false", "matched": "{}", "e2e": bad_e2e},
-                }
-                maven_ctx = {"result": "skipped", "outputs": {}}
-                if "agent-e2e-run" in self.workflow["jobs"]:
-                    worker_runs = eval_job_if(
-                        self.workflow["jobs"]["agent-e2e-run"],
-                        {"paths": paths_ctx, "maven": maven_ctx},
-                    )
-                    self.assertFalse(worker_runs)
-                conclusion, log = _evaluate_gate(
+                rc, log = _run_gate_step(
                     self.workflow,
-                    {
-                        "paths": paths_ctx,
-                        "maven": maven_ctx,
-                        "agent-e2e-run": {"result": "skipped", "outputs": {}},
-                    },
+                    paths_result="success",
+                    e2e_selected=bad_e2e,
+                    maven_result="skipped",
+                    run_result="skipped",
                 )
-                self.assertEqual(conclusion, "failure", f"expected failure for e2e={bad_e2e!r}, got {conclusion}: {log}")
+                self.assertNotEqual(rc, 0, f"malformed e2e={bad_e2e!r} must fail gate: {log}")
 
-    def test_case2_unrelated_diff_and_lifecycle_only_skip_worker_and_pass_gate(self) -> None:
-        # 2a: completely unrelated diff (e.g. docs/DEV.md): maven skipped, worker skipped, gate passes.
-        paths_unrelated = {
-            "result": "success",
-            "outputs": {
-                "all": "false",
-                "matched": '{"e2e": false, "lifecycle": false, "pgupgrade": false}',
-                "e2e": "false",
-            },
-        }
-        self.assertFalse(eval_job_if(self.workflow["jobs"]["maven"], {"paths": paths_unrelated}))
-        maven_skipped = {"result": "skipped", "outputs": {}}
-        self.assertFalse(
-            eval_job_if(
-                self.workflow["jobs"]["agent-e2e-run"],
-                {"paths": paths_unrelated, "maven": maven_skipped},
-            )
-        )
-        conclusion, log = _evaluate_gate(
-            self.workflow,
-            {
-                "paths": paths_unrelated,
-                "maven": maven_skipped,
-                "agent-e2e-run": {"result": "skipped", "outputs": {}},
-            },
-        )
-        self.assertEqual(conclusion, "success", f"unrelated skip must pass gate: {log}")
-
-        # 2b: lifecycle-only diff: maven MUST STILL BE SELECTED, worker skipped, gate passes!
-        paths_lifecycle = {
-            "result": "success",
-            "outputs": {
-                "all": "false",
-                "matched": '{"e2e": false, "lifecycle": true, "pgupgrade": false}',
-                "e2e": "false",
-            },
-        }
-        self.assertTrue(
-            eval_job_if(self.workflow["jobs"]["maven"], {"paths": paths_lifecycle}),
-            "lifecycle-only diff must still select maven",
-        )
-        for maven_result in ("success", "failure", "cancelled"):
-            with self.subTest(lifecycle_maven_result=maven_result):
-                maven_ctx = {"result": maven_result, "outputs": {}}
-                self.assertFalse(
-                    eval_job_if(
-                        self.workflow["jobs"]["agent-e2e-run"],
-                        {"paths": paths_lifecycle, "maven": maven_ctx},
-                    )
-                )
-                conclusion, log = _evaluate_gate(
-                    self.workflow,
-                    {
-                        "paths": paths_lifecycle,
-                        "maven": maven_ctx,
-                        "agent-e2e-run": {"result": "skipped", "outputs": {}},
-                    },
-                )
-                self.assertEqual(conclusion, "success", f"lifecycle-only e2e=false must pass gate: {log}")
-
-        # 2c: e2e=false but worker unexpectedly ran/failed/cancelled -> gate fails closed.
-        for bad_worker in ("failure", "cancelled", "success"):
-            with self.subTest(unexpected_worker_result=bad_worker):
-                conclusion, log = _evaluate_gate(
-                    self.workflow,
-                    {
-                        "paths": paths_unrelated,
-                        "maven": maven_skipped,
-                        "agent-e2e-run": {"result": bad_worker, "outputs": {}},
-                    },
-                )
-                self.assertEqual(conclusion, "failure", f"unexpected worker={bad_worker} must fail: {log}")
-
-    def test_case3_e2e_selected_and_maven_plus_worker_succeeded_passes_gate(self) -> None:
-        scenarios = [
-            ("matched_e2e", "false", '{"e2e": true, "lifecycle": false, "pgupgrade": false}'),
-            ("fail_closed_all", "true", '{"e2e": true, "lifecycle": true, "pgupgrade": true}'),
-        ]
-        for label, all_flag, matched_json in scenarios:
-            with self.subTest(scenario=label):
-                paths_ctx = {
-                    "result": "success",
-                    "outputs": {"all": all_flag, "matched": matched_json, "e2e": "true"},
-                }
-                self.assertTrue(eval_job_if(self.workflow["jobs"]["maven"], {"paths": paths_ctx}))
-                maven_ok = {"result": "success", "outputs": {"key": "m2-key"}}
-                self.assertTrue(
-                    eval_job_if(
-                        self.workflow["jobs"]["agent-e2e-run"],
-                        {"paths": paths_ctx, "maven": maven_ok},
-                    )
-                )
-                conclusion, log = _evaluate_gate(
-                    self.workflow,
-                    {
-                        "paths": paths_ctx,
-                        "maven": maven_ok,
-                        "agent-e2e-run": {"result": "success", "outputs": {}},
-                    },
-                )
-                self.assertEqual(conclusion, "success", f"{label} green path must pass gate: {log}")
-
-    def test_case4_e2e_selected_and_maven_or_worker_not_success_fails_gate(self) -> None:
-        paths_ctx = {
-            "result": "success",
-            "outputs": {
-                "all": "false",
-                "matched": '{"e2e": true, "lifecycle": false, "pgupgrade": false}',
-                "e2e": "true",
-            },
-        }
-        # 4a: maven failed / cancelled / skipped -> worker skipped -> gate MUST FAIL.
-        for maven_result in ("failure", "cancelled", "skipped"):
+    def test_case2_e2e_false_unrelated_and_lifecycle_only_passes_only_when_worker_skipped(self) -> None:
+        # Unrelated diff (maven=skipped) and lifecycle-only diff (maven ran): worker skipped -> PASS.
+        for maven_result in ("skipped", "success", "failure", "cancelled"):
             with self.subTest(maven_result=maven_result):
-                maven_ctx = {"result": maven_result, "outputs": {}}
-                worker_runs = eval_job_if(
-                    self.workflow["jobs"]["agent-e2e-run"],
-                    {"paths": paths_ctx, "maven": maven_ctx},
-                )
-                self.assertFalse(worker_runs)
-                conclusion, log = _evaluate_gate(
+                rc, log = _run_gate_step(
                     self.workflow,
-                    {
-                        "paths": paths_ctx,
-                        "maven": maven_ctx,
-                        "agent-e2e-run": {"result": "skipped", "outputs": {}},
-                    },
+                    paths_result="success",
+                    e2e_selected="false",
+                    maven_result=maven_result,
+                    run_result="skipped",
                 )
-                self.assertEqual(conclusion, "failure", f"maven={maven_result} must fail gate: {log}")
+                self.assertEqual(rc, 0, f"e2e=false with worker=skipped must pass gate: {log}")
 
-        # 4b: maven succeeded, worker failed / cancelled / skipped unexpectedly -> gate MUST FAIL.
-        maven_ok = {"result": "success", "outputs": {"key": "m2-key"}}
-        for worker_result in ("failure", "cancelled", "skipped"):
-            with self.subTest(worker_result=worker_result):
-                conclusion, log = _evaluate_gate(
+        # Unexpected worker outcome when e2e=false -> FAIL.
+        for bad_worker in ("failure", "cancelled", "success"):
+            with self.subTest(unexpected_worker=bad_worker):
+                rc, log = _run_gate_step(
                     self.workflow,
-                    {
-                        "paths": paths_ctx,
-                        "maven": maven_ok,
-                        "agent-e2e-run": {"result": worker_result, "outputs": {}},
-                    },
+                    paths_result="success",
+                    e2e_selected="false",
+                    maven_result="skipped",
+                    run_result=bad_worker,
                 )
-                self.assertEqual(conclusion, "failure", f"worker={worker_result} must fail gate: {log}")
+                self.assertNotEqual(rc, 0, f"e2e=false with worker={bad_worker} must fail gate: {log}")
+
+    def test_case3_e2e_true_with_maven_and_worker_success_passes_gate(self) -> None:
+        rc, log = _run_gate_step(
+            self.workflow,
+            paths_result="success",
+            e2e_selected="true",
+            maven_result="success",
+            run_result="success",
+        )
+        self.assertEqual(rc, 0, f"e2e=true with maven=success and worker=success must pass: {log}")
+
+    def test_case4_e2e_true_with_any_non_success_maven_or_worker_fails_gate(self) -> None:
+        outcomes = ("success", "failure", "cancelled", "skipped")
+        for maven_result, run_result in itertools.product(outcomes, outcomes):
+            if maven_result == "success" and run_result == "success":
+                continue
+            with self.subTest(maven_result=maven_result, run_result=run_result):
+                rc, log = _run_gate_step(
+                    self.workflow,
+                    paths_result="success",
+                    e2e_selected="true",
+                    maven_result=maven_result,
+                    run_result=run_result,
+                )
+                self.assertNotEqual(
+                    rc,
+                    0,
+                    f"e2e=true with maven={maven_result}, worker={run_result} must fail: {log}",
+                )
 
     def test_end_to_end_with_changed_paths_classifier(self) -> None:
         cp_step = _find_step_by_id(self.workflow["jobs"]["paths"], "cp")
@@ -678,30 +368,28 @@ class T1AgentE2eGateTests(unittest.TestCase):
                 res = self.changed_paths.evaluate(files, filters, fail_closed)
                 all_str = "true" if res["all"] else "false"
                 matched_str = json.dumps(res["matched"])
+
+                # Exact maven selection predicate asserted in test_workflow_structure_and_exact_bindings.
+                maven_selected = res["all"] or bool(res["matched"].get("e2e")) or bool(res["matched"].get("lifecycle"))
+                self.assertEqual(maven_selected, want_maven)
+
                 rc, flag_out, log = _run_e2e_flag_step(
                     self.workflow, all_flag=all_str, matched_json=matched_str
                 )
                 self.assertEqual(rc, 0, log)
                 self.assertEqual(flag_out["e2e"], want_e2e)
 
-                paths_ctx = {
-                    "result": "success",
-                    "outputs": {"all": all_str, "matched": matched_str, "e2e": flag_out["e2e"]},
-                }
-                maven_runs = eval_job_if(self.workflow["jobs"]["maven"], {"paths": paths_ctx})
-                self.assertEqual(maven_runs, want_maven)
-                maven_ctx = {"result": "success" if maven_runs else "skipped", "outputs": {}}
-                worker_runs = eval_job_if(
-                    self.workflow["jobs"]["agent-e2e-run"],
-                    {"paths": paths_ctx, "maven": maven_ctx},
-                )
-                self.assertEqual(worker_runs, want_worker)
-                worker_ctx = {"result": "success" if worker_runs else "skipped", "outputs": {}}
-                conclusion, gate_log = _evaluate_gate(
+                worker_selected = flag_out["e2e"] == "true"
+                self.assertEqual(worker_selected, want_worker)
+
+                gate_rc, gate_log = _run_gate_step(
                     self.workflow,
-                    {"paths": paths_ctx, "maven": maven_ctx, "agent-e2e-run": worker_ctx},
+                    paths_result="success",
+                    e2e_selected=flag_out["e2e"],
+                    maven_result="success" if maven_selected else "skipped",
+                    run_result="success" if worker_selected else "skipped",
                 )
-                self.assertEqual(conclusion, "success", gate_log)
+                self.assertEqual(gate_rc, 0, gate_log)
 
 
 if __name__ == "__main__":

@@ -102,7 +102,6 @@ export const EVENT_LABELS: Record<string, string> = {
   lowBattery: 'Low battery',
   enrolled: 'Enrolled',
   kioskPinLockout: 'Exit PIN locked',
-  kioskCrashLoop: 'Kiosk app keeps closing',
   kioskExit: 'Left kiosk mode',
   kioskReturn: 'Returned to kiosk mode',
   wipeNotStarted: 'Factory reset didn’t start',
@@ -113,6 +112,7 @@ export const EVENT_LABELS: Record<string, string> = {
 
 /** Labels written as messages: new events start here, and the ones above move over as the console is translated. */
 export const eventLabelMessages: Record<string, MessageDescriptor> = defineMessages({
+  kioskCrashLoop: { id: 'devices.event.kioskCrashLoop', defaultMessage: 'Kiosk paused automatic reopening' },
   appsNotHidden: { id: 'devices.event.appsNotHidden', defaultMessage: 'Apps not hidden at enrollment' },
   launchersUnhidden: { id: 'devices.event.launchersUnhidden', defaultMessage: 'Hidden launchers shown again' },
 });
@@ -133,7 +133,6 @@ export const EVENT_VERBS: Record<string, string> = {
   lowBattery: 'reported low battery',
   enrolled: 'enrolled',
   kioskPinLockout: 'locked the exit PIN',
-  kioskCrashLoop: 'reported the kiosk app keeps closing',
   kioskExit: 'left kiosk mode',
   kioskReturn: 'returned to kiosk mode',
   wipeNotStarted: 'didn’t start its factory reset',
@@ -143,6 +142,32 @@ export const EVENT_VERBS: Record<string, string> = {
   appsNotHidden: 'kept apps its enrollment QR asked it to hide',
   launchersUnhidden: 'showed launchers its enrollment QR hid again, as no other was left',
 };
+
+/** Verb phrases written as messages: new or updated events start here as the console is translated. */
+export const eventVerbMessages: Record<string, MessageDescriptor> = defineMessages({
+  kioskCrashLoop: {
+    id: 'devices.event.kioskCrashLoop.verb',
+    defaultMessage: 'paused automatic reopening of the kiosk app',
+  },
+});
+
+/** An event's verb phrase after the device name, or its raw type for an event this console doesn't know. */
+export function eventVerb(intl: IntlShape, type: string): string {
+  const message = eventVerbMessages[type];
+  return message ? intl.formatMessage(message) : (EVENT_VERBS[type] ?? type);
+}
+
+/** Detail text written as messages, mapped from known legacy or empty agent payloads. */
+export const eventDetailMessages: Record<string, MessageDescriptor> = defineMessages({
+  kioskCrashLoop: {
+    id: 'devices.event.kioskCrashLoop.detail',
+    defaultMessage:
+      'Repeated returns to the kiosk can follow Back presses or an app problem. Check whether the app stays open without input.',
+  },
+});
+
+/** Legacy wire detail kept on the agent under ADR-0009; mapped to the translatable detail message above. */
+export const LEGACY_KIOSK_CRASH_LOOP_DETAIL = 'kiosk app closed repeatedly; kiosk stays on, app not reopened';
 
 /**
  * A commandResult event's detail is "<commandId>:<status>" (agent CheckInCoordinator); null for anything else. The
@@ -179,6 +204,7 @@ const KIOSK_DETAILS: Record<string, string> = {
  * Anything else is the agent's detail as sent (network type, battery level and the like, when it sends them).
  */
 export function eventDetail(
+  intl: IntlShape,
   ev: { type: string; detail?: string | null },
   { commands, appNames }: { commands?: readonly CommandHistoryItem[]; appNames?: Record<string, string> } = {},
 ): string | undefined {
@@ -199,6 +225,12 @@ export function eventDetail(
     case 'appInstalled':
     case 'appUninstalled':
       return raw && (appNames?.[raw] ?? raw);
+    case 'kioskCrashLoop': {
+      const detail = ev.detail;
+      return detail == null || detail.trim().length === 0 || detail === LEGACY_KIOSK_CRASH_LOOP_DETAIL
+        ? intl.formatMessage(eventDetailMessages.kioskCrashLoop)
+        : detail;
+    }
     case 'kioskExit':
     case 'kioskReturn':
       return raw && (KIOSK_DETAILS[raw] ?? raw);

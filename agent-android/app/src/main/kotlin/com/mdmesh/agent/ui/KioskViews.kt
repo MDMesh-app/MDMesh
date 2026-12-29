@@ -62,13 +62,13 @@ class KioskViews(internal val context: Context, val palette: KioskPalette, inter
     fun text(s: CharSequence, sizeSp: Float, color: Int, medium: Boolean = false, plate: Plate = Plate.OWN): TextView =
         styled(TextView(context).apply { text = s }, sizeSp, color, medium, plate)
 
-    /** A centred column filling its parent, for the splash, hold and idle screens. */
+    /** A centred column for the splash, hold and idle screens (inside a viewport-filling ScrollView). */
     fun centredColumn(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         clipToPadding = false // plates reach into the padding
         gravity = Gravity.CENTER
-        setPadding(gutter, 0, gutter, 0)
-        layoutParams = ViewGroup.LayoutParams(MATCH, MATCH)
+        setPadding(gutter, dp(PLATE_PAD_V_DP), gutter, dp(PLATE_PAD_V_DP))
+        layoutParams = ViewGroup.LayoutParams(MATCH, WRAP)
     }
 
     fun icon(@DrawableRes res: Int, sizeDp: Int, tint: Int): ImageView = ImageView(context).apply {

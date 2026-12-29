@@ -2130,6 +2130,15 @@
   "devices.event.appsNotHidden": {
     "defaultMessage": "Apps not hidden at enrollment"
   },
+  "devices.event.kioskCrashLoop": {
+    "defaultMessage": "Kiosk paused automatic reopening"
+  },
+  "devices.event.kioskCrashLoop.detail": {
+    "defaultMessage": "Repeated returns to the kiosk can follow Back presses or an app problem. Check whether the app stays open without input."
+  },
+  "devices.event.kioskCrashLoop.verb": {
+    "defaultMessage": "paused automatic reopening of the kiosk app"
+  },
   "devices.event.launchersUnhidden": {
     "defaultMessage": "Hidden launchers shown again"
   },

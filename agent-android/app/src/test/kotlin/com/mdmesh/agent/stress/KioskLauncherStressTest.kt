@@ -39,12 +39,25 @@ class KioskLauncherStressTest : KioskHarness() {
 
     @Test fun fourReturnsInAMinuteHold() {
         launch(single)
-        bounce(4)
-        assertTrue("hold screen after a crash loop", holdShowing())
-        drainStarts()
+        assertEquals(1, pinnedStarts())
+        repeat(3) {
+            coverAndReturn()
+            assertEquals("return ${it + 1} reopens the pinned app once", 1, pinnedStarts())
+            assertFalse("still reopening before fourth return", holdShowing())
+        }
+        coverAndReturn()
+        assertTrue("hold screen after four returns within a minute", holdShowing())
+        assertEquals("fourth return does not reopen the app", 0, pinnedStarts())
+        assertEquals("kiosk stays locked in hold", ActivityManager.LOCK_TASK_MODE_LOCKED, lockTaskState())
+        assertEquals("one kioskCrashLoop event recorded for the hold", 1, events("kioskCrashLoop"))
+        assertEquals(
+            "kiosk app closed repeatedly; kiosk stays on, app not reopened",
+            com.mdmesh.core.telemetry.EventLog(app).buffered().single { it.type == "kioskCrashLoop" }.detail,
+        )
         coverAndReturn() // screen off/on on the hold screen
         assertTrue(holdShowing())
         assertEquals("held: the app is not reopened on screen-on", 0, pinnedStarts())
+        assertEquals("screen-on during hold does not duplicate kioskCrashLoop", 1, events("kioskCrashLoop"))
     }
 
     /**
@@ -85,12 +98,12 @@ class KioskLauncherStressTest : KioskHarness() {
         assertEquals("one tap's worth of app starts", 1, pinnedStarts())
     }
 
-    /** Pinned app uninstalled: HOME falls back to the grid; returns to it must not turn into "App closed". */
+    /** Pinned app uninstalled: HOME falls back to the grid; returns to it must not enter hold. */
     @Test fun pinnedAppGoneDoesNotClaimItCrashed() {
         launch(single)
         uninstall(pinned)
         bounce(5)
-        assertFalse("hold 'App closed' shown for an app that isn't installed", holdShowing())
+        assertFalse("hold screen shown for an app that isn't installed", holdShowing())
     }
 
     @Test fun pinnedAppDisabledFallsBackWithoutCrash() {

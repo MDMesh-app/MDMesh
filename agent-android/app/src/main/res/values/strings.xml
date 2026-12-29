@@ -61,8 +61,8 @@
     <string name="kiosk_app_missing">%1$s isn\'t installed on this device. The kiosk opens it as soon as it is.</string>
     <string name="kiosk_app_is_agent">This kiosk\'s app is MDMesh, which a kiosk doesn\'t open. Choose another app in the console.</string>
     <string name="kiosk_idle_subtitle">Managed device</string>
-    <string name="kiosk_hold_title">App closed</string>
-    <string name="kiosk_hold_message">The app closed several times in a row, so it wasn\'t opened again.</string>
+    <string name="kiosk_hold_title">Automatic reopening paused</string>
+    <string name="kiosk_hold_message">The kiosk returned to this screen several times. Pressing Back can do this. Tap Open again to continue.</string>
     <string name="kiosk_hold_retry">Open again</string>
 
     <!-- Kiosk exit -->

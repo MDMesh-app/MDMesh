@@ -91,7 +91,8 @@ privately, as [SECURITY.md](../SECURITY.md#reporting) says.
 1. QR enrollment after a factory reset.
 2. An agent rollout from the previous release.
 3. A one-app kiosk holds against Home, Recents, Back, the notification shade and the power menu, and comes back after
-   a reboot.
+   a reboot. If Back closes the pinned app, repeating Back 4 times within 60 seconds stays in kiosk on **Automatic
+   reopening paused**, and **Open again** resumes the app.
 4. Leaving the kiosk.
 5. A Library app push.
 

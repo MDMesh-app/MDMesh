@@ -228,7 +228,13 @@ for (const [name, error, failedShown] of [['not polled yet', 'not polled yet', f
   });
   const feed = await p.locator('ol.v2-activity').innerText();
   check('kiosk events: PIN lockout', feed.includes('locked the exit PIN'));
-  check('kiosk events: crash loop', feed.includes('reported the kiosk app keeps closing'));
+  check('kiosk events: pause reopening', feed.includes('paused automatic reopening of the kiosk app'));
+  check(
+    'kiosk events: pause reopening detail',
+    feed.includes(
+      'Repeated returns to the kiosk can follow Back presses or an app problem. Check whether the app stays open without input.',
+    ),
+  );
   check('kiosk events: no raw type', !/kioskPinLockout|kioskCrashLoop/.test(feed));
   check('kiosk events: no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();

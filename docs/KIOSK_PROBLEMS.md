@@ -13,7 +13,7 @@ Find what you see on the device or in the console, then check what's next to it.
 | **Return to configured kiosk** is missing or unavailable | The hint under the **Kiosk & apps** buttons says why: for example no configuration, kiosk off in the configuration, no app set to Install and shown in kiosk, or the device is already in that kiosk. |
 | Grid instead of the main app | The main app isn't installed yet, or more than one app is shown in kiosk. Use **Install configuration apps** on the device page. |
 | Home or notifications still available | Check **Home button** and **Notifications**. A custom kiosk always allows them. |
-| **App closed** on the device | The app closed more than 3 times in a minute. Fix the app, then tap **Open again**. |
+| **Automatic reopening paused** on the device, or **Kiosk paused automatic reopening** in Activity (**App closed** / **Kiosk app keeps closing** on earlier versions) | Pressing Back repeatedly can pause reopening. Tap **Open again** and leave the device untouched. If it pauses again, check the app and its logs. See [When the pinned app closes repeatedly](KIOSK.md#when-the-pinned-app-closes-repeatedly). |
 | Staff locked out by wrong PINs | Select **Clear PIN lockout** on the device page (agent 0.5.0 or later), wait for the lockout to end, or select **Exit kiosk**. |
 | **Old PIN: set a new one** on a configuration | Its exit PIN was saved before PINs had to be 6 to 12 digits. Devices keep using it; set a new PIN and save. |
 | No lockout email | The server needs `SMTP_HOST` ([configuration reference](SETTINGS.md#server)); the recipient needs an email address, permission to edit devices, and access to the device. |

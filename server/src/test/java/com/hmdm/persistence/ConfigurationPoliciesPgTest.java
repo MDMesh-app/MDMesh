@@ -67,9 +67,25 @@ public class ConfigurationPoliciesPgTest {
 
     @Test
     public void defaultsToEmptyObjectAndEnforcesObjectCheckConstraint() throws Exception {
-        Configuration loaded = DB.get(ConfigurationMapper.class).getConfigurationById(configId);
+        ConfigurationMapper mapper = DB.get(ConfigurationMapper.class);
+        Configuration loaded = mapper.getConfigurationById(configId);
         assertNotNull(loaded.getPolicies());
         assertEquals(0, loaded.getPolicies().size());
+
+        // Inserting via MyBatis with null policies also stores '{}'::jsonb via COALESCE.
+        Configuration inserted = new Configuration();
+        inserted.setName("null-policies-insert");
+        inserted.setPushOptions("mqttWorker");
+        inserted.setDefaultFilePath("/");
+        inserted.setDisableLocation(false);
+        inserted.setExtensions(MAPPER.createObjectNode());
+        inserted.setPolicies(null);
+        DB.get(ConfigurationDAO.class).insertConfiguration(inserted);
+        assertNotNull(inserted.getId());
+        Configuration reloadedInserted = mapper.getConfigurationById(inserted.getId());
+        assertNotNull(reloadedInserted.getPolicies());
+        assertEquals(0, reloadedInserted.getPolicies().size());
+        assertEquals("{}", DB.text("SELECT policies::text FROM configurations WHERE id = " + inserted.getId()));
 
         try {
             DB.sql("UPDATE configurations SET policies = '[]'::jsonb WHERE id = " + configId);
@@ -82,7 +98,13 @@ public class ConfigurationPoliciesPgTest {
 
     @Test
     public void omittedPoliciesOnUpdatePreservesStoredJsonb() throws Exception {
-        DB.sql("UPDATE configurations SET policies = '{\"k\":true}'::jsonb WHERE id = " + configId);
+        int siblingId = DB.configuration(customer, "sibling");
+        int foreignCustomer = DB.customer();
+        int foreignId = DB.configuration(foreignCustomer, "foreign");
+
+        DB.sql("UPDATE configurations SET policies = '{\"airplaneMode\":true}'::jsonb WHERE id = " + configId,
+                "UPDATE configurations SET policies = '{\"sms\":false}'::jsonb WHERE id = " + siblingId,
+                "UPDATE configurations SET policies = '{\"tethering\":true}'::jsonb WHERE id = " + foreignId);
         ConfigurationMapper mapper = DB.get(ConfigurationMapper.class);
 
         Configuration update = mapper.getConfigurationById(configId);
@@ -91,21 +113,50 @@ public class ConfigurationPoliciesPgTest {
 
         Configuration reloaded = mapper.getConfigurationById(configId);
         assertNotNull(reloaded.getPolicies());
-        assertTrue(reloaded.getPolicies().get("k").booleanValue());
+        assertTrue(reloaded.getPolicies().get("airplaneMode").booleanValue());
+        assertFalse(mapper.getConfigurationById(siblingId).getPolicies().get("sms").booleanValue());
+        assertTrue(mapper.getConfigurationById(foreignId).getPolicies().get("tethering").booleanValue());
+
+        // DAO update with omitted policies also preserves stored JSONB and leaves other configs untouched.
+        reloaded.setPolicies(null);
+        reloaded.setDescription("dao-omitted-policies");
+        DB.get(ConfigurationDAO.class).updateConfiguration(reloaded);
+
+        Configuration afterDao = mapper.getConfigurationById(configId);
+        assertEquals("dao-omitted-policies", afterDao.getDescription());
+        assertTrue(afterDao.getPolicies().get("airplaneMode").booleanValue());
+        assertFalse(mapper.getConfigurationById(siblingId).getPolicies().get("sms").booleanValue());
+        assertTrue(mapper.getConfigurationById(foreignId).getPolicies().get("tethering").booleanValue());
     }
 
     @Test
     public void explicitEmptyObjectClearsStoredPoliciesOnUpdate() throws Exception {
-        DB.sql("UPDATE configurations SET policies = '{\"k\":true}'::jsonb WHERE id = " + configId);
+        int siblingId = DB.configuration(customer, "sibling-clear");
+        int foreignCustomer = DB.customer();
+        int foreignId = DB.configuration(foreignCustomer, "foreign-clear");
+
+        DB.sql("UPDATE configurations SET policies = '{\"k\":true}'::jsonb WHERE id = " + configId,
+                "UPDATE configurations SET policies = '{\"sms\":false}'::jsonb WHERE id = " + siblingId,
+                "UPDATE configurations SET policies = '{\"tethering\":true}'::jsonb WHERE id = " + foreignId);
         ConfigurationMapper mapper = DB.get(ConfigurationMapper.class);
 
         Configuration update = mapper.getConfigurationById(configId);
-        update.setPolicies(MAPPER.createObjectNode());
+        ObjectNode replaced = MAPPER.createObjectNode().put("airplaneMode", true).put("sms", false);
+        update.setPolicies(replaced);
         DB.get(ConfigurationDAO.class).updateConfiguration(update);
+        assertEquals(replaced, mapper.getConfigurationById(configId).getPolicies());
+        assertFalse(mapper.getConfigurationById(siblingId).getPolicies().get("sms").booleanValue());
+        assertTrue(mapper.getConfigurationById(foreignId).getPolicies().get("tethering").booleanValue());
+
+        Configuration clear = mapper.getConfigurationById(configId);
+        clear.setPolicies(MAPPER.createObjectNode());
+        DB.get(ConfigurationDAO.class).updateConfiguration(clear);
 
         Configuration reloaded = mapper.getConfigurationById(configId);
         assertNotNull(reloaded.getPolicies());
         assertEquals(0, reloaded.getPolicies().size());
+        assertFalse(mapper.getConfigurationById(siblingId).getPolicies().get("sms").booleanValue());
+        assertTrue(mapper.getConfigurationById(foreignId).getPolicies().get("tethering").booleanValue());
     }
 
     @Test

@@ -49,7 +49,7 @@ jobs:
           # suite itself. Listed explicitly: the kit's fail-closed **/Dockerfile* does not match
           # docker/server.Dockerfile (.github/** and docker-compose* fail closed anyway).
           filters: |
-            e2e: pom.xml, .mvn/**, common/**, jwt/**, notification/**, plugins/**, server/**, proto/**, install/**, docker/entrypoint.sh, docker/server.Dockerfile, .dockerignore, docker-compose.yml, docker-compose.dev.yml, docker/dev.env, scripts/dev-seed.sh, scripts/lib/server-ready.sh, scripts/agent-v1-e2e.sh, scripts/server-jvm-check.sh, scripts/secret-canary.sh, scripts/tomcat-error-pages.sh
+            e2e: pom.xml, .mvn/**, common/**, jwt/**, notification/**, plugins/**, server/**, proto/**, install/**, docker/entrypoint.sh, docker/server.Dockerfile, .dockerignore, docker-compose.yml, docker-compose.dev.yml, docker/dev.env, scripts/dev-seed.sh, scripts/lib/server-ready.sh, scripts/agent-v1-e2e.sh, scripts/plugin-schema-check.sh, scripts/server-jvm-check.sh, scripts/secret-canary.sh, scripts/tomcat-error-pages.sh
             # The install lifecycle in docker:dind (tests/proxy-e2e, tests/rollback-e2e): the installers, the edge, the
             # updater, the compose files and the ready proxy configurations, the database migrations (rollback-e2e
             # rolls back across a schema change), the docs whose restore and update commands rollback-e2e runs as written, and the
@@ -168,6 +168,11 @@ jobs:
           case "$login" in *'"status":"ERROR"'*) ;; *) echo "::error::admin/admin was not refused: $login"; exit 1 ;; esac
           jwt=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$BODY" "$API/rest/public/jwt/login")
           [ "$jwt" = 401 ] || { echo "::error::the JWT sign-in with admin/admin answered $jwt, not 401"; exit 1; }
+
+      # Every shipped plugin and notification Liquibase changelog ran during server boot (not only core's
+      # db.changelog.xml): representative tables and plugin rows exist before any seed SQL runs.
+      - name: Shipped plugin and notification Liquibase schemas are installed
+        run: scripts/plugin-schema-check.sh
 
       # A seed that fails part-way, here at its last statement (the admin's password), commits nothing: the database
       # still reads fresh, so the next run seeds it.

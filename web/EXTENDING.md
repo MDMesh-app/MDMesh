@@ -872,10 +872,11 @@ On the server, a plugin's own JUnit tests run with `mvn -pl server -am package`,
   points: validators [...], contributors [...]`, lists what the server found. A plugin missing from it is missing
   from `plugins/fork/bundle/pom.xml`, or its `PluginConfiguration` is outside `com.mdmesh` and `com.hmdm`.
 - **The plugin's private REST answers 404.** It has no `plugins` row, the row is `disabled`, or the customer turned it
-  off. `PluginAccessFilter` answers 404 on `/private/*` for all of them. (If its own check fails, it logs the error
-  and lets the request through.) The console's `requires: { serverPlugin }` hides the extension's items for the same
-  reasons (`/rest/plugin/main/private/available` doesn't list it). When its `/public/*` routes answer 404 too, the
-  filter isn't the cause (it doesn't cover them): Jersey doesn't serve the resource. Jersey serves resources only below
+  off. `PluginAccessFilter` answers 404 on `/private/*` for all of them. (If its own status check fails, it logs the
+  error and fails closed, propagating the exception as a server error instead of letting the request through.) The
+  console's `requires: { serverPlugin }` hides the extension's items for the same reasons
+  (`/rest/plugin/main/private/available` doesn't list it). When its `/public/*` routes answer 404 too, the filter
+  isn't the cause (it doesn't cover them): Jersey doesn't serve the resource. Jersey serves resources only below
   `com.mdmesh` and `com.hmdm`, so check that the resource class is in your plugin's package and has its `@Path`.
 - **The console shows none of the extension.** Look in the browser console for `[ext:<id>]` lines, and run `npm test`.
   The folder name must be the extension id.

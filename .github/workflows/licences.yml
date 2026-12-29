@@ -31,7 +31,7 @@ jobs:
       - name: Config-knob propagation across compose, context.xml, and native installer
         run: python3 scripts/config-knobs-check.py
       - name: Tool guard unit tests
-        run: python3 -m unittest -v scripts/test_docs_check.py scripts/test_config_knobs_check.py scripts/test_release_workflow.py
+        run: python3 -m unittest -v scripts/test_docs_check.py scripts/test_config_knobs_check.py scripts/test_release_workflow.py tests/ci/test_t1_e2e_gate.py
       - name: The licence scripts' own tests
         run: |
           tests/licenses/headers-test.sh

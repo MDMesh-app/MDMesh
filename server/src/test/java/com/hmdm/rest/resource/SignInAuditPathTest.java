@@ -51,6 +51,7 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -186,7 +187,20 @@ public class SignInAuditPathTest {
     public void aSignInThatThrowsNamesTheAccount() throws Exception {
         lookupFails = true;
         for (String route : ROUTES) {
-            AuditLogRecord record = signIn(route, new FakeSessions(), padded(WRONG_MD5));
+            ServletException thrown = null;
+            try {
+                signIn(route, new FakeSessions(), padded(WRONG_MD5));
+            } catch (ServletException e) {
+                thrown = e;
+            }
+            if (route.equals(CONSOLE)) {
+                assertNotNull("AuthResource exception must propagate through AuditFilter", thrown);
+                assertEquals(IllegalStateException.class, thrown.getCause().getClass());
+            } else {
+                assertNull("JWTAuthResource maps the exception to HTTP 500", thrown);
+            }
+            assertEquals("one record", 1, stored.size());
+            AuditLogRecord record = stored.get(0);
 
             assertEquals("admin", record.getLogin());
             assertEquals(Integer.valueOf(2), record.getErrorCode());

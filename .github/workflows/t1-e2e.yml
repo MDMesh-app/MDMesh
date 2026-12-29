@@ -20,6 +20,7 @@ name: t1-e2e
 
 on:
   pull_request:
+  # ci-allow push-and-pr: catches merge skew on main, warms the release Maven cache, and opens a tracking issue on failure
   push:
     branches: [main]
   workflow_dispatch:
@@ -38,6 +39,7 @@ jobs:
     outputs:
       matched: ${{ steps.cp.outputs.matched }}
       all: ${{ steps.cp.outputs.all }}
+      e2e: ${{ steps.e2e-flag.outputs.e2e }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - id: cp
@@ -57,6 +59,30 @@ jobs:
             # script moves a quick start to the release file's, image included), and setup.sh with what it sources,
             # whose check and backup the suite runs.
             pgupgrade: scripts/pg-upgrade-18.sh, docker-compose*.yml, setup.sh, install/**, supervisor/mode-guard.sh, supervisor/updater.sh, tests/pg-upgrade/**, tests/lib/dind-images.sh
+      - id: e2e-flag
+        name: Resolve agent-e2e selection
+        env:
+          ALL: ${{ steps.cp.outputs.all }}
+          MATCHED: ${{ steps.cp.outputs.matched }}
+        run: |
+          python3 -c '
+          import json, os, sys
+          all_flag = os.environ.get("ALL", "")
+          if all_flag == "true":
+              selected = "true"
+          elif all_flag == "false":
+              try:
+                  matched = json.loads(os.environ.get("MATCHED", ""))
+              except json.JSONDecodeError as exc:
+                  sys.exit(f"::error::paths matched output is not valid JSON: {exc}")
+              if not isinstance(matched, dict) or not isinstance(matched.get("e2e"), bool):
+                  sys.exit("::error::paths matched.e2e is missing or not a boolean")
+              selected = "true" if matched["e2e"] else "false"
+          else:
+              sys.exit(f"::error::paths all output is not true/false: {all_flag!r}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"e2e={selected}\n")
+          '
 
   # The server's Maven repository for this checkout's poms (.github/actions/server-m2): downloads only for a dependency
   # set CI hasn't built yet, once, here; the server image builds below restore it and build offline. On main it also
@@ -75,12 +101,12 @@ jobs:
         with:
           mode: warm
 
-  agent-e2e:
-    name: agent-e2e
+  # Heavy worker for the required check `agent-e2e` (below). Only runs when `paths` selected e2e and `maven` succeeded;
+  # when either fails or is cancelled, `agent-e2e` still runs (`if: always()`) and fails closed.
+  agent-e2e-run:
+    name: agent-e2e-run
     needs: [paths, maven]
-    # A required check: when the maven job failed it runs and fails at its restore, rather than being skipped (a skipped
-    # required check counts as passed).
-    if: ${{ !cancelled() && needs.paths.result == 'success' && (needs.paths.outputs.all == 'true' || fromJSON(needs.paths.outputs.matched).e2e) }}
+    if: ${{ needs.paths.outputs.e2e == 'true' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     # Shell variables override docker/dev.env (compose's rule). Per run, so concurrent runs on a daemon shared by
@@ -234,6 +260,47 @@ jobs:
         run: |
           docker compose --env-file docker/dev.env down -v --remove-orphans || true
           [ -z "${SERVER_IMG:-}" ] || docker rmi "$SERVER_IMG" >/dev/null 2>&1 || true
+
+  # Branch protection requires a check named `agent-e2e`: keep the exact name, and always run it, because GitHub counts
+  # a skipped required check as passed. Fails closed on any paths/maven/worker failure, cancellation, or malformed flag.
+  agent-e2e:
+    name: agent-e2e
+    needs: [paths, maven, agent-e2e-run]
+    if: always()
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Verify agent-e2e gate
+        env:
+          PATHS_RESULT: ${{ needs.paths.result }}
+          E2E_SELECTED: ${{ needs.paths.outputs.e2e }}
+          MAVEN_RESULT: ${{ needs.maven.result }}
+          RUN_RESULT: ${{ needs.agent-e2e-run.result }}
+        run: |
+          echo "paths: $PATHS_RESULT, e2e: ${E2E_SELECTED:-<empty>}, maven: $MAVEN_RESULT, agent-e2e-run: $RUN_RESULT"
+          if [ "$PATHS_RESULT" != "success" ]; then
+            echo "::error::paths job did not succeed ($PATHS_RESULT); refusing to pass agent-e2e"
+            exit 1
+          fi
+          case "$E2E_SELECTED" in
+            false)
+              if [ "$RUN_RESULT" != "skipped" ]; then
+                echo "::error::agent-e2e-run had unexpected result ($RUN_RESULT) when e2e=false"
+                exit 1
+              fi
+              echo "agent-e2e skipped (no matching e2e paths changed)"
+              ;;
+            true)
+              if [ "$MAVEN_RESULT" != "success" ] || [ "$RUN_RESULT" != "success" ]; then
+                echo "::error::agent-e2e did not pass (maven=$MAVEN_RESULT, agent-e2e-run=$RUN_RESULT)"
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::malformed paths output e2e='${E2E_SELECTED}'; refusing to pass agent-e2e"
+              exit 1
+              ;;
+          esac
 
   # The install lifecycle end to end, each suite in its own privileged docker:dind with a registry that answers as
   # ghcr.io (nothing reaches the runner's own stacks). Images are built from this checkout (and, for rollback-e2e, from

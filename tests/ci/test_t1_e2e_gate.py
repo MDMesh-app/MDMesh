@@ -360,6 +360,9 @@ class T1AgentE2eGateTests(unittest.TestCase):
             ("unrelated_doc", ["docs/DEV.md"], "false", False, False),
             ("lifecycle_only", ["tests/proxy-e2e/run.sh"], "false", True, False),
             ("server_change", ["server/src/main/java/Example.java"], "true", True, True),
+            ("plugin_changelog", ["plugins/audit/src/main/resources/liquibase/audit.changelog.xml"], "true", True, True),
+            ("notification_changelog", ["notification/src/main/resources/liquibase/notification.changelog.xml"], "true", True, True),
+            ("plugin_schema_script", ["scripts/plugin-schema-check.sh"], "true", True, True),
             ("workflow_fail_closed", [".github/workflows/t1-e2e.yml"], "true", True, True),
             ("unknown_base_fail_closed", None, "true", True, True),
         ]
@@ -390,6 +393,109 @@ class T1AgentE2eGateTests(unittest.TestCase):
                     run_result="success" if worker_selected else "skipped",
                 )
                 self.assertEqual(gate_rc, 0, gate_log)
+
+    def test_agent_e2e_runs_plugin_schema_check(self) -> None:
+        steps = self.workflow["jobs"]["agent-e2e-run"].get("steps", [])
+        runs = [step.get("run", "") for step in steps if isinstance(step, dict)]
+        self.assertTrue(
+            any("scripts/plugin-schema-check.sh" in cmd for cmd in runs),
+            "agent-e2e-run must invoke scripts/plugin-schema-check.sh",
+        )
+
+
+class PluginSchemaCheckScriptTests(unittest.TestCase):
+    SCRIPT = REPO_ROOT / "scripts" / "plugin-schema-check.sh"
+
+    ALL_TABLES = (
+        "pushmessages",
+        "pendingpushes",
+        "plugins",
+        "pluginsdisabled",
+        "plugin_audit_log",
+        "plugin_audit_scrub",
+        "plugin_deviceinfo_settings",
+        "plugin_deviceinfo_deviceparams",
+        "plugin_devicelog_log",
+        "plugin_devicelog_settings",
+        "plugin_messaging_messages",
+        "plugin_push_messages",
+        "plugin_push_schedule",
+    )
+    ALL_PLUGINS = ("audit", "deviceinfo", "devicelog", "messaging", "push", "xtra")
+
+    def _run_with_stub_psql(
+        self,
+        tables: tuple[str, ...],
+        plugins: tuple[str, ...],
+        *,
+        fail_tables: bool = False,
+        fail_plugins: bool = False,
+    ) -> subprocess.CompletedProcess[str]:
+        stub_body = """#!/usr/bin/env bash
+set -euo pipefail
+sql=""
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = "-c" ]; then
+    sql="$2"
+    shift 2
+  else
+    shift
+  fi
+done
+case "$sql" in
+  *information_schema.tables*)
+    [ "${STUB_FAIL_TABLES:-0}" = "0" ] || exit 1
+    printf '%s' "${STUB_TABLES:-}"
+    ;;
+  *"FROM plugins"*)
+    [ "${STUB_FAIL_PLUGINS:-0}" = "0" ] || exit 1
+    printf '%s' "${STUB_PLUGINS:-}"
+    ;;
+  *)
+    echo "unexpected query: $sql" >&2
+    exit 2
+    ;;
+esac
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp) / "fake-psql"
+            stub.write_text(stub_body, encoding="utf-8")
+            stub.chmod(0o755)
+            env = os.environ.copy()
+            env["STUB_TABLES"] = "\n".join(tables) + ("\n" if tables else "")
+            env["STUB_PLUGINS"] = "\n".join(plugins) + ("\n" if plugins else "")
+            env["STUB_FAIL_TABLES"] = "1" if fail_tables else "0"
+            env["STUB_FAIL_PLUGINS"] = "1" if fail_plugins else "0"
+            return subprocess.run(
+                [str(self.SCRIPT), str(stub)],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+    def test_passes_when_all_tables_and_plugins_exist(self) -> None:
+        proc = self._run_with_stub_psql(self.ALL_TABLES, self.ALL_PLUGINS)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("ok: 13 plugin/notification tables and 6 bundled plugins present", proc.stdout)
+
+    def test_fails_when_expected_table_is_missing(self) -> None:
+        missing = tuple(t for t in self.ALL_TABLES if t != "plugin_audit_log")
+        proc = self._run_with_stub_psql(missing, self.ALL_PLUGINS)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("plugin_audit_log", proc.stderr)
+
+    def test_fails_when_expected_plugin_row_is_missing(self) -> None:
+        missing = tuple(p for p in self.ALL_PLUGINS if p != "xtra")
+        proc = self._run_with_stub_psql(self.ALL_TABLES, missing)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("xtra", proc.stderr)
+
+    def test_fails_when_psql_errors(self) -> None:
+        proc = self._run_with_stub_psql(self.ALL_TABLES, self.ALL_PLUGINS, fail_tables=True)
+        self.assertNotEqual(proc.returncode, 0)
+        proc2 = self._run_with_stub_psql(self.ALL_TABLES, self.ALL_PLUGINS, fail_plugins=True)
+        self.assertNotEqual(proc2.returncode, 0)
 
 
 if __name__ == "__main__":

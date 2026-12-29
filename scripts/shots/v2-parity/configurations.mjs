@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { fx, newContext, startServer } from '../harness.mjs';
 import { configurationsFixtures, manyAppsFixture } from '../fixtures.mjs';
-import { DIALOG, dist, optionNames, outDir, pickedValue, pickOption } from './lib.mjs';
+import { DIALOG, dist, optionNames, outDir, pickedValue, pickOption, routeApi } from './lib.mjs';
 
 const { server, base } = await startServer(dist);
 const browser = await chromium.launch();
@@ -34,9 +34,8 @@ const idOf = (r) => Number(new URL(r.request().url()).pathname.split('/').pop())
 /** The built-in templates as the list (/search) and as full configurations (GET /configurations/{id}). */
 async function seedRoutes(context) {
   const rows = seedConfigs();
-  await context.route('**/rest/private/configurations/search', (r) => r.fulfill({ contentType: 'application/json', body: envelope(rows) }));
-  await context.route(/\/rest\/private\/configurations\/\d+$/, (r) => {
-    if (r.request().method() !== 'GET') return r.fallback();
+  await routeApi(context, 'GET', '/rest/private/configurations/search', (r) => r.fulfill({ contentType: 'application/json', body: envelope(rows) }));
+  await routeApi(context, 'GET', /^\/rest\/private\/configurations\/\d+$/, (r) => {
     const row = rows.find((c) => c.id === idOf(r));
     return r.fulfill({ contentType: 'application/json', body: row ? envelope({ ...row, applications: [], files: [] }) : denied });
   });
@@ -45,7 +44,7 @@ async function seedRoutes(context) {
 /** The configurations the admins made, without the built-in templates (a server whose templates were deleted). */
 async function customRoutes(context) {
   const rows = configurationsFixtures(fx).configs.filter((c) => c.id > 3);
-  await context.route('**/rest/private/configurations/search', (r) => r.fulfill({ contentType: 'application/json', body: envelope(rows) }));
+  await routeApi(context, 'GET', '/rest/private/configurations/search', (r) => r.fulfill({ contentType: 'application/json', body: envelope(rows) }));
 }
 
 /**
@@ -56,7 +55,7 @@ async function test(name, fn, routes) {
   const context = await newContext(browser, fx.user, { theme: 'light', viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, blockGoogleFonts: true });
   const log = [];
   const errors = [];
-  await context.route('**/rest/**', async (route) => {
+  await context.route((u) => u.pathname.startsWith('/rest/'), async (route) => {
     const r = route.request();
     log.push({ method: r.method(), path: new URL(r.url()).pathname.replace(/^\/rest/, ''), body: r.postData() });
     await route.fallback();
@@ -163,7 +162,7 @@ await test('list: unassigned devices link', async (page) => {
   const link = page.getByRole('link', { name: /1 device has no configuration · Assign/ });
   assert.equal(await link.getAttribute('href'), '/devices?config=none');
 }, async (context) => {
-  await context.route('**/rest/private/devices/search', (r) =>
+  await routeApi(context, 'POST', '/rest/private/devices/search', (r) =>
     r.fulfill({ contentType: 'application/json', body: envelope({ configurations: fx.configurations, devices: { items: [...fx.devices, { id: 999, number: 'NEW-1' }], totalItemsCount: 9 } }) }));
 });
 
@@ -197,12 +196,12 @@ await test('list: delete says what still uses it; a refusal after the click stay
 }, async (context, log) => {
   const free = { devices: 0, wiped: 0, newDevices: false, codes: 0, codesUntil: null };
   const refusal = { status: 'ERROR', message: 'error.configuration.device.use', data: { ...free, devices: 1 } };
-  await context.route('**/rest/private/configurations/5/usage', (r) =>
+  await routeApi(context, 'GET', '/rest/private/configurations/5/usage', (r) =>
     r.fulfill({ contentType: 'application/json', body: JSON.stringify({ status: 'OK', message: null, data: free }) }));
-  await context.route('**/rest/private/configurations/5', (r) =>
-    r.request().method() === 'DELETE' && log.push({ method: 'DELETE', path: '/private/configurations/5' })
-      ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(refusal) })
-      : r.fallback());
+  await routeApi(context, 'DELETE', '/rest/private/configurations/5', (r) => {
+    log.push({ method: 'DELETE', path: '/private/configurations/5' });
+    return r.fulfill({ contentType: 'application/json', body: JSON.stringify(refusal) });
+  });
 });
 
 await test('list: new configuration chooser', async (page) => {
@@ -286,10 +285,8 @@ await test('editor: name required and duplicate name', async (page) => {
   await bar(page).getByRole('button', { name: 'Save and apply' }).click();
   await page.locator('.v2-field__error', { hasText: 'A configuration with that name exists.' }).waitFor();
 }, async (context) => {
-  await context.route('**/rest/private/configurations', (r) =>
-    r.request().method() === 'PUT'
-      ? r.fulfill({ contentType: 'application/json', body: JSON.stringify({ status: 'ERROR', message: 'error.duplicate.configuration', data: null }) })
-      : r.fallback());
+  await routeApi(context, 'PUT', '/rest/private/configurations', (r) =>
+    r.fulfill({ contentType: 'application/json', body: JSON.stringify({ status: 'ERROR', message: 'error.duplicate.configuration', data: null }) }));
 });
 
 await test('editor: default PIN warning from the server flag, PIN show/hide', async (page) => {
@@ -436,12 +433,12 @@ await test('editor: built-in template is read-only, Duplicate to edit is the ser
 }, async (context, log) => {
   await seedRoutes(context);
   let copied = false;
-  await context.route('**/rest/private/configurations/copy', (r) => {
+  await routeApi(context, 'PUT', '/rest/private/configurations/copy', (r) => {
     log.push({ method: 'PUT', path: '/private/configurations/copy', body: r.request().postData() });
     copied = true;
     return r.fulfill({ contentType: 'application/json', body: envelope(null) });
   });
-  await context.route('**/rest/private/configurations/search', (r) =>
+  await routeApi(context, 'GET', '/rest/private/configurations/search', (r) =>
     r.fulfill({ contentType: 'application/json', body: envelope([...seedConfigs(), ...(copied ? [{ id: 7, name: 'Managed Launcher copy' }] : [])]) }));
 });
 
@@ -465,7 +462,7 @@ await test('editor: assigned apps fail to load → save blocked, Retry', async (
   assert.ok(await bar(page).getByRole('button', { name: 'Save and apply' }).isDisabled());
   assert.match(await bar(page).innerText(), /Saving is off until the assigned apps load/);
 }, async (context) => {
-  await context.route('**/rest/private/configurations/applications/5', (r) => r.fulfill({ status: 500, body: '' }));
+  await routeApi(context, 'GET', '/rest/private/configurations/applications/5', (r) => r.fulfill({ status: 500, body: '' }));
 });
 
 await test('editor: unknown id', async (page) => {
@@ -546,14 +543,14 @@ await test('editor: Duplicate is the server copy and opens it (unsaved edits not
   assert.equal(puts(log, '/private/configurations').length, 0);
 }, async (context, log) => {
   let copied = false;
-  await context.route('**/rest/private/configurations/copy', async (r) => {
+  await routeApi(context, 'PUT', '/rest/private/configurations/copy', async (r) => {
     log.push({ method: 'PUT', path: '/private/configurations/copy', body: r.request().postData() });
     await new Promise((res) => setTimeout(res, 800));
     copied = true;
     return r.fulfill({ contentType: 'application/json', body: envelope(null) });
   });
   // after the copy, the list has it (the lookup by name is all that reads this answer)
-  await context.route('**/rest/private/configurations/search', (r) =>
+  await routeApi(context, 'GET', '/rest/private/configurations/search', (r) =>
     copied ? r.fulfill({ contentType: 'application/json', body: envelope([{ id: 8, name: 'Field Ops South' }]) }) : r.fallback());
 });
 
@@ -570,26 +567,28 @@ await test('editor: a removed or uninstalled main app is cleared', async (page) 
   assert.equal(await pickedValue(main), '');
 });
 
-await test('editor: app library fails → error with Retry, Add apps off; Retry recovers', async (page) => {
-  await go(page, '/configurations/6');
-  await appTableRows(page).nth(2).waitFor();
-  const callout = page.getByText('Couldn’t load the app library');
-  await callout.waitFor();
-  assert.ok(await page.getByRole('button', { name: 'Add apps' }).isDisabled());
-  await page.unroute('**/rest/private/applications/search');
-  await page.locator('.v2-cfged-libnote').getByRole('button', { name: 'Retry' }).click();
-  await callout.waitFor({ state: 'detached' });
-  assert.equal(await page.getByRole('button', { name: 'Add apps' }).isDisabled(), false);
-}, async (context) => {
-  // page-level route so the test can lift it (context routes stay)
-  context.on('page', (p) => void p.route('**/rest/private/applications/search', (r) => r.fulfill({ status: 500, body: '' })));
-});
+{
+  let unrouteAppsSearch;
+  await test('editor: app library fails → error with Retry, Add apps off; Retry recovers', async (page) => {
+    await go(page, '/configurations/6');
+    await appTableRows(page).nth(2).waitFor();
+    const callout = page.getByText('Couldn’t load the app library');
+    await callout.waitFor();
+    assert.ok(await page.getByRole('button', { name: 'Add apps' }).isDisabled());
+    await unrouteAppsSearch();
+    await page.locator('.v2-cfged-libnote').getByRole('button', { name: 'Retry' }).click();
+    await callout.waitFor({ state: 'detached' });
+    assert.equal(await page.getByRole('button', { name: 'Add apps' }).isDisabled(), false);
+  }, async (context) => {
+    unrouteAppsSearch = await routeApi(context, 'GET', '/rest/private/applications/search', (r) => r.fulfill({ status: 500, body: '' }));
+  });
+}
 
 await test('list: app library fails → error with Retry', async (page) => {
   await go(page, '/configurations');
   await page.getByText('Couldn’t load the app library').waitFor();
 }, async (context) => {
-  await context.route('**/rest/private/applications/search', (r) => r.fulfill({ status: 500, body: '' }));
+  await routeApi(context, 'GET', '/rest/private/applications/search', (r) => r.fulfill({ status: 500, body: '' }));
 });
 
 await test('list: per-configuration app requests are capped at 4 in flight; delete keeps the fetched ones', async (page, log) => {
@@ -608,14 +607,13 @@ await test('list: per-configuration app requests are capped at 4 in flight; dele
 }, async (context) => {
   const rows = Array.from({ length: 12 }, (_, i) => ({ id: 20 + i, name: `Lobby ${i}`, mainAppId: null }));
   let deleted = false;
-  await context.route('**/rest/private/configurations/search', (r) =>
+  await routeApi(context, 'GET', '/rest/private/configurations/search', (r) =>
     r.fulfill({ contentType: 'application/json', body: envelope(deleted ? rows.filter((c) => c.id !== 25) : rows) }));
-  await context.route(/\/rest\/private\/configurations\/25$/, (r) => {
-    if (r.request().method() !== 'DELETE') return r.fallback();
+  await routeApi(context, 'DELETE', '/rest/private/configurations/25', (r) => {
     deleted = true;
     return r.fulfill({ contentType: 'application/json', body: envelope(null) });
   });
-  await context.route(/\/rest\/private\/configurations\/applications\/\d+$/, async (r) => {
+  await routeApi(context, 'GET', /^\/rest\/private\/configurations\/applications\/\d+$/, async (r) => {
     stats.now++;
     stats.max = Math.max(stats.max, stats.now);
     await new Promise((res) => setTimeout(res, 150));
@@ -639,7 +637,7 @@ await test('editor: save bar when agents are too old for configuration sync', as
   await group(page, 'Bluetooth').getByRole('radio', { name: 'Block' }).click();
   assert.match(await bar(page).innerText(), /All 2 devices using this configuration have agents too old for configuration sync, so they do not pick up changes/);
 }, async (context) => {
-  await context.route('**/rest/private/agent/v1/configurations/syncSummary', (r) => r.fulfill({
+  await routeApi(context, 'GET', '/rest/private/agent/v1/configurations/syncSummary', (r) => r.fulfill({
     contentType: 'application/json',
     body: envelope([
       { configurationId: 4, total: 3, inSync: 2, outOfSync: 0, unsupported: 1, neverSeen: 0, deferred: 0 },
@@ -677,9 +675,9 @@ await test('editor: 390px stacks the app rows (select and Remove on screen)', as
 const many = manyAppsFixture(configurationsFixtures(fx));
 /** Configuration 9, with 14 assigned apps. */
 async function manyRoutes(context) {
-  await context.route(/\/rest\/private\/configurations\/9$/, (r) =>
-    r.request().method() === 'GET' ? r.fulfill({ contentType: 'application/json', body: envelope(many.config) }) : r.fallback());
-  await context.route(/\/rest\/private\/configurations\/applications\/9$/, (r) =>
+  await routeApi(context, 'GET', '/rest/private/configurations/9', (r) =>
+    r.fulfill({ contentType: 'application/json', body: envelope(many.config) }));
+  await routeApi(context, 'GET', '/rest/private/configurations/applications/9', (r) =>
     r.fulfill({ contentType: 'application/json', body: envelope(many.apps) }));
 }
 const appNames = (page) => page.locator('.v2-cfged-apps .v2-cfged-app__name').evaluateAll((els) => els.map((e) => e.firstChild.textContent));

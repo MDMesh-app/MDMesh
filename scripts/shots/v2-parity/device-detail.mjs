@@ -1,8 +1,8 @@
 // Parity walk-through of /devices/:id against the shots fixtures.
 //   node scripts/shots/v2-parity/device-detail.mjs [--dist <dir>] [--out <dir>]
 import { chromium } from 'playwright';
-import { fx, newContext, startServer } from '../harness.mjs';
-import { DIALOG, dist, outDir } from './lib.mjs';
+import { fx, isHostname, newContext, startServer } from '../harness.mjs';
+import { DIALOG, dist, outDir, routeApi } from './lib.mjs';
 const { server, base } = await startServer(dist);
 const browser = await chromium.launch();
 const errors = [];
@@ -250,8 +250,8 @@ const dev = (id, number, description, extra = {}) => ({
 /** Devices search + exact lookup answered from `list` (the search returns every row, as a substring search could). */
 async function fleet(p, list, { lookup = true } = {}) {
   const ctx = p.context();
-  await ctx.route('**/rest/private/devices/search', (r) => json(r, { configurations: fx.configurations, devices: { items: list, totalItemsCount: list.length } }));
-  await ctx.route('**/rest/private/devices/number/**', (r) => {
+  await routeApi(ctx, 'POST', '/rest/private/devices/search', (r) => json(r, { configurations: fx.configurations, devices: { items: list, totalItemsCount: list.length } }));
+  await routeApi(ctx, 'GET', /^\/rest\/private\/devices\/number\/[^/]+$/, (r) => {
     if (!lookup) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'ERROR', message: 'error.notfound', data: null }) });
     const n = decodeURIComponent(new URL(r.request().url()).pathname.split('/').pop());
     return json(r, list.find((d) => d.number === n) ?? null);
@@ -308,13 +308,13 @@ const sub = (p) => p.locator('.v2-device-id__sub').textContent();
   // The lookup erroring (a 500) while the search leaves out the exact row: the page must not guess by id.
   allowNetErrors = true; // the induced 500 logs "Failed to load resource"
   const e = await page();
-  await e.context().route('**/rest/private/devices/search', (r) => {
+  await routeApi(e.context(), 'POST', '/rest/private/devices/search', (r) => {
     let value = '';
     try { value = JSON.parse(r.request().postData() || '{}').value ?? ''; } catch { /* no body */ }
     // The narrow search for "12" misses the device numbered 12; the 1000-row list has id 12 (WH-12) only.
     return json(r, { configurations: fx.configurations, devices: { items: value ? [oneTwenty] : [idTwelve, oneTwenty], totalItemsCount: 2 } });
   });
-  await e.context().route('**/rest/private/devices/number/**', (r) => r.fulfill({ status: 500, body: 'boom' }));
+  await routeApi(e.context(), 'GET', /^\/rest\/private\/devices\/number\/[^/]+$/, (r) => r.fulfill({ status: 500, body: 'boom' }));
   await e.goto(`${base}/devices/12`);
   const failed = await e.getByText('Couldn’t load this device.').waitFor({ timeout: 6000 }).then(() => true, () => false);
   ok(failed && (await e.getByRole('heading', { name: 'Id twelve' }).count()) === 0, 'lookup error + no exact row: an error, never the device whose id is 12');
@@ -326,7 +326,7 @@ const sub = (p) => p.locator('.v2-device-id__sub').textContent();
 {
   const o = await page();
   await fleet(o, [dev(601, 'LIVE-1', 'Live device', { lastUpdate: now - 20 * 60_000 })]);
-  await o.context().route('**/rest/private/agent/v1/devices/*/state', (route) => json(route, { ...fx.state, updatedAt: Date.now() - 5_000 }));
+  await routeApi(o.context(), 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/state$/, (route) => json(route, { ...fx.state, updatedAt: Date.now() - 5_000 }));
   await o.goto(`${base}/devices/LIVE-1`);
   await heading(o);
   await o.locator('.v2-device-presence', { hasText: 'just now' }).waitFor({ timeout: 6000 }).catch(() => {});
@@ -339,7 +339,7 @@ const sub = (p) => p.locator('.v2-device-id__sub').textContent();
 {
   const x = await page();
   const evil = '<img src=x onerror="window.__xss=1">';
-  await x.context().route('**/rest/private/agent/v1/devices/*/locations*', (r) =>
+  await routeApi(x.context(), 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/locations$/, (r) =>
     json(r, [
       { lat: 52.52, lon: 13.405, accuracy: 12, provider: evil, capturedAt: now - 120_000 },
       { lat: 52.521, lon: 13.406, accuracy: 20, provider: evil, capturedAt: now - 600_000 },
@@ -361,7 +361,7 @@ const sub = (p) => p.locator('.v2-device-id__sub').textContent();
 // fix's in the middle, and an earlier one's at the top, where the zoom buttons are.
 for (const width of [390, 320]) {
   const x = await page({ viewport: { width, height: 844 } });
-  await x.context().route('**/rest/private/agent/v1/devices/*/locations*', (r) =>
+  await routeApi(x.context(), 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/locations$/, (r) =>
     json(r, [
       { lat: 24.7136, lon: 46.6753, accuracy: 1234, provider: 'network', capturedAt: now - 120_000 },
       { lat: 24.7236, lon: 46.6653, accuracy: 1234, provider: 'network', capturedAt: now - 600_000 },
@@ -406,13 +406,13 @@ for (const slowLookup of [true, false]) {
   const ctx = r.context();
   const A = 'WH-SCAN-07';
   const isA = (u) => u.includes(`/${A}/`) || u.endsWith(`/${A}`) || u.includes(`/${A}?`);
-  await ctx.route('**/rest/private/devices/number/**', async (route) => {
+  await routeApi(ctx, 'GET', /^\/rest\/private\/devices\/number\/[^/]+$/, async (route) => {
     const u = route.request().url();
     const n = decodeURIComponent(new URL(u).pathname.split('/').pop());
     if (isA(u) && slowLookup) { await sleep(2500); return json(route, { ...fx.devices[0], description: 'STALE A' }); }
     return json(route, fx.devices.find((d) => d.number === n) ?? null);
   });
-  await ctx.route('**/rest/private/devices/search', async (route) => {
+  await routeApi(ctx, 'POST', '/rest/private/devices/search', async (route) => {
     const body = JSON.parse(route.request().postData() || '{}');
     if (body.value === A && slowLookup) {
       await sleep(2500);
@@ -420,12 +420,12 @@ for (const slowLookup of [true, false]) {
     }
     return route.fallback();
   });
-  await ctx.route('**/rest/private/agent/v1/devices/*/state', async (route) => {
+  await routeApi(ctx, 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/state$/, async (route) => {
     if (!isA(route.request().url())) return route.fallback();
     if (!slowLookup) await sleep(2500);
     return json(route, { ...fx.state, battery: 11, charging: false });
   });
-  await ctx.route('**/rest/private/agent/v1/devices/*/locations*', async (route) => {
+  await routeApi(ctx, 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/locations$/, async (route) => {
     if (!isA(route.request().url())) return route.fallback();
     if (!slowLookup) await sleep(2500);
     return json(route, [{ lat: 1.11111, lon: 2.22222, accuracy: 5, provider: 'gps', capturedAt: now - 60_000 }]);
@@ -447,7 +447,7 @@ for (const slowLookup of [true, false]) {
 {
   const f = await page();
   let calls = 0;
-  await f.context().route('**/rest/private/agent/v1/devices/*/locations*', async (route) => {
+  await routeApi(f.context(), 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/locations$/, async (route) => {
     const n = ++calls;
     if (n === 1) {
       await sleep(2500);
@@ -472,9 +472,9 @@ for (const slowLookup of [true, false]) {
   allowNetErrors = true;
   const e = await page();
   let mode = 'fail';
-  await e.context().route('**/rest/**', (route) => {
+  await e.context().route((u) => u.pathname.startsWith('/rest/'), (route) => {
     if (mode === 'offline') return route.abort('internetdisconnected');
-    if (mode === 'fail' && route.request().url().includes('/rest/private/devices/')) return route.fulfill({ status: 500, body: 'boom' });
+    if (mode === 'fail' && new URL(route.request().url()).pathname.startsWith('/rest/private/devices/')) return route.fulfill({ status: 500, body: 'boom' });
     return route.fallback();
   });
   await e.goto(`${base}/devices/WH-SCAN-07`);
@@ -494,7 +494,7 @@ for (const slowLookup of [true, false]) {
 
   const back = await page();
   let down = true;
-  await back.context().route('**/rest/**', (route) => (down ? route.abort('internetdisconnected') : route.fallback()));
+  await back.context().route((u) => u.pathname.startsWith('/rest/'), (route) => (down ? route.abort('internetdisconnected') : route.fallback()));
   await back.goto(`${base}/devices/WH-SCAN-07`);
   await back.getByText('It loads once the server answers.').first().waitFor({ timeout: 6000 }).catch(() => {});
   down = false;
@@ -507,10 +507,10 @@ for (const slowLookup of [true, false]) {
 // Do-not-track lock (the configuration's requestUpdates unset or DONOTTRACK).
 {
   const t = await page();
-  await t.context().route('**/rest/private/configurations/4', (route) =>
+  await routeApi(t.context(), 'GET', '/rest/private/configurations/4', (route) =>
     json(route, { id: 4, name: 'Default', requestUpdates: 'DONOTTRACK', kioskMode: false, applications: [] }));
-  await t.context().route('**/rest/private/agent/v1/devices/*/locations*', (route) => json(route, []));
-  await t.context().route('**/rest/private/agent/v1/devices/*/telemetry', (route) =>
+  await routeApi(t.context(), 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/locations$/, (route) => json(route, []));
+  await routeApi(t.context(), 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/telemetry$/, (route) =>
     json(route, { hardware: { model: 'TC52' }, dynamic: {}, security: {}, identity: {} }));
   await t.goto(`${base}/devices/WH-SCAN-07`);
   await heading(t);
@@ -528,7 +528,7 @@ for (const slowLookup of [true, false]) {
 {
   const b = await page();
   const ctx = b.context();
-  await ctx.route('**/rest/private/agent/v1/devices/*/telemetry', (route) =>
+  await routeApi(ctx, 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/telemetry$/, (route) =>
     json(route, {
       hardware: 'oops',
       dynamic: {
@@ -540,22 +540,20 @@ for (const slowLookup of [true, false]) {
       identity: { imei: [{ x: 1 }], serial: { nested: true } },
       publicIp: ['198.51.100.1'],
     }));
-  await ctx.route('**/rest/private/agent/v1/devices/*/locations*', (route) =>
+  await routeApi(ctx, 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/locations$/, (route) =>
     json(route, [
       { lat: 'bad', lon: 1, capturedAt: now },
       { lat: 10.5, lon: 20.5, accuracy: 'wide', provider: { name: 'gps' }, capturedAt: now - 60_000 },
       { lat: 11, lon: 21, accuracy: 3, provider: 'gps', capturedAt: 1e20 },
     ]));
-  await ctx.route('**/rest/private/agent/v1/devices/*/state', (route) => json(route, { ...fx.state, updatedAt: 'soon' }));
-  await ctx.route('**/rest/private/agent/v1/devices/*/configStatus', (route) =>
+  await routeApi(ctx, 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/state$/, (route) => json(route, { ...fx.state, updatedAt: 'soon' }));
+  await routeApi(ctx, 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/configStatus$/, (route) =>
     json(route, { configurationId: 4, currentRevision: 'aaaaaaaa1', appliedRevision: 'bbbbbbbb2', appliedAt: 1e20, inSync: false, supported: true }));
-  await ctx.route('**/rest/private/agent/v1/devices/*/commands*', (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    return json(route, [
+  await routeApi(ctx, 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/commands$/, (route) =>
+    json(route, [
       { id: 900, type: 'apps.scan', status: 'done', createdAt: 1e20, completedAt: now - 60_000,
         detail: JSON.stringify({ apps: [null, { pkg: 'com.acme.ok', label: 'Okay app' }, { pkg: 'com.acme.nolabel' }, { pkg: 'com.acme.numlabel', label: 5 }, { label: 'no package' }] }) },
-    ]);
-  });
+    ]));
   await b.goto(`${base}/devices/WH-SCAN-07`);
   await heading(b);
   await b.getByText('10.50000, 20.50000').waitFor({ timeout: 6000 }).catch(() => {});
@@ -639,7 +637,7 @@ for (const slowLookup of [true, false]) {
       };
       const sp = await page({ viewport: { width: 1280, height: 844 } });
       // No map tiles: they aren't part of this, and every load would wait for them.
-      await sp.context().route(/tile\.openstreetmap\.org/, (r) => r.abort());
+      await sp.context().route((u) => isHostname(u, 'tile.openstreetmap.org'), (r) => r.abort());
       if (swap) await sp.context().addInitScript(swapText, swap);
       // Opened at each phone width.
       for (const width of widths.filter((w) => w <= 860)) {
@@ -675,8 +673,8 @@ const kioskPosts = (p) => p.posts.filter((x) => x.url.includes('/commands') && x
 const lastKioskPayload = (p) => { const l = kioskPosts(p).at(-1); return l ? JSON.parse(JSON.parse(l.body).payload) : null; };
 /** Configuration 1 and its app matrix (rows with `selected`, as /configurations/applications/{id} answers). */
 async function kioskConfig(p, cfg, apps) {
-  await p.context().route('**/rest/private/configurations/4', (r) => json(r, { id: 4, name: 'Default', applications: [], ...cfg }));
-  await p.context().route('**/rest/private/configurations/applications/4', (r) => json(r, apps.map((a) => ({ selected: true, action: 1, showIcon: true, ...a }))));
+  await routeApi(p.context(), 'GET', '/rest/private/configurations/4', (r) => json(r, { id: 4, name: 'Default', applications: [], ...cfg }));
+  await routeApi(p.context(), 'GET', '/rest/private/configurations/applications/4', (r) => json(r, apps.map((a) => ({ selected: true, action: 1, showIcon: true, ...a }))));
 }
 const returnBtn = (p) => p.getByRole('button', { name: 'Return to configured kiosk' });
 /** Waits (up to 8 s) for Return to configured kiosk to be offered and enabled (the configuration's apps load first). */
@@ -703,9 +701,9 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
     { id: 300, type: 'apps.scan', status: 'done', completedAt: now - 3_600_000, detail: JSON.stringify({ apps: [{ pkg: 'com.acme.other', label: 'Other' }] }) },
   ];
   let kioskActive = false;
-  await ctx.route('**/rest/private/agent/v1/devices/*/commands*', (r) => (r.request().method() === 'GET' ? json(r, hist) : r.fallback()));
-  await ctx.route('**/rest/private/agent/v1/devices/*/state', (r) => json(r, { ...fx.state, agentVersion: '0.3.4', kioskActive, updatedAt: Date.now() }));
-  await ctx.route('**/rest/private/agent/v1/devices/*/configStatus', (r) => json(r, { configurationId: 4, currentRevision: 'a1', appliedRevision: 'a1', inSync: true, supported: true }));
+  await routeApi(ctx, 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/commands$/, (r) => json(r, hist));
+  await routeApi(ctx, 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/state$/, (r) => json(r, { ...fx.state, agentVersion: '0.3.4', kioskActive, updatedAt: Date.now() }));
+  await routeApi(ctx, 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/configStatus$/, (r) => json(r, { configurationId: 4, currentRevision: 'a1', appliedRevision: 'a1', inSync: true, supported: true }));
   await k.goto(`${base}/devices/WH-SCAN-07`);
   await heading(k);
   await returnEnabled(k);
@@ -763,10 +761,10 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
       { id: 6, usedVersionId: 606, pkg: 'com.notinstalled', name: 'Removed', action: 2 },
       { id: 777, usedVersionId: 778, pkg: 'com.decoy', name: 'Decoy' },
     ]);
-  await ctx.route('**/rest/private/agent/v1/devices/*/state', (r) => json(r, { ...fx.state, agentVersion: '0.3.2', updatedAt: Date.now() }));
+  await routeApi(ctx, 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/state$/, (r) => json(r, { ...fx.state, agentVersion: '0.3.2', updatedAt: Date.now() }));
   let failNext = true;
-  await ctx.route('**/rest/private/agent/v1/devices/*/commands', (r) => {
-    if (r.request().method() !== 'POST' || !failNext) return r.fallback();
+  await routeApi(ctx, 'POST', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/commands$/, (r) => {
+    if (!failNext) return r.fallback();
     failNext = false;
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'ERROR', message: 'Device is offline for maintenance', data: null }) });
   });
@@ -798,8 +796,8 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
   allowNetErrors = true; // the apps 500 below logs "Failed to load resource"
   const k = await page();
   let fail = true;
-  await k.context().route('**/rest/private/configurations/4', (r) => json(r, { id: 4, name: 'Default', kioskMode: true, mainAppId: 505, applications: [] }));
-  await k.context().route('**/rest/private/configurations/applications/4', (r) =>
+  await routeApi(k.context(), 'GET', '/rest/private/configurations/4', (r) => json(r, { id: 4, name: 'Default', kioskMode: true, mainAppId: 505, applications: [] }));
+  await routeApi(k.context(), 'GET', '/rest/private/configurations/applications/4', (r) =>
     fail ? r.fulfill({ status: 500, body: 'boom' }) : json(r, [{ id: 5, usedVersionId: 505, pkg: 'com.acme.pos', name: 'POS', selected: true, action: 1, showIcon: true }]));
   await k.goto(`${base}/devices/WH-SCAN-07`);
   await heading(k);
@@ -823,14 +821,13 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
   // Already in the configured kiosk through config.apply (in sync, its kiosk outcome applied, kiosk running).
   const a = await page();
   await kioskConfig(a, { kioskMode: true, mainAppId: 505 }, [{ id: 5, usedVersionId: 505, pkg: 'com.acme.pos', name: 'POS' }]);
-  await a.context().route('**/rest/private/agent/v1/devices/*/state', (r) => json(r, { ...fx.state, kioskActive: true, updatedAt: Date.now() }));
-  await a.context().route('**/rest/private/agent/v1/devices/*/configStatus', (r) => json(r, { configurationId: 4, currentRevision: 'a1', appliedRevision: 'a1', inSync: true, supported: true }));
-  await a.context().route('**/rest/private/agent/v1/devices/*/commands*', (r) => (r.request().method() === 'GET'
-    ? json(r, [
-        { id: 420, type: 'config.apply', status: 'done', completedAt: now - 60_000, detail: JSON.stringify({ revision: 'a1', outcomes: { kiosk: 'applied', location: 'applied' } }) },
-        { id: 400, type: 'kiosk.exit', status: 'done', completedAt: now - 600_000 },
-      ])
-    : r.fallback()));
+  await routeApi(a.context(), 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/state$/, (r) => json(r, { ...fx.state, kioskActive: true, updatedAt: Date.now() }));
+  await routeApi(a.context(), 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/configStatus$/, (r) => json(r, { configurationId: 4, currentRevision: 'a1', appliedRevision: 'a1', inSync: true, supported: true }));
+  await routeApi(a.context(), 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/commands$/, (r) =>
+    json(r, [
+      { id: 420, type: 'config.apply', status: 'done', completedAt: now - 60_000, detail: JSON.stringify({ revision: 'a1', outcomes: { kiosk: 'applied', location: 'applied' } }) },
+      { id: 400, type: 'kiosk.exit', status: 'done', completedAt: now - 600_000 },
+    ]));
   await a.goto(`${base}/devices/WH-SCAN-07`);
   await heading(a);
   await kioskHint(a).getByText('already in the kiosk', { exact: false }).waitFor({ timeout: 6000 }).catch(() => {});
@@ -851,7 +848,7 @@ const kioskHint = (p) => p.locator('.v2-device-actions__row', { hasText: 'Kiosk 
 {
   const k = await page();
   const t = Date.now();
-  await k.context().route('**/rest/private/agent/v1/devices/WH-SCAN-07/events**', (r) => json(r, [
+  await routeApi(k.context(), 'GET', '/rest/private/agent/v1/devices/WH-SCAN-07/events', (r) => json(r, [
     { id: 2, type: 'kioskPinLockout', ts: t - 60_000, detail: null },
     { id: 1, type: 'kioskCrashLoop', ts: t - 120_000, detail: 'kiosk app closed repeatedly; kiosk stays on, app not reopened' },
   ]));

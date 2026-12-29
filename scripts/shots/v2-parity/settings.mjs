@@ -2,7 +2,7 @@
 //   node scripts/shots/v2-parity/settings.mjs [--dist <dir>]
 import { chromium } from 'playwright';
 import { fx, newContext, startServer } from '../harness.mjs';
-import { DIALOG, dist, pickOption, pickedValue } from './lib.mjs';
+import { DIALOG, dist, pickOption, pickedValue, routeApi } from './lib.mjs';
 const { server, base } = await startServer(dist);
 const browser = await chromium.launch();
 const results = [];
@@ -79,8 +79,7 @@ try {
     const { ctx, p } = await page();
     let putBody = null;
     let wrong = true;
-    await ctx.route('**/rest/private/users/current', (route) => {
-      if (route.request().method() !== 'PUT') return route.fallback();
+    await routeApi(ctx, 'PUT', '/rest/private/users/current', (route) => {
       putBody = JSON.parse(route.request().postData() || '{}');
       return json(route, wrong ? env(null, 'ERROR', 'error.password.wrong') : env({}));
     });
@@ -124,7 +123,7 @@ try {
     check('Escape closes the dialog', await until(async () => (await p.locator(DIALOG).count()) === 0));
     // sign out
     let loggedOut = false;
-    await ctx.route('**/rest/public/auth/logout', (r) => { loggedOut = true; return json(r, env(null)); });
+    await routeApi(ctx, 'POST', '/rest/public/auth/logout', (r) => { loggedOut = true; return json(r, env(null)); });
     await p.click('#account button:has-text("Sign out")');
     check('Sign out calls logout and leaves the page', await until(() => loggedOut && !p.url().includes('/settings')), p.url());
     await ctx.close();
@@ -136,7 +135,7 @@ try {
     // The configuration for new devices, kept on the server; this browser still has an earlier console's Enroll pick.
     let newDevices = { available: true, configurationId: 4, name: 'Default' };
     const puts = [];
-    await ctx.route('**/rest/private/settings/newDevices', (r) => {
+    await routeApi(ctx, ['GET', 'PUT'], '/rest/private/settings/newDevices', (r) => {
       if (r.request().method() !== 'PUT') return json(r, env(newDevices));
       const { configurationId } = JSON.parse(r.request().postData());
       puts.push(configurationId);
@@ -191,17 +190,19 @@ try {
     let checkCalls = 0;
     let autoBody = null;
     let applyCalls = 0;
-    await ctx.route('**/update/**', (route) => {
-      const u = route.request().url();
-      if (u.includes('/update/status')) return json(route, status);
-      if (u.includes('/update/check')) { checkCalls++; status = { ...status, checkedAt: Date.now() }; return json(route, status); }
-      if (u.includes('/update/auto')) { autoBody = JSON.parse(route.request().postData() || '{}'); return json(route, { auto: autoBody.auto }); }
-      if (u.includes('/update/apply')) {
+    await ctx.route((u) => u.pathname.startsWith('/update/'), (route) => {
+      const req = route.request();
+      const pathname = new URL(req.url()).pathname;
+      const m = req.method();
+      if (m === 'GET' && pathname === '/update/status') return json(route, status);
+      if (m === 'POST' && pathname === '/update/check') { checkCalls++; status = { ...status, checkedAt: Date.now() }; return json(route, status); }
+      if (m === 'POST' && pathname === '/update/auto') { autoBody = JSON.parse(req.postData() || '{}'); return json(route, { auto: autoBody.auto }); }
+      if (m === 'POST' && pathname === '/update/apply') {
         applyCalls++;
         status = { ...status, apply: { phase: 'backup', fromVersion: '0.1.14', toVersion: '0.1.15', trigger: 'manual', startedAt: Date.now(), finishedAt: null, error: null } };
         return json(route, { started: true }, 202);
       }
-      return json(route, {});
+      return route.fallback();
     });
     await p.goto(`${base}/settings`);
     await p.waitForSelector('text=is ready');
@@ -242,7 +243,7 @@ try {
   {
     const { ctx, p } = await page();
     let status = { ...fx.updateStatus, auto: true, autoSkipped: '0.1.15' };
-    await ctx.route('**/update/status', (r) => json(r, status));
+    await routeApi(ctx, 'GET', '/update/status', (r) => json(r, status));
     await p.goto(`${base}/settings`);
     await p.waitForSelector('text=is ready');
     check('auto.json skipVersion shows the won’t-install-again note', (await p.locator('#updates >> text=/won’t install/').count()) === 1);
@@ -250,7 +251,7 @@ try {
   }
   {
     const { ctx, p } = await page();
-    await ctx.route('**/update/status', (r) => json(r, { ...fx.updateStatus, verified: false }));
+    await routeApi(ctx, 'GET', '/update/status', (r) => json(r, { ...fx.updateStatus, verified: false }));
     await p.goto(`${base}/settings`);
     await p.waitForSelector('text=is ready');
     check('unverified release: badge + apply disabled', (await p.locator('#updates >> text=Signature not verified').count()) === 1 && await p.isDisabled('#updates button:has-text("Update server and console")'));
@@ -258,7 +259,7 @@ try {
   }
   {
     const { ctx, p } = await page();
-    await ctx.route('**/update/status', (r) => json(r, { ...fx.updateStatus, current: '0.1.15', updateAvailable: false, apply: { phase: 'done', fromVersion: '0.1.14', toVersion: '0.1.15', trigger: 'manual', startedAt: Date.now() - 300000, finishedAt: Date.now() - 120000, error: null } }));
+    await routeApi(ctx, 'GET', '/update/status', (r) => json(r, { ...fx.updateStatus, current: '0.1.15', updateAvailable: false, apply: { phase: 'done', fromVersion: '0.1.14', toVersion: '0.1.15', trigger: 'manual', startedAt: Date.now() - 300000, finishedAt: Date.now() - 120000, error: null } }));
     await p.goto(`${base}/settings`);
     await p.waitForSelector('text=is the latest release');
     check('up to date + just-updated notice with Reload', (await p.locator('#updates button:has-text("Reload")').count()) === 1);
@@ -268,7 +269,7 @@ try {
   // ---- APPLY_SUPPORTED=0 ----
   {
     const { ctx, p } = await page();
-    await ctx.route('**/update/status', (r) => json(r, { ...fx.updateStatus, applySupported: false }));
+    await routeApi(ctx, 'GET', '/update/status', (r) => json(r, { ...fx.updateStatus, applySupported: false }));
     await p.goto(`${base}/settings`);
     await p.waitForSelector('text=is ready');
     check('source install: manual commands, no Update button, no auto toggle',
@@ -296,7 +297,7 @@ try {
   // ---- supervisor unreachable ----
   {
     const { ctx, p } = await page();
-    await ctx.route('**/update/status', (r) => r.fulfill({ status: 502, body: 'bad gateway' }));
+    await routeApi(ctx, 'GET', '/update/status', (r) => r.fulfill({ status: 502, body: 'bad gateway' }));
     await p.goto(`${base}/settings`);
     await p.waitForSelector('text=The updater isn’t reachable');
     check('unreachable updater: message + Retry', (await p.locator('#updates button:has-text("Retry")').count()) === 1);
@@ -313,18 +314,18 @@ try {
     let promoteCalls = 0;
     // The server is on the rollout's release here; on an older one (the fixtures' 0.1.14) the rollout stalls, below.
     const onRelease = { ...fx.updateStatus, current: '0.1.15', updateAvailable: false };
-    await ctx.route('**/update/**', (route) => json(route, onRelease));
-    await ctx.route('**/rest/private/agent/v1/rollout**', (route) => {
+    await ctx.route((u) => u.pathname === '/update/status', (route) => (route.request().method() === 'GET' ? json(route, onRelease) : route.fallback()));
+    await ctx.route((u) => u.pathname.startsWith('/rest/private/agent/v1/rollout'), (route) => {
       const u = new URL(route.request().url());
       const m = route.request().method();
-      if (u.pathname.endsWith('/rollout/active')) return json(route, env(active));
-      if (/\/rollout\/\d+\/cancel$/.test(u.pathname)) { cancelCalls++; active = null; return json(route, env(null)); }
-      if (/\/rollout\/\d+\/promote$/.test(u.pathname)) {
+      if (m === 'GET' && u.pathname === '/rest/private/agent/v1/rollout/active') return json(route, env(active));
+      if (m === 'POST' && /^\/rest\/private\/agent\/v1\/rollout\/\d+\/cancel$/.test(u.pathname)) { cancelCalls++; active = null; return json(route, env(null)); }
+      if (m === 'POST' && /^\/rest\/private\/agent\/v1\/rollout\/\d+\/promote$/.test(u.pathname)) {
         promoteCalls++;
         active = { ...active, stage: 'fleet', progress: { ...active.progress, stage: 'fleet', fleet: { total: 4, updated: 1, pending: 2, outstanding: 1, ineligible: 0 } } };
         return json(route, env(active));
       }
-      if (m === 'POST' && u.pathname.endsWith('/rollout')) {
+      if (m === 'POST' && u.pathname === '/rest/private/agent/v1/rollout') {
         createBody = JSON.parse(route.request().postData() || '{}');
         active = { ...fx.activeRollout, progress: { ...fx.activeRollout.progress, canary: { total: 2, updated: 2, pending: 0, outstanding: 0, ineligible: 0 } } };
         return json(route, env(active));
@@ -383,10 +384,15 @@ try {
   {
     const { ctx, p } = await page();
     let status = { ...fx.updateStatus, latest: '0.1.14', updateAvailable: false };
-    await ctx.route('**/update/**', (route) => {
-      const u = route.request().url();
-      if (u.includes('/update/check')) status = { ...fx.updateStatus, checkedAt: Date.now() };
-      return json(route, status);
+    await ctx.route((u) => u.pathname.startsWith('/update/'), (route) => {
+      const req = route.request();
+      const pathname = new URL(req.url()).pathname;
+      if (req.method() === 'GET' && pathname === '/update/status') return json(route, status);
+      if (req.method() === 'POST' && pathname === '/update/check') {
+        status = { ...fx.updateStatus, checkedAt: Date.now() };
+        return json(route, status);
+      }
+      return route.fallback();
     });
     await p.goto(`${base}/settings`);
     await p.waitForSelector('#updates button:has-text("Check now")');
@@ -406,14 +412,15 @@ try {
     let active = canary;
     let hold = false;
     let held = null; // { route, body }: the poll held back, answered with the state when it was sent
-    await ctx.route('**/rest/private/agent/v1/rollout**', (route) => {
+    await ctx.route((u) => u.pathname.startsWith('/rest/private/agent/v1/rollout'), (route) => {
       const u = new URL(route.request().url());
-      if (u.pathname.endsWith('/rollout/active')) {
+      const m = route.request().method();
+      if (m === 'GET' && u.pathname === '/rest/private/agent/v1/rollout/active') {
         if (hold && !held) { held = { route, body: env(active) }; return undefined; }
         return json(route, env(active));
       }
-      if (/\/cancel$/.test(u.pathname)) { active = null; return json(route, env(null)); }
-      if (/\/promote$/.test(u.pathname)) {
+      if (m === 'POST' && /^\/rest\/private\/agent\/v1\/rollout\/\d+\/cancel$/.test(u.pathname)) { active = null; return json(route, env(null)); }
+      if (m === 'POST' && /^\/rest\/private\/agent\/v1\/rollout\/\d+\/promote$/.test(u.pathname)) {
         active = { ...canary, stage: 'fleet', progress: { ...canary.progress, stage: 'fleet', fleet: { total: 4, updated: 1, pending: 2, outstanding: 1, ineligible: 0 } } };
         return json(route, env(active));
       }
@@ -454,8 +461,8 @@ try {
   // ---- rollout error mapping ----
   {
     const { ctx, p } = await page();
-    await ctx.route('**/rest/private/agent/v1/rollout/active', (r) => json(r, env(null)));
-    await ctx.route('**/rest/private/agent/v1/rollout', (r) => json(r, env(null, 'ERROR', 'error.rollout.active')));
+    await routeApi(ctx, 'GET', '/rest/private/agent/v1/rollout/active', (r) => json(r, env(null)));
+    await routeApi(ctx, 'POST', '/rest/private/agent/v1/rollout', (r) => json(r, env(null, 'ERROR', 'error.rollout.active')));
     await p.goto(`${base}/settings`);
     await p.click('#agent-rollout button:has-text("Roll out agent")');
     const dlg = p.locator(DIALOG);
@@ -468,7 +475,7 @@ try {
   // ---- What's new (web/src/whatsnew): from Settings, and once by itself after an upgrade ----
   {
     // A server on a version this build has notes for (CHANGELOG.md's v0.3.7), already seen in this browser.
-    const at = (ctx) => ctx.route('**/update/status', (r) => json(r, { ...fx.updateStatus, current: '0.3.7', updateAvailable: false }));
+    const at = (ctx) => routeApi(ctx, 'GET', '/update/status', (r) => json(r, { ...fx.updateStatus, current: '0.3.7', updateAvailable: false }));
     // 390×560: a window too short for the notes, so they open in a body that scrolls.
     const short = '390×560 dark';
     for (const [label, opts] of [['1440 light', {}], ['390 dark', { theme: 'dark', viewport: { width: 390, height: 844 } }], [short, { theme: 'dark', viewport: { width: 390, height: 560 } }]]) {

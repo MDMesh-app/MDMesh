@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DIST } from '../harness.mjs';
+import { DIST, routeApi } from '../harness.mjs';
 
 const arg = (k) => {
   const i = process.argv.indexOf(k);
@@ -16,6 +16,8 @@ const fallback = path.join(process.env.TMPDIR || os.tmpdir(), 'mdmesh-dist-v2');
 export const dist = arg('--dist') ?? process.env.V2_PARITY_DIST ?? (fs.existsSync(fallback) ? fallback : DIST);
 export const outDir = arg('--out') ?? process.env.V2_PARITY_OUT ?? fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'v2-parity-'));
 fs.mkdirSync(outDir, { recursive: true });
+
+export { routeApi };
 
 // ---- Radix widgets: the console's selects and dialogs ----
 /** Any open dialog: Radix Dialog / AlertDialog render divs with role dialog / alertdialog (no native <dialog>). */

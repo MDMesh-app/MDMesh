@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fx, newContext, restData, startServer } from '../harness.mjs';
-import { DIALOG, dist as DIST, pickOption, pickedValue } from './lib.mjs';
+import { DIALOG, dist as DIST, pickOption, pickedValue, routeApi } from './lib.mjs';
 
 const arg = (k, d) => {
   const i = process.argv.indexOf(k);
@@ -72,7 +72,7 @@ async function stepsText(page) {
   return page.locator('.v2-numsteps').innerText();
 }
 const tokenRoute = (body) => async (ctx) =>
-  ctx.route('**/rest/private/agent/v1/token', (route) =>
+  routeApi(ctx, 'POST', '/rest/private/agent/v1/token', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }),
   );
 
@@ -213,7 +213,7 @@ try {
     const none = { status: 'OK', message: null, data: { available: true, configurationId: null, name: null } };
     const { ctx, page, mints } = await open({
       setup: async (c) =>
-        c.route('**/rest/private/settings/newDevices', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(none) })),
+        routeApi(c, 'GET', '/rest/private/settings/newDevices', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(none) })),
     });
     const select = cfgSelect(page);
     const first = await pickedValue(select);
@@ -228,13 +228,16 @@ try {
 
   // 3. Token errors.
   {
+    let unrouteToken;
     const { ctx, page } = await open({
-      setup: tokenRoute({ status: 'ERROR', message: 'error.permission.denied', data: null }),
+      setup: async (c) => {
+        unrouteToken = await tokenRoute({ status: 'ERROR', message: 'error.permission.denied', data: null })(c);
+      },
     });
     const alert = page.getByRole('alert').filter({ hasText: 'permission' });
     check('server error shown as a sentence', await alert.isVisible());
     check('no QR while there is no token', (await page.locator('.v2-enroll .v2-qr__code').count()) === 0 && (await page.getByText('No code yet.').isVisible()));
-    await ctx.unroute('**/rest/private/agent/v1/token');
+    await unrouteToken();
     await alert.getByRole('button', { name: 'Retry' }).click();
     await page.waitForTimeout(400);
     check('Retry recovers', (await page.getByRole('alert').count()) === 0 && (await page.locator('.v2-enroll .v2-qr__code').count()) === 1);
@@ -248,7 +251,7 @@ try {
   {
     const { ctx, page } = await open({
       quietNet: true,
-      setup: async (c) => c.route('**/rest/private/agent/v1/token', (r) => r.abort()),
+      setup: async (c) => routeApi(c, 'POST', '/rest/private/agent/v1/token', (r) => r.abort()),
     });
     check('unreachable server message', await page.getByText('Cannot reach the server.').isVisible());
     await ctx.close();
@@ -266,13 +269,16 @@ try {
 
   // 5. Configurations fail to load.
   {
+    let unrouteConfigs;
     const { ctx, page, mints } = await open({
       quietNet: true,
-      setup: async (c) => c.route('**/rest/private/configurations/search', (r) => r.fulfill({ status: 500, body: '' })),
+      setup: async (c) => {
+        unrouteConfigs = await routeApi(c, 'GET', '/rest/private/configurations/search', (r) => r.fulfill({ status: 500, body: '' }));
+      },
     });
     check('configurations load failure explained', await page.getByText('Couldn’t load configurations, so the code uses the server default.', { exact: false }).isVisible());
     check('…and the code is for the server default', (await pickedValue(cfgSelect(page))) === '' && mints.at(-1)?.configurationId === undefined, JSON.stringify(mints));
-    await ctx.unroute('**/rest/private/configurations/search');
+    await unrouteConfigs();
     await page.getByRole('button', { name: 'Retry' }).click();
     await page.waitForTimeout(400);
     check('Retry loads them', (await optionText(cfgSelect(page), '6')) === 'Field Ops');
@@ -284,7 +290,7 @@ try {
     let calls = 0;
     const { ctx, page, mints } = await open({
       setup: async (c) =>
-        c.route('**/rest/private/agent/v1/token', async (route) => {
+        routeApi(c, 'POST', '/rest/private/agent/v1/token', async (route) => {
           const n = ++calls;
           if (n === 1) await new Promise((r) => setTimeout(r, 1800));
           const body = { status: 'OK', message: null, data: { token: n === 1 ? 'first-slow-token' : `later-token-${n}`, expiresAt: Date.now() + 86_400_000 } };
@@ -342,7 +348,7 @@ try {
     const { ctx, page } = await open({
       pick: '6',
       setup: async (c) =>
-        c.route('**/rest/private/configurations/search', (r) =>
+        routeApi(c, 'GET', '/rest/private/configurations/search', (r) =>
           r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'OK', message: null, data: rows }) }),
         ),
     });

@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { configurationsFixtures } from './fixtures.mjs';
-import { DIST, fx, newContext, startServer } from './harness.mjs';
+import { DIST, fx, newContext, routeStaticFile, startServer } from './harness.mjs';
 import { updateScenarios } from './fixtures.mjs';
 
 const arg = (k) => {
@@ -48,12 +48,12 @@ async function choose(page, label, option) {
 /** Users & roles answers: the section shows only when the server says it manages users. */
 const ROLE = { id: 2, name: 'Admin', superAdmin: false, permissions: [] };
 const USERS = {
-  '**/rest/private/users/current': () => env(fx.user),
-  '**/rest/private/users/management': () => env({ users: true, roles: true }),
-  '**/rest/private/users/all': () => env([{ id: 1, login: 'admin', name: 'Operations', userRole: ROLE, allDevicesAvailable: true, allConfigAvailable: true, groups: [], configurations: [], editable: true }]),
-  '**/rest/private/users/roles': () => env([ROLE]),
-  '**/rest/private/roles/all': () => env([ROLE]),
-  '**/rest/private/roles/permissions': () => env([]),
+  'GET /rest/private/users/current': () => env(fx.user),
+  'GET /rest/private/users/management': () => env({ users: true, roles: true }),
+  'GET /rest/private/users/all': () => env([{ id: 1, login: 'admin', name: 'Operations', userRole: ROLE, allDevicesAvailable: true, allConfigAvailable: true, groups: [], configurations: [], editable: true }]),
+  'GET /rest/private/users/roles': () => env([ROLE]),
+  'GET /rest/private/roles/all': () => env([ROLE]),
+  'GET /rest/private/roles/permissions': () => env([]),
 };
 
 /** A test PNG (8-bit RGB): a gradient with a bright band and a busy patch, so the preview draws plates and a dim. */
@@ -108,9 +108,9 @@ const KIOSK_IMAGE = (() => {
   };
   return {
     rest: {
-      '**/rest/private/configurations/5': () => env(config),
-      '**/rest/private/configurations/backgroundImage/77': () => env(info),
-      '**/rest/private/configurations/backgroundImages?*': () => env({
+      'GET /rest/private/configurations/5': () => env(config),
+      'GET /rest/private/configurations/backgroundImage/77': () => env(info),
+      'GET /rest/private/configurations/backgroundImages': () => env({
         items: [
           { ...info, fileIds: [77], usedBy: [{ id: 2, name: 'Retail Kiosk' }], usedByCount: 1 },
           { ...spare, fileIds: [78], usedBy: [], usedByCount: 0 },
@@ -118,7 +118,7 @@ const KIOSK_IMAGE = (() => {
         total: 2, page: 0, size: 20,
       }),
     },
-    files: { '**/files/acme/kiosk-*': { contentType: 'image/png', body: png } },
+    files: [{ match: /^\/files\/acme\/kiosk-[^/]+\.png$/, contentType: 'image/png', body: png }],
   };
 })();
 
@@ -148,7 +148,7 @@ const STATES = [
     name: 'login-wrong-password',
     route: '/login',
     user: SIGNED_OUT,
-    rest: { '**/rest/public/auth/login': () => env(null, 'ERROR', 'error.login') },
+    rest: { 'POST /rest/public/auth/login': () => env(null, 'ERROR', 'error.login') },
     setup: async (p) => {
       await p.fill('input[autocomplete=username]', 'admin');
       await p.fill('input[autocomplete=current-password]', 'nope');
@@ -174,12 +174,12 @@ const STATES = [
   {
     name: 'overview-empty',
     route: '/',
-    rest: { '**/rest/private/devices/search': () => env({ configurations: [], devices: { items: [], totalItemsCount: 0 } }) },
+    rest: { 'POST /rest/private/devices/search': () => env({ configurations: [], devices: { items: [], totalItemsCount: 0 } }) },
   },
   {
     name: 'overview-error',
     route: '/',
-    rest: { '**/rest/private/devices/search': () => env(null, 'ERROR', 'error.internal') },
+    rest: { 'POST /rest/private/devices/search': () => env(null, 'ERROR', 'error.internal') },
   },
   // ---- devices ----
   { name: 'devices', route: '/devices' },
@@ -187,12 +187,12 @@ const STATES = [
   {
     name: 'devices-empty',
     route: '/devices',
-    rest: { '**/rest/private/devices/search': () => env({ configurations: [], devices: { items: [], totalItemsCount: 0 } }) },
+    rest: { 'POST /rest/private/devices/search': () => env({ configurations: [], devices: { items: [], totalItemsCount: 0 } }) },
   },
   {
     name: 'devices-error',
     route: '/devices',
-    rest: { '**/rest/private/devices/search': () => env(null, 'ERROR', 'error.internal') },
+    rest: { 'POST /rest/private/devices/search': () => env(null, 'ERROR', 'error.internal') },
   },
   {
     name: 'devices-row-menu',
@@ -353,7 +353,7 @@ const STATES = [
     name: 'enroll-arrivals',
     route: '/enroll',
     rest: {
-      '**/rest/private/agent/v1/devices/enrolled*': () => {
+      'GET /rest/private/agent/v1/devices/enrolled': () => {
         const t = Date.now();
         const server = t + 15 * 60_000;
         return env({
@@ -458,11 +458,17 @@ async function openState(browser, base, state, theme, vp) {
     blockGoogleFonts: true,
     ...(state.updateStatus ? { updateStatus: state.updateStatus } : {}),
   });
-  for (const [pattern, body] of Object.entries(state.rest ?? {})) {
-    await context.route(pattern, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: body(route) }));
+  for (const [spec, body] of Object.entries(state.rest ?? {})) {
+    const [method, exactPath] = spec.split(' ');
+    await context.route(
+      (u) => u.pathname === exactPath,
+      (route) => (route.request().method() === method
+        ? route.fulfill({ status: 200, contentType: 'application/json', body: body(route) })
+        : route.fallback()),
+    );
   }
-  for (const [pattern, file] of Object.entries(state.files ?? {})) {
-    await context.route(pattern, (route) => route.fulfill({ status: 200, ...file }));
+  for (const { match, ...file } of state.files ?? []) {
+    await routeStaticFile(context, match, file);
   }
   const page = await context.newPage();
   const errors = [];

@@ -49,9 +49,9 @@ for c in curl wget apt-get systemctl useradd mvn git; do
   printf '#!/bin/sh\nl=${STUB_LOG:-%s/stubs.called}\n{ echo "$0 $*"; env; } >> "$l"\nexit 99\n' "$WORK" > "$WORK/stubs/$c"
   chmod +x "$WORK/stubs/$c"
 done
-# Parameterized docker stub (knobs via environment variables):
-#   STUB_ARGV            appends every docker call's arguments (one per line, then "--") to this file.
-#   STUB_DOCKER_INFO     if non-empty, `docker info` prints it and succeeds (install/lib/modes.sh rootless check).
+# Parameterized docker stub (knobs via environment variables, checked in order):
+#   STUB_DOCKER_INFO     if non-empty, `docker info` prints it and exits 0 (install/lib/modes.sh rootless check).
+#   STUB_ARGV            appends each remaining docker call's arguments (one per line, then "--") to this file.
 #   STUB_DOCKER_OK=1     allows read-only probes and builds so setup.sh/quickstart.sh reach their later checks:
 #                          - `info --format {{.Architecture}}` exits 1 quietly (quickstart falls back to uname);
 #                          - `volume ls` logs to $STUB_LOG (if set) and prints $STUB_DOCKER_VOLUMES;
@@ -63,12 +63,12 @@ done
   printf '#!/usr/bin/env bash\nSTUB_DEFAULT_LOG=%q\n' "$WORK/stubs.called"
   cat << 'EOF'
 set -euo pipefail
-if [ -n "${STUB_ARGV:-}" ]; then
-  printf '%s\n' "$@" -- >> "$STUB_ARGV"
-fi
 if [ -n "${STUB_DOCKER_INFO:-}" ] && [ "${1:-}" = info ]; then
   printf '%s\n' "$STUB_DOCKER_INFO"
   exit 0
+fi
+if [ -n "${STUB_ARGV:-}" ]; then
+  printf '%s\n' "$@" -- >> "$STUB_ARGV"
 fi
 if [ "${STUB_DOCKER_OK:-}" = 1 ]; then
   if [ "$*" = 'info --format {{.Architecture}}' ]; then

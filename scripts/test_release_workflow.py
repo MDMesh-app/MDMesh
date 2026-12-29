@@ -82,6 +82,11 @@ _GRADLE_OPTS_WITH_ARG = {
 _GRADLE_EXCLUDE_OPTS = {"-x", "--exclude-task"}
 
 
+_ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_CONDITION_START_WORDS = {"if", "elif", "while", "until"}
+_CONDITION_END_WORDS = {"then", "do"}
+
+
 @dataclass(frozen=True)
 class GradleModule:
     path: str  # e.g. ":app", ":proto"
@@ -94,6 +99,8 @@ class GradleInvocation:
     tasks: tuple[str, ...]
     excluded_tasks: tuple[str, ...]
     project_dir: str | None
+    swallows_failure: bool = False
+    swallow_reason: str | None = None
 
 
 def _strip_kotlin_comments(text: str) -> str:
@@ -185,79 +192,193 @@ def discover_android_modules(agent_dir: Path) -> tuple[list[GradleModule], list[
     return modules, errors
 
 
+def _update_shell_flags(seg: list[str], errexit_disabled: bool, pipefail_disabled: bool) -> tuple[bool, bool]:
+    """Track `set +e` / `set -e` and `set +o pipefail` / `set -o pipefail` across shell commands."""
+    if not seg or seg[0] != "set":
+        return errexit_disabled, pipefail_disabled
+    i = 1
+    while i < len(seg):
+        tok = seg[i]
+        if tok == "+o" and i + 1 < len(seg):
+            opt = seg[i + 1]
+            if opt == "errexit":
+                errexit_disabled = True
+            elif opt == "pipefail":
+                pipefail_disabled = True
+            i += 2
+            continue
+        if tok == "-o" and i + 1 < len(seg):
+            opt = seg[i + 1]
+            if opt == "errexit":
+                errexit_disabled = False
+            elif opt == "pipefail":
+                pipefail_disabled = False
+            i += 2
+            continue
+        if tok.startswith("+") and not tok.startswith("++") and "e" in tok[1:]:
+            errexit_disabled = True
+        elif tok.startswith("-") and not tok.startswith("--") and "e" in tok[1:]:
+            errexit_disabled = False
+        i += 1
+    return errexit_disabled, pipefail_disabled
+
+
+def _tokenize_shell_line(line: str) -> list[str]:
+    lex = shlex.shlex(line, posix=True, punctuation_chars=";|&")
+    lex.whitespace_split = True
+    lex.commenters = "#"
+    try:
+        return list(lex)
+    except ValueError:
+        return line.split()
+
+
 def parse_gradle_invocations(run_script: str) -> list[GradleInvocation]:
-    """Extract `./gradlew` invocations and their tasks/exclusions from a shell `run:` script."""
+    """Extract executable `./gradlew` invocations and their tasks/exclusions from a shell `run:` script.
+
+    Requires `gradlew` (or `.../gradlew`) to be the command executable (optionally preceded by
+    `VAR=val` env assignments), ignoring non-executable occurrences such as `echo ./gradlew ...`.
+    Records whether shell constructs (`||`, `set +e`, `if`/`while`/`until`/`!`, `&`, or pipes
+    under `set +o pipefail`) discard the invocation's non-zero exit status.
+    """
     if not run_script:
         return []
 
     joined = re.sub(r"\\\r?\n", " ", run_script)
     invocations: list[GradleInvocation] = []
+    errexit_disabled = False
+    pipefail_disabled = False
+    in_condition_kw: str | None = None
 
     for line in joined.splitlines():
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        try:
-            tokens = shlex.split(stripped, comments=True)
-        except ValueError:
-            tokens = stripped.split()
+        tokens = _tokenize_shell_line(stripped)
 
-        segments: list[list[str]] = []
-        current: list[str] = []
+        # Split tokens into sequential statements delimited by `;` or `&`.
+        statements: list[tuple[list[str], str | None]] = []
+        cur_stmt: list[str] = []
         for tok in tokens:
-            if tok in ("&&", "||", ";", "|"):
-                if current:
-                    segments.append(current)
-                    current = []
+            if tok in (";", "&"):
+                if cur_stmt:
+                    statements.append((cur_stmt, tok))
+                    cur_stmt = []
             else:
-                current.append(tok)
-        if current:
-            segments.append(current)
+                cur_stmt.append(tok)
+        if cur_stmt:
+            statements.append((cur_stmt, None))
 
-        for seg in segments:
-            gradlew_idx = next(
-                (idx for idx, tok in enumerate(seg) if tok == "gradlew" or tok.endswith("/gradlew")),
-                None,
-            )
-            if gradlew_idx is None:
-                continue
-
-            tasks: list[str] = []
-            excluded: list[str] = []
-            project_dir: str | None = None
-            idx = gradlew_idx + 1
-            while idx < len(seg):
-                tok = seg[idx]
-                if tok in _GRADLE_EXCLUDE_OPTS:
-                    if idx + 1 < len(seg):
-                        excluded.append(seg[idx + 1])
-                        idx += 2
-                        continue
-                elif tok.startswith("--exclude-task="):
-                    excluded.append(tok.split("=", 1)[1])
-                elif tok in ("-p", "--project-dir"):
-                    if idx + 1 < len(seg):
-                        project_dir = seg[idx + 1]
-                        idx += 2
-                        continue
-                elif tok.startswith("--project-dir="):
-                    project_dir = tok.split("=", 1)[1]
-                elif tok in _GRADLE_OPTS_WITH_ARG:
-                    idx += 2
-                    continue
-                elif tok.startswith("-"):
-                    pass
+        for stmt_tokens, stmt_term in statements:
+            # Split each statement into pipeline/list segments delimited by `&&`, `||`, `|`.
+            segments: list[list[str]] = []
+            ops: list[str] = []
+            cur_seg: list[str] = []
+            for tok in stmt_tokens:
+                if tok in ("&&", "||", "|"):
+                    if cur_seg:
+                        segments.append(cur_seg)
+                        ops.append(tok)
+                        cur_seg = []
                 else:
-                    tasks.append(tok)
-                idx += 1
+                    cur_seg.append(tok)
+            if cur_seg:
+                segments.append(cur_seg)
 
-            invocations.append(
-                GradleInvocation(
-                    tasks=tuple(tasks),
-                    excluded_tasks=tuple(excluded),
-                    project_dir=project_dir,
+            for seg_idx, seg in enumerate(segments):
+                if not seg:
+                    continue
+                pos = 0
+                seg_condition_kw = in_condition_kw
+                negated = False
+
+                while pos < len(seg):
+                    word = seg[pos]
+                    if word in _CONDITION_END_WORDS:
+                        in_condition_kw = None
+                        seg_condition_kw = None
+                        pos += 1
+                    elif word in _CONDITION_START_WORDS:
+                        in_condition_kw = word
+                        seg_condition_kw = word
+                        pos += 1
+                    elif word == "!":
+                        negated = True
+                        pos += 1
+                    else:
+                        break
+
+                if pos >= len(seg):
+                    continue
+
+                errexit_disabled, pipefail_disabled = _update_shell_flags(
+                    seg[pos:], errexit_disabled, pipefail_disabled
                 )
-            )
+
+                # Skip leading shell env assignments (`VAR=val`) before the executable.
+                cmd_idx = pos
+                while cmd_idx < len(seg) and _ENV_ASSIGN_RE.match(seg[cmd_idx]):
+                    cmd_idx += 1
+                if cmd_idx >= len(seg):
+                    continue
+
+                cmd = seg[cmd_idx]
+                if not (cmd == "gradlew" or cmd.endswith("/gradlew")):
+                    continue
+
+                tasks: list[str] = []
+                excluded: list[str] = []
+                project_dir: str | None = None
+                idx = cmd_idx + 1
+                while idx < len(seg):
+                    tok = seg[idx]
+                    if tok in _GRADLE_EXCLUDE_OPTS:
+                        if idx + 1 < len(seg):
+                            excluded.append(seg[idx + 1])
+                            idx += 2
+                            continue
+                    elif tok.startswith("--exclude-task="):
+                        excluded.append(tok.split("=", 1)[1])
+                    elif tok in ("-p", "--project-dir"):
+                        if idx + 1 < len(seg):
+                            project_dir = seg[idx + 1]
+                            idx += 2
+                            continue
+                    elif tok.startswith("--project-dir="):
+                        project_dir = tok.split("=", 1)[1]
+                    elif tok in _GRADLE_OPTS_WITH_ARG:
+                        idx += 2
+                        continue
+                    elif tok.startswith("-"):
+                        pass
+                    else:
+                        tasks.append(tok)
+                    idx += 1
+
+                trailing_ops = ops[seg_idx:]
+                swallow_reason: str | None = None
+                if seg_condition_kw is not None:
+                    swallow_reason = f"runs inside shell `{seg_condition_kw}` condition"
+                elif negated:
+                    swallow_reason = "negated with `!`"
+                elif "||" in trailing_ops:
+                    swallow_reason = "followed by `||`"
+                elif stmt_term == "&":
+                    swallow_reason = "backgrounded with `&`"
+                elif errexit_disabled:
+                    swallow_reason = "runs with errexit disabled (`set +e`)"
+                elif pipefail_disabled and "|" in trailing_ops:
+                    swallow_reason = "piped with pipefail disabled (`set +o pipefail`)"
+
+                invocations.append(
+                    GradleInvocation(
+                        tasks=tuple(tasks),
+                        excluded_tasks=tuple(excluded),
+                        project_dir=project_dir,
+                        swallows_failure=swallow_reason is not None,
+                        swallow_reason=swallow_reason,
+                    )
+                )
 
     return invocations
 
@@ -355,17 +476,20 @@ def _module_unit_tests_covered(
 
 def _detekt_debug_covered(
     android_modules: list[GradleModule],
-    tasks: set[str],
-    excluded: set[str],
+    invocations: list[GradleInvocation],
 ) -> list[str]:
     missing: list[str] = []
     for mod in android_modules:
-        covered = (
-            "detektDebug" in tasks
-            and not _is_excluded({"detektDebug", f"{mod.path}:detektDebug"}, excluded)
-        ) or (
-            f"{mod.path}:detektDebug" in tasks
-            and not _is_excluded({"detektDebug", f"{mod.path}:detektDebug"}, excluded)
+        covered = any(
+            (
+                "detektDebug" in inv.tasks
+                and not _is_excluded({"detektDebug", f"{mod.path}:detektDebug"}, set(inv.excluded_tasks))
+            )
+            or (
+                f"{mod.path}:detektDebug" in inv.tasks
+                and not _is_excluded({"detektDebug", f"{mod.path}:detektDebug"}, set(inv.excluded_tasks))
+            )
+            for inv in invocations
         )
         if not covered:
             missing.append(mod.path)
@@ -374,23 +498,34 @@ def _detekt_debug_covered(
 
 def _check_verification_coverage(
     modules: list[GradleModule],
-    tasks: set[str],
-    excluded: set[str],
+    invocations: list[GradleInvocation],
     subject: str,
 ) -> list[str]:
     errors: list[str] = []
-    if not (("detekt" in tasks or ":detekt" in tasks) and not _is_excluded({"detekt", ":detekt"}, excluded)):
+    detekt_ok = any(
+        ("detekt" in inv.tasks or ":detekt" in inv.tasks)
+        and not _is_excluded({"detekt", ":detekt"}, set(inv.excluded_tasks))
+        for inv in invocations
+    )
+    if not detekt_ok:
         errors.append(f"{subject} must run `detekt`")
 
     android_modules = [m for m in modules if m.kind == "android"]
-    missing_detekt_debug = _detekt_debug_covered(android_modules, tasks, excluded)
+    missing_detekt_debug = _detekt_debug_covered(android_modules, invocations)
     if missing_detekt_debug:
         errors.append(
             f"{subject} must run `detektDebug` for all Android modules "
             f"(uncovered: {', '.join(missing_detekt_debug)})"
         )
 
-    uncovered_modules = [m for m in modules if not _module_unit_tests_covered(m, tasks, excluded)]
+    uncovered_modules = [
+        m
+        for m in modules
+        if not any(
+            _module_unit_tests_covered(m, set(inv.tasks), set(inv.excluded_tasks))
+            for inv in invocations
+        )
+    ]
     if uncovered_modules:
         details = ", ".join(
             f"{m.path} ({m.kind}{', has src/test' if m.has_unit_tests_dir else ''})"
@@ -524,17 +659,13 @@ def validate_release_workflow(root: Path) -> list[str]:
         errors.append(
             "missing pre-signing Android unit-test + detekt step in jobs.release before 'Decode release keystore'"
         )
-        fallback_tasks = {t for _, _, invs in post_decode_test_steps for inv in invs for t in inv.tasks}
-        fallback_excluded = {t for _, _, invs in post_decode_test_steps for inv in invs for t in inv.excluded_tasks}
+        fallback_invs = [inv for _, _, invs in post_decode_test_steps for inv in invs]
         errors.extend(
-            _check_verification_coverage(
-                modules, fallback_tasks, fallback_excluded, "release Android verification"
-            )
+            _check_verification_coverage(modules, fallback_invs, "release Android verification")
         )
         return errors
 
-    pre_tasks: set[str] = set()
-    pre_excluded: set[str] = set()
+    valid_pre_invocations: list[GradleInvocation] = []
     first_pre_idx = pre_signing_test_steps[0][0]
 
     for idx, step, invs in pre_signing_test_steps:
@@ -556,8 +687,13 @@ def validate_release_workflow(root: Path) -> list[str]:
                 f"(found: {', '.join(secret_hits)})"
             )
         for inv in invs:
-            pre_tasks.update(inv.tasks)
-            pre_excluded.update(inv.excluded_tasks)
+            if inv.swallows_failure:
+                errors.append(
+                    f"pre-signing test step '{step_label}' must not discard `./gradlew` failures "
+                    f"({inv.swallow_reason})"
+                )
+            else:
+                valid_pre_invocations.append(inv)
 
     # Also verify NO step before Decode release keystore touches signing secrets or release.jks.
     if decode_idx is not None:
@@ -581,7 +717,7 @@ def validate_release_workflow(root: Path) -> list[str]:
 
     errors.extend(
         _check_verification_coverage(
-            modules, pre_tasks, pre_excluded, "pre-signing Android test step"
+            modules, valid_pre_invocations, "pre-signing Android test step"
         )
     )
 
@@ -966,6 +1102,69 @@ jobs:
             write_fixture(root, release_yml=checksum_before_assemble)
             errors = validate_release_workflow(root)
             self.assertTrue(any("strictly after ':app:assembleRelease'" in e for e in errors), errors)
+
+    def test_requires_gradlew_to_be_executable_command_not_argument(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            echo_yml = GOOD_RELEASE_YML.replace(
+                "run: ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test",
+                "run: echo ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test",
+            )
+            write_fixture(root, release_yml=echo_yml)
+            errors = validate_release_workflow(root)
+            self.assertTrue(any("missing pre-signing Android unit-test + detekt step" in e for e in errors), errors)
+
+            env_prefix_yml = GOOD_RELEASE_YML.replace(
+                "run: ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test",
+                "run: JAVA_OPTS=-Xmx2g ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test",
+            )
+            write_fixture(root, release_yml=env_prefix_yml)
+            self.assertEqual(validate_release_workflow(root), [])
+
+    def test_fails_when_pre_signing_gradlew_discards_shell_failure(self) -> None:
+        cases = [
+            ("./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test || true", "||"),
+            ("./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test && echo ok || true", "||"),
+            ("set +e\n          ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test; true", "set +e"),
+            ("if ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test; then echo ok; fi", "`if`"),
+            ("! ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test", "`!`"),
+            ("./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test &", "`&`"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for cmd, expected_hint in cases:
+                mutated = GOOD_RELEASE_YML.replace(
+                    "run: ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test",
+                    f"run: |\n          {cmd}",
+                )
+                write_fixture(root, release_yml=mutated)
+                errors = validate_release_workflow(root)
+                self.assertTrue(
+                    any("must not discard `./gradlew` failures" in e and expected_hint in e for e in errors),
+                    (cmd, errors),
+                )
+
+    def test_scopes_exclude_task_flags_to_their_own_gradlew_invocation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            valid_split_yml = GOOD_RELEASE_YML.replace(
+                "run: ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test",
+                "run: |\n"
+                "          ./gradlew --no-daemon detekt detektDebug -x test\n"
+                "          ./gradlew --no-daemon testDebugUnitTest :proto:test",
+            )
+            write_fixture(root, release_yml=valid_split_yml)
+            self.assertEqual(validate_release_workflow(root), [])
+
+            invalid_split_yml = GOOD_RELEASE_YML.replace(
+                "run: ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test",
+                "run: |\n"
+                "          ./gradlew --no-daemon detekt detektDebug\n"
+                "          ./gradlew --no-daemon testDebugUnitTest :proto:test -x :proto:test",
+            )
+            write_fixture(root, release_yml=invalid_split_yml)
+            errors = validate_release_workflow(root)
+            self.assertTrue(any(":proto" in e for e in errors), errors)
 
     def test_fails_closed_on_unrecognized_module_plugin(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

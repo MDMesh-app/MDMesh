@@ -654,6 +654,39 @@ bk_clone bk-cfgnames-down 9.0.0; bk_upd bk-cfgnames-down PGDATA_VOL=mdmesh_pgdat
 { [ "$(bk_steps)" = "build dump up " ] && grep -qF "Couldn't check configuration names before the update" "$WORK/out"; } \
   || { fail "--update with a names check that can't run does not say so and go on"; show; }
 ok
+# Stopped postgres (as scripts/pg-upgrade-18.sh leaves it) with duplicate configuration names: the early check warns,
+# build runs, postgres starts (recreating a pre-18 container on /var/lib/postgresql/data), and the post-build check
+# refuses before pg_dump, .env version pins, or full up — on a version change, a same-version re-run, and an untagged
+# checkout alike.
+bk_clone bk-cfgnames-stopped 9.0.0; before=$(pins bk-cfgnames-stopped)
+bk_upd bk-cfgnames-stopped PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 PG_MOUNTS=/var/lib/postgresql/data STUB_NAMES=dup
+{ [ "$RC" = 1 ] && [ "$(bk_steps)" = "build start " ] && [ "$(pins bk-cfgnames-stopped)" = "$before" ] \
+  && [ ! -e "$WORK/bk-cfgnames-stopped/backups" ] \
+  && grep -qE '^docker compose .*up -d --wait postgres$' "$WORK/docker.log" \
+  && grep -qF 'Configurations were not changed: some have the same name. Acme: #12 "Kiosk", #31 "[2Jkiosk ".' "$WORK/out" \
+  && grep -qF 'The install was not changed: it is still on 9.0.0. This clone is on 9.1.0' "$WORK/out"; } \
+  || { fail "--update over stopped postgres with duplicate configuration names does not refuse before dump, .env and up"; show; }
+ok
+bk_clone bk-cfgnames-stopped-same 9.1.0; before=$(pins bk-cfgnames-stopped-same)
+bk_upd bk-cfgnames-stopped-same PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 PG_MOUNTS=/var/lib/postgresql/data STUB_NAMES=dup
+{ [ "$RC" = 1 ] && [ "$(bk_steps)" = "build start " ] && [ "$(pins bk-cfgnames-stopped-same)" = "$before" ] \
+  && [ ! -e "$WORK/bk-cfgnames-stopped-same/backups" ] \
+  && grep -qE '^docker compose .*up -d --wait postgres$' "$WORK/docker.log" \
+  && grep -qF 'Configurations were not changed: some have the same name.' "$WORK/out"; } \
+  || { fail "same-version re-run over stopped postgres with duplicate configuration names does not refuse before .env and up"; show; }
+ok
+bk_clone bk-cfgnames-stopped-untagged 9.0.0; "${G[@]}" -C "$WORK/bk-cfgnames-stopped-untagged" checkout -q --detach v9.1.0
+"${G[@]}" -C "$WORK/bk-cfgnames-stopped-untagged" for-each-ref --format='delete %(refname)' refs/tags \
+  | "${G[@]}" -C "$WORK/bk-cfgnames-stopped-untagged" update-ref --stdin
+printf 'SERVER_VERSION=9.0.0@sha256:0123\n' >> "$WORK/bk-cfgnames-stopped-untagged/.env"
+before=$(pins bk-cfgnames-stopped-untagged)
+PLAIN=1 bk_upd bk-cfgnames-stopped-untagged PGDATA_VOL=mdmesh_pgdata PG_STOPPED=1 PG_MOUNTS=/var/lib/postgresql/data STUB_NAMES=dup
+{ [ "$RC" = 1 ] && [ "$(bk_steps)" = "build start " ] && [ "$(pins bk-cfgnames-stopped-untagged)" = "$before" ] \
+  && [ ! -e "$WORK/bk-cfgnames-stopped-untagged/backups" ] \
+  && grep -qE '^docker compose .*up -d --wait postgres$' "$WORK/docker.log" \
+  && grep -qF 'Configurations were not changed: some have the same name.' "$WORK/out"; } \
+  || { fail "untagged re-run over stopped postgres with duplicate configuration names does not refuse before .env and up"; show; }
+ok
 # PostgreSQL 18's data on a directory instead of pgdata18 (an install moved by hand, as the script's stop asks): the
 # check has nothing for the script, and the run goes on.
 bk_clone bk-pg18bind 9.0.0; bk_upd bk-pg18bind PGDATA_VOL=mdmesh_pgdata PG18_BIND=1
@@ -727,5 +760,5 @@ ok
 TREE=$(git -c safe.directory='*' -C "$REPO" describe --always --dirty 2>&1) || TREE='?'
 TREE="$REPO at $TREE"
 if [ "$FAILS" != 0 ]; then echo "setup --update: $FAILS failure(s) ($TREE)" >&2; exit 1; fi
-if [ "$CHECKS" -lt 92 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 92 ($TREE)" >&2; exit 1; fi
+if [ "$CHECKS" -lt 95 ]; then echo "setup --update: only $CHECKS checks ran, expected at least 95 ($TREE)" >&2; exit 1; fi
 echo "setup --update: all $CHECKS checks passed ($TREE)"

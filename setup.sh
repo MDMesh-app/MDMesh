@@ -453,24 +453,14 @@ pg18_preflight() {
   fi
   warn "Could not check the database's PostgreSQL version (above), but this install has no pgdata volume: nothing to move."
 }
-# A re-run that changes the version (--update, whichever release's script handed over, or a checkout by hand) migrates
-# the database on the server's first start, so it is dumped first, after the new images are built and before .env names
-# the new version or the stack changes (a failed build takes no dump, and the dump is seconds old at the recreate):
-# with OPERATIONS.md's command ("Backups and restore", whose restore is the way back), into backups/ (mode 700, the dump 600), kept
-# until removed by hand: a count limit could drop the one pre-update dump after a few retries. Written to a temporary file, renamed once complete. No database volume yet: nothing to keep. A stopped postgres
-# is started for it. When the dump can't be taken, the run stops, saying why.
-# The volume is pgdata18, or pgdata alone on an install from before 0.7.0 (whose move pg18_preflight asked for first).
-# A stopped postgres container from before that move, with its data on /var/lib/postgresql/data, is not started
-# again: PostgreSQL 14 running on pgdata once more would put the moved pgdata18 out of date, and the dump would be the
-# old database's. compose makes the container anew from this release's compose file instead (which starts on the
-# moved database only).
-backup_before_update() {  # backup_before_update <running version>
-  local vol='' v ctr mounts='' keep=--no-recreate size free file tmp='' from=${1:-unknown}
-  for v in pgdata18 pgdata; do
-    [ -n "$vol" ] || vol=$(project_volume "$v") || _bk_stop "Could not list Docker's volumes (above)."
-  done
-  [ -n "$vol" ] || { warn "No database volume for project ${COMPOSE_PROJECT_NAME:-mdmesh} was found, so none was backed up."; return 0; }
-  say "Backing up the database before moving to ${REPO_VERSION} (a large one takes a while)…"
+# Ensure postgres is running and ready, without starting a stopped pre-0.7.0 PostgreSQL 14 container (one with its data
+# on /var/lib/postgresql/data): starting 14 on pgdata once more would put the moved pgdata18 out of date, and any check
+# or dump would read the old database. Compose makes the container anew from this release's compose file instead (which
+# starts on the moved database only).
+_pg_started=0
+ensure_postgres_running() {  # ensure_postgres_running <purpose>
+  local ctr mounts='' keep=--no-recreate purpose=${1:-the update}
+  [ "$_pg_started" != 1 ] || return 0
   if [ -z "$(docker compose ${COMPOSE_ARGS[@]+"${COMPOSE_ARGS[@]}"} ps -q --status running postgres)" ]; then
     ctr=$(docker compose ${COMPOSE_ARGS[@]+"${COMPOSE_ARGS[@]}"} ps -aq postgres) \
       || _bk_stop "postgres isn't running, and Docker could not say which container it has (above)."
@@ -480,8 +470,60 @@ backup_before_update() {  # backup_before_update <running version>
     if grep -qx /var/lib/postgresql/data <<< "$mounts"; then keep=''; fi
     # shellcheck disable=SC2086  # $keep: one option or none
     docker compose ${COMPOSE_ARGS[@]+"${COMPOSE_ARGS[@]}"} up -d $keep --wait postgres \
-      || _bk_stop "postgres isn't running, and it could not be started for the backup (above)."
+      || _bk_stop "postgres isn't running, and it could not be started for ${purpose} (above)."
   fi
+  _pg_started=1
+}
+has_existing_db() {
+  local v vol=''
+  for v in pgdata18 pgdata; do
+    vol=$(project_volume "$v" 2>/dev/null) || continue
+    [ -z "$vol" ] || return 0
+  done
+  [ -n "$(docker compose ${COMPOSE_ARGS[@]+"${COMPOSE_ARGS[@]}"} ps -aq postgres 2>/dev/null)" ]
+}
+# Configuration names must keep the rule this release's migration enforces (unique within a customer): checked early
+# while the old stack still runs, and re-checked after the build once postgres is running if the early check couldn't
+# reach it (for example when scripts/pg-upgrade-18.sh left the stack stopped). Duplicate names stop via _bk_stop before
+# any pre-update backup, .env version pin rewrite, or stack start.
+_config_names_checked=0
+check_config_names() {  # check_config_names early|final
+  local sql=server/src/main/resources/liquibase/configuration-names-check.sql names rc=0 phase=${1:-final}
+  if [ ! -r "$sql" ]; then
+    _config_names_checked=1
+    warn "Couldn't check configuration names before the update (${sql} not readable). The server checks them when it starts: see docs/UPGRADING.md if it doesn't."
+    return 0
+  fi
+  names=$(mdm_config_names_check "$sql") || rc=$?
+  case "$rc" in
+    0) _config_names_checked=1 ;;
+    1) _bk_stop "$names" ;;
+    *)
+      if [ "$phase" = early ]; then
+        warn "Couldn't check configuration names yet (${names:-no answer}) — will check once postgres starts before updating."
+      else
+        _config_names_checked=1
+        warn "Couldn't check configuration names before the update (${names:-no answer}). The server checks them when it starts: see docs/UPGRADING.md if it doesn't."
+      fi ;;
+  esac
+}
+# A re-run that changes the version (--update, whichever release's script handed over, or a checkout by hand) migrates
+# the database on the server's first start, so it is dumped first, after the new images are built and before .env names
+# the new version or the stack changes (a failed build takes no dump, and the dump is seconds old at the recreate):
+# with OPERATIONS.md's command ("Backups and restore", whose restore is the way back), into backups/ (mode 700, the
+# dump 600), kept until removed by hand: a count limit could drop the one pre-update dump after a few retries. Written
+# to a temporary file, renamed once complete. No database volume yet: nothing to keep. A stopped postgres is started for
+# it (via ensure_postgres_running above). When the dump can't be taken, the run stops, saying why.
+# The volume is pgdata18, or pgdata alone on an install from before 0.7.0 (whose move pg18_preflight asked for first).
+backup_before_update() {  # backup_before_update <running version>
+  local vol='' v size free file tmp='' from=${1:-unknown}
+  for v in pgdata18 pgdata; do
+    [ -n "$vol" ] || vol=$(project_volume "$v") || _bk_stop "Could not list Docker's volumes (above)."
+  done
+  [ -n "$vol" ] || { warn "No database volume for project ${COMPOSE_PROJECT_NAME:-mdmesh} was found, so none was backed up."; return 0; }
+  ensure_postgres_running "the backup"
+  if [ "$_config_names_checked" != 1 ]; then check_config_names final; fi
+  say "Backing up the database before moving to ${REPO_VERSION} (a large one takes a while)…"
   if ! { mkdir -p -m 700 backups && rm -f -- backups/.pre-update.* \
          && size=$(mdm_psql -c 'SELECT pg_database_size(current_database())') \
          && free=$(df -B1 --output=avail backups | tail -n 1 | tr -d ' '); }; then
@@ -533,10 +575,7 @@ if [ "$REUSE_ENV" = 1 ]; then
   version_preflight "$_running"
   pg18_preflight
   # Configuration names must keep the rule this release's migration enforces: checked while the old stack still runs.
-  _names=$(mdm_config_names_check server/src/main/resources/liquibase/configuration-names-check.sql) || case $? in
-    1) _bk_stop "$_names" ;;
-    *) warn "Couldn't check configuration names before the update (${_names:-no answer}). The server checks them when it starts: see docs/UPGRADING.md if it doesn't." ;;
-  esac
+  check_config_names early
   _env_base_url=${BASE_URL:-}
   mdm_check_current_base_url BASE_URL \
     || _bk_stop "BASE_URL in .env can't be used (why above). Enrolled devices keep the address they have: before you change it, read docs/UPGRADING.md (Unreleased or v0.7.0, the installers check BASE_URL's host)."
@@ -779,6 +818,14 @@ if [ "$REUSE_ENV" != 1 ]; then :
 elif [ -z "$REPO_VERSION" ]; then
   warn "No automatic backup: this checkout has no release tag, so setup.sh can't tell whether the version changes. To take one: docs/OPERATIONS.md, Backups and restore."
 elif [ "$REPO_VERSION" != "$_running" ]; then backup_before_update "$_running"; fi
+if [ "$REUSE_ENV" = 1 ] && [ "$_config_names_checked" != 1 ]; then
+  if has_existing_db; then
+    ensure_postgres_running "the configuration-name check"
+    check_config_names final
+  else
+    _config_names_checked=1
+  fi
+fi
 setenv "${_pins[@]}" || { err "Could not write .env (above). The stack was not changed: re-run ./setup.sh once fixed."; exit 1; }
 say "Starting the stack…"
 # shellcheck disable=SC2086

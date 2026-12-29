@@ -5,7 +5,10 @@
 package com.hmdm.plugins.audit.rest.filter;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -31,6 +34,16 @@ public final class StoredPayloads {
 
     /** The most payload bytes one scrub batch reads (at most about 32 MB of strings). */
     public static final long BATCH_BYTES = 16L * 1024 * 1024;
+
+    /**
+     * Retired actions whose old records held mostly-secret or bodyless payloads (Headwind's removed
+     * {@code devicereset} plugin). Their stored bodies are still replaced with {@link AuditBody#NOT_STORED} during
+     * background scrubbing even though no live {@link ResourceAuditInfo} rule matches them.
+     */
+    private static final Set<String> RETIRED_NO_BODY_ACTIONS = new HashSet<>(Arrays.asList(
+            "plugin.audit.action.password.reset",
+            "plugin.audit.action.device.reset"
+    ));
 
     private StoredPayloads() {
     }
@@ -127,9 +140,12 @@ public final class StoredPayloads {
 
     /**
      * How a body of {@code action} is stored now: its rule's way, {@link AuditBody#MASKED} for an action no rule
-     * records any more, none for a rule that stores no body.
+     * records any more, none for a rule (or retired action) that stores no body.
      */
     private static Optional<AuditBody> bodyOf(String action) {
+        if (RETIRED_NO_BODY_ACTIONS.contains(action)) {
+            return Optional.empty();
+        }
         Optional<ResourceAuditInfo> rule = Stream.of(ResourceAuditInfo.values())
                 .filter(r -> r.getAuditLogAction().equals(action))
                 .findFirst();

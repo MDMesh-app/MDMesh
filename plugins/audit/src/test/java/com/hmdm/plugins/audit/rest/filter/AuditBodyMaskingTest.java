@@ -44,7 +44,6 @@ public class AuditBodyMaskingTest {
         route(ResourceAuditInfo.UPDATE_APP, "PUT", "/rest/private/applications/android");
         route(ResourceAuditInfo.UPDATE_WEBAPP, "PUT", "/rest/private/applications/web");
         route(ResourceAuditInfo.UPDATE_APP_VERSION, "PUT", "/rest/private/applications/versions");
-        route(ResourceAuditInfo.UPDATE_FILE, "POST", "/rest/private/web-ui-files/move");
         route(ResourceAuditInfo.REMOVE_FILE, "POST", "/rest/private/web-ui-files/remove");
         route(ResourceAuditInfo.UPDATE_APP_CONFIG, "POST", "/rest/private/applications/configurations");
         route(ResourceAuditInfo.UPDATE_VERSION_CONFIG, "POST", "/rest/private/applications/version/configurations");
@@ -70,7 +69,6 @@ public class AuditBodyMaskingTest {
         route(ResourceAuditInfo.REMOVE_APP, "DELETE", "/rest/private/applications/1");
         route(ResourceAuditInfo.REMOVE_APP_VERSION, "DELETE", "/rest/private/applications/versions/1");
         route(ResourceAuditInfo.PASSWORD_CHANGED, "PUT", "/rest/private/users/current");
-        route(ResourceAuditInfo.DEVICE_LOCK, "PUT", "/rest/plugins/devicereset/private/lock");
         route(ResourceAuditInfo.DEVICE_COMMAND, "POST", "/rest/private/agent/v1/devices/h0001/commands");
         route(ResourceAuditInfo.CANCEL_DEVICE_COMMAND, "POST", "/rest/private/agent/v1/devices/h0001/commands/42/cancel");
         route(ResourceAuditInfo.BULK_DEVICE_COMMAND, "POST", "/rest/private/agent/v1/bulk/commands");
@@ -84,8 +82,7 @@ public class AuditBodyMaskingTest {
 
     /** Rules that store no body: it is mostly secret, or there is none. */
     private static final Set<ResourceAuditInfo> NO_BODY = EnumSet.of(
-            ResourceAuditInfo.PASSWORD_RESET_BY_LINK, ResourceAuditInfo.DEVICE_PASSWORD_RESET,
-            ResourceAuditInfo.DEVICE_FACTORY_RESET, ResourceAuditInfo.REVOKE_ENROLL_TOKENS);
+            ResourceAuditInfo.PASSWORD_RESET_BY_LINK, ResourceAuditInfo.REVOKE_ENROLL_TOKENS);
 
     private static void route(ResourceAuditInfo rule, String method, String uri) {
         ROUTES.put(rule, new String[]{method, uri});
@@ -252,7 +249,7 @@ public class AuditBodyMaskingTest {
                 "86428642864286", "13579135791357", "tok-8", "sec-9", "totp-10", "at-11", "prt-12", "st-13"};
         for (ResourceAuditInfo rule : new ResourceAuditInfo[]{ResourceAuditInfo.UPDATE_APP,
                 ResourceAuditInfo.UPDATE_GROUP, ResourceAuditInfo.UPDATE_DESIGN, ResourceAuditInfo.MINT_ENROLL_TOKEN,
-                ResourceAuditInfo.UPDATE_USER, ResourceAuditInfo.DEVICE_LOCK, ResourceAuditInfo.START_AGENT_ROLLOUT}) {
+                ResourceAuditInfo.UPDATE_USER, ResourceAuditInfo.UPDATE_PLUGINS, ResourceAuditInfo.START_AGENT_ROLLOUT}) {
             AuditLogRecord record = audit(rule, body);
             assertNoSecret(record, secrets);
 
@@ -550,14 +547,21 @@ public class AuditBodyMaskingTest {
 
     @Test
     public void aMostlySecretBodyIsNotStoredAtAll() throws IOException, ServletException {
-        AuditLogRecord record = DeviceCommandAuditTest.audit("PUT", "/rest/plugins/devicereset/private/password",
-                "{\"deviceId\":1,\"password\":\"device-pw-1\"}", null);
-        assertEquals("plugin.audit.action.password.reset", record.getAction());
+        AuditLogRecord record = DeviceCommandAuditTest.audit("POST", "/rest/public/passwordReset/reset",
+                "{\"passwordResetToken\":\"reset-tok-1\",\"newPassword\":\"device-pw-1\"}", null);
+        assertEquals("plugin.audit.action.password.reset.link", record.getAction());
         assertNull(record.getPayload());
         assertFalse(record.toLogString(), record.toLogString().contains("device-pw-1"));
+        assertFalse(record.toLogString(), record.toLogString().contains("reset-tok-1"));
         for (ResourceAuditInfo rule : NO_BODY) {
             assertFalse(rule.name(), rule.storesBody());
         }
+        // Legacy records from removed no-body actions still scrub their entire body away.
+        String legacy = "Method: PUT\nURI: /rest/plugins/devicereset/private/password"
+                + "\nBody: {\"deviceId\":1,\"password\":\"device-pw-1\"}";
+        String scrubbed = StoredPayloads.scrub("plugin.audit.action.password.reset", legacy);
+        assertEquals("Method: PUT\nURI: /rest/plugins/devicereset/private/password\nBody: " + NOT_STORED, scrubbed);
+        assertFalse(scrubbed, scrubbed.contains("device-pw-1"));
     }
 
     @Test

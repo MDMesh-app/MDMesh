@@ -27,7 +27,6 @@ import java.lang.reflect.Proxy;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -50,15 +49,8 @@ import static org.junit.Assert.assertTrue;
  */
 public class AuditRuleSpellingTest {
 
-    /** A plain request for each audit rule that has a route, as the console sends it. */
+    /** A plain request for each audit rule, as the console sends it. */
     private static final Map<ResourceAuditInfo, String[]> SAMPLES = new LinkedHashMap<>();
-
-    /** Rules with no route in this tree: no request can reach them, whatever its spelling. */
-    private static final Set<ResourceAuditInfo> NO_ROUTE = EnumSet.of(
-            ResourceAuditInfo.DEVICE_PASSWORD_RESET,   // the devicereset plugin is not part of MDMesh
-            ResourceAuditInfo.DEVICE_FACTORY_RESET,
-            ResourceAuditInfo.DEVICE_LOCK,
-            ResourceAuditInfo.UPDATE_FILE);            // FilesResource has /update, not /move
 
     static {
         sample(ResourceAuditInfo.LOGIN, "POST", "/rest/public/auth/login");
@@ -121,7 +113,7 @@ public class AuditRuleSpellingTest {
     @Test
     public void everyRuleHasASampleThatRoutesToAResourceMethod() {
         for (ResourceAuditInfo rule : ResourceAuditInfo.values()) {
-            assertTrue(rule + " has a sample or no route", SAMPLES.containsKey(rule) || NO_ROUTE.contains(rule));
+            assertTrue(rule + " has a sample", SAMPLES.containsKey(rule));
         }
         for (Map.Entry<ResourceAuditInfo, String[]> e : SAMPLES.entrySet()) {
             String method = e.getValue()[0];

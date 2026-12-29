@@ -105,7 +105,12 @@ public class AuthFilter implements Filter {
         // Set-up the security context
         try {
             SecurityContext.init(currentUser);
-            User dbUser = userDAO.getUserDetails(currentUser.getId());
+            User dbUser = currentUser.getId() == null ? null : userDAO.getUserDetails(currentUser.getId());
+            if (dbUser == null) {
+                ConsoleSession.endSession(session);
+                ((HttpServletResponse)servletResponse).sendError(403);
+                return;
+            }
             if (dbUser.isPasswordReset() || dbUser.getAuthToken() == null || currentUser.getAuthToken() == null ||
                     !currentUser.getAuthToken().equals(dbUser.getAuthToken())) {
                 ((HttpServletResponse)servletResponse).sendError(403);

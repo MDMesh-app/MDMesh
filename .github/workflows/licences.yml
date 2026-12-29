@@ -2,7 +2,8 @@
 # against docs/licenses/allowed.txt wherever CI is set, and T0's server, web and agent entries run
 # scripts/licenses/inventory.py on what they built, on a dependency or a licence policy change too. This workflow checks
 # on every change that each file kept from Headwind MDM that MDMesh changed says so, and keeps the upstream header
-# (scripts/licenses/headers.py, docs/licenses/upstream-files.tsv), and runs the licence scripts' own tests.
+# (scripts/licenses/headers.py, docs/licenses/upstream-files.tsv), runs the licence scripts' own tests, and runs the
+# repo tool guards and offline proto JSON Schema validation suite.
 name: licences
 
 on:
@@ -35,6 +36,11 @@ jobs:
         run: python3 scripts/config-knobs-check.py
       - name: Tool guard unit tests
         run: python3 -m unittest -v scripts/test_docs_check.py scripts/test_config_knobs_check.py scripts/test_release_workflow.py tests/ci/test_t1_e2e_gate.py tests/liquibase/test_liquibase_unchanged.py
+      - uses: ./.github/actions/ci-kit/setup-uv
+        with:
+          sync-args: "--frozen --no-dev --group test"
+      - name: Offline JSON Schema validation for proto/ schemas
+        run: uv run --offline --locked --no-dev --group test python -m unittest -v tests/proto/test_proto_schemas.py
       - name: The licence scripts' own tests
         run: |
           tests/licenses/headers-test.sh

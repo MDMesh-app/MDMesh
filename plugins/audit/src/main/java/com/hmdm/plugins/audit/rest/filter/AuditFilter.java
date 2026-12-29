@@ -144,33 +144,56 @@ public class AuditFilter implements Filter {
             return;
         }
 
-        final Optional<ResourceAuditInfo> auditInfo = ResourceAuditInfo.findAuditInfo(httpRequest.getMethod(), requestURI.substring(context.length()));
-        boolean needAudit = auditInfo.isPresent();
+        final String relativeURI = requestURI.substring(context.length());
+        final Optional<ResourceAuditInfo> auditInfo = ResourceAuditInfo.findAuditInfo(httpRequest.getMethod(), relativeURI);
+        if (!auditInfo.isPresent()) {
+            chain.doFilter(request, response);
+            return;
+        }
 
-        ResourceAuditor resourceAuditor = null;
+        if (logger.isTraceEnabled()) {
+            logger.trace("Will audit request {}", relativeURI);
+        }
+
+        ResourceAuditor resourceAuditor = auditInfo.get().getResourceAuditor(request, response, chain, proxyIps, ipHeader,
+                trustedProxies, privatePeersAreProxies);
+        Throwable downstreamFailure = null;
         try {
-            if (needAudit) {
-                if (logger.isTraceEnabled()) {
-                    logger.trace("Will audit request {}", requestURI.substring(context.length()));
-                }
-
-                resourceAuditor = auditInfo.get().getResourceAuditor(request, response, chain, proxyIps, ipHeader,
-                        trustedProxies, privatePeersAreProxies);
-                resourceAuditor.doProcess();
-            } else {
-                chain.doFilter(request, response);
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
+            resourceAuditor.doProcess();
+        } catch (Throwable t) {
+            downstreamFailure = t;
+            throw t;
         } finally {
-            if (needAudit && resourceAuditor != null) {
-                AuditLogRecord logRecord = resourceAuditor.getAuditLogRecord();
-                if (logRecord != null) {
-                    auditLogger.info(logRecord.toLogString());
-                    this.backgroundTaskRunnerService.submitTask(new Task(logRecord));
-                }
+            recordAudit(resourceAuditor, downstreamFailure);
+        }
+    }
 
+    private void recordAudit(ResourceAuditor resourceAuditor, Throwable downstreamFailure) {
+        try {
+            AuditLogRecord logRecord = resourceAuditor.getAuditLogRecord();
+            if (logRecord != null) {
+                auditLogger.info(logRecord.toLogString());
+                this.backgroundTaskRunnerService.submitTask(new Task(logRecord));
             }
+        } catch (Throwable auditFailure) {
+            if (downstreamFailure != null) {
+                if (auditFailure != downstreamFailure) {
+                    downstreamFailure.addSuppressed(auditFailure);
+                }
+                logAuditError("Unexpected error when recording audit log after downstream failure", auditFailure);
+            } else if (auditFailure instanceof Error) {
+                throw (Error) auditFailure;
+            } else {
+                logAuditError("Unexpected error when recording audit log", auditFailure);
+            }
+        }
+    }
+
+    private static void logAuditError(String message, Throwable auditFailure) {
+        try {
+            logger.error(message, auditFailure);
+        } catch (Throwable ignored) {
+            // Never let a logging failure mask the downstream exception
         }
     }
 

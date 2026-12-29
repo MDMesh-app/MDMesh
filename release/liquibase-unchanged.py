@@ -52,14 +52,24 @@ def _local_tag(tag):
 
 
 def changeset_order(data, where):
-    """Ordered list of changeSet keys ('changeSet id=... author=...') read with xml.etree.ElementTree."""
+    """Ordered list of changeSet keys ('changeSet id=... author=...') read with xml.etree.ElementTree.
+
+    Fails closed if the changelog contains any <include> or <includeAll> element, because this guard
+    cannot verify changeSet ordering or immutability across included files.
+    """
     try:
         root = ET.fromstring(data)
     except ET.ParseError as e:
         sys.exit(f"{where}: not well-formed XML: {e}")
     order, seen = [], set()
     for elem in root.iter():
-        if _local_tag(elem.tag) != "changeSet":
+        local = _local_tag(elem.tag)
+        if local in ("include", "includeAll"):
+            sys.exit(
+                f"{where}: unsupported <{local}> element: liquibase-unchanged.py cannot verify "
+                "changeSet order or immutability across included changelogs"
+            )
+        if local != "changeSet":
             continue
         key = f"changeSet id={elem.attrib.get('id')} author={elem.attrib.get('author')}"
         if key in seen:
@@ -69,30 +79,42 @@ def changeset_order(data, where):
     return order
 
 
+def _end_tag_stop(data, at, local):
+    """Byte index right after the matching end tag at `at`, or `at` itself for a self-closing tag."""
+    if not data.startswith(b"</", at):
+        return at
+    end_gt = data.index(b">", at)
+    tag = data[at + 2:end_gt].strip().decode("utf-8", "replace")
+    if tag.rsplit(":", 1)[-1] == local:
+        return end_gt + 1
+    return at
+
+
 def changesets(data, where):
     """The changelog's logicalFilePath, and {what: exact bytes} for each changeSet and each top-level <property> name,
     read with a real XML parser. A changeSet's ${name} takes the property's value into its checksum, and Liquibase uses
     the first definition of a name that applies, so a name's bytes are all its definitions, in order."""
     found, open_, root = {}, [], {}
-    parser = xml.parsers.expat.ParserCreate()
+    parser = xml.parsers.expat.ParserCreate(namespace_separator="}")
 
     def start(name, attrs):
+        local = _local_tag(name)
         if not root:
             root["logicalFilePath"] = attrs.get("logicalFilePath")
         what = None
-        if name == "changeSet":
+        if local == "changeSet":
             what = f"changeSet id={attrs.get('id')} author={attrs.get('author')}"
-        elif name == "property" and len(open_) == 1:
+        elif local == "property" and len(open_) == 1:
             what = f"property name={attrs.get('name')}"
-        open_.append((parser.CurrentByteIndex, what))
+        open_.append((parser.CurrentByteIndex, what, local))
 
     def end(name):
-        begin, what = open_.pop()
+        begin, what, local = open_.pop()
         if what is None:
             return
         at = parser.CurrentByteIndex
-        # An end tag's index is where `</changeSet` starts; a self-closing <changeSet .../> reports where it ends.
-        stop = data.index(b">", at) + 1 if data.startswith(b"</", at) else at
+        # An end tag's index is where `</...` starts; a self-closing <.../> reports where it ends.
+        stop = _end_tag_stop(data, at, local)
         if what.startswith("property "):
             found[what] = found.get(what, b"") + b"\0" + data[begin:stop]  # NUL can't occur in XML
         elif what in found:

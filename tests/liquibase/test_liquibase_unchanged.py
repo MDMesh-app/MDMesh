@@ -10,7 +10,9 @@ Covers:
   - Reordering of already-released <changeSet> entries (fail)
   - Shared blob between a merged maintenance tag and a later same-line tag (still fails
     on mid-file insertion)
-  - Historical byte immutability: modified/deleted <changeSet>, property, logicalFilePath (fail)
+  - Historical byte immutability: modified/deleted <changeSet>, property, logicalFilePath,
+    and namespace-prefixed <db:changeSet>/<db:property> (fail)
+  - Unsupported <include> and <includeAll> elements (unprefixed and namespace-prefixed) fail closed
   - Shallow clone fail-closed guard when release ancestry cannot be verified (fail)
   - Actual repository changelogs against current git tags (pass)
 """
@@ -122,6 +124,8 @@ class LiquibaseUnchangedTests(unittest.TestCase):
         repo = Path(tempfile.mkdtemp(prefix="liquibase-unchanged-test-"))
         self._tmp_dirs.append(repo)
         _git(repo, "init", "-q", "-b", "main")
+        _git(repo, "config", "user.name", "Test")
+        _git(repo, "config", "user.email", "test@example.com")
         return repo
 
     def test_normal_append_at_eof_passes(self) -> None:
@@ -228,7 +232,19 @@ class LiquibaseUnchangedTests(unittest.TestCase):
         _commit_all(repo, "main features")
 
         merge = subprocess.run(
-            ["git", "-C", str(repo), "merge", "--no-commit", "--no-ff", "v0.6.5"],
+            [
+                "git",
+                "-C",
+                str(repo),
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "merge",
+                "--no-commit",
+                "--no-ff",
+                "v0.6.5",
+            ],
             capture_output=True,
             text=True,
             check=False,
@@ -377,6 +393,108 @@ class LiquibaseUnchangedTests(unittest.TestCase):
 
         # Modified top-level property.
         _write_changelog(repo, CHANGELOG_REL, _make_changelog([cs1, cs2, cs3], properties=[("url", "http://b")]))
+        rc, out = _run_guard(repo)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("property name=url changed (released in v1.0.0)", out)
+
+    def test_include_and_include_all_fail_closed(self) -> None:
+        repo = self._new_repo()
+        cs1 = ("1", "alice", "CREATE TABLE t (id INT);")
+        cs2 = ("2", "alice", "ALTER TABLE t ADD COLUMN a TEXT;")
+
+        _write_changelog(repo, CHANGELOG_REL, _make_changelog([cs1, cs2]))
+        _commit_all(repo, "v1.0.0")
+        _git(repo, "tag", "v1.0.0")
+
+        cases = [
+            (
+                "unprefixed_include_between_released",
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" logicalFilePath="db.changelog.xml">\n'
+                '    <changeSet id="1" author="alice">\n        <sql>CREATE TABLE t (id INT);</sql>\n    </changeSet>\n'
+                '    <include file="extra.xml" relativeToChangelogFile="true"/>\n'
+                '    <changeSet id="2" author="alice">\n        <sql>ALTER TABLE t ADD COLUMN a TEXT;</sql>\n    </changeSet>\n'
+                "</databaseChangeLog>\n",
+                "<include>",
+            ),
+            (
+                "unprefixed_include_all_at_eof",
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" logicalFilePath="db.changelog.xml">\n'
+                '    <changeSet id="1" author="alice">\n        <sql>CREATE TABLE t (id INT);</sql>\n    </changeSet>\n'
+                '    <changeSet id="2" author="alice">\n        <sql>ALTER TABLE t ADD COLUMN a TEXT;</sql>\n    </changeSet>\n'
+                '    <includeAll path="extra/" relativeToChangelogFile="true"/>\n'
+                "</databaseChangeLog>\n",
+                "<includeAll>",
+            ),
+            (
+                "prefixed_db_include",
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<db:databaseChangeLog xmlns:db="http://www.liquibase.org/xml/ns/dbchangelog" logicalFilePath="db.changelog.xml">\n'
+                '    <db:changeSet id="1" author="alice">\n        <db:sql>CREATE TABLE t (id INT);</db:sql>\n    </db:changeSet>\n'
+                '    <db:include file="extra.xml" relativeToChangelogFile="true"/>\n'
+                '    <db:changeSet id="2" author="alice">\n        <db:sql>ALTER TABLE t ADD COLUMN a TEXT;</db:sql>\n    </db:changeSet>\n'
+                "</db:databaseChangeLog>\n",
+                "<include>",
+            ),
+            (
+                "prefixed_db_include_all",
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<db:databaseChangeLog xmlns:db="http://www.liquibase.org/xml/ns/dbchangelog" logicalFilePath="db.changelog.xml">\n'
+                '    <db:changeSet id="1" author="alice">\n        <db:sql>CREATE TABLE t (id INT);</db:sql>\n    </db:changeSet>\n'
+                '    <db:includeAll path="extra/" relativeToChangelogFile="true"/>\n'
+                '    <db:changeSet id="2" author="alice">\n        <db:sql>ALTER TABLE t ADD COLUMN a TEXT;</db:sql>\n    </db:changeSet>\n'
+                "</db:databaseChangeLog>\n",
+                "<includeAll>",
+            ),
+        ]
+        for label, xml_text, want_elem in cases:
+            with self.subTest(case=label):
+                _write_changelog(repo, CHANGELOG_REL, xml_text)
+                rc, out = _run_guard(repo)
+                self.assertEqual(rc, 1, f"{label}: expected fail-closed rc=1, got rc={rc}: {out}")
+                self.assertIn(str(CHANGELOG_REL), out)
+                self.assertIn(want_elem, out)
+
+    def test_namespace_prefixed_changeset_and_property_byte_immutability(self) -> None:
+        repo = self._new_repo()
+        base_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<db:databaseChangeLog xmlns:db="http://www.liquibase.org/xml/ns/dbchangelog" '
+            'logicalFilePath="db.changelog.xml">\n'
+            '    <db:property name="url" value="http://a"/>\n'
+            '    <db:changeSet id="1" author="alice">\n'
+            "        <db:sql>CREATE TABLE t (id INT);</db:sql>\n"
+            "    </db:changeSet>\n"
+            '    <db:changeSet id="2" author="bob"/></db:databaseChangeLog>\n'
+        )
+        _write_changelog(repo, CHANGELOG_REL, base_xml)
+        _commit_all(repo, "v1.0.0")
+        _git(repo, "tag", "v1.0.0")
+
+        # Untouched prefixed changelog passes.
+        rc, out = _run_guard(repo)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(out, "ok")
+
+        # Editing SQL inside a released prefixed <db:changeSet> must fail.
+        _write_changelog(repo, CHANGELOG_REL, base_xml.replace("id INT", "id BIGINT"))
+        rc, out = _run_guard(repo)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("changeSet id=1 author=alice changed (released in v1.0.0)", out)
+
+        # Editing a self-closing prefixed <db:changeSet/> adjacent to </db:databaseChangeLog> must fail.
+        _write_changelog(
+            repo,
+            CHANGELOG_REL,
+            base_xml.replace('<db:changeSet id="2" author="bob"/>', '<db:changeSet id="2" author="bob" />'),
+        )
+        rc, out = _run_guard(repo)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("changeSet id=2 author=bob changed (released in v1.0.0)", out)
+
+        # Editing a released prefixed top-level <db:property> must fail.
+        _write_changelog(repo, CHANGELOG_REL, base_xml.replace("http://a", "http://b"))
         rc, out = _run_guard(repo)
         self.assertEqual(rc, 1, out)
         self.assertIn("property name=url changed (released in v1.0.0)", out)

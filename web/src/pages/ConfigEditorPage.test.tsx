@@ -10,9 +10,11 @@ import { ROLES, renderInConsole, settled, stubApi } from '../test/console';
 function openEditor({
   config = { id: 7, name: 'Warehouse', kioskMode: false, autoUpdate: false, extensions: {} },
   path = `/configurations/${config.id ?? 7}`,
+  backgroundImageInfo,
 }: {
   config?: Partial<Configuration>;
   path?: string;
+  backgroundImageInfo?: Record<string, unknown>;
 } = {}) {
   const stored: Configuration = { name: 'Warehouse', extensions: {}, ...config };
   const puts: Record<string, unknown>[] = [];
@@ -26,6 +28,9 @@ function openEditor({
     if (p === '/private/configurations/search') return [stored];
     if (stored.id != null && p === `/private/configurations/${stored.id}`) return stored;
     if (stored.id != null && p === `/private/configurations/applications/${stored.id}`) return [];
+    if (backgroundImageInfo && p === `/private/configurations/backgroundImage/${String(backgroundImageInfo.fileId)}`) {
+      return backgroundImageInfo;
+    }
     if (p.startsWith('/private/applications/search')) return [];
     if (p === '/private/agent/v1/configurations/syncSummary') {
       return stored.id != null
@@ -708,7 +713,7 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
     expect(hwCard.getAllByRole('link', { name: 'OS system updates' }).every((el) => el.getAttribute('href') === '#updates')).toBe(true);
     expect(hwCard.getByRole('link', { name: 'Passcode policy' }).getAttribute('href')).toBe('#security');
     expect(hwCard.getAllByRole('link', { name: 'Kiosk title' }).every((el) => el.getAttribute('href') === '#kiosk')).toBe(true);
-    expect(hwCard.getByRole('link', { name: 'Mobile networks' }).getAttribute('href')).toBe('#network');
+    expect(hwCard.getByRole('link', { name: 'Mobile network settings' }).getAttribute('href')).toBe('#network');
 
     // Make an unrelated edit and save: stored false values on unread fields must round-trip unchanged.
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Updated note' } });
@@ -740,7 +745,9 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
     const imageAddr = kioskCard.getByRole<HTMLInputElement>('textbox', { name: 'Image address' });
     expect(imageAddr.value).toBe('https://mdm.example/files/lobby.png');
     expect(
-      kioskCard.getByText('The legacy launcher also uses it as its wallpaper. A new address replaces the kiosk image.'),
+      kioskCard.getByText(
+        'Legacy launcher wallpaper address. Changing it removes the kiosk background image; upload or choose an image above to replace it.',
+      ),
     ).toBeTruthy();
 
     // Ensure backgroundImageUrl is no longer under Legacy launcher settings.
@@ -761,6 +768,148 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
 
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0].backgroundImageUrl).toBe('https://mdm.example/files/new-bg.png');
+    await settled();
+  });
+
+  it('clicks replacedBy links to focus the target control and expands folded Kiosk settings when needed', async () => {
+    openEditor({
+      config: {
+        id: 7,
+        name: 'Warehouse',
+        kioskMode: false,
+        extensions: {},
+      },
+    });
+
+    const hwHeading = await screen.findByRole('heading', { name: /Legacy launcher settings/, level: 2 });
+    await settled();
+    const hwCard = within(hwHeading.closest('section')!);
+    fireEvent.click(hwCard.getByRole('button', { name: 'Show settings' }));
+
+    // Clicking a non-kiosk field link focuses the active control in that field row.
+    fireEvent.click(hwCard.getByRole('link', { name: 'Mobile network settings' }));
+    const mobileGroup = screen.getByRole('radiogroup', { name: 'Mobile network settings' });
+    expect(mobileGroup.contains(document.activeElement)).toBe(true);
+
+    // Kiosk is folded when kioskMode is off; clicking a Kiosk replacedBy link expands Kiosk and moves focus there.
+    const kioskToggle = screen.getByRole('button', { name: 'Show them' });
+    expect(kioskToggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(hwCard.getAllByRole('link', { name: 'Kiosk title' })[0]);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Hide them' }).getAttribute('aria-expanded')).toBe('true');
+      const kioskCard = screen.getByRole('heading', { name: 'Kiosk', level: 2 }).closest('section')!;
+      const kioskTitleRow = within(kioskCard).getByText('Kiosk title').closest('.v2-fieldrow');
+      expect(kioskTitleRow).toBeTruthy();
+      expect(document.activeElement).toBe(kioskTitleRow);
+    });
+    await settled();
+  });
+
+  it('handles Image address edits and Remove on a config with a managed kiosk image without double-counting', async () => {
+    const managed = {
+      id: 7,
+      name: 'Retail Kiosk',
+      kioskMode: true,
+      password: '482139',
+      backgroundImageFileId: 42,
+      backgroundImageSha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      backgroundImageUrl: 'https://mdm.example/files/managed-42.png',
+      extensions: {},
+    };
+    const bgInfo = {
+      fileId: 42,
+      url: 'https://mdm.example/files/managed-42.png',
+      sha256: managed.backgroundImageSha256,
+      sizeBytes: 12345,
+      width: 1920,
+      height: 1080,
+      contentType: 'image/png',
+      uploadedAt: 1700000000000,
+    };
+    const { puts } = openEditor({
+      config: managed,
+      backgroundImageInfo: bgInfo,
+    });
+
+    const kioskHeading = await screen.findByRole('heading', { name: 'Kiosk', level: 2 });
+    await settled();
+    const kioskCard = within(kioskHeading.closest('section')!);
+    const imageAddr = kioskCard.getByRole<HTMLInputElement>('textbox', { name: 'Image address' });
+
+    // Removing the managed image via Background image counts as 1 change (not 2) and lists only Background image.
+    fireEvent.click(kioskCard.getByRole('button', { name: 'Remove' }));
+    expect(navEntry('Kiosk').textContent).toContain('1 changed');
+    let saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+    let confirmDialog = await screen.findByRole('dialog');
+    expect(confirmDialog.textContent).toContain('Background image');
+    expect(confirmDialog.textContent).not.toContain('Image address');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Keep editing' }));
+    fireEvent.click(within(saveBar()!).getByRole('button', { name: 'Discard' }));
+
+    // Editing Image address clears stale managed image metadata and counts as 1 change (not 2).
+    fireEvent.change(imageAddr, { target: { value: 'https://legacy.example/wall.png' } });
+    expect(navEntry('Kiosk').textContent).toContain('1 changed');
+    expect(kioskCard.getByText(/Legacy wallpaper URL/)).toBeTruthy();
+
+    // Typing a new legacy URL and saving sends null fileId/sha256 and no remove action, listing only Image address.
+    saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    fireEvent.click(saveBtn);
+    confirmDialog = await screen.findByRole('dialog');
+    expect(confirmDialog.textContent).toContain('Image address');
+    expect(confirmDialog.textContent).not.toContain('Background image');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: /Save and apply/ }));
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].backgroundImageUrl).toBe('https://legacy.example/wall.png');
+    expect(puts[0].backgroundImageFileId).toBeNull();
+    expect(puts[0].backgroundImageSha256).toBeNull();
+    expect(puts[0].backgroundImageAction).toBeUndefined();
+    await settled();
+  });
+
+  it('clears Image address on a managed image config by sending backgroundImageAction=remove', async () => {
+    const managed = {
+      id: 7,
+      name: 'Retail Kiosk',
+      kioskMode: true,
+      password: '482139',
+      backgroundImageFileId: 42,
+      backgroundImageSha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      backgroundImageUrl: 'https://mdm.example/files/managed-42.png',
+      extensions: {},
+    };
+    const { puts } = openEditor({
+      config: managed,
+      backgroundImageInfo: {
+        fileId: 42,
+        url: 'https://mdm.example/files/managed-42.png',
+        sha256: managed.backgroundImageSha256,
+        sizeBytes: 12345,
+        width: 1920,
+        height: 1080,
+        contentType: 'image/png',
+        uploadedAt: 1700000000000,
+      },
+    });
+
+    const kioskHeading = await screen.findByRole('heading', { name: 'Kiosk', level: 2 });
+    await settled();
+    const kioskCard = within(kioskHeading.closest('section')!);
+    fireEvent.change(kioskCard.getByRole('textbox', { name: 'Image address' }), { target: { value: '' } });
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+    const confirmDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: /Save and apply/ }));
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].backgroundImageAction).toBe('remove');
+    expect(puts[0].backgroundImageFileId).toBeNull();
+    expect(puts[0].backgroundImageSha256).toBeNull();
     await settled();
   });
 });

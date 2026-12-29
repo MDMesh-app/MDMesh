@@ -329,19 +329,53 @@ describe('field-use manifest agreement and legacy hygiene', () => {
     expect(KIOSK_AFFECTING_KEYS.has('backgroundImageUrl')).toBe(true);
   });
 
-  it('resolves every replacedBy target to a real CONFIG_FIELDS key or core section id', () => {
-    const fieldKeys = new Set(CONFIG_FIELDS.map((f) => f.key));
-    const sectionIds = new Set<string>(Object.values(CORE_CONFIG));
+  it('resolves every replacedBy target to a PRIMARY_FIELDS key, custom primary row, or non-legacy section id matching section', () => {
+    const primaryByKey = new Map(PRIMARY_FIELDS.map((f) => [f.key, f]));
+    const legacyKeys = new Set(LEGACY_FIELDS.map((f) => f.key));
+    const nonLegacySectionIds = new Set<string>(
+      Object.values(CORE_CONFIG).filter((s) => s !== CORE_CONFIG.headwind),
+    );
+    const groupToSection: Record<string, string> = {
+      Identity: CORE_CONFIG.identity,
+      Apps: CORE_CONFIG.apps,
+      Kiosk: CORE_CONFIG.kiosk,
+      'Kiosk appearance': CORE_CONFIG.kiosk,
+      Network: CORE_CONFIG.network,
+      Restrictions: CORE_CONFIG.security,
+      Security: CORE_CONFIG.security,
+      Enrollment: CORE_CONFIG.enrollment,
+    };
+    const customPrimaryRows: Record<string, string> = {
+      kioskTitle: CORE_CONFIG.kiosk,
+    };
+    const editorSrc = readFileSync(resolve(import.meta.dirname, '../pages/ConfigEditorPage.tsx'), 'utf8');
     const withReplacement = CONFIG_FIELDS.filter((f) => f.replacedBy != null);
     expect(withReplacement.length).toBeGreaterThan(0);
     for (const field of withReplacement) {
-      const target = field.replacedBy!.target;
-      const section = field.replacedBy!.section;
+      const { target, section } = field.replacedBy!;
+      expect(legacyKeys.has(target), `${field.key}.replacedBy.target (${target}) must not target a legacy field`).toBe(false);
       expect(
-        fieldKeys.has(target) || sectionIds.has(target),
-        `${field.key}.replacedBy.target (${target}) must resolve to a field key or section id`,
+        nonLegacySectionIds.has(section),
+        `${field.key}.replacedBy.section (${section}) must be a non-legacy core section id`,
       ).toBe(true);
-      expect(sectionIds.has(section), `${field.key}.replacedBy.section (${section}) must be a core section id`).toBe(true);
+      const primaryField = primaryByKey.get(target);
+      if (primaryField) {
+        expect(
+          groupToSection[primaryField.group],
+          `${field.key}.replacedBy.target (${target}) must belong to section ${section}`,
+        ).toBe(section);
+      } else if (target in customPrimaryRows) {
+        expect(customPrimaryRows[target], `${field.key}.replacedBy.target (${target}) section`).toBe(section);
+        expect(editorSrc, `ConfigEditorPage.tsx must render row id for ${target}`).toContain(
+          `id={\`\${ids}-${target}\`}`,
+        );
+      } else {
+        expect(
+          nonLegacySectionIds.has(target),
+          `${field.key}.replacedBy.target (${target}) must resolve to a primary field or non-legacy section id`,
+        ).toBe(true);
+        expect(target, `${field.key}.replacedBy section target must match section`).toBe(section);
+      }
     }
   });
 

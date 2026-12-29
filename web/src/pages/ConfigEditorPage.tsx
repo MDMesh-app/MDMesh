@@ -31,6 +31,7 @@ import {
   readConfigField,
   writeConfigField,
   type FieldDef,
+  type FieldReplacement,
 } from '../data/configFields';
 import {
   affectedDeviceCount,
@@ -83,7 +84,8 @@ import {
   useLeaveGuard,
   useToast,
 } from '../ui';
-import { scrollToProblem } from '../ui/scrollToProblem';
+import { FOCUSABLE } from '../ui/focusPlace';
+import { revealAndFocus, scrollToProblem } from '../ui/scrollToProblem';
 import { CORE_ACTION_ACCESS, CORE_PAGE_ACCESS } from '../ext/core/access';
 import { CoreConfigProvider, type CoreConfigSection } from '../ext/core/config';
 import { useConfigSections, type ConfigSectionMeta } from '../ext/hosts/ConfigSections';
@@ -675,12 +677,19 @@ function changedKeys(before: Configuration, after: Configuration): Set<string> {
     if (!sameFieldValue(f, readConfigField(before, f), readConfigField(after, f))) out.add(f.key);
   }
   // The background image picker is a managed asset control rather than a generic CONFIG_FIELDS control.
-  // Its identity must still participate in the editor's dirty state and save/apply flow.
-  if (norm(before.backgroundImageFileId) !== norm(after.backgroundImageFileId)
-    || norm(after.backgroundImageAction) !== null
-    || norm(before.backgroundImageFit) !== norm(after.backgroundImageFit)
+  // Its identity must still participate in the editor's dirty state and save/apply flow without double-counting
+  // alongside backgroundImageUrl for a single replace/remove or legacy-URL edit.
+  const bgAction = norm(after.backgroundImageAction);
+  const bgPlacementChanged = norm(before.backgroundImageFit) !== norm(after.backgroundImageFit)
     || norm(before.backgroundImageFocalX) !== norm(after.backgroundImageFocalX)
-    || norm(before.backgroundImageFocalY) !== norm(after.backgroundImageFocalY)) out.add('backgroundImageFileId');
+    || norm(before.backgroundImageFocalY) !== norm(after.backgroundImageFocalY);
+  const bgUrlChanged = norm(before.backgroundImageUrl) !== norm(after.backgroundImageUrl);
+  if (bgAction === 'replace' || bgAction === 'remove') {
+    out.delete('backgroundImageUrl');
+    out.add('backgroundImageFileId');
+  } else if (bgPlacementChanged || (norm(before.backgroundImageFileId) !== norm(after.backgroundImageFileId) && !bgUrlChanged)) {
+    out.add('backgroundImageFileId');
+  }
   if (appsSignature(before) !== appsSignature(after)) out.add('applications');
   if (appPermissionsSignature(before) !== appPermissionsSignature(after)) out.add('managedAppPermissions');
   if (systemUpdateChanged(before, after)) out.add('systemUpdate');
@@ -792,11 +801,51 @@ function Editor({
       return { ...d, locationServices: value, locationServicesAction: locationServicesAction(value) };
     }
     if (key === 'backgroundImageUrl') {
-      return { ...d, backgroundImageUrl: value, backgroundImageAction: undefined };
+      const trimmed = typeof value === 'string' ? value.trim() : '';
+      if (trimmed === '') {
+        if (baseline.backgroundImageFileId != null) {
+          return {
+            ...d,
+            backgroundImageUrl: undefined,
+            backgroundImageFileId: null,
+            backgroundImageSha256: null,
+            backgroundImageAction: 'remove',
+          };
+        }
+        return {
+          ...d,
+          backgroundImageUrl:
+            baseline.backgroundImageUrl == null || baseline.backgroundImageUrl === ''
+              ? baseline.backgroundImageUrl
+              : '',
+          backgroundImageFileId: null,
+          backgroundImageSha256: null,
+          backgroundImageAction: undefined,
+        };
+      }
+      if (
+        baseline.backgroundImageFileId != null
+        && trimmed === String(baseline.backgroundImageUrl ?? '').trim()
+      ) {
+        return {
+          ...d,
+          backgroundImageUrl: value,
+          backgroundImageFileId: baseline.backgroundImageFileId,
+          backgroundImageSha256: baseline.backgroundImageSha256,
+          backgroundImageAction: undefined,
+        };
+      }
+      return {
+        ...d,
+        backgroundImageUrl: value,
+        backgroundImageFileId: null,
+        backgroundImageSha256: null,
+        backgroundImageAction: undefined,
+      };
     }
     const def = FIELD[key];
     return def ? writeConfigField(d, def, value) : { ...d, [key]: value };
-  }), []);
+  }), [baseline]);
 
   const changed = useMemo(() => {
     const keys = changedKeys(baseline, draft);
@@ -822,6 +871,46 @@ function Editor({
   // Kiosk mode off folds the kiosk rows into one line; Show them opens them, disabled, until kiosk mode is turned on.
   const [kioskShown, setKioskShown] = useState(false);
   if (kioskOn && kioskShown) setKioskShown(false);
+  const kioskOpen = kioskOn || kioskShown;
+  const jumpSeqRef = useRef(0);
+  const [pendingJump, setPendingJump] = useState<{ target: FieldReplacement; seq: number } | null>(null);
+  const jumpToReplacement = useCallback((replaced: FieldReplacement) => {
+    const labelEl = document.getElementById(`${ids}-${replaced.target}`);
+    const rowEl = labelEl?.closest<HTMLElement>('.v2-fieldrow') ?? null;
+    const sectionEl = document.getElementById(replaced.section);
+    const container = rowEl ?? sectionEl;
+    if (!container) return;
+
+    let focusTarget: HTMLElement | null = null;
+    if (rowEl) {
+      const labelled = rowEl.querySelector<HTMLElement>(`[aria-labelledby="${ids}-${replaced.target}"]`);
+      if (labelled && labelled.matches(FOCUSABLE) && !labelled.matches(':disabled') && !labelled.closest('[inert]')) {
+        focusTarget = labelled;
+      } else {
+        const insideControl = rowEl.querySelector('.v2-fieldrow__control');
+        const candidates = Array.from(insideControl?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter(
+          (el) => !el.matches(':disabled') && !el.closest('[inert]'),
+        );
+        focusTarget = candidates.find((el) => el.tabIndex >= 0) ?? candidates[0] ?? null;
+      }
+    }
+    if (!focusTarget) {
+      if (!container.hasAttribute('tabindex')) container.setAttribute('tabindex', '-1');
+      focusTarget = container;
+    }
+    revealAndFocus(container, rowEl ? 'center' : 'start', focusTarget);
+  }, [ids]);
+
+  useEffect(() => {
+    if (!pendingJump) return;
+    if (pendingJump.target.section === 'kiosk' && !kioskOpen) return;
+    const { target, seq } = pendingJump;
+    const frame = requestAnimationFrame(() => {
+      jumpToReplacement(target);
+      setPendingJump((cur) => (cur?.seq === seq ? null : cur));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pendingJump, kioskOpen, jumpToReplacement]);
   // A PIN or kiosk title that stops the save stays out of the fold, editable, until kiosk mode is on.
   const [pinKept, setPinKept] = useState(false);
   const pinOut = !kioskOn && (pinKept || pinProblem != null);
@@ -1304,14 +1393,12 @@ function Editor({
                 className="v2-cfged-hw__replaced-link"
                 href={`#${replaced.section}`}
                 onClick={(e) => {
+                  e.preventDefault();
                   if (replaced.section === 'kiosk' && !kioskOn && !kioskShown) {
                     setKioskShown(true);
-                  }
-                  const targetId = FIELD[replaced.target] ? `${ids}-${replaced.target}` : replaced.section;
-                  const el = document.getElementById(targetId) ?? document.getElementById(replaced.section);
-                  if (el) {
-                    e.preventDefault();
-                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    setPendingJump({ target: replaced, seq: ++jumpSeqRef.current });
+                  } else {
+                    jumpToReplacement(replaced);
                   }
                 }}
               >
@@ -1549,7 +1636,6 @@ function Editor({
   const kioskRows = LAYOUT.kiosk.filter(
     (it) => it !== 'kioskMode' && !(pinOut && it === 'password') && !(titleOut && it === 'kioskTitle'),
   );
-  const kioskOpen = kioskOn || kioskShown;
   const kioskSwitch = () => document.querySelector<HTMLElement>(`[aria-labelledby="${ids}-kioskMode"]`);
   const kioskBody = (
     <>

@@ -156,11 +156,13 @@ const imageAddressMessages = defineMessages({
   label: { id: 'configEditor.kiosk.backgroundImageUrl.label', defaultMessage: 'Image address' },
   help: {
     id: 'configEditor.kiosk.backgroundImageUrl.help',
-    defaultMessage: 'The legacy launcher also uses it as its wallpaper. A new address replaces the kiosk image.',
+    defaultMessage:
+      'Legacy launcher wallpaper address. Changing it removes the kiosk background image; upload or choose an image above to replace it.',
   },
   more: {
     id: 'configEditor.kiosk.backgroundImageUrl.more',
-    defaultMessage: 'With a kiosk background image, this shows its address.',
+    defaultMessage:
+      'With a kiosk background image, this shows its hosted address. MDMesh agents do not fetch arbitrary URLs.',
   },
 });
 
@@ -213,7 +215,7 @@ const replacedByMessages = defineMessages({
   kioskLockVolume: { id: 'configEditor.legacy.replacedBy.kioskLockVolume', defaultMessage: 'Kiosk lock volume' },
   appPermissions: { id: 'configEditor.legacy.replacedBy.appPermissions', defaultMessage: 'per-app Permissions' },
   kioskAppearance: { id: 'configEditor.legacy.replacedBy.kioskAppearance', defaultMessage: 'Kiosk appearance' },
-  mobileNetworks: { id: 'configEditor.legacy.replacedBy.mobileNetworks', defaultMessage: 'Mobile networks' },
+  mobileNetworks: { id: 'configEditor.legacy.replacedBy.mobileNetworks', defaultMessage: 'Mobile network settings' },
   passwordPolicy: { id: 'configEditor.legacy.replacedBy.passwordPolicy', defaultMessage: 'Passcode policy' },
   systemDisplay: { id: 'configEditor.legacy.replacedBy.systemDisplay', defaultMessage: 'System & display' },
   systemUpdate: { id: 'configEditor.legacy.replacedBy.systemUpdate', defaultMessage: 'OS system updates' },
@@ -282,7 +284,7 @@ const REPLACED_BY = {
     labelMessage: replacedByMessages.systemUpdate,
   },
   kioskTitle: {
-    target: 'kiosk',
+    target: 'kioskTitle',
     section: 'kiosk',
     label: String(replacedByMessages.kioskTitle.defaultMessage),
     labelMessage: replacedByMessages.kioskTitle,

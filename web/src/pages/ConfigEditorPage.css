@@ -211,6 +211,7 @@
 }
 .v2 .v2-cfged-apps__remove-help {
   max-width: 28ch;
+  white-space: normal;
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);

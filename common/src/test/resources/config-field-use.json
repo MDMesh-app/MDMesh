@@ -104,7 +104,7 @@
     "kioskScreenOn": { "use": "legacy" },
     "launcherUrl": { "use": "legacy" },
     "restrictions": { "use": "legacy" },
-    "defaultFilePath": { "use": "other" },
+    "defaultFilePath": { "use": "unread" },
     "disableLocation": { "use": "unread" },
     "appPermissions": { "use": "legacy" },
     "displayStatus": { "use": "legacy" },

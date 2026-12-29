@@ -132,8 +132,8 @@ public class ConfigurationFieldUseTest {
 
             if ("agent".equals(use)) {
                 assertTrue(
-                        "Field classified as 'agent' did not change DesiredConfig or revision: " + fieldName,
-                        !Objects.equals(baseJson, json) || !Objects.equals(baseRevision, revision));
+                        "Field classified as 'agent' did not change DesiredConfig JSON and revision: " + fieldName,
+                        !Objects.equals(baseJson, json) && !Objects.equals(baseRevision, revision));
             } else {
                 assertEquals("Non-agent (" + use + ") field changed DesiredConfig JSON: " + fieldName,
                         baseJson, json);

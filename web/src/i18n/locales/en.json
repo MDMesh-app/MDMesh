@@ -537,13 +537,13 @@
     "defaultMessage": "{keys}: left out of the Enroll page's code. Wi-Fi comes from the setup Wi-Fi above and the Enroll page."
   },
   "configEditor.kiosk.backgroundImageUrl.help": {
-    "defaultMessage": "The legacy launcher also uses it as its wallpaper. A new address replaces the kiosk image."
+    "defaultMessage": "Legacy launcher wallpaper address. Changing it removes the kiosk background image; upload or choose an image above to replace it."
   },
   "configEditor.kiosk.backgroundImageUrl.label": {
     "defaultMessage": "Image address"
   },
   "configEditor.kiosk.backgroundImageUrl.more": {
-    "defaultMessage": "With a kiosk background image, this shows its address."
+    "defaultMessage": "With a kiosk background image, this shows its hosted address. MDMesh agents do not fetch arbitrary URLs."
   },
   "configEditor.kiosk.folded": {
     "defaultMessage": "Kiosk mode is off, so {count, plural, one {# kiosk setting doesn’t} other {# kiosk settings don’t}} apply"
@@ -636,7 +636,7 @@
     "defaultMessage": "Main app"
   },
   "configEditor.legacy.replacedBy.mobileNetworks": {
-    "defaultMessage": "Mobile networks"
+    "defaultMessage": "Mobile network settings"
   },
   "configEditor.legacy.replacedBy.passwordPolicy": {
     "defaultMessage": "Passcode policy"

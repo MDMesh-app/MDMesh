@@ -19,8 +19,8 @@ setting.
 
 <a id="what-a-configuration-contains"></a>The editor has these sections: **Identity**, **Apps**, **Updates**, **Kiosk**, **Network**, **Security**, **Enrollment** and
 **Legacy launcher settings**. A setting you change is marked **Changed** until you save. **Kiosk** includes
-**Background image** and **Image address** (the legacy launcher also uses Image address as its wallpaper; setting a
-new address replaces the kiosk image). **Legacy launcher settings** stays collapsed for fields read only by the legacy
+**Background image** and **Image address** (used as the legacy launcher's wallpaper; changing it removes the managed
+kiosk image — upload or choose an image to replace it, since MDMesh agents do not fetch arbitrary URLs). **Legacy launcher settings** stays collapsed for fields read only by the legacy
 launcher (`LEGACY_DEVICE_API=1`) and links each superseded setting to its MDMesh replacement.
 
 Under **Network**, configurations (agent 0.7.0 or later, Device Owner) can also allow or block **Mobile network

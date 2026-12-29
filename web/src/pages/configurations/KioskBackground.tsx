@@ -66,7 +66,7 @@ export function KioskBackgroundHow() {
         <li>Devices download it only over HTTPS and check it by its SHA-256; on any problem they keep the color.</li>
         <li>Text gets a plate of the background color where the image behind it is busy, so it stays readable.</li>
         <li>It is hosted in Files, where anyone with its link can open it: don't use a confidential image.</li>
-        <li>Remove also clears the legacy Background image URL.</li>
+        <li>Remove also clears the Image address.</li>
       </ul>
     </Disclosure>
   );

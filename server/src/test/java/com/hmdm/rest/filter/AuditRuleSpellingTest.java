@@ -58,6 +58,10 @@ public class AuditRuleSpellingTest {
         sample(ResourceAuditInfo.UPDATE_DEVICE, "PUT", "/rest/private/devices");
         sample(ResourceAuditInfo.REMOVE_DEVICE, "DELETE", "/rest/private/devices/1");
         sample(ResourceAuditInfo.REMOVE_DEVICES, "POST", "/rest/private/devices/deleteBulk");
+        sample(ResourceAuditInfo.GROUP_DEVICES, "POST", "/rest/private/devices/groupBulk");
+        sample(ResourceAuditInfo.NOTIFY_DEVICE_APP_SETTINGS, "POST", "/rest/private/devices/1/applicationSettings/notify");
+        sample(ResourceAuditInfo.UPDATE_DEVICE_APP_SETTINGS, "POST", "/rest/private/devices/1/applicationSettings");
+        sample(ResourceAuditInfo.UPDATE_DEVICE_DESCRIPTION, "POST", "/rest/private/devices/1/description");
         sample(ResourceAuditInfo.UPDATE_CONFIG, "PUT", "/rest/private/configurations");
         sample(ResourceAuditInfo.COPY_CONFIG, "PUT", "/rest/private/configurations/copy");
         sample(ResourceAuditInfo.REMOVE_CONFIG, "DELETE", "/rest/private/configurations/1");
@@ -92,6 +96,8 @@ public class AuditRuleSpellingTest {
         sample(ResourceAuditInfo.BULK_DEVICE_COMMAND, "POST", "/rest/private/agent/v1/bulk/commands");
         sample(ResourceAuditInfo.SYNC_DEVICE_APPS, "POST", "/rest/private/agent/v1/devices/h0001/syncApps");
         sample(ResourceAuditInfo.RETRY_DEVICE_CONFIG, "POST", "/rest/private/agent/v1/devices/h0001/retryConfig");
+        sample(ResourceAuditInfo.SYNC_DEVICE, "POST", "/rest/private/agent/v1/devices/h0001/sync");
+        sample(ResourceAuditInfo.BULK_SYNC_DEVICES, "POST", "/rest/private/agent/v1/bulk/sync");
         sample(ResourceAuditInfo.MINT_ENROLL_TOKEN, "POST", "/rest/private/agent/v1/token");
         sample(ResourceAuditInfo.REVOKE_ENROLL_TOKENS, "POST", "/rest/private/agent/v1/token/revoke-all");
         sample(ResourceAuditInfo.START_AGENT_ROLLOUT, "POST", "/rest/private/agent/v1/rollout");

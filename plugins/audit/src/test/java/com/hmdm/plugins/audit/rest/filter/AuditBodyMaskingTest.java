@@ -80,7 +80,21 @@ public class AuditBodyMaskingTest {
         route(ResourceAuditInfo.CANCEL_AGENT_ROLLOUT, "POST", "/rest/private/agent/v1/rollout/3/cancel");
     }
 
-    /** Rules that store no body: it is mostly secret, or there is none. */
+    /** Rules that store only request metadata (method, URI, User-Agent) and never read or store the request body. */
+    private static final Map<ResourceAuditInfo, String[]> METADATA_ONLY = new LinkedHashMap<>();
+
+    static {
+        metadataOnly(ResourceAuditInfo.GROUP_DEVICES, "POST", "/rest/private/devices/groupBulk");
+        metadataOnly(ResourceAuditInfo.NOTIFY_DEVICE_APP_SETTINGS, "POST",
+                "/rest/private/devices/1/applicationSettings/notify");
+        metadataOnly(ResourceAuditInfo.UPDATE_DEVICE_APP_SETTINGS, "POST",
+                "/rest/private/devices/1/applicationSettings");
+        metadataOnly(ResourceAuditInfo.UPDATE_DEVICE_DESCRIPTION, "POST", "/rest/private/devices/1/description");
+        metadataOnly(ResourceAuditInfo.SYNC_DEVICE, "POST", "/rest/private/agent/v1/devices/h0001/sync");
+        metadataOnly(ResourceAuditInfo.BULK_SYNC_DEVICES, "POST", "/rest/private/agent/v1/bulk/sync");
+    }
+
+    /** Rules that store no payload at all: it is mostly secret, or there is none. */
     private static final Set<ResourceAuditInfo> NO_BODY = EnumSet.of(
             ResourceAuditInfo.PASSWORD_RESET_BY_LINK, ResourceAuditInfo.REVOKE_ENROLL_TOKENS);
 
@@ -88,15 +102,55 @@ public class AuditBodyMaskingTest {
         ROUTES.put(rule, new String[]{method, uri});
     }
 
+    private static void metadataOnly(ResourceAuditInfo rule, String method, String uri) {
+        METADATA_ONLY.put(rule, new String[]{method, uri});
+    }
+
     @Test
     public void everyRuleThatStoresABodyIsCovered() {
         for (ResourceAuditInfo rule : ResourceAuditInfo.values()) {
             if (rule.storesBody()) {
                 assertTrue(rule.name(), ROUTES.containsKey(rule));
+                assertFalse(rule.name(), METADATA_ONLY.containsKey(rule));
+                assertFalse(rule.name(), NO_BODY.contains(rule));
                 assertEquals(rule.name(), rule, ResourceAuditInfo.findAuditInfo(ROUTES.get(rule)[0],
                         ROUTES.get(rule)[1]).get());
+            } else if (rule.isMetadataOnly()) {
+                assertFalse(rule.name(), ROUTES.containsKey(rule));
+                assertTrue(rule.name(), METADATA_ONLY.containsKey(rule));
+                assertFalse(rule.name(), NO_BODY.contains(rule));
+                assertTrue(rule.name(), rule.storesMetadata());
+                assertEquals(rule.name(), rule, ResourceAuditInfo.findAuditInfo(METADATA_ONLY.get(rule)[0],
+                        METADATA_ONLY.get(rule)[1]).get());
             } else {
                 assertFalse(rule.name(), ROUTES.containsKey(rule));
+                assertFalse(rule.name(), METADATA_ONLY.containsKey(rule));
+                assertTrue(rule.name(), NO_BODY.contains(rule));
+                assertFalse(rule.name(), rule.storesMetadata());
+            }
+        }
+    }
+
+    @Test
+    public void metadataOnlyRoutesRecordMetadataWithoutReadingOrStoringRequestBody()
+            throws IOException, ServletException {
+        String[] sensitiveBodies = {
+                "[{\"applicationId\":7,\"name\":\"api_key\",\"value\":\"app-secret-1\"}]",
+                "{\"ids\":[1,2],\"password\":\"bulk-secret-2\",\"passwordResetToken\":\"tok-secret-3\"}",
+                "free-form description with secret-text-4",
+                "--boundary\r\nContent-Disposition: form-data; name=\"file\"\r\nmultipart-secret-5\r\n--boundary--"
+        };
+        for (Map.Entry<ResourceAuditInfo, String[]> entry : METADATA_ONLY.entrySet()) {
+            ResourceAuditInfo rule = entry.getKey();
+            String method = entry.getValue()[0];
+            String uri = entry.getValue()[1];
+            for (String body : sensitiveBodies) {
+                AuditLogRecord record = DeviceCommandAuditTest.audit(method, uri, body, null);
+                assertEquals(rule.getAuditLogAction(), record.getAction());
+                assertEquals("Method: " + method + "\nURI: " + uri + "\nUser-Agent: null", record.getPayload());
+                assertFalse(record.getPayload(), record.getPayload().contains("\nBody:"));
+                assertNoSecret(record, "app-secret-1", "bulk-secret-2", "tok-secret-3",
+                        "secret-text-4", "multipart-secret-5");
             }
         }
     }

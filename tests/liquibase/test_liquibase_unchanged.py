@@ -456,6 +456,97 @@ class LiquibaseUnchangedTests(unittest.TestCase):
                 self.assertIn(str(CHANGELOG_REL), out)
                 self.assertIn(want_elem, out)
 
+    def test_new_unreleased_changelog_with_include_fails_and_valid_passes(self) -> None:
+        repo = self._new_repo()
+        cs1 = ("1", "alice", "CREATE TABLE t (id INT);")
+
+        _write_changelog(repo, CHANGELOG_REL, _make_changelog([cs1]))
+        _commit_all(repo, "v1.0.0")
+        _git(repo, "tag", "v1.0.0")
+
+        new_rel = Path("plugins/newmod/src/main/resources/liquibase/newmod.changelog.xml")
+
+        # Valid brand-new changelog (untracked, not in any tag) without includes must pass.
+        _write_changelog(
+            repo,
+            new_rel,
+            _make_changelog([("new-1", "alice", "CREATE TABLE n (id INT);")], logical_file_path="newmod.changelog.xml"),
+        )
+        rc, out = _run_guard(repo)
+        self.assertEqual(rc, 0, f"valid new changelog should pass: {out}")
+        self.assertEqual(out, "ok")
+
+        # Tracked valid brand-new changelog also passes.
+        _commit_all(repo, "add valid new changelog")
+        rc, out = _run_guard(repo)
+        self.assertEqual(rc, 0, f"committed valid new changelog should pass: {out}")
+        self.assertEqual(out, "ok")
+
+        include_cases = [
+            (
+                "unnamespaced_include",
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<databaseChangeLog logicalFilePath="newmod.changelog.xml">\n'
+                '    <include file="extra.xml" relativeToChangelogFile="true"/>\n'
+                "</databaseChangeLog>\n",
+                "<include>",
+            ),
+            (
+                "unnamespaced_include_all",
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<databaseChangeLog logicalFilePath="newmod.changelog.xml">\n'
+                '    <includeAll path="extra/" relativeToChangelogFile="true"/>\n'
+                "</databaseChangeLog>\n",
+                "<includeAll>",
+            ),
+            (
+                "default_ns_include",
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" logicalFilePath="newmod.changelog.xml">\n'
+                '    <include file="extra.xml" relativeToChangelogFile="true"/>\n'
+                "</databaseChangeLog>\n",
+                "<include>",
+            ),
+            (
+                "default_ns_include_all",
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" logicalFilePath="newmod.changelog.xml">\n'
+                '    <includeAll path="extra/" relativeToChangelogFile="true"/>\n'
+                "</databaseChangeLog>\n",
+                "<includeAll>",
+            ),
+            (
+                "prefixed_db_include",
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<db:databaseChangeLog xmlns:db="http://www.liquibase.org/xml/ns/dbchangelog" logicalFilePath="newmod.changelog.xml">\n'
+                '    <db:include file="extra.xml" relativeToChangelogFile="true"/>\n'
+                "</db:databaseChangeLog>\n",
+                "<include>",
+            ),
+            (
+                "prefixed_db_include_all",
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<db:databaseChangeLog xmlns:db="http://www.liquibase.org/xml/ns/dbchangelog" logicalFilePath="newmod.changelog.xml">\n'
+                '    <db:includeAll path="extra/" relativeToChangelogFile="true"/>\n'
+                "</db:databaseChangeLog>\n",
+                "<includeAll>",
+            ),
+        ]
+        # Verify rejection both for an untracked brand-new changelog and a tracked unreleased changelog.
+        untracked_rel = Path("plugins/untrackedmod/src/main/resources/liquibase/untracked.changelog.xml")
+        for target_rel in (new_rel, untracked_rel):
+            for label, xml_text, want_elem in include_cases:
+                with self.subTest(target=str(target_rel), case=label):
+                    _write_changelog(repo, target_rel, xml_text)
+                    rc, out = _run_guard(repo)
+                    self.assertEqual(rc, 1, f"{target_rel}/{label}: expected rc=1, got rc={rc}: {out}")
+                    self.assertIn(str(target_rel), out)
+                    self.assertIn(want_elem, out)
+            if target_rel == untracked_rel:
+                (repo / untracked_rel).unlink()
+            else:
+                _git(repo, "checkout", "-q", "HEAD", "--", str(new_rel))
+
     def test_namespace_prefixed_changeset_and_property_byte_immutability(self) -> None:
         repo = self._new_repo()
         base_xml = (

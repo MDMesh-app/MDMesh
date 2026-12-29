@@ -268,6 +268,24 @@ def check_repo(given_tags=(), root=None):
             if need_order:
                 seen_order_blobs.add((path, blob))
             check_order(path, tag, old_order, new_order, is_same, problems)
+
+    # Also validate working-tree changelogs not yet present in any release tag so unsupported
+    # <include>/<includeAll>, malformed XML, or duplicate changeSet IDs are caught before release.
+    wt_paths = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", root=root)
+    for raw_path in wt_paths.split(b"\0"):
+        if not raw_path:
+            continue
+        path = raw_path.decode("utf-8", "surrogateescape")
+        if "/src/main/resources/liquibase/" not in "/" + path or not path.endswith(".xml"):
+            continue
+        if path in worktree_xml:
+            continue
+        full_path = os.path.join(root, path)
+        if not os.path.isfile(full_path):
+            continue
+        with open(full_path, "rb") as f:
+            new = f.read()
+        worktree_xml[path] = (changesets(new, path), changeset_order(new, path))
     return problems, checked
 
 

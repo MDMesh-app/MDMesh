@@ -57,7 +57,11 @@ EXPECTED_SCHEMA_FILES = (
 
 # Strict RFC 3339 date-time pattern (requires explicit timezone offset or Z).
 _RFC3339_RE = re.compile(
-    r"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$"
+    r"(?P<year>\d{4})-(?P<month>\d{2})-(?P<day>\d{2})"
+    r"[Tt]"
+    r"(?P<hour>\d{2}):(?P<minute>\d{2}):(?P<second>\d{2})"
+    r"(?:\.(?P<frac>\d+))?"
+    r"(?:(?P<z>[Zz])|(?P<off_sign>[+-])(?P<off_hour>\d{2}):(?P<off_minute>\d{2}))"
 )
 
 SAMPLE_REVISION = "a" * 64
@@ -75,15 +79,34 @@ def _forbid_remote_retrieve(uri: str) -> Resource[Any]:
 def _build_format_checker() -> FormatChecker:
     checker = FormatChecker()
 
-    @checker.checks("date-time", ValueError)
+    @checker.checks("date-time")
     def _check_date_time(value: object) -> bool:
         if not isinstance(value, str):
             return True
-        if not _RFC3339_RE.match(value):
+        match = _RFC3339_RE.fullmatch(value)
+        if match is None:
             return False
-        normalized = value[:-1] + "+00:00" if value[-1] in ("Z", "z") else value
-        dt = datetime.datetime.fromisoformat(normalized)
-        return dt.tzinfo is not None
+        # Validate calendar date (including leap years) and 00..23 / 00..59 / 00..59
+        # time bounds. Leap seconds (:60) are rejected because Java/Kotlin Instant
+        # and Python datetime never emit them. Fractional seconds are validated by
+        # the regex (\d+) so 1+-digit precision behaves identically on Python 3.10-3.14.
+        try:
+            datetime.datetime(
+                int(match.group("year")),
+                int(match.group("month")),
+                int(match.group("day")),
+                int(match.group("hour")),
+                int(match.group("minute")),
+                int(match.group("second")),
+            )
+        except ValueError:
+            return False
+        if match.group("z") is None:
+            off_hour = int(match.group("off_hour"))
+            off_minute = int(match.group("off_minute"))
+            if not (0 <= off_hour <= 23 and 0 <= off_minute <= 59):
+                return False
+        return True
 
     return checker
 
@@ -232,8 +255,8 @@ def _sample_command_envelope() -> dict[str, Any]:
 
 
 def _sample_command_result(status: str = "done", detail: str | None = None) -> dict[str, Any]:
+    """Authentic Kotlin ProtocolJson.json output (encodeDefaults = false omits protocolVersion)."""
     result: dict[str, Any] = {
-        "protocolVersion": "1.14",
         "commandId": "42-1735459200000",
         "status": status,
         "completedAt": "2026-12-29T04:00:05Z",
@@ -241,6 +264,22 @@ def _sample_command_result(status: str = "done", detail: str | None = None) -> d
     if detail is not None:
         result["detail"] = detail
     return result
+
+
+def _sample_capability_matrix() -> dict[str, Any]:
+    """Authentic Kotlin ProtocolJson.json output (encodeDefaults = false omits protocolVersion)."""
+    return {
+        "agent": {"version": "0.7.0", "package": "com.mdmesh.agent"},
+        "device": {
+            "id": "dev-018f4b2c",
+            "androidSdkInt": 34,
+            "androidRelease": "14",
+            "manufacturer": "Google",
+            "model": "Pixel 8",
+            "isDeviceOwner": True,
+        },
+        "capabilities": _sample_capabilities(),
+    }
 
 
 def _sample_config_apply_full() -> dict[str, Any]:
@@ -366,8 +405,8 @@ def _sample_config_apply_result() -> dict[str, Any]:
 
 
 def _sample_enroll_request() -> dict[str, Any]:
+    """Authentic Kotlin ProtocolJson.json output (encodeDefaults = false omits protocolVersion)."""
     return {
-        "protocolVersion": "1.14",
         "enrollToken": "tok_live_0123456789",
         "enrollAttempt": "attempt_0123456789abcdef",
         "hardwareId": "hw-9f86d081884c",
@@ -377,6 +416,7 @@ def _sample_enroll_request() -> dict[str, Any]:
             "package": "com.mdmesh.agent",
         },
         "device": {
+            "id": "",
             "androidSdkInt": 34,
             "androidRelease": "14",
             "manufacturer": "Google",
@@ -515,11 +555,15 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
     # --- 2. Valid Java & Kotlin producer samples across all 9 schemas ---
 
     def test_valid_agent_enroll_request(self) -> None:
+        # Authentic Kotlin ProtocolJson.json wire shape (omits default protocolVersion).
         full = _sample_enroll_request()
+        self.assertNotIn("protocolVersion", full)
         self._validate("agent-enroll-request.schema.json", full)
 
+        # Explicit protocolVersion (e.g. non-default client or explicit serialization) also validates.
+        self._validate("agent-enroll-request.schema.json", {**full, "protocolVersion": "1.14"})
+
         minimal = {
-            "protocolVersion": "1.14",
             "enrollToken": "tok",
             "agent": {"version": "0.7.0", "package": "com.mdmesh.agent"},
             "device": {"androidSdkInt": 24, "isDeviceOwner": False},
@@ -610,22 +654,13 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
         )
 
     def test_valid_capability_matrix(self) -> None:
-        self._validate(
-            "capability-matrix.schema.json",
-            {
-                "protocolVersion": "1.14",
-                "agent": {"version": "0.7.0", "package": "com.mdmesh.agent"},
-                "device": {
-                    "id": "dev-018f4b2c",
-                    "androidSdkInt": 34,
-                    "androidRelease": "14",
-                    "manufacturer": "Google",
-                    "model": "Pixel 8",
-                    "isDeviceOwner": True,
-                },
-                "capabilities": _sample_capabilities(),
-            },
-        )
+        # Authentic Kotlin ProtocolJson.json wire shape (omits default protocolVersion).
+        matrix = _sample_capability_matrix()
+        self.assertNotIn("protocolVersion", matrix)
+        self._validate("capability-matrix.schema.json", matrix)
+
+        # Explicit protocolVersion also validates.
+        self._validate("capability-matrix.schema.json", {**matrix, "protocolVersion": "1.14"})
 
     def test_valid_command_envelope(self) -> None:
         self._validate("command-envelope.schema.json", _sample_command_envelope())
@@ -644,9 +679,13 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
         for status in ("accepted", "done", "failed", "unsupported", "expired"):
             with self.subTest(status=status):
                 detail = "failed: timeout" if status == "failed" else None
+                sample = _sample_command_result(status=status, detail=detail)
+                self.assertNotIn("protocolVersion", sample)
+                self._validate("command-result.schema.json", sample)
+                # Explicit protocolVersion also validates.
                 self._validate(
                     "command-result.schema.json",
-                    _sample_command_result(status=status, detail=detail),
+                    {**sample, "protocolVersion": "1.14"},
                 )
 
     def test_valid_config_apply_full_and_contract_fixtures_and_shared_vectors(self) -> None:
@@ -726,7 +765,8 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
     def test_adr_0009_legacy_fixtures_exist_and_stay_distinct_from_strict_schema(self) -> None:
         # Legacy v1.0 fixtures are intentionally preserved verbatim per ADR-0009:
         # - enroll.json uses legacy `agent.pkg` (current schema requires `agent.package`).
-        # - checkin.json / checkin-future.json omit `protocolVersion` on `results[]`.
+        # - checkin.json omits `protocolVersion` on `results[]`, matching real Kotlin wire output.
+        # - checkin-future.json omits `completedAt` on `results[]` (current schema requires it).
         enroll_legacy = json.loads((CONTRACT_V1_DIR / "enroll.json").read_text(encoding="utf-8"))
         checkin_legacy = json.loads((CONTRACT_V1_DIR / "checkin.json").read_text(encoding="utf-8"))
         checkin_future = json.loads(
@@ -735,11 +775,14 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
 
         self.assertIn("pkg", enroll_legacy["agent"])
         self.assertNotIn("protocolVersion", checkin_legacy["results"][0])
-        self.assertNotIn("protocolVersion", checkin_future["results"][0])
+        self.assertNotIn("completedAt", checkin_future["results"][0])
 
-        # Proves the strict offline schemas reject those legacy omissions rather than silently passing.
+        # checkin.json conforms to agent-checkin-request.schema.json now that CommandResult
+        # does not require omitted default protocolVersion on the wire.
+        self._validate("agent-checkin-request.schema.json", checkin_legacy)
+
+        # Strict offline schemas still reject missing required fields in legacy fixtures.
         self._assert_invalid("agent-enroll-request.schema.json", enroll_legacy, "legacy enroll.json")
-        self._assert_invalid("agent-checkin-request.schema.json", checkin_legacy, "legacy checkin.json")
         self._assert_invalid(
             "agent-checkin-request.schema.json", checkin_future, "legacy checkin-future.json"
         )
@@ -769,6 +812,11 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
                 "missing deviceId",
             ),
             (
+                "agent-enroll-response.schema.json",
+                {"deviceId": "dev-1"},
+                "server-emitted enroll response missing protocolVersion",
+            ),
+            (
                 "agent-checkin-request.schema.json",
                 {"capabilities": {}},
                 "missing deviceId",
@@ -784,9 +832,13 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
                 "missing commands",
             ),
             (
+                "agent-checkin-response.schema.json",
+                {"commands": []},
+                "server-emitted checkin response missing protocolVersion",
+            ),
+            (
                 "capability-matrix.schema.json",
                 {
-                    "protocolVersion": "1.14",
                     "agent": {"version": "0.7.0", "package": "com.mdmesh.agent"},
                     "device": {"androidSdkInt": 34, "isDeviceOwner": True},
                     "capabilities": {},
@@ -799,8 +851,17 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
                 "missing issuedAt",
             ),
             (
+                "command-envelope.schema.json",
+                {
+                    "commandId": "1",
+                    "type": "device.lock",
+                    "issuedAt": "2026-12-29T04:00:00Z",
+                },
+                "server-emitted command envelope missing protocolVersion",
+            ),
+            (
                 "command-result.schema.json",
-                {"protocolVersion": "1.14", "commandId": "1", "status": "done"},
+                {"commandId": "1", "status": "done"},
                 "missing completedAt",
             ),
             (
@@ -857,6 +918,11 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
             ),
             (
                 "agent-enroll-request.schema.json",
+                {**_sample_enroll_request(), "protocolVersion": 114},
+                "invalid protocolVersion wrong type",
+            ),
+            (
+                "agent-enroll-request.schema.json",
                 {**_sample_enroll_request(), "enrollAttempt": "too-short"},
                 "enrollAttempt below 16 chars",
             ),
@@ -872,6 +938,27 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
                 "agent-enroll-response.schema.json",
                 {"protocolVersion": "1.14", "deviceId": 12345},
                 "deviceId integer instead of string",
+            ),
+            (
+                "agent-checkin-request.schema.json",
+                {**_sample_checkin_request(), "protocolVersion": "v1.14"},
+                "checkin invalid protocolVersion pattern",
+            ),
+            (
+                "agent-checkin-request.schema.json",
+                {
+                    **_sample_checkin_request(),
+                    "results": [{**_sample_command_result(), "protocolVersion": "v1.14"}],
+                },
+                "checkin nested result invalid protocolVersion pattern via $ref",
+            ),
+            (
+                "agent-checkin-request.schema.json",
+                {
+                    **_sample_checkin_request(),
+                    "results": [{**_sample_command_result(), "protocolVersion": 114}],
+                },
+                "checkin nested result invalid protocolVersion type via $ref",
             ),
             (
                 "agent-checkin-request.schema.json",
@@ -892,6 +979,16 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
                 "boolean eventsAccepted instead of integer",
             ),
             (
+                "capability-matrix.schema.json",
+                {**_sample_capability_matrix(), "protocolVersion": "v1.14"},
+                "capability-matrix invalid protocolVersion pattern",
+            ),
+            (
+                "capability-matrix.schema.json",
+                {**_sample_capability_matrix(), "protocolVersion": 114},
+                "capability-matrix invalid protocolVersion wrong type",
+            ),
+            (
                 "command-envelope.schema.json",
                 {**_sample_command_envelope(), "issuedAt": "not-a-timestamp"},
                 "invalid RFC 3339 issuedAt",
@@ -905,6 +1002,16 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
                 "command-envelope.schema.json",
                 {**_sample_command_envelope(), "ttlSeconds": -5},
                 "negative ttlSeconds",
+            ),
+            (
+                "command-result.schema.json",
+                {**_sample_command_result(), "protocolVersion": "v1.14"},
+                "command-result invalid protocolVersion pattern",
+            ),
+            (
+                "command-result.schema.json",
+                {**_sample_command_result(), "protocolVersion": 114},
+                "command-result invalid protocolVersion wrong type",
             ),
             (
                 "command-result.schema.json",
@@ -993,6 +1100,58 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
             with self.subTest(schema=schema_rel, case=label):
                 self._assert_invalid(schema_rel, payload, label)
 
+    def test_rfc3339_date_time_format_checker_bounds(self) -> None:
+        valid_timestamps = (
+            "2026-01-01T00:00:00Z",
+            "2026-01-01t00:00:00z",
+            "2026-01-01T00:00:00.1Z",
+            "2026-01-01T00:00:00.123Z",
+            "2026-01-01T00:00:00.123456789Z",
+            "2026-01-01T00:00:00+00:00",
+            "2026-01-01T00:00:00-00:00",
+            "2026-01-01T00:00:00-07:30",
+            "2026-01-01T00:00:00+23:59",
+            "2024-02-29T23:59:59Z",
+        )
+        for ts in valid_timestamps:
+            with self.subTest(valid_timestamp=ts):
+                self._validate(
+                    "command-result.schema.json",
+                    {**_sample_command_result(), "completedAt": ts},
+                )
+                self._validate(
+                    "command-envelope.schema.json",
+                    {**_sample_command_envelope(), "issuedAt": ts},
+                )
+
+        invalid_timestamps = (
+            ("offset minute 60", "2026-01-01T00:00:00+01:60"),
+            ("offset minute 99", "2026-01-01T00:00:00-00:99"),
+            ("offset hour 24 positive", "2026-01-01T00:00:00+24:00"),
+            ("offset hour 24 negative", "2026-01-01T00:00:00-24:00"),
+            ("impossible Feb 30", "2026-02-30T00:00:00Z"),
+            ("non-leap Feb 29", "2026-02-29T00:00:00Z"),
+            ("hour 24", "2026-01-01T24:00:00Z"),
+            ("minute 60", "2026-01-01T00:60:00Z"),
+            ("leap second 60 rejected", "2026-01-01T00:00:60Z"),
+            ("empty fractional seconds", "2026-01-01T00:00:00.Z"),
+            ("trailing newline", "2026-01-01T00:00:00Z\n"),
+            ("missing timezone", "2026-01-01T00:00:00"),
+            ("date only", "2026-01-01"),
+        )
+        for label, ts in invalid_timestamps:
+            with self.subTest(invalid_timestamp=label):
+                self._assert_invalid(
+                    "command-result.schema.json",
+                    {**_sample_command_result(), "completedAt": ts},
+                    f"command-result completedAt ({label})",
+                )
+                self._assert_invalid(
+                    "command-envelope.schema.json",
+                    {**_sample_command_envelope(), "issuedAt": ts},
+                    f"command-envelope issuedAt ({label})",
+                )
+
     def test_rejects_invalid_enums_direct_and_across_refs(self) -> None:
         bad_caps = copy.deepcopy(_sample_capabilities())
         bad_caps["remoteControl"]["tier"] = "root"
@@ -1003,12 +1162,7 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
         cases: list[tuple[str, dict[str, Any], str]] = [
             (
                 "capability-matrix.schema.json",
-                {
-                    "protocolVersion": "1.14",
-                    "agent": {"version": "0.7.0", "package": "com.mdmesh.agent"},
-                    "device": {"id": "d1", "androidSdkInt": 34, "isDeviceOwner": True},
-                    "capabilities": bad_caps,
-                },
+                {**_sample_capability_matrix(), "capabilities": bad_caps},
                 "invalid remoteControl.tier direct",
             ),
             (

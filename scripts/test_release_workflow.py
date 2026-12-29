@@ -6,17 +6,23 @@ Verifies:
      plain JVM from its `build.gradle.kts`) is covered by the pre-signing test step in
      `.github/workflows/release.yml`.
   2. The pre-signing test step runs `detekt`, `detektDebug`, and all modules' JVM unit tests
-     strictly BEFORE `Decode release keystore`, with no `MDM_RELEASE_STORE_*` /
-     `MDM_RELEASE_KEY_*` secrets (or `release.jks`) in job-level env, step env, or `run:`.
-  3. `Decode release keystore` runs strictly BEFORE `:app:assembleRelease`, and the APK
+     unconditionally (no `if:` or truthy `continue-on-error`) strictly BEFORE `Decode release
+     keystore`, with no `MDM_RELEASE_STORE_*` / `MDM_RELEASE_KEY_*` secrets (or `release.jks`)
+     in workflow-level `env:`, job-level `env:`, or any pre-decode step's `env:` / `run:`.
+  3. No Gradle unit-test task (`test`, `*:test`, `*UnitTest`, `check`) runs at or after
+     `Decode release keystore`.
+  4. `Decode release keystore` runs strictly BEFORE `:app:assembleRelease`, and the APK
      signing checksum verification (`release/apk-checksum.sh`) runs strictly AFTER
      `:app:assembleRelease`.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import shlex
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -28,7 +34,7 @@ from unittest import mock
 try:
     import yaml
 except ModuleNotFoundError:
-    yaml = None  # pragma: no cover - stdlib fallback tested explicitly
+    yaml = None
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -46,13 +52,14 @@ _JVM_PLUGIN_PATTERNS = (
     re.compile(r"""["']org\.jetbrains\.kotlin\.jvm["']"""),
     re.compile(r"""\bkotlin\s*\(\s*["']jvm["']\s*\)"""),
     re.compile(r"""\bid\s*\(\s*["'](?:java|java-library)["']\s*\)"""),
-    re.compile(r"""\bapply\s*\(\s*plugin\s*=\s*["'](?:java|java-library|org\.jetbrains\.kotlin\.jvm)["']\s*\)"""),
+    re.compile(
+        r"""\bapply\s*\(\s*plugin\s*=\s*["'](?:java|java-library|org\.jetbrains\.kotlin\.jvm)["']\s*\)"""
+    ),
     re.compile(r"""(?m)^\s*`?(?:java|java-library)`?\s*$"""),
 )
 
 _SIGNING_SECRET_RE = re.compile(r"\bMDM_RELEASE_(?:STORE|KEY)_[A-Z0-9_]+\b")
 _KEYSTORE_PATH_RE = re.compile(r"\brelease\.jks\b")
-_BLOCK_SCALAR_RE = re.compile(r":\s*[|>][+-]?\d*(?:\s+#.*)?$")
 
 # Gradle CLI options that consume the following token as their value (not a task name).
 _GRADLE_OPTS_WITH_ARG = {
@@ -93,212 +100,40 @@ def _strip_kotlin_comments(text: str) -> str:
     return _LINE_COMMENT_RE.sub("", _BLOCK_COMMENT_RE.sub("", text))
 
 
-def _strip_yaml_comment(raw: str) -> str:
-    quote: str | None = None
-    i = 0
-    while i < len(raw):
-        ch = raw[i]
-        if quote is None:
-            if ch in ("'", '"'):
-                quote = ch
-            elif ch == "#" and (i == 0 or raw[i - 1].isspace()):
-                return raw[:i].rstrip()
-        elif quote == '"':
-            if ch == "\\" and i + 1 < len(raw):
-                i += 1
-            elif ch == '"':
-                quote = None
-        else:
-            if ch == "'" and i + 1 < len(raw) and raw[i + 1] == "'":
-                i += 1
-            elif ch == "'":
-                quote = None
-        i += 1
-    return raw.rstrip()
-
-
-def _unquote_yaml_scalar(value: str) -> str:
-    v = value.strip()
-    if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
-        return v[1:-1]
-    return v
-
-
-def _parse_release_job_stdlib(text: str) -> dict[str, Any]:
-    """Minimal stdlib YAML parser extracting `jobs.release` (`env` and `steps`)."""
-    lines = text.splitlines()
-    n = len(lines)
-
-    def read_block_scalar(start_idx: int, parent_indent: int) -> tuple[str, int]:
-        block_lines: list[str] = []
-        block_indent: int | None = None
-        j = start_idx
-        while j < n:
-            raw = lines[j]
-            if not raw.strip():
-                block_lines.append("")
-                j += 1
-                continue
-            ind = len(raw) - len(raw.lstrip(" "))
-            if ind <= parent_indent:
-                break
-            if block_indent is None:
-                block_indent = ind
-            block_lines.append(raw[block_indent:] if len(raw) >= block_indent else "")
-            j += 1
-        return "\n".join(block_lines).rstrip("\n") + ("\n" if block_lines else ""), j
-
-    in_jobs = False
-    jobs_indent = -1
-    in_release = False
-    release_indent = -1
-    release_env: dict[str, str] = {}
-    steps: list[dict[str, Any]] = []
-
-    i = 0
-    while i < n:
-        raw = lines[i]
-        stripped = raw.strip()
-        if not stripped or stripped.startswith("#"):
-            i += 1
-            continue
-        indent = len(raw) - len(raw.lstrip(" "))
-
-        if not in_jobs:
-            if indent == 0 and _strip_yaml_comment(stripped) == "jobs:":
-                in_jobs = True
-                jobs_indent = indent
-            i += 1
-            continue
-
-        if indent <= jobs_indent:
-            break
-
-        if not in_release:
-            if indent == jobs_indent + 2 and _strip_yaml_comment(stripped) == "release:":
-                in_release = True
-                release_indent = indent
-            i += 1
-            continue
-
-        if indent <= release_indent:
-            break
-
-        if indent == release_indent + 2 and _strip_yaml_comment(stripped) == "env:":
-            env_indent = indent
-            i += 1
-            while i < n:
-                eraw = lines[i]
-                estripped = eraw.strip()
-                if not estripped or estripped.startswith("#"):
-                    i += 1
-                    continue
-                eind = len(eraw) - len(eraw.lstrip(" "))
-                if eind <= env_indent:
-                    break
-                eclean = _strip_yaml_comment(estripped)
-                if ":" in eclean:
-                    k, v = eclean.split(":", 1)
-                    if _BLOCK_SCALAR_RE.search(estripped):
-                        val, i = read_block_scalar(i + 1, eind)
-                        release_env[k.strip()] = val
-                        continue
-                    release_env[k.strip()] = _unquote_yaml_scalar(v)
-                i += 1
-            continue
-
-        if indent == release_indent + 2 and _strip_yaml_comment(stripped) == "steps:":
-            steps_indent = indent
-            i += 1
-            current: dict[str, Any] | None = None
-            step_item_indent: int | None = None
-            while i < n:
-                sraw = lines[i]
-                sstripped = sraw.strip()
-                if not sstripped or sstripped.startswith("#"):
-                    i += 1
-                    continue
-                sind = len(sraw) - len(sraw.lstrip(" "))
-                if sind <= steps_indent:
-                    break
-
-                if sstripped.startswith("- ") and (step_item_indent is None or sind == step_item_indent):
-                    step_item_indent = sind
-                    current = {}
-                    steps.append(current)
-                    rest = sstripped[2:].strip()
-                    key_indent = sind + 2
-                else:
-                    if current is None or step_item_indent is None:
-                        i += 1
-                        continue
-                    if sind != step_item_indent + 2:
-                        i += 1
-                        continue
-                    rest = sstripped
-                    key_indent = sind
-
-                clean = _strip_yaml_comment(rest)
-                if ":" not in clean:
-                    i += 1
-                    continue
-                k, v = clean.split(":", 1)
-                key = k.strip()
-                if key == "env" and not v.strip():
-                    step_env: dict[str, str] = {}
-                    current["env"] = step_env
-                    i += 1
-                    while i < n:
-                        eraw = lines[i]
-                        estripped = eraw.strip()
-                        if not estripped or estripped.startswith("#"):
-                            i += 1
-                            continue
-                        eind = len(eraw) - len(eraw.lstrip(" "))
-                        if eind <= key_indent:
-                            break
-                        eclean = _strip_yaml_comment(estripped)
-                        if ":" in eclean:
-                            ek, ev = eclean.split(":", 1)
-                            if _BLOCK_SCALAR_RE.search(estripped):
-                                val, i = read_block_scalar(i + 1, eind)
-                                step_env[ek.strip()] = val
-                                continue
-                            step_env[ek.strip()] = _unquote_yaml_scalar(ev)
-                        i += 1
-                    continue
-                if _BLOCK_SCALAR_RE.search(rest):
-                    val, i = read_block_scalar(i + 1, key_indent)
-                    if key in ("name", "id", "uses", "working-directory", "run"):
-                        current[key] = val
-                    continue
-                if key in ("name", "id", "uses", "working-directory", "run"):
-                    current[key] = _unquote_yaml_scalar(v)
-                i += 1
-            continue
-
-        i += 1
-
-    if not in_release:
-        return {}
-    job: dict[str, Any] = {"steps": steps}
-    if release_env:
-        job["env"] = release_env
-    return job
-
-
-def load_release_job(workflow_path: Path) -> dict[str, Any]:
+def load_workflow_doc(workflow_path: Path) -> dict[str, Any]:
+    """Parse a GitHub Actions YAML workflow with PyYAML, falling back to ruby or yq."""
     text = workflow_path.read_text(encoding="utf-8")
     if yaml is not None:
         doc = yaml.safe_load(text)
-        if not isinstance(doc, dict):
-            return {}
-        jobs = doc.get("jobs")
-        if not isinstance(jobs, dict):
-            return {}
-        release_job = jobs.get("release")
-        return release_job if isinstance(release_job, dict) else {}
-    return _parse_release_job_stdlib(text)
+    elif shutil.which("ruby"):
+        proc = subprocess.run(
+            [
+                "ruby",
+                "-ryaml",
+                "-rjson",
+                "-e",
+                "puts JSON.generate(YAML.safe_load($stdin.read))",
+            ],
+            input=text,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        doc = json.loads(proc.stdout)
+    elif shutil.which("yq"):
+        proc = subprocess.run(
+            ["yq", "-o=json", "."],
+            input=text,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        doc = json.loads(proc.stdout)
+    else:
+        raise RuntimeError(
+            "Unable to parse YAML: install PyYAML (python3-yaml), ruby, or yq."
+        )
+    return doc if isinstance(doc, dict) else {}
 
 
 def discover_android_modules(agent_dir: Path) -> tuple[list[GradleModule], list[str]]:
@@ -355,23 +190,18 @@ def parse_gradle_invocations(run_script: str) -> list[GradleInvocation]:
     if not run_script:
         return []
 
-    # Join shell line continuations before splitting commands.
     joined = re.sub(r"\\\r?\n", " ", run_script)
     invocations: list[GradleInvocation] = []
 
     for line in joined.splitlines():
-        # Split simple compound commands on &&, ||, ; (outside quotes via shlex below per segment).
-        # Strip whole-line comments first.
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
         try:
             tokens = shlex.split(stripped, comments=True)
         except ValueError:
-            # Fallback if shell quotes span constructs shlex doesn't like.
             tokens = stripped.split()
 
-        # Split tokens into sub-commands on shell control operators.
         segments: list[list[str]] = []
         current: list[str] = []
         for tok in tokens:
@@ -441,23 +271,48 @@ def _step_targets_agent_android(step: dict[str, Any], inv: GradleInvocation) -> 
     return False
 
 
-def _step_has_signing_secret_or_keystore(step: dict[str, Any]) -> list[str]:
+def _is_unit_test_task(task: str) -> bool:
+    """Return True for any Gradle task that executes JVM unit tests."""
+    base = task.rsplit(":", 1)[-1]
+    return base in ("test", "check") or base.endswith("UnitTest")
+
+
+def _is_verification_task(task: str) -> bool:
+    base = task.rsplit(":", 1)[-1]
+    return _is_unit_test_task(task) or base in ("detekt", "detektDebug")
+
+
+def _find_signing_leaks_in_mapping(mapping: Any, scope: str) -> list[str]:
     findings: list[str] = []
-    env = step.get("env")
-    if isinstance(env, dict):
-        for k, v in env.items():
-            key_s = str(k)
-            val_s = str(v)
-            if _SIGNING_SECRET_RE.search(key_s) or _SIGNING_SECRET_RE.search(val_s):
-                findings.append(f"env.{key_s}")
-            if _KEYSTORE_PATH_RE.search(val_s):
-                findings.append(f"env.{key_s} (release.jks)")
+    if not isinstance(mapping, dict):
+        return findings
+    for k, v in mapping.items():
+        key_s = str(k)
+        val_s = str(v)
+        if _SIGNING_SECRET_RE.search(key_s) or _SIGNING_SECRET_RE.search(val_s):
+            findings.append(f"{scope}.{key_s}")
+        if _KEYSTORE_PATH_RE.search(val_s):
+            findings.append(f"{scope}.{key_s} (release.jks)")
+    return findings
+
+
+def _step_has_signing_secret_or_keystore(step: dict[str, Any]) -> list[str]:
+    findings = _find_signing_leaks_in_mapping(step.get("env"), "env")
+    findings.extend(_find_signing_leaks_in_mapping(step.get("with"), "with"))
     run_s = str(step.get("run") or "")
     for m in _SIGNING_SECRET_RE.finditer(run_s):
         findings.append(f"run ({m.group(0)})")
     if _KEYSTORE_PATH_RE.search(run_s):
         findings.append("run (release.jks)")
     return findings
+
+
+def _is_truthy_continue_on_error(value: Any) -> bool:
+    if value is None or value is False:
+        return False
+    if isinstance(value, str) and value.strip().lower() in ("", "false"):
+        return False
+    return True
 
 
 def _is_excluded(task_names: set[str], excluded: set[str]) -> bool:
@@ -560,28 +415,33 @@ def validate_release_workflow(root: Path) -> list[str]:
     if not modules:
         return errors
 
-    release_job = load_release_job(workflow_path)
-    if not release_job:
+    doc = load_workflow_doc(workflow_path)
+    jobs = doc.get("jobs")
+    release_job = jobs.get("release") if isinstance(jobs, dict) else None
+    if not isinstance(release_job, dict):
         return errors + ["jobs.release not found in .github/workflows/release.yml"]
 
-    # Job-level env must never expose signing secrets to pre-signing steps.
-    job_env = release_job.get("env")
-    if isinstance(job_env, dict):
-        for k, v in job_env.items():
-            if _SIGNING_SECRET_RE.search(str(k)) or _SIGNING_SECRET_RE.search(str(v)):
-                errors.append(
-                    f"jobs.release.env exposes signing secret via {k}; scope signing secrets to signing steps only"
-                )
+    # Workflow-level and job-level env must never expose signing secrets or release.jks to pre-signing steps.
+    for leak in _find_signing_leaks_in_mapping(doc.get("env"), "workflow.env"):
+        errors.append(
+            f"top-level workflow env exposes signing secret or keystore via {leak}; "
+            "scope signing secrets to signing steps only"
+        )
+    for leak in _find_signing_leaks_in_mapping(release_job.get("env"), "jobs.release.env"):
+        errors.append(
+            f"jobs.release.env exposes signing secret or keystore via {leak}; "
+            "scope signing secrets to signing steps only"
+        )
 
     steps = release_job.get("steps")
     if not isinstance(steps, list) or not steps:
         return errors + ["jobs.release has no steps"]
 
-    # Locate key steps.
     decode_indices: list[int] = []
     assemble_indices: list[int] = []
     checksum_indices: list[int] = []
     robolectric_indices: list[int] = []
+    agent_gradle_steps: list[tuple[int, dict[str, Any], list[GradleInvocation]]] = []
     gradle_test_candidates: list[tuple[int, dict[str, Any], list[GradleInvocation]]] = []
 
     for idx, step in enumerate(steps):
@@ -604,16 +464,11 @@ def validate_release_workflow(root: Path) -> list[str]:
 
         invs = [inv for inv in parse_gradle_invocations(run_s) if _step_targets_agent_android(step, inv)]
         if invs:
+            agent_gradle_steps.append((idx, step, invs))
             all_tasks = {t for inv in invs for t in inv.tasks}
             if any(t in (":app:assembleRelease", "assembleRelease") for t in all_tasks):
                 assemble_indices.append(idx)
-            if any(
-                t in ("detekt", ":detekt", "detektDebug", "testDebugUnitTest", "test")
-                or t.endswith(":test")
-                or t.endswith(":testDebugUnitTest")
-                or t.endswith(":detektDebug")
-                for t in all_tasks
-            ):
+            if any(_is_verification_task(t) for t in all_tasks):
                 gradle_test_candidates.append((idx, step, invs))
 
         if "release/apk-checksum.sh" in run_s:
@@ -643,45 +498,32 @@ def validate_release_workflow(root: Path) -> list[str]:
             f"APK checksum verification (step {checksum_idx}) must run strictly after ':app:assembleRelease' (step {assemble_idx})"
         )
 
-    # Identify pre-signing Gradle test steps strictly before Decode release keystore,
-    # and reject any unit-test tasks running at or after Decode release keystore.
+    # Reject ANY Gradle unit-test task (including testReleaseUnitTest / *UnitTest / *:test / check)
+    # running at or after Decode release keystore.
+    if decode_idx is not None:
+        for idx, step, invs in agent_gradle_steps:
+            if idx < decode_idx:
+                continue
+            post_unit_tasks = sorted({t for inv in invs for t in inv.tasks if _is_unit_test_task(t)})
+            if post_unit_tasks:
+                step_label = str(step.get("name") or f"step {idx}")
+                errors.append(
+                    f"step '{step_label}' runs unit-test task(s) ({', '.join(post_unit_tasks)}) "
+                    f"at/after 'Decode release keystore' (step {decode_idx}); "
+                    "all Android unit tests must run strictly before decoding the release keystore"
+                )
+
     pre_signing_test_steps = [
-        item
-        for item in gradle_test_candidates
-        if decode_idx is None or item[0] < decode_idx
+        item for item in gradle_test_candidates if decode_idx is None or item[0] < decode_idx
     ]
     post_decode_test_steps = [
-        item
-        for item in gradle_test_candidates
-        if decode_idx is not None and item[0] >= decode_idx
+        item for item in gradle_test_candidates if decode_idx is not None and item[0] >= decode_idx
     ]
-
-    for idx, step, invs in post_decode_test_steps:
-        post_unit_tasks = sorted(
-            {
-                t
-                for inv in invs
-                for t in inv.tasks
-                if t in ("test", "testDebugUnitTest", "testReleaseUnitTest")
-                or t.endswith(":test")
-                or t.endswith(":testDebugUnitTest")
-                or t.endswith(":testReleaseUnitTest")
-            }
-        )
-        if post_unit_tasks:
-            step_label = str(step.get("name") or f"step {idx}")
-            errors.append(
-                f"step '{step_label}' runs unit-test task(s) ({', '.join(post_unit_tasks)}) "
-                f"at/after 'Decode release keystore' (step {decode_idx}); "
-                "all Android unit tests must run strictly before decoding the release keystore"
-            )
 
     if not pre_signing_test_steps:
         errors.append(
             "missing pre-signing Android unit-test + detekt step in jobs.release before 'Decode release keystore'"
         )
-        # Still evaluate coverage against whatever post-decode Gradle test tasks exist so the
-        # failure names missing detekt/detektDebug and uncovered modules too.
         fallback_tasks = {t for _, _, invs in post_decode_test_steps for inv in invs for t in inv.tasks}
         fallback_excluded = {t for _, _, invs in post_decode_test_steps for inv in invs for t in inv.excluded_tasks}
         errors.extend(
@@ -691,13 +533,22 @@ def validate_release_workflow(root: Path) -> list[str]:
         )
         return errors
 
-    # Aggregate tasks across pre-signing test steps, checking each step's secret isolation.
     pre_tasks: set[str] = set()
     pre_excluded: set[str] = set()
     first_pre_idx = pre_signing_test_steps[0][0]
 
     for idx, step, invs in pre_signing_test_steps:
         step_label = str(step.get("name") or f"step {idx}")
+        if _is_truthy_continue_on_error(step.get("continue-on-error")):
+            errors.append(
+                f"pre-signing test step '{step_label}' must not set continue-on-error "
+                f"(got {step.get('continue-on-error')!r})"
+            )
+        if step.get("if") is not None and str(step.get("if")).strip() != "":
+            errors.append(
+                f"pre-signing test step '{step_label}' must run unconditionally without an `if:` "
+                f"(got {step.get('if')!r})"
+            )
         secret_hits = _step_has_signing_secret_or_keystore(step)
         if secret_hits:
             errors.append(
@@ -710,12 +561,13 @@ def validate_release_workflow(root: Path) -> list[str]:
 
     # Also verify NO step before Decode release keystore touches signing secrets or release.jks.
     if decode_idx is not None:
+        pre_step_indices = {i for i, _, _ in pre_signing_test_steps}
         for idx in range(decode_idx):
             step = steps[idx]
-            if not isinstance(step, dict):
+            if not isinstance(step, dict) or idx in pre_step_indices:
                 continue
             secret_hits = _step_has_signing_secret_or_keystore(step)
-            if secret_hits and idx not in {i for i, _, _ in pre_signing_test_steps}:
+            if secret_hits:
                 step_label = str(step.get("name") or f"step {idx}")
                 errors.append(
                     f"step '{step_label}' before 'Decode release keystore' must not reference signing secrets "
@@ -824,22 +676,37 @@ def write_fixture(
 
 
 class ReleaseWorkflowGuardTests(unittest.TestCase):
-    def test_real_repo_release_workflow_passes_with_and_without_pyyaml(self) -> None:
+    def test_real_repo_release_workflow_passes(self) -> None:
         self.assertEqual(validate_release_workflow(REPO_ROOT), [])
-        with mock.patch.object(sys.modules[__name__], "yaml", None):
-            self.assertEqual(validate_release_workflow(REPO_ROOT), [])
 
-        if yaml is not None:
-            wf = REPO_ROOT / ".github" / "workflows" / "release.yml"
-            raw = wf.read_text(encoding="utf-8")
-            with_yaml = load_release_job(wf)
-            stdlib = _parse_release_job_stdlib(raw)
-            self.assertEqual(stdlib.get("env"), with_yaml.get("env"))
-            yaml_steps = [
-                {k: s[k] for k in ("name", "id", "uses", "working-directory", "env", "run") if k in s}
-                for s in with_yaml["steps"]
-            ]
-            self.assertEqual(stdlib["steps"], yaml_steps)
+    def test_yaml_loader_falls_back_to_ruby_or_yq_and_fails_clearly_if_none(self) -> None:
+        wf = REPO_ROOT / ".github" / "workflows" / "release.yml"
+        fake_json = json.dumps({"jobs": {"release": {"steps": []}}})
+        fake_proc = subprocess.CompletedProcess(args=[], returncode=0, stdout=fake_json, stderr="")
+
+        with (
+            mock.patch.object(sys.modules[__name__], "yaml", None),
+            mock.patch.object(shutil, "which", side_effect=lambda name: "/usr/bin/ruby" if name == "ruby" else None),
+            mock.patch.object(subprocess, "run", return_value=fake_proc) as run_mock,
+        ):
+            self.assertEqual(load_workflow_doc(wf), {"jobs": {"release": {"steps": []}}})
+            self.assertEqual(run_mock.call_args.args[0][0], "ruby")
+
+        with (
+            mock.patch.object(sys.modules[__name__], "yaml", None),
+            mock.patch.object(shutil, "which", side_effect=lambda name: "/usr/bin/yq" if name == "yq" else None),
+            mock.patch.object(subprocess, "run", return_value=fake_proc) as run_mock,
+        ):
+            self.assertEqual(load_workflow_doc(wf), {"jobs": {"release": {"steps": []}}})
+            self.assertEqual(run_mock.call_args.args[0][0], "yq")
+
+        with (
+            mock.patch.object(sys.modules[__name__], "yaml", None),
+            mock.patch.object(shutil, "which", return_value=None),
+        ):
+            with self.assertRaises(RuntimeError) as ctx:
+                load_workflow_doc(wf)
+            self.assertIn("PyYAML", str(ctx.exception))
 
     def test_discovers_all_repo_android_and_jvm_modules(self) -> None:
         modules, errors = discover_android_modules(REPO_ROOT / "agent-android")
@@ -895,24 +762,24 @@ jobs:
             for missed in (":app", ":policy", ":kiosk", ":devicepolicy"):
                 self.assertTrue(any(missed in e for e in errors), (missed, errors))
 
-    def test_fails_when_unit_tests_also_run_in_post_decode_assemble_step(self) -> None:
+    def test_fails_when_unit_tests_run_in_post_decode_assemble_step(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            dup_test_yml = GOOD_RELEASE_YML.replace(
-                "./gradlew --no-daemon :app:assembleRelease",
-                "./gradlew --no-daemon :core:test :app:assembleRelease",
-            )
-            write_fixture(root, release_yml=dup_test_yml)
-            errors = validate_release_workflow(root)
-            self.assertTrue(
-                any("at/after 'Decode release keystore'" in e and ":core:test" in e for e in errors),
-                errors,
-            )
+            for leaked_task in (":core:test", ":app:testReleaseUnitTest", "testReleaseUnitTest", ":app:check"):
+                dup_test_yml = GOOD_RELEASE_YML.replace(
+                    "./gradlew --no-daemon :app:assembleRelease",
+                    f"./gradlew --no-daemon {leaked_task} :app:assembleRelease",
+                )
+                write_fixture(root, release_yml=dup_test_yml)
+                errors = validate_release_workflow(root)
+                self.assertTrue(
+                    any("at/after 'Decode release keystore'" in e and leaked_task in e for e in errors),
+                    (leaked_task, errors),
+                )
 
     def test_fails_when_android_module_dropped_or_excluded(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            # Explicit tasks missing :kiosk and :app.
             partial_yml = GOOD_RELEASE_YML.replace(
                 "detekt detektDebug testDebugUnitTest :proto:test",
                 "detekt detektDebug :core:testDebugUnitTest :policy:testDebugUnitTest "
@@ -922,7 +789,6 @@ jobs:
             errors = validate_release_workflow(root)
             self.assertTrue(any(":app" in e and ":kiosk" in e for e in errors), errors)
 
-            # Unqualified testDebugUnitTest with -x excluding :policy.
             excluded_yml = GOOD_RELEASE_YML.replace(
                 "detekt detektDebug testDebugUnitTest :proto:test",
                 "detekt detektDebug testDebugUnitTest -x :policy:testDebugUnitTest :proto:test",
@@ -941,18 +807,18 @@ jobs:
             self.assertEqual(len(errors), 1, errors)
             self.assertIn(":shared", errors[0])
 
-    def test_fails_when_pre_signing_step_has_signing_secrets_or_keystore(self) -> None:
+    def test_fails_when_signing_secrets_or_keystore_leak_via_step_job_or_workflow_env(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            leaky_env_yml = GOOD_RELEASE_YML.replace(
+            # Inline flow-style step env map (real YAML parser handles it).
+            leaky_inline_env_yml = GOOD_RELEASE_YML.replace(
                 "      - name: Detekt + unit tests (all Android modules)\n"
                 "        working-directory: agent-android\n",
                 "      - name: Detekt + unit tests (all Android modules)\n"
                 "        working-directory: agent-android\n"
-                "        env:\n"
-                "          MDM_RELEASE_KEY_PASSWORD: ${{ secrets.MDM_RELEASE_KEY_PASSWORD }}\n",
+                "        env: { MDM_RELEASE_KEY_PASSWORD: '${{ secrets.MDM_RELEASE_KEY_PASSWORD }}' }\n",
             )
-            write_fixture(root, release_yml=leaky_env_yml)
+            write_fixture(root, release_yml=leaky_inline_env_yml)
             errors = validate_release_workflow(root)
             self.assertTrue(any("MDM_RELEASE_KEY_PASSWORD" in e for e in errors), errors)
 
@@ -972,6 +838,56 @@ jobs:
             write_fixture(root, release_yml=leaky_job_env_yml)
             errors = validate_release_workflow(root)
             self.assertTrue(any("jobs.release.env" in e for e in errors), errors)
+
+            leaky_job_jks_yml = GOOD_RELEASE_YML.replace(
+                "      PLATFORMS: linux/amd64,linux/arm64\n",
+                "      PLATFORMS: linux/amd64,linux/arm64\n"
+                "      KEYSTORE: ${{ runner.temp }}/release.jks\n",
+            )
+            write_fixture(root, release_yml=leaky_job_jks_yml)
+            errors = validate_release_workflow(root)
+            self.assertTrue(any("jobs.release.env" in e and "release.jks" in e for e in errors), errors)
+
+            leaky_workflow_env_yml = GOOD_RELEASE_YML.replace(
+                "jobs:\n",
+                "env:\n"
+                "  MDM_RELEASE_KEY_ALIAS: ${{ secrets.MDM_RELEASE_KEY_ALIAS }}\n"
+                "jobs:\n",
+            )
+            write_fixture(root, release_yml=leaky_workflow_env_yml)
+            errors = validate_release_workflow(root)
+            self.assertTrue(any("workflow.env" in e and "MDM_RELEASE_KEY_ALIAS" in e for e in errors), errors)
+
+    def test_fails_when_pre_signing_step_has_continue_on_error_or_if(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for coe_val in ("true", "${{ true }}"):
+                coe_yml = GOOD_RELEASE_YML.replace(
+                    "      - name: Detekt + unit tests (all Android modules)\n",
+                    "      - name: Detekt + unit tests (all Android modules)\n"
+                    f"        continue-on-error: {coe_val}\n",
+                )
+                write_fixture(root, release_yml=coe_yml)
+                errors = validate_release_workflow(root)
+                self.assertTrue(any("continue-on-error" in e for e in errors), (coe_val, errors))
+
+            # Explicit continue-on-error: false is harmless.
+            coe_false_yml = GOOD_RELEASE_YML.replace(
+                "      - name: Detekt + unit tests (all Android modules)\n",
+                "      - name: Detekt + unit tests (all Android modules)\n"
+                "        continue-on-error: false\n",
+            )
+            write_fixture(root, release_yml=coe_false_yml)
+            self.assertEqual(validate_release_workflow(root), [])
+
+            conditional_yml = GOOD_RELEASE_YML.replace(
+                "      - name: Detekt + unit tests (all Android modules)\n",
+                "      - name: Detekt + unit tests (all Android modules)\n"
+                "        if: github.event_name == 'workflow_dispatch'\n",
+            )
+            write_fixture(root, release_yml=conditional_yml)
+            errors = validate_release_workflow(root)
+            self.assertTrue(any("unconditionally without an `if:`" in e for e in errors), errors)
 
     def test_fails_when_detekt_or_detekt_debug_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

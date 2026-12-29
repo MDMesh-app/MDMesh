@@ -25,6 +25,13 @@ export function buildFixtures(now = Date.now()) {
     { id: 4, name: 'Default' }, { id: 5, name: 'Retail Kiosk' }, { id: 6, name: 'Field Ops' },
   ];
 
+  const groups = [
+    { id: 1, name: 'Warehouse' },
+    { id: 2, name: 'Retail' },
+    { id: 3, name: 'Field' },
+  ];
+  const groupByName = Object.fromEntries(groups.map((g) => [g.name, g]));
+
   const devices = [
     d(101, 'WH-SCAN-07', 4, 'Warehouse scanner', 'green', now - 2 * min, '13', false, ['Warehouse'], '0.1.15'),
     d(102, 'KIOSK-FRONT', 5, 'Front-desk kiosk', 'green', now - 40 * 1000, '14', true, ['Retail'], '0.1.15'),
@@ -40,7 +47,7 @@ export function buildFixtures(now = Date.now()) {
     return {
       id, number, configurationId, description, statusCode, lastUpdate, androidVersion, kioskMode,
       enrollTime: now - 40 * day, mdmMode: true, launcherVersion: '0.1.15', agentVersion,
-      groups: groupNames.map((n, i) => ({ id: i + 1, name: n })),
+      groups: groupNames.map((n, i) => groupByName[n] ?? { id: i + 1, name: n }),
     };
   }
 
@@ -143,7 +150,7 @@ export function buildFixtures(now = Date.now()) {
 
   const authOptions = { signup: false, recover: false };
 
-  return { user, configurations, configList, devices, events, state, telemetry, locations, applications, updateStatus, activeRollout, authOptions };
+  return { user, groups, configurations, configList, devices, events, state, telemetry, locations, applications, updateStatus, activeRollout, authOptions };
 }
 
 // --- update status scenarios ---
@@ -467,6 +474,9 @@ export function appsRest(method, p, ax) {
   if (method === 'GET' && p.endsWith('/fdroid/search')) return ax.fdroidApps;
   if (method === 'PUT' && p.endsWith('/applications/android')) return { id: 900, name: 'Saved app', pkg: 'saved.app' };
   if (method === 'PUT' && p.endsWith('/applications/versions')) return { id: 901, applicationId: 2, version: '4.3.0', versionCode: 430 };
+  if (method === 'PUT' && /^\/private\/applications\/versions\/\d+\/sha256$/.test(p)) return null;
+  if (method === 'DELETE' && /^\/private\/applications\/\d+$/.test(p)) return null;
+  if (method === 'POST' && p === '/private/applications/configurations') return null;
   return undefined;
 }
 // --- end v2 apps fixtures ---

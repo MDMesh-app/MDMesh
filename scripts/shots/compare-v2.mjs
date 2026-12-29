@@ -41,7 +41,7 @@
 //   diff-1440-light.png           |board − v2| per pixel: black = identical, bright edges = misplaced or resized
 //
 // Fixture data (scripts/shots/fixtures.mjs) is not the board's demo data, so compare structure, sizes, spacing,
-// type and colour, not text. Unknown GETs return [] (pages render empty states); add fixtures for your page there.
+// type and colour, not text. Unmocked /rest/* and /update/* requests hard-fail the harness; add fixtures in harness.mjs.
 // Uncaught page errors and console.error are printed as warnings.
 import { chromium } from 'playwright';
 import sharp from 'sharp';

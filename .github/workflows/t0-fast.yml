@@ -603,6 +603,8 @@ jobs:
           echo "Chromium needs system libraries; installing them (needs apt and sudo)."
           npx playwright install-deps chromium
           probe
+      - name: Shots harness unit tests
+        run: node --test scripts/shots/harness.test.mjs
       - name: Accessibility sweep (axe, light, 1280 px)
         run: node scripts/shots/a11y.mjs --quick --out a11y-out
       - if: always()

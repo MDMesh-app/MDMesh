@@ -96,12 +96,12 @@ describe('eventDetail: device events', () => {
     const expected =
       'Repeated returns to the kiosk can follow Back presses or an app problem. Check whether the app stays open without input.';
     expect(eventDetail(intl, { type: 'kioskCrashLoop', detail: LEGACY_KIOSK_CRASH_LOOP_DETAIL })).toBe(expected);
-    expect(eventDetail(intl, { type: 'kioskCrashLoop', detail: `  ${LEGACY_KIOSK_CRASH_LOOP_DETAIL}  ` })).toBe(expected);
     expect(eventDetail(intl, { type: 'kioskCrashLoop' })).toBe(expected);
     expect(eventDetail(intl, { type: 'kioskCrashLoop', detail: null })).toBe(expected);
     expect(eventDetail(intl, { type: 'kioskCrashLoop', detail: '' })).toBe(expected);
     expect(eventDetail(intl, { type: 'kioskCrashLoop', detail: '   ' })).toBe(expected);
     expect(eventDetail(intl, { type: 'kioskCrashLoop', detail: 'custom agent reason' })).toBe('custom agent reason');
+    expect(eventDetail(intl, { type: 'kioskCrashLoop', detail: '  custom agent reason\t' })).toBe('  custom agent reason\t');
   });
 
   it('kioskCrashLoop: uses the active intl locale for label, verb, and detail', () => {

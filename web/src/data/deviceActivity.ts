@@ -225,10 +225,12 @@ export function eventDetail(
     case 'appInstalled':
     case 'appUninstalled':
       return raw && (appNames?.[raw] ?? raw);
-    case 'kioskCrashLoop':
-      return !raw || raw === LEGACY_KIOSK_CRASH_LOOP_DETAIL
+    case 'kioskCrashLoop': {
+      const detail = ev.detail;
+      return detail == null || detail.trim().length === 0 || detail === LEGACY_KIOSK_CRASH_LOOP_DETAIL
         ? intl.formatMessage(eventDetailMessages.kioskCrashLoop)
-        : raw;
+        : detail;
+    }
     case 'kioskExit':
     case 'kioskReturn':
       return raw && (KIOSK_DETAILS[raw] ?? raw);

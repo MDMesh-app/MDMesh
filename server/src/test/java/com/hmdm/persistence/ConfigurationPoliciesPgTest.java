@@ -24,6 +24,8 @@ import org.junit.ClassRule;
 import org.junit.Test;
 
 import java.sql.SQLException;
+import java.util.Arrays;
+import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -67,9 +69,38 @@ public class ConfigurationPoliciesPgTest {
 
     @Test
     public void defaultsToEmptyObjectAndEnforcesObjectCheckConstraint() throws Exception {
-        Configuration loaded = DB.get(ConfigurationMapper.class).getConfigurationById(configId);
-        assertNotNull(loaded.getPolicies());
-        assertEquals(0, loaded.getPolicies().size());
+        ConfigurationMapper mapper = DB.get(ConfigurationMapper.class);
+        Configuration loaded = mapper.getConfigurationById(configId);
+        assertEquals(MAPPER.createObjectNode(), loaded.getPolicies());
+
+        int foreignCustomer = DB.customer();
+        int foreignId = DB.configuration(foreignCustomer, "foreign-insert-check");
+        String existingBefore = configRowsSnapshot(configId, foreignId);
+
+        // Inserting via MyBatis with null policies stores '{}'::jsonb via COALESCE.
+        Configuration inserted = newConfig("null-policies-insert");
+        inserted.setExtensions(MAPPER.createObjectNode());
+        inserted.setPolicies(null);
+        DB.get(ConfigurationDAO.class).insertConfiguration(inserted);
+        assertNotNull(inserted.getId());
+        Configuration reloadedInserted = mapper.getConfigurationById(inserted.getId());
+        assertEquals(MAPPER.createObjectNode(), reloadedInserted.getPolicies());
+        assertEquals(MAPPER.createObjectNode(),
+                MAPPER.readTree(DB.text("SELECT policies::text FROM configurations WHERE id = " + inserted.getId())));
+        assertEquals(existingBefore, configRowsSnapshot(configId, foreignId));
+
+        // Inserting via MyBatis with non-null supplied policies persists the exact JSONB object (not '{}').
+        ObjectNode supplied = MAPPER.createObjectNode().put("airplaneMode", true).put("sms", false);
+        Configuration insertedSupplied = newConfig("supplied-policies-insert");
+        insertedSupplied.setExtensions(MAPPER.createObjectNode());
+        insertedSupplied.setPolicies(supplied);
+        DB.get(ConfigurationDAO.class).insertConfiguration(insertedSupplied);
+        assertNotNull(insertedSupplied.getId());
+        Configuration reloadedSupplied = mapper.getConfigurationById(insertedSupplied.getId());
+        assertEquals(supplied, reloadedSupplied.getPolicies());
+        assertEquals(supplied,
+                MAPPER.readTree(DB.text("SELECT policies::text FROM configurations WHERE id = " + insertedSupplied.getId())));
+        assertEquals(existingBefore, configRowsSnapshot(configId, foreignId));
 
         try {
             DB.sql("UPDATE configurations SET policies = '[]'::jsonb WHERE id = " + configId);
@@ -82,7 +113,15 @@ public class ConfigurationPoliciesPgTest {
 
     @Test
     public void omittedPoliciesOnUpdatePreservesStoredJsonb() throws Exception {
-        DB.sql("UPDATE configurations SET policies = '{\"k\":true}'::jsonb WHERE id = " + configId);
+        int siblingId = DB.configuration(customer, "sibling");
+        int foreignCustomer = DB.customer();
+        int foreignId = DB.configuration(foreignCustomer, "foreign");
+
+        ObjectNode expectedPolicies = MAPPER.createObjectNode().put("airplaneMode", true);
+        DB.sql("UPDATE configurations SET policies = '{\"airplaneMode\":true}'::jsonb WHERE id = " + configId,
+                "UPDATE configurations SET policies = '{\"sms\":false}'::jsonb WHERE id = " + siblingId,
+                "UPDATE configurations SET policies = '{\"tethering\":true}'::jsonb WHERE id = " + foreignId);
+        String untouchedBefore = configRowsSnapshot(siblingId, foreignId);
         ConfigurationMapper mapper = DB.get(ConfigurationMapper.class);
 
         Configuration update = mapper.getConfigurationById(configId);
@@ -90,22 +129,54 @@ public class ConfigurationPoliciesPgTest {
         mapper.updateConfiguration(update);
 
         Configuration reloaded = mapper.getConfigurationById(configId);
-        assertNotNull(reloaded.getPolicies());
-        assertTrue(reloaded.getPolicies().get("k").booleanValue());
+        assertEquals(expectedPolicies, reloaded.getPolicies());
+        assertEquals(expectedPolicies,
+                MAPPER.readTree(DB.text("SELECT policies::text FROM configurations WHERE id = " + configId)));
+        assertEquals(untouchedBefore, configRowsSnapshot(siblingId, foreignId));
+
+        // DAO update with omitted policies also preserves exact stored JSONB and leaves other configs untouched.
+        reloaded.setPolicies(null);
+        reloaded.setDescription("dao-omitted-policies");
+        DB.get(ConfigurationDAO.class).updateConfiguration(reloaded);
+
+        Configuration afterDao = mapper.getConfigurationById(configId);
+        assertEquals("dao-omitted-policies", afterDao.getDescription());
+        assertEquals(expectedPolicies, afterDao.getPolicies());
+        assertEquals(expectedPolicies,
+                MAPPER.readTree(DB.text("SELECT policies::text FROM configurations WHERE id = " + configId)));
+        assertEquals(untouchedBefore, configRowsSnapshot(siblingId, foreignId));
     }
 
     @Test
     public void explicitEmptyObjectClearsStoredPoliciesOnUpdate() throws Exception {
-        DB.sql("UPDATE configurations SET policies = '{\"k\":true}'::jsonb WHERE id = " + configId);
+        int siblingId = DB.configuration(customer, "sibling-clear");
+        int foreignCustomer = DB.customer();
+        int foreignId = DB.configuration(foreignCustomer, "foreign-clear");
+
+        DB.sql("UPDATE configurations SET policies = '{\"k\":true}'::jsonb WHERE id = " + configId,
+                "UPDATE configurations SET policies = '{\"sms\":false}'::jsonb WHERE id = " + siblingId,
+                "UPDATE configurations SET policies = '{\"tethering\":true}'::jsonb WHERE id = " + foreignId);
+        String untouchedBefore = configRowsSnapshot(siblingId, foreignId);
         ConfigurationMapper mapper = DB.get(ConfigurationMapper.class);
 
         Configuration update = mapper.getConfigurationById(configId);
-        update.setPolicies(MAPPER.createObjectNode());
+        ObjectNode replaced = MAPPER.createObjectNode().put("airplaneMode", true).put("sms", false);
+        update.setPolicies(replaced);
         DB.get(ConfigurationDAO.class).updateConfiguration(update);
+        assertEquals(replaced, mapper.getConfigurationById(configId).getPolicies());
+        assertEquals(replaced,
+                MAPPER.readTree(DB.text("SELECT policies::text FROM configurations WHERE id = " + configId)));
+        assertEquals(untouchedBefore, configRowsSnapshot(siblingId, foreignId));
+
+        Configuration clear = mapper.getConfigurationById(configId);
+        clear.setPolicies(MAPPER.createObjectNode());
+        DB.get(ConfigurationDAO.class).updateConfiguration(clear);
 
         Configuration reloaded = mapper.getConfigurationById(configId);
-        assertNotNull(reloaded.getPolicies());
-        assertEquals(0, reloaded.getPolicies().size());
+        assertEquals(MAPPER.createObjectNode(), reloaded.getPolicies());
+        assertEquals(MAPPER.createObjectNode(),
+                MAPPER.readTree(DB.text("SELECT policies::text FROM configurations WHERE id = " + configId)));
+        assertEquals(untouchedBefore, configRowsSnapshot(siblingId, foreignId));
     }
 
     @Test
@@ -179,5 +250,20 @@ public class ConfigurationPoliciesPgTest {
         } catch (ValidationException e) {
             assertEquals(CorePolicies.ERROR_UNKNOWN_KEY, e.getErrorKey());
         }
+    }
+
+    private static Configuration newConfig(String name) {
+        Configuration c = new Configuration();
+        c.setName(name);
+        c.setPushOptions("mqttWorker");
+        c.setDefaultFilePath("/");
+        c.setDisableLocation(false);
+        return c;
+    }
+
+    private static String configRowsSnapshot(int... ids) throws Exception {
+        String idList = Arrays.stream(ids).mapToObj(String::valueOf).collect(Collectors.joining(", "));
+        return DB.text("SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY t.id), '[]'::jsonb)::text "
+                + "FROM configurations t WHERE t.id IN (" + idList + ")");
     }
 }

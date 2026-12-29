@@ -22,7 +22,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HARNESS_URL = pathToFileURL(path.join(__dirname, 'harness.mjs')).href;
 
 describe('harness fixture matching', () => {
-  it('returns role-aware /private/users/current without secrets', () => {
+  it('returns role-aware /private/users/current without secrets and refuses explicit null user', () => {
     const deployAdmin = {
       ...fx.user,
       deploymentAdmin: true,
@@ -41,6 +41,12 @@ describe('harness fixture matching', () => {
     const basic = matchRest('GET', '/private/users/current', '/settings', { user: fx.user });
     assert.equal(basic.matched, true);
     assert.equal(basic.data.deploymentAdmin, undefined);
+
+    const signedOut = matchRest('GET', '/private/users/current', '/login', { user: null });
+    assert.equal(signedOut.matched, true);
+    assert.equal(signedOut.status, 403);
+    assert.equal(signedOut.data.status, 'ERROR');
+    assert.equal(signedOut.data.message, 'error.permission.denied');
   });
 
   it('answers newly explicit endpoints with realistic shapes', () => {
@@ -70,12 +76,42 @@ describe('harness fixture matching', () => {
     assert.equal(fieldCfg.id, 6);
     assert.equal(fieldCfg.name, 'Field Ops');
     assert.deepEqual(fieldCfg.applications, []);
+
+    assert.equal(matchRest('GET', '/private/applications/search', '/apps').matched, true);
+    assert.equal(matchRest('GET', '/private/applications/search/chrome', '/apps').matched, true);
+    assert.equal(matchRest('POST', '/private/devices/search', '/devices').matched, true);
+    assert.equal(matchRest('POST', '/private/devices/101/description', '/devices/WH-SCAN-07').matched, true);
+    assert.equal(matchRest('GET', '/private/agent/v1/devices/WH-SCAN-07/commands', '/devices/WH-SCAN-07').matched, true);
+    assert.equal(matchRest('POST', '/private/agent/v1/devices/WH-SCAN-07/commands/414/cancel', '/devices/WH-SCAN-07').matched, true);
   });
 
-  it('rejects unmocked REST paths and wrong HTTP methods instead of silent fallbacks', () => {
-    assert.equal(matchRest('GET', '/private/does-not-exist', '/').matched, false);
-    assert.equal(matchRest('DELETE', '/private/users/current', '/settings').matched, false);
-    assert.equal(matchRest('POST', '/private/groups/search', '/devices').matched, false);
+  it('anchors fixture matchers against mutated prefixes, suffixes, extra segments, and wrong methods', () => {
+    const rejected = [
+      ['GET', '/public/applications/search', '/apps'],
+      ['PUT', '/x/applications/versions', '/apps'],
+      ['PUT', '/public/applications/android', '/apps'],
+      ['GET', '/public/fdroid/search', '/apps'],
+      ['GET', '/private/applications/search/a/b', '/apps'],
+      ['GET', '/x/applications/configurations/1', '/apps'],
+      ['GET', '/x/applications/1/versions', '/apps'],
+      ['GET', '/x/applications/1', '/apps'],
+      ['GET', '/private/agent/v1/devices/WH-SCAN-07/commands/413/cancel', '/devices/WH-SCAN-07'],
+      ['GET', '/private/agent/v1/devices/WH-SCAN-07/commandsXYZ', '/devices/WH-SCAN-07'],
+      ['GET', '/x/devices/WH-SCAN-07/telemetry', '/devices/WH-SCAN-07'],
+      ['GET', '/x/devices/WH-SCAN-07/configStatus', '/devices/WH-SCAN-07'],
+      ['GET', '/x/private/configurations/4', '/devices/WH-SCAN-07'],
+      ['POST', '/x/devices/WH-SCAN-07/syncApps', '/devices/WH-SCAN-07'],
+      ['POST', '/x/agent/v1/devices/WH-SCAN-07/commands', '/devices/WH-SCAN-07'],
+      ['POST', '/x/agent/v1/devices/WH-SCAN-07/commands/414/cancel', '/devices/WH-SCAN-07'],
+      ['GET', '/private/devices/search', '/devices'],
+      ['POST', '/private/devices/WH-SCAN-07/description', '/devices/WH-SCAN-07'],
+      ['GET', '/private/does-not-exist', '/'],
+      ['DELETE', '/private/users/current', '/settings'],
+      ['POST', '/private/groups/search', '/devices'],
+    ];
+    for (const [method, p, page] of rejected) {
+      assert.equal(matchRest(method, p, page).matched, false, `expected ${method} ${p} (page ${page}) to be unmatched`);
+    }
 
     assert.throws(
       () => restData('GET', '/private/unmocked-endpoint', '/devices'),
@@ -86,6 +122,28 @@ describe('harness fixture matching', () => {
         return true;
       },
     );
+  });
+
+  it('rejects invalid configuration PUT and rollout summary inputs with server-matching errors', () => {
+    for (const badBody of [null, undefined, [], 'str']) {
+      const res = matchRest('PUT', '/private/configurations', '/configurations/4', { body: badBody });
+      assert.equal(res.matched, true);
+      assert.equal(res.status, 400);
+      assert.equal(res.data.status, 'ERROR');
+      assert.equal(res.data.message, 'a configuration is required');
+    }
+
+    for (const params of [null, new URLSearchParams(''), new URLSearchParams('targetVersion=   ')]) {
+      const res = matchRest('GET', '/private/agent/v1/rollout/summary', '/settings', { searchParams: params });
+      assert.equal(res.matched, true);
+      assert.equal(res.data.status, 'ERROR');
+      assert.equal(res.data.message, 'error.rollout.invalid');
+    }
+  });
+
+  it('treats malformed percent-encoding as unmatched without throwing URIError', () => {
+    assert.equal(matchRest('GET', '/private/devices/number/%ZZ', '/devices').matched, false);
+    assert.equal(matchRest('GET', '/private/agent/v1/devices/%ZZ/configStatus', '/').matched, false);
   });
 
   it('matches known /update/* endpoints and rejects unknown ones', () => {
@@ -119,9 +177,18 @@ describe('harness Playwright strict enforcement', () => {
     server?.close();
   });
 
-  it('serves role-aware /private/users/current inside a real browser context', async () => {
-    const user = { ...fx.user, deploymentAdmin: true, passwordResetToken: 'hidden' };
+  it('serves cloned role-aware /private/users/current isolated from external mutations', async () => {
+    const user = {
+      ...fx.user,
+      deploymentAdmin: true,
+      passwordResetToken: 'hidden',
+      userRole: { superAdmin: true, permissions: [{ name: 'devices' }] },
+    };
     const context = await newContext(browser, user, { deviceScaleFactor: 1 });
+    // Mutate the caller's object after opening the context: the open context must keep its snapshot.
+    user.deploymentAdmin = false;
+    user.userRole.permissions.push({ name: 'tampered' });
+
     const page = await context.newPage();
     await page.goto(`${base}/settings`);
     const payload = await page.evaluate(async () => {
@@ -131,8 +198,86 @@ describe('harness Playwright strict enforcement', () => {
     assert.equal(payload.status, 200);
     assert.equal(payload.body.status, 'OK');
     assert.equal(payload.body.data.deploymentAdmin, true);
+    assert.deepEqual(payload.body.data.userRole.permissions, [{ name: 'devices' }]);
     assert.equal('passwordResetToken' in payload.body.data, false);
     await context.close();
+  });
+
+  it('keeps explicit null user signed out until login succeeds', async () => {
+    const context = await newContext(browser, null, { deviceScaleFactor: 1 });
+    const page = await context.newPage();
+    await page.goto(`${base}/login`);
+    const beforeLogin = await page.evaluate(async () => {
+      const r = await fetch('/rest/private/users/current');
+      return { status: r.status, body: await r.json() };
+    });
+    assert.equal(beforeLogin.status, 403);
+    assert.equal(beforeLogin.body.status, 'ERROR');
+    assert.equal(beforeLogin.body.data, null);
+
+    const afterLogin = await page.evaluate(async () => {
+      await fetch('/rest/public/auth/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ login: 'admin', password: 'pw' }),
+      });
+      const r = await fetch('/rest/private/users/current');
+      return { status: r.status, body: await r.json() };
+    });
+    assert.equal(afterLogin.status, 200);
+    assert.equal(afterLogin.body.status, 'OK');
+    assert.equal(afterLogin.body.data.login, 'admin');
+    await context.close();
+  });
+
+  it('matches routes by URL pathname so query strings containing /rest/ or /update/ do not misfire', async () => {
+    const context = await newContext(browser, fx.user, { deviceScaleFactor: 1 });
+    const page = await context.newPage();
+    await page.goto(`${base}/login?next=/rest/private/users/current`);
+    const res = await page.evaluate(async () => {
+      const restWithUpdateQuery = await fetch('/rest/private/users/current?next=/update/irrelevant');
+      const spaWithRestQuery = await fetch('/login?next=/rest/private/users/current');
+      return {
+        restStatus: restWithUpdateQuery.status,
+        restBody: await restWithUpdateQuery.json(),
+        spaStatus: spaWithRestQuery.status,
+        spaText: await spaWithRestQuery.text(),
+      };
+    });
+    assert.equal(res.restStatus, 200);
+    assert.equal(res.restBody.status, 'OK');
+    assert.equal(res.restBody.data.login, 'admin');
+    assert.equal(res.spaStatus, 200);
+    assert.match(res.spaText, /<body>ok<\/body>/);
+    await context.close();
+  });
+
+  it('returns 400 on bodyless PUT /rest/private/configurations and records malformed percent-encoding as 501 miss', async () => {
+    const context = await newContext(browser, fx.user, { deviceScaleFactor: 1 });
+    const page = await context.newPage();
+    await page.goto(`${base}/configurations/4`);
+    const res = await page.evaluate(async () => {
+      const badPut = await fetch('/rest/private/configurations', { method: 'PUT' });
+      const badPct = await fetch('/rest/private/devices/number/%ZZ');
+      return {
+        putStatus: badPut.status,
+        putBody: await badPut.json(),
+        pctStatus: badPct.status,
+      };
+    });
+    assert.equal(res.putStatus, 400);
+    assert.equal(res.putBody.status, 'ERROR');
+    assert.equal(res.putBody.message, 'a configuration is required');
+    assert.equal(res.pctStatus, 501);
+
+    await assert.rejects(
+      () => context.close(),
+      (err) => {
+        assert.ok(err instanceof UnexpectedApiCallsError);
+        assert.match(err.message, /\[rest\] GET \/private\/devices\/number\/%ZZ/);
+        return true;
+      },
+    );
   });
 
   it('hard-fails on context.close() even when UI code catches and swallows fetch errors', async () => {
@@ -168,6 +313,35 @@ describe('harness Playwright strict enforcement', () => {
       },
     );
     assert.equal(getUnexpectedApiCalls().length, 0);
+  });
+
+  it('catches in-flight unmocked requests from a delayed fallback override on immediate context.close()', async () => {
+    const context = await newContext(browser, fx.user, {
+      deviceScaleFactor: 1,
+      scenario: 'delayed-fallback-race',
+    });
+    await context.route(
+      (u) => u.pathname === '/rest/private/delayed-miss',
+      async (route) => {
+        await new Promise((r) => setTimeout(r, 80));
+        return route.fallback();
+      },
+    );
+    const page = await context.newPage();
+    await page.goto(`${base}/devices`);
+    const started = page.waitForEvent('request', (r) => r.url().includes('/rest/private/delayed-miss'));
+    await page.evaluate(() => { void fetch('/rest/private/delayed-miss').catch(() => {}); });
+    await started;
+
+    await assert.rejects(
+      () => context.close(),
+      (err) => {
+        assert.ok(err instanceof UnexpectedApiCallsError);
+        assert.match(err.message, /\[rest\] GET \/private\/delayed-miss/);
+        assert.match(err.message, /scenario: delayed-fallback-race/);
+        return true;
+      },
+    );
   });
 
   it('forces a non-zero exit even if a consumer skips context.close() and calls process.exit(0)', () => {

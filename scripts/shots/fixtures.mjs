@@ -270,13 +270,13 @@ export function buildDeviceDetailFixtures(base, now = Date.now()) {
 
 /** REST answers for the v2 device-detail page, or undefined to fall through to the shared fixtures. */
 export function deviceDetailRest(method, p, dd) {
-  if (method === 'GET' && /\/devices\/[^/]+\/telemetry$/.test(p)) return dd.telemetry;
-  if (method === 'GET' && /\/devices\/[^/]+\/configStatus$/.test(p)) return dd.configStatus;
-  if (method === 'GET' && /\/agent\/v1\/devices\/[^/]+\/commands/.test(p)) return dd.commands;
-  if (method === 'GET' && /\/private\/configurations\/4$/.test(p)) return dd.configuration; // device 101's configuration
-  if (method === 'POST' && /\/devices\/[^/]+\/syncApps$/.test(p)) return { queued: 2 };
+  if (method === 'GET' && /^\/private\/agent\/v1\/devices\/[^/]+\/telemetry$/.test(p)) return dd.telemetry;
+  if (method === 'GET' && /^\/private\/agent\/v1\/devices\/[^/]+\/configStatus$/.test(p)) return dd.configStatus;
+  if (method === 'GET' && /^\/private\/agent\/v1\/devices\/[^/]+\/commands$/.test(p)) return dd.commands;
+  if (method === 'GET' && p === '/private/configurations/4') return dd.configuration; // device 101's configuration
+  if (method === 'POST' && /^\/private\/agent\/v1\/devices\/[^/]+\/syncApps$/.test(p)) return { queued: 2 };
   {
-    const m = p.match(/\/agent\/v1\/devices\/[^/]+\/commands\/(\d+)\/cancel$/);
+    const m = p.match(/^\/private\/agent\/v1\/devices\/[^/]+\/commands\/(\d+)\/cancel$/);
     if (method === 'POST' && m) {
       const id = Number(m[1]);
       const existing = dd.commands.find((c) => c.id === id);
@@ -284,7 +284,7 @@ export function deviceDetailRest(method, p, dd) {
       return { ...base, status: 'failed', detail: 'Cancelled by operator', completedAt: dd.now };
     }
   }
-  if (method === 'POST' && /\/agent\/v1\/devices\/[^/]+\/commands$/.test(p)) return { id: 413, status: 'pending' };
+  if (method === 'POST' && /^\/private\/agent\/v1\/devices\/[^/]+\/commands$/.test(p)) return { id: 413, status: 'pending' };
   return undefined;
 }
 // --- end v2 device-detail fixtures ---
@@ -467,13 +467,13 @@ export function buildAppsFixtures(base) {
 /** REST answers for the v2 Apps page, or undefined to fall through to the shared fixtures. */
 export function appsRest(method, p, ax) {
   let m;
-  if (method === 'GET' && (p.endsWith('/applications/search') || /\/applications\/search\//.test(p))) return ax.applications;
-  if (method === 'GET' && (m = p.match(/\/applications\/configurations\/(\d+)$/))) return ax.links[m[1]] ?? [];
-  if (method === 'GET' && (m = p.match(/\/applications\/(\d+)\/versions$/))) return ax.versions[m[1]] ?? [];
-  if (method === 'GET' && (m = p.match(/\/applications\/(\d+)$/))) return ax.applications.find((a) => a.id === Number(m[1])) ?? null;
-  if (method === 'GET' && p.endsWith('/fdroid/search')) return ax.fdroidApps;
-  if (method === 'PUT' && p.endsWith('/applications/android')) return { id: 900, name: 'Saved app', pkg: 'saved.app' };
-  if (method === 'PUT' && p.endsWith('/applications/versions')) return { id: 901, applicationId: 2, version: '4.3.0', versionCode: 430 };
+  if (method === 'GET' && (p === '/private/applications/search' || /^\/private\/applications\/search\/[^/]+$/.test(p))) return ax.applications;
+  if (method === 'GET' && (m = p.match(/^\/private\/applications\/configurations\/(\d+)$/))) return ax.links[m[1]] ?? [];
+  if (method === 'GET' && (m = p.match(/^\/private\/applications\/(\d+)\/versions$/))) return ax.versions[m[1]] ?? [];
+  if (method === 'GET' && (m = p.match(/^\/private\/applications\/(\d+)$/))) return ax.applications.find((a) => a.id === Number(m[1])) ?? null;
+  if (method === 'GET' && p === '/private/fdroid/search') return ax.fdroidApps;
+  if (method === 'PUT' && p === '/private/applications/android') return { id: 900, name: 'Saved app', pkg: 'saved.app' };
+  if (method === 'PUT' && p === '/private/applications/versions') return { id: 901, applicationId: 2, version: '4.3.0', versionCode: 430 };
   if (method === 'PUT' && /^\/private\/applications\/versions\/\d+\/sha256$/.test(p)) return null;
   if (method === 'DELETE' && /^\/private\/applications\/\d+$/.test(p)) return null;
   if (method === 'POST' && p === '/private/applications/configurations') return null;

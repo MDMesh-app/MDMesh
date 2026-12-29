@@ -199,13 +199,14 @@ for (const [from, want] of cases) {
   const { c, page } = await ctx(fx.user);
   await page.goto(base + '/');
   await page.waitForSelector('.v2-shell'); await settle(page);
-  await c.route('**/rest/**', (r) => r.fulfill({ status: 401, body: '' }));
+  const isRest = (u) => u.pathname.startsWith('/rest/');
+  const expireSession = (r) => r.fulfill({ status: 401, body: '' });
+  await c.route(isRest, expireSession);
   await page.goto(base + '/devices');
   await page.waitForURL('**/login**', { timeout: 8000 }).catch(() => {});
   check(path(page) === '/login?from=%2Fdevices', `expiry → ${path(page)}`);
   check(await page.getByText('Your session expired. Sign in again to pick up where you left off.').waitFor({ timeout: 5000 }).then(() => true, () => false), 'expiry notice shown');
-  await c.unroute('**/rest/**');
-  await c.route('**/rest/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: ok(fx.user) }));
+  await c.unroute(isRest, expireSession);
   await page.fill('input[autocomplete="username"]', 'admin');
   await page.fill('input[autocomplete="current-password"]', 'pw');
   await page.click('button[type=submit]');

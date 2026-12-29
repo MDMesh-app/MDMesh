@@ -43,7 +43,13 @@ const MIME = {
 };
 export function serve(dist = DIST) {
   return http.createServer((req, res) => {
-    const urlPath = decodeURIComponent(req.url.split('?')[0]);
+    let urlPath;
+    try {
+      urlPath = decodeURIComponent(req.url.split('?')[0]);
+    } catch {
+      res.writeHead(400).end('bad request');
+      return;
+    }
     let file = path.join(dist, urlPath);
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       const ext = path.extname(urlPath);
@@ -67,6 +73,7 @@ export async function startServer(dist = DIST, port = 0) {
 
 // ---- unexpected/unmocked API tracking (hard-fail instead of silent {} / [] fallbacks) ----
 const defaultConsumer = () => (process.argv[1] ? path.relative(REPO_ROOT, path.resolve(process.argv[1])) : '<inline>');
+const IN_FLIGHT_DRAIN_MS = 2000;
 
 export function formatUnexpectedApiCalls(misses) {
   const counts = new Map();
@@ -136,36 +143,55 @@ export function assertNoUnexpectedApiCalls() {
 
 // ---- map an intercepted request to its fixture (envelope-wrapped for /rest) ----
 const ok = (data) => ({ status: 'OK', message: null, data });
+const ERROR_ENVELOPE = Symbol('error envelope');
+const errorEnvelope = (message) => ({ [ERROR_ENVELOPE]: true, status: 'ERROR', message, data: null });
 /** restData's answer for a call the server refuses: sent as an ERROR envelope (error.permission.denied). */
-const DENIED = Symbol('permission denied');
-const envelopeFor = (data) => (data === DENIED ? { status: 'ERROR', message: 'error.permission.denied', data: null } : ok(data));
+const DENIED = errorEnvelope('error.permission.denied');
+const envelopeFor = (data) => (data && typeof data === 'object' && data[ERROR_ENVELOPE]
+  ? { status: 'ERROR', message: data.message, data: null }
+  : ok(data));
 const deviceListView = { configurations: fx.configurations, devices: { items: fx.devices, totalItemsCount: fx.devices.length } };
 
-/** Strip secrets the server's GET /private/users/current never returns, keeping role and permission flags intact. */
+/** Safely decode a single URL path segment; returns null on malformed percent-encoding. */
+function decodeSegment(raw) {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
+/** Clone a user snapshot and strip secrets GET /private/users/current never returns, keeping role flags intact. */
 function sanitizeUser(u) {
   if (!u || typeof u !== 'object') return null;
-  const { passwordResetToken: _reset, authToken: _auth, ...safe } = u;
-  return safe;
+  const copy = structuredClone(u);
+  delete copy.passwordResetToken;
+  delete copy.authToken;
+  return copy;
 }
 
 function rolloutSummaryFor(targetVersion) {
-  const target = targetVersion || fx.activeRollout.targetVersion;
   const total = fx.devices.length;
-  const updated = fx.devices.filter((d) => d.agentVersion === target).length;
+  const updated = fx.devices.filter((d) => d.agentVersion === targetVersion).length;
   return {
-    targetVersion: target,
+    targetVersion,
     progress: { total, updated, pending: 0, outstanding: total - updated, ineligible: 0 },
     complete: total > 0 && updated === total,
   };
 }
 
 /**
- * Matches one REST call against explicit fixtures. Returns `{ matched: true, data }` when a fixture owns the
- * endpoint, or `{ matched: false }` when the call is unexpected (never silently falls back to `{}` or `[]`).
+ * Matches one REST call against explicit fixtures. Returns `{ matched: true, data, status? }` when a fixture owns
+ * the endpoint, or `{ matched: false }` when the call is unexpected (never silently falls back to `{}` or `[]`).
  * `page` is the pathname of the page that made the request (from the request's frame): page blocks that override
  * shared answers with page-specific data apply only on their own page.
  */
 export function matchRest(method, p, page = '', { user = fx.user, searchParams = null, body = null } = {}) {
+  // Reject malformed percent-encoding anywhere in path segments so callers never hit uncaught URIError.
+  for (const seg of p.split('/')) {
+    if (seg && decodeSegment(seg) === null) return { matched: false };
+  }
+
   // --- v2 device-detail fixtures --- (its telemetry, configStatus and command history are for the detail page only)
   if (/^\/devices\/[^/]+$/.test(page)) {
     const r = deviceDetailRest(method, p, deviceDetailFx);
@@ -197,7 +223,10 @@ export function matchRest(method, p, page = '', { user = fx.user, searchParams =
     if (method === 'DELETE' && m) return { matched: true, data: null };
   }
   if (method === 'PUT' && p === '/private/configurations') {
-    return { matched: true, data: body && typeof body === 'object' ? { ...body, id: body.id ?? 100 } : {} };
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return { matched: true, status: 400, data: errorEnvelope('a configuration is required') };
+    }
+    return { matched: true, data: { ...body, id: body.id ?? 100 } };
   }
   if (method === 'PUT' && p === '/private/configurations/copy') return { matched: true, data: null };
   {
@@ -230,7 +259,10 @@ export function matchRest(method, p, page = '', { user = fx.user, searchParams =
   if (method === 'POST' && p === '/public/auth/login') return { matched: true, data: fx.user };
   if (method === 'POST' && p === '/public/auth/logout') return { matched: true, data: null };
   if (method === 'POST' && p === '/public/passwordReset/reset') return { matched: true, data: {} };
-  if (method === 'GET' && p === '/private/users/current') return { matched: true, data: sanitizeUser(user ?? fx.user) };
+  if (method === 'GET' && p === '/private/users/current') {
+    if (user === null) return { matched: true, status: 403, data: DENIED };
+    return { matched: true, data: sanitizeUser(user) };
+  }
   if (method === 'PUT' && p === '/private/users/current') return { matched: true, data: null };
 
   // --- groups, devices & agent v1 ---
@@ -238,13 +270,15 @@ export function matchRest(method, p, page = '', { user = fx.user, searchParams =
   {
     const m = p.match(/^\/private\/devices\/number\/([^/]+)$/);
     if (method === 'GET' && m) {
-      return { matched: true, data: fx.devices.find((d) => d.number === decodeURIComponent(m[1])) ?? null };
+      const number = decodeSegment(m[1]);
+      if (number === null) return { matched: false };
+      return { matched: true, data: fx.devices.find((d) => d.number === number) ?? null };
     }
   }
-  if ((method === 'POST' || method === 'GET') && p === '/private/devices/search') return { matched: true, data: deviceListView };
+  if (method === 'POST' && p === '/private/devices/search') return { matched: true, data: deviceListView };
   if (method === 'PUT' && p === '/private/devices') return { matched: true, data: null };
   if (method === 'POST' && p === '/private/devices/deleteBulk') return { matched: true, data: null };
-  if (method === 'POST' && /^\/private\/devices\/[^/]+\/description$/.test(p)) return { matched: true, data: null };
+  if (method === 'POST' && /^\/private\/devices\/\d+\/description$/.test(p)) return { matched: true, data: null };
   if (method === 'GET' && p === '/private/devices/agentVersions') {
     return { matched: true, data: [...new Set(fx.devices.map((d) => d.agentVersion).filter(Boolean))] };
   }
@@ -261,7 +295,11 @@ export function matchRest(method, p, page = '', { user = fx.user, searchParams =
   if (method === 'GET' && /^\/private\/agent\/v1\/devices\/[^/]+\/locations$/.test(p)) return { matched: true, data: fx.locations };
   {
     const m = p.match(/^\/private\/agent\/v1\/devices\/([^/]+)\/configStatus$/);
-    if (method === 'GET' && m) return { matched: true, data: fxOverview.configStatus[decodeURIComponent(m[1])] ?? null };
+    if (method === 'GET' && m) {
+      const id = decodeSegment(m[1]);
+      if (id === null) return { matched: false };
+      return { matched: true, data: fxOverview.configStatus[id] ?? null };
+    }
   }
   if (method === 'GET' && /^\/private\/agent\/v1\/devices\/[^/]+\/commands$/.test(p)) return { matched: true, data: [] };
   if (method === 'POST' && /^\/private\/agent\/v1\/devices\/[^/]+\/commands$/.test(p)) {
@@ -269,7 +307,9 @@ export function matchRest(method, p, page = '', { user = fx.user, searchParams =
   }
   if (method === 'GET' && p === '/private/agent/v1/rollout/active') return { matched: true, data: fx.activeRollout };
   if (method === 'GET' && p === '/private/agent/v1/rollout/summary') {
-    return { matched: true, data: rolloutSummaryFor(searchParams?.get('targetVersion')) };
+    const targetVersion = searchParams?.get('targetVersion')?.trim();
+    if (!targetVersion) return { matched: true, data: errorEnvelope('error.rollout.invalid') };
+    return { matched: true, data: rolloutSummaryFor(targetVersion) };
   }
 
   return { matched: false };
@@ -318,7 +358,7 @@ const WHATS_NEW_SEEN = [
  */
 export async function newContext(
   browser,
-  user,
+  user = fx.user,
   {
     theme = 'dark',
     viewport = { width: 1440, height: 900 },
@@ -330,6 +370,11 @@ export async function newContext(
   } = {},
 ) {
   installExitHook();
+  // Snapshot the user object at context creation so external mutations never leak into an open context,
+  // while preserving explicit `null` as signed-out.
+  let currentUser = user === null ? null : structuredClone(user);
+  let pendingLoginSync = null;
+
   // The host's locale and time zone would change every formatted date and number.
   const context = await browser.newContext({ viewport, deviceScaleFactor, locale: 'en-US', timezoneId: 'UTC' });
   const consumer = defaultConsumer();
@@ -341,6 +386,62 @@ export async function newContext(
   };
   context.unexpectedApiCalls = contextMisses;
 
+  const framePage = (req) => {
+    try { return new URL(req.frame().url()).pathname; } catch { return ''; }
+  };
+  const jsonBody = (req) => {
+    try { return req.postDataJSON(); } catch { return null; }
+  };
+
+  // Track in-flight /rest/ and /update/ requests so context.close() drains or records them before tearing down.
+  const inFlight = new Map();
+  const settledRequests = new WeakSet();
+  const markSettled = (req) => {
+    settledRequests.add(req);
+    const entry = inFlight.get(req);
+    if (entry) {
+      inFlight.delete(req);
+      entry.resolve();
+    }
+  };
+  context.on('request', (req) => {
+    let url;
+    try { url = new URL(req.url()); } catch { return; }
+    const kind = url.pathname.startsWith('/rest/') ? 'rest' : url.pathname.startsWith('/update/') ? 'update' : null;
+    if (!kind || settledRequests.has(req)) return;
+    let resolve;
+    const done = new Promise((r) => { resolve = r; });
+    inFlight.set(req, {
+      req,
+      kind,
+      method: req.method(),
+      url,
+      path: kind === 'rest' ? url.pathname.replace(/^\/rest/, '') : url.pathname,
+      page: framePage(req),
+      body: jsonBody(req),
+      done,
+      resolve,
+    });
+  });
+  context.on('requestfinished', markSettled);
+  context.on('requestfailed', markSettled);
+  // Keep currentUser in sync when a consumer override answers login/logout (e.g. v2-parity/auth.mjs).
+  context.on('response', (resp) => {
+    let url;
+    try { url = new URL(resp.url()); } catch { return; }
+    if (resp.request().method() === 'POST' && url.pathname === '/rest/public/auth/login' && resp.status() === 200) {
+      pendingLoginSync = resp.json()
+        .then((body) => {
+          if (body?.status === 'OK' && body.data && typeof body.data === 'object') {
+            currentUser = structuredClone(body.data);
+          }
+        })
+        .catch(() => {});
+    } else if (resp.request().method() === 'POST' && url.pathname === '/rest/public/auth/logout' && resp.status() === 200) {
+      currentUser = null;
+    }
+  });
+
   if (NOW !== undefined) await context.clock.install({ time: NOW });
   if (blockGoogleFonts) {
     await context.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) => route.abort());
@@ -349,22 +450,21 @@ export async function newContext(
     if (u) localStorage.setItem('hmdm.admin.user', JSON.stringify(u));
     localStorage.setItem('mdmesh-theme', t);
     for (const v of seen) localStorage.setItem(`mdmesh-whatsnew:${v}`, 'seen');
-  }, { u: user, t: theme, seen: whatsNewSeen });
+  }, { u: currentUser, t: theme, seen: whatsNewSeen });
 
-  const framePage = (req) => {
-    try { return new URL(req.frame().url()).pathname; } catch { return ''; }
-  };
-  const jsonBody = (req) => {
-    try { return req.postDataJSON(); } catch { return null; }
-  };
+  const isRestPath = (url) => url.pathname.startsWith('/rest/');
+  const isUpdatePath = (url) => url.pathname.startsWith('/update/');
 
-  await context.route('**/rest/**', async (route) => {
+  await context.route(isRestPath, async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const p = url.pathname.replace(/^\/rest/, '');
     const page = framePage(req);
+    if (req.method() === 'GET' && p === '/private/users/current' && pendingLoginSync) {
+      await pendingLoginSync;
+    }
     const result = matchRest(req.method(), p, page, {
-      user: user ?? fx.user,
+      user: currentUser,
       searchParams: url.searchParams,
       body: jsonBody(req),
     });
@@ -375,17 +475,21 @@ export async function newContext(
         contentType: 'application/json',
         body: JSON.stringify({ status: 'ERROR', message: 'error.harness.unmocked', data: null }),
       }).catch(() => {});
+      markSettled(req);
       return;
     }
+    if (req.method() === 'POST' && p === '/public/auth/login') currentUser = structuredClone(result.data);
+    if (req.method() === 'POST' && p === '/public/auth/logout') currentUser = null;
     await route.fulfill({
-      status: 200,
+      status: result.status ?? 200,
       contentType: 'application/json',
       body: JSON.stringify(envelopeFor(result.data)),
     }).catch(() => {});
+    markSettled(req);
   });
 
   // One handler for /update/* (Playwright applies the LAST matching route, so keep it single).
-  await context.route('**/update/**', async (route) => {
+  await context.route(isUpdatePath, async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const page = framePage(req);
@@ -397,6 +501,7 @@ export async function newContext(
         contentType: 'application/json',
         body: JSON.stringify({ error: 'unmocked update endpoint' }),
       }).catch(() => {});
+      markSettled(req);
       return;
     }
     await route.fulfill({
@@ -404,10 +509,39 @@ export async function newContext(
       contentType: 'application/json',
       body: JSON.stringify(result.data),
     }).catch(() => {});
+    markSettled(req);
   });
+
+  const drainInFlight = async () => {
+    const deadline = Date.now() + IN_FLIGHT_DRAIN_MS;
+    while (inFlight.size > 0) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      const waiters = [...inFlight.values()].map((e) => e.done);
+      await Promise.race([
+        Promise.all(waiters),
+        new Promise((r) => setTimeout(r, remaining)),
+      ]);
+    }
+    // Any API request still unresolved at shutdown that has no explicit fixture is recorded as a miss.
+    for (const entry of inFlight.values()) {
+      const matched = entry.kind === 'rest'
+        ? matchRest(entry.method, entry.path, entry.page, {
+            user: currentUser,
+            searchParams: entry.url.searchParams,
+            body: entry.body,
+          }).matched
+        : matchUpdate(entry.method, entry.path, updateStatus, { body: entry.body }).matched;
+      if (!matched) {
+        recordMiss({ kind: entry.kind, method: entry.method, path: entry.path, page: entry.page, scenario, consumer });
+      }
+    }
+    inFlight.clear();
+  };
 
   const origClose = context.close.bind(context);
   context.close = async (...args) => {
+    await drainInFlight();
     await origClose(...args);
     if (!reportedOnClose && contextMisses.length > 0) {
       reportedOnClose = true;

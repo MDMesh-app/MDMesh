@@ -159,7 +159,7 @@ async function page(opts = {}, setup) {
 for (const [name, error, failedShown] of [['not polled yet', 'not polled yet', false], ['real error', 'GitHub API rate limited', true]]) {
   const status = { ...fx.updateStatus, latest: '0.1.14', updateAvailable: false, error, checkedAt: null };
   const { ctx, p } = await page({}, async (ctx) => {
-    await ctx.route('**/update/**', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(status) }));
+    await ctx.route((u) => u.pathname === '/update/status', (r) => (r.request().method() === 'GET' ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(status) }) : r.fallback()));
   });
   // The Server card (the old .v2-ov-side column is now part of the page grid).
   const t = await p.locator('[aria-labelledby="v2-ov-srv"]').innerText();
@@ -171,7 +171,7 @@ for (const [name, error, failedShown] of [['not polled yet', 'not polled yet', f
 {
   const status = { ...fx.updateStatus, current: '0.1.15', updateAvailable: false };
   const { ctx, p } = await page({}, async (ctx) => {
-    await ctx.route('**/update/**', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(status) }));
+    await ctx.route((u) => u.pathname === '/update/status', (r) => (r.request().method() === 'GET' ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(status) }) : r.fallback()));
   });
   const t = await p.locator('#v2-main').innerText();
   check('rollout stat, running', /Agent 0\.1\.15 rollout\s*2\/4\s*Canary devices first\s*1 installing/.test(t));

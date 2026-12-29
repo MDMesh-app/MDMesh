@@ -14,7 +14,8 @@ async function ctx({ devices, viewport, search } = {}) {
   const context = await newContext(browser, fx.user, { theme: 'light', viewport: viewport ?? { width: 1440, height: 1000 }, deviceScaleFactor: 1, blockGoogleFonts: true });
   const calls = [];
   // Search: answer like the server (filter by value), optionally with a bigger fleet.
-  await context.route('**/rest/private/devices/search', async (route) => {
+  await context.route((u) => u.pathname === '/rest/private/devices/search', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
     const body = JSON.parse(route.request().postData() || '{}');
     const all = devices ?? fx.devices;
     const v = (body.value || '').toLowerCase();

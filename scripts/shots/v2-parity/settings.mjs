@@ -191,17 +191,19 @@ try {
     let checkCalls = 0;
     let autoBody = null;
     let applyCalls = 0;
-    await ctx.route('**/update/**', (route) => {
-      const u = route.request().url();
-      if (u.includes('/update/status')) return json(route, status);
-      if (u.includes('/update/check')) { checkCalls++; status = { ...status, checkedAt: Date.now() }; return json(route, status); }
-      if (u.includes('/update/auto')) { autoBody = JSON.parse(route.request().postData() || '{}'); return json(route, { auto: autoBody.auto }); }
-      if (u.includes('/update/apply')) {
+    await ctx.route((u) => u.pathname.startsWith('/update/'), (route) => {
+      const req = route.request();
+      const pathname = new URL(req.url()).pathname;
+      const m = req.method();
+      if (m === 'GET' && pathname === '/update/status') return json(route, status);
+      if (m === 'POST' && pathname === '/update/check') { checkCalls++; status = { ...status, checkedAt: Date.now() }; return json(route, status); }
+      if (m === 'POST' && pathname === '/update/auto') { autoBody = JSON.parse(req.postData() || '{}'); return json(route, { auto: autoBody.auto }); }
+      if (m === 'POST' && pathname === '/update/apply') {
         applyCalls++;
         status = { ...status, apply: { phase: 'backup', fromVersion: '0.1.14', toVersion: '0.1.15', trigger: 'manual', startedAt: Date.now(), finishedAt: null, error: null } };
         return json(route, { started: true }, 202);
       }
-      return json(route, {});
+      return route.fallback();
     });
     await p.goto(`${base}/settings`);
     await p.waitForSelector('text=is ready');
@@ -313,18 +315,18 @@ try {
     let promoteCalls = 0;
     // The server is on the rollout's release here; on an older one (the fixtures' 0.1.14) the rollout stalls, below.
     const onRelease = { ...fx.updateStatus, current: '0.1.15', updateAvailable: false };
-    await ctx.route('**/update/**', (route) => json(route, onRelease));
-    await ctx.route('**/rest/private/agent/v1/rollout**', (route) => {
+    await ctx.route((u) => u.pathname === '/update/status', (route) => (route.request().method() === 'GET' ? json(route, onRelease) : route.fallback()));
+    await ctx.route((u) => u.pathname.startsWith('/rest/private/agent/v1/rollout'), (route) => {
       const u = new URL(route.request().url());
       const m = route.request().method();
-      if (u.pathname.endsWith('/rollout/active')) return json(route, env(active));
-      if (/\/rollout\/\d+\/cancel$/.test(u.pathname)) { cancelCalls++; active = null; return json(route, env(null)); }
-      if (/\/rollout\/\d+\/promote$/.test(u.pathname)) {
+      if (m === 'GET' && u.pathname === '/rest/private/agent/v1/rollout/active') return json(route, env(active));
+      if (m === 'POST' && /^\/rest\/private\/agent\/v1\/rollout\/\d+\/cancel$/.test(u.pathname)) { cancelCalls++; active = null; return json(route, env(null)); }
+      if (m === 'POST' && /^\/rest\/private\/agent\/v1\/rollout\/\d+\/promote$/.test(u.pathname)) {
         promoteCalls++;
         active = { ...active, stage: 'fleet', progress: { ...active.progress, stage: 'fleet', fleet: { total: 4, updated: 1, pending: 2, outstanding: 1, ineligible: 0 } } };
         return json(route, env(active));
       }
-      if (m === 'POST' && u.pathname.endsWith('/rollout')) {
+      if (m === 'POST' && u.pathname === '/rest/private/agent/v1/rollout') {
         createBody = JSON.parse(route.request().postData() || '{}');
         active = { ...fx.activeRollout, progress: { ...fx.activeRollout.progress, canary: { total: 2, updated: 2, pending: 0, outstanding: 0, ineligible: 0 } } };
         return json(route, env(active));
@@ -383,10 +385,15 @@ try {
   {
     const { ctx, p } = await page();
     let status = { ...fx.updateStatus, latest: '0.1.14', updateAvailable: false };
-    await ctx.route('**/update/**', (route) => {
-      const u = route.request().url();
-      if (u.includes('/update/check')) status = { ...fx.updateStatus, checkedAt: Date.now() };
-      return json(route, status);
+    await ctx.route((u) => u.pathname.startsWith('/update/'), (route) => {
+      const req = route.request();
+      const pathname = new URL(req.url()).pathname;
+      if (req.method() === 'GET' && pathname === '/update/status') return json(route, status);
+      if (req.method() === 'POST' && pathname === '/update/check') {
+        status = { ...fx.updateStatus, checkedAt: Date.now() };
+        return json(route, status);
+      }
+      return route.fallback();
     });
     await p.goto(`${base}/settings`);
     await p.waitForSelector('#updates button:has-text("Check now")');
@@ -406,14 +413,15 @@ try {
     let active = canary;
     let hold = false;
     let held = null; // { route, body }: the poll held back, answered with the state when it was sent
-    await ctx.route('**/rest/private/agent/v1/rollout**', (route) => {
+    await ctx.route((u) => u.pathname.startsWith('/rest/private/agent/v1/rollout'), (route) => {
       const u = new URL(route.request().url());
-      if (u.pathname.endsWith('/rollout/active')) {
+      const m = route.request().method();
+      if (m === 'GET' && u.pathname === '/rest/private/agent/v1/rollout/active') {
         if (hold && !held) { held = { route, body: env(active) }; return undefined; }
         return json(route, env(active));
       }
-      if (/\/cancel$/.test(u.pathname)) { active = null; return json(route, env(null)); }
-      if (/\/promote$/.test(u.pathname)) {
+      if (m === 'POST' && /^\/rest\/private\/agent\/v1\/rollout\/\d+\/cancel$/.test(u.pathname)) { active = null; return json(route, env(null)); }
+      if (m === 'POST' && /^\/rest\/private\/agent\/v1\/rollout\/\d+\/promote$/.test(u.pathname)) {
         active = { ...canary, stage: 'fleet', progress: { ...canary.progress, stage: 'fleet', fleet: { total: 4, updated: 1, pending: 2, outstanding: 1, ineligible: 0 } } };
         return json(route, env(active));
       }

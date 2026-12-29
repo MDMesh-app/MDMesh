@@ -4,9 +4,9 @@
   "title": "AgentEnrollRequest",
   "type": "object",
   "additionalProperties": true,
-  "required": ["protocolVersion", "enrollToken", "agent", "device", "capabilities"],
+  "required": ["enrollToken", "agent", "device", "capabilities"],
   "properties": {
-    "protocolVersion": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
+    "protocolVersion": { "type": "string", "pattern": "^\\d+\\.\\d+$", "description": "Optional on the wire: Android's ProtocolJson (encodeDefaults = false) omits default protocolVersion unless @EncodeDefault is set." },
     "enrollToken": { "type": "string", "description": "Server-issued enrollment token from the QR provisioning bundle. It enrolls up to the number of devices it was minted for (one by default) until it expires or an admin stops it; the server answers error.agent.token.used once it enrolls no more." },
     "enrollAttempt": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,128}$", "description": "Optional (protocol 1.9). A random id the agent generates for this enrollment, stores before the first request, sends again on every retry and deletes once its first check-in succeeds. A retry (or a late duplicate of the request) gets the same device back with the same secret, before that device's first check-in and within 24 h; servers that predate it ignore it." },
     "hardwareId": { "type": "string", "description": "Stable, permission-free device identifier (enrollment-specific id / ANDROID_ID). The agent sends the same one on check-in." },

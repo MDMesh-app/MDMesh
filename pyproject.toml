@@ -1,5 +1,6 @@
-# Release tooling only: MDMesh itself isn't a Python package. `uv run towncrier …` runs the locked towncrier (uv.lock)
-# that renders the changelog fragments in changes/ into CHANGELOG.md at release time (RELEASING.md, step 2).
+# Release and test tooling only: MDMesh itself isn't a Python package. `uv run towncrier …` runs the locked towncrier
+# (uv.lock) that renders the changelog fragments in changes/ into CHANGELOG.md at release time (RELEASING.md, step 2).
+# `uv run --locked --no-dev --group test …` runs the offline proto JSON Schema validation suite (tests/proto/).
 [project]
 name = "mdmesh-release-tools"
 version = "0"
@@ -7,9 +8,12 @@ requires-python = ">=3.10"
 
 [dependency-groups]
 dev = ["towncrier==26.9.0"]
+test = ["jsonschema==4.26.0"]
 
 [tool.uv]
 package = false
+# referencing >= 0.36 adds typing-extensions (PSF-2.0) on Python < 3.13; PSF-2.0 is not in docs/licenses/allowed.txt.
+constraint-dependencies = ["referencing<0.36"]
 
 # One fragment per changelog line: changes/<name>.<type>.md (changes/README.md). The types are CHANGELOG.md's section
 # headings, in its order; web/src/whatsnew/changelog.ts FRAGMENT_TYPES lists them too (its test checks they match).

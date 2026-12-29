@@ -5,9 +5,9 @@
   "description": "Device -> server. Sent on enrollment and every check-in. Advertises what this agent can actually do so the server only issues supported commands.",
   "type": "object",
   "additionalProperties": true,
-  "required": ["protocolVersion", "agent", "device", "capabilities"],
+  "required": ["agent", "device", "capabilities"],
   "properties": {
-    "protocolVersion": { "type": "string", "pattern": "^\\d+\\.\\d+$", "examples": ["1.0"] },
+    "protocolVersion": { "type": "string", "pattern": "^\\d+\\.\\d+$", "examples": ["1.0"], "description": "Optional on the wire: Android's ProtocolJson (encodeDefaults = false) omits default protocolVersion unless @EncodeDefault is set." },
     "agent": {
       "type": "object",
       "additionalProperties": true,

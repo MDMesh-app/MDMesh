@@ -54,7 +54,6 @@ public enum ResourceAuditInfo {
     REMOVE_APP_VERSION("DELETE", "/rest/private/applications/versions", false, "plugin.audit.action.remove.version", true, true),
     REMOVE_APP("DELETE", "/rest/private/applications", false, "plugin.audit.action.remove.application", true, true),
     UPDATE_APP_VERSION("PUT", "/rest/private/applications/versions", true, "plugin.audit.action.update.version", true, true),
-    UPDATE_FILE("POST", "/rest/private/web-ui-files/move", true, "plugin.audit.action.update.file", true, true),
     REMOVE_FILE("POST", "/rest/private/web-ui-files/remove", true, "plugin.audit.action.remove.file", true, true),
     UPDATE_APP_CONFIG("POST", "/rest/private/applications/configurations", true, "plugin.audit.action.update.app.config", true, true),
     UPDATE_VERSION_CONFIG("POST", "/rest/private/applications/version/configurations", true, "plugin.audit.action.version.config", true, true),
@@ -78,10 +77,6 @@ public enum ResourceAuditInfo {
     UPDATE_GROUP("PUT", "/rest/private/groups", true, "plugin.audit.action.update.group", true, true),
     REMOVE_GROUP("DELETE", "/rest/private/groups", false, "plugin.audit.action.remove.group", true, true),
     PASSWORD_CHANGED("PUT", "/rest/private/users/current", true, "plugin.audit.action.password.changed", true, true),
-    // No body: it is the device's new password.
-    DEVICE_PASSWORD_RESET("PUT", "/rest/plugins/devicereset/private/password", true, "plugin.audit.action.password.reset", false, true),
-    DEVICE_FACTORY_RESET("PUT", "/rest/plugins/devicereset/private/reset", false, "plugin.audit.action.device.reset", false, true),
-    DEVICE_LOCK("PUT", "/rest/plugins/devicereset/private/lock", true, "plugin.audit.action.device.lock", true, true),
     DEVICE_COMMAND("POST", Pattern.compile("/rest/private/agent/v1/devices/[^/]+/commands/?"), "plugin.audit.action.device.command", true, true, true),
     CANCEL_DEVICE_COMMAND("POST", Pattern.compile("/rest/private/agent/v1/devices/[^/]+/commands/\\d+/cancel/?"), "plugin.audit.action.device.command.cancel", true, false, true),
     BULK_DEVICE_COMMAND("POST", Pattern.compile("/rest/private/agent/v1/bulk/commands/?"), "plugin.audit.action.device.bulk.command", true, true, true),
@@ -246,6 +241,18 @@ public enum ResourceAuditInfo {
         } else {
             return requestUri.startsWith(this.uri);
         }
+    }
+
+    /**
+     * <p>Checks if this audit rule matches the specified HTTP method and raw request URI (normalized with
+     * {@link #routedPath}), independent of earlier rules in declaration order.</p>
+     *
+     * @param requestMethod HTTP method of the incoming request.
+     * @param requestUri raw request URI below the context path.
+     * @return {@code true} if this rule matches; {@code false} otherwise.
+     */
+    public boolean matchesRequest(String requestMethod, String requestUri) {
+        return matches(requestMethod, routedPath(requestUri));
     }
 
     /**

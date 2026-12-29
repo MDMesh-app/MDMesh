@@ -77,7 +77,8 @@ To resume from **App closed**:
 
 - Tap **Open again** on the device. That resets the return count and reopens the pinned app.
 - Apply a different kiosk configuration from the console, such as changing the kiosk's apps, mode, or exit settings.
-  Changing only the launcher's look keeps the hold.
+  Changing only the launcher's look keeps the hold. If the launcher restarted before receiving the change, the hold may
+  remain; tap **Open again** to resume.
 - Restart the device after more than 60 seconds have passed since the first return. On most devices, the launcher
   reopens the app when it reapplies kiosk after boot. The hold can survive a restart if the device restarts within 60
   seconds, or on devices that don't report a boot count. If **App closed** remains after a restart, tap **Open again**.

@@ -339,6 +339,17 @@ describe('assigned apps: search, filter and sort', () => {
     await waitFor(() => expect(filtered.puts).toHaveLength(1));
     expect(filtered.puts[0]).toEqual(plain.puts[0]);
   });
+
+  it('shows clarifying help text when an app action is set to Remove', async () => {
+    const chrome = assigned(TEN.slice(0, 1));
+    open(chrome);
+    await loaded();
+    expect(screen.queryByText('Takes the app out of this configuration. Only the legacy launcher uninstalls it.')).toBeNull();
+    chooseOption(actionOf('Chrome'), { value: '2' });
+    const help = screen.getByText('Takes the app out of this configuration. Only the legacy launcher uninstalls it.');
+    expect(help).toBeTruthy();
+    expect(actionOf('Chrome').getAttribute('aria-describedby')).toBe(help.id);
+  });
 });
 
 describe('assigned apps table width', () => {

@@ -673,3 +673,94 @@ describe('Configuration editor: password policy and Private DNS', () => {
     await settled();
   });
 });
+
+describe('Configuration editor: T8 legacy field hygiene', () => {
+  it('hides unread disableLocation and lockSafeSettings rows while preserving stored false values on PUT', async () => {
+    const { puts } = openEditor({
+      config: {
+        id: 7,
+        name: 'Warehouse',
+        kioskMode: false,
+        disableLocation: false,
+        lockSafeSettings: false,
+        extensions: {},
+      },
+    });
+
+    const hwHeading = await screen.findByRole('heading', { name: /Legacy launcher settings/, level: 2 });
+    await settled();
+    const hwCard = within(hwHeading.closest('section')!);
+    expect(
+      hwCard.getByText(
+        'Only the legacy launcher reads these, and only with LEGACY_DEVICE_API=1, on a configuration no MDMesh agent uses or enrolls into.',
+      ),
+    ).toBeTruthy();
+
+    // Expand legacy launcher settings and verify neither unread column appears.
+    fireEvent.click(hwCard.getByRole('button', { name: 'Show settings' }));
+    expect(hwCard.queryByText('Block location permission')).toBeNull();
+    expect(hwCard.queryByText('Lock safe settings')).toBeNull();
+
+    // Relabeled legacy rows and shipped replacement links render inside the legacy card.
+    expect(hwCard.getByText('Legacy permission mode')).toBeTruthy();
+    expect(hwCard.getByText('Legacy system update mode')).toBeTruthy();
+    expect(hwCard.getByRole('link', { name: 'Main app' }).getAttribute('href')).toBe('#apps');
+    expect(hwCard.getAllByRole('link', { name: 'OS system updates' }).every((el) => el.getAttribute('href') === '#updates')).toBe(true);
+    expect(hwCard.getByRole('link', { name: 'Passcode policy' }).getAttribute('href')).toBe('#security');
+    expect(hwCard.getAllByRole('link', { name: 'Kiosk title' }).every((el) => el.getAttribute('href') === '#kiosk')).toBe(true);
+    expect(hwCard.getByRole('link', { name: 'Mobile networks' }).getAttribute('href')).toBe('#network');
+
+    // Make an unrelated edit and save: stored false values on unread fields must round-trip unchanged.
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Updated note' } });
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].disableLocation).toBe(false);
+    expect(puts[0].lockSafeSettings).toBe(false);
+    await settled();
+  });
+
+  it('shows Image address (backgroundImageUrl) in Kiosk appearance next to Background image, not in Legacy', async () => {
+    const { puts } = openEditor({
+      config: {
+        id: 7,
+        name: 'Retail Kiosk',
+        kioskMode: true,
+        password: '482139',
+        backgroundImageUrl: 'https://mdm.example/files/lobby.png',
+        extensions: {},
+      },
+    });
+
+    const kioskHeading = await screen.findByRole('heading', { name: 'Kiosk', level: 2 });
+    await settled();
+    const kioskCard = within(kioskHeading.closest('section')!);
+    const imageAddr = kioskCard.getByRole<HTMLInputElement>('textbox', { name: 'Image address' });
+    expect(imageAddr.value).toBe('https://mdm.example/files/lobby.png');
+    expect(
+      kioskCard.getByText('The legacy launcher also uses it as its wallpaper. A new address replaces the kiosk image.'),
+    ).toBeTruthy();
+
+    // Ensure backgroundImageUrl is no longer under Legacy launcher settings.
+    const hwCard = within(screen.getByRole('heading', { name: /Legacy launcher settings/, level: 2 }).closest('section')!);
+    fireEvent.click(hwCard.getByRole('button', { name: 'Show settings' }));
+    expect(hwCard.queryByRole('textbox', { name: /Background image URL|Image address/ })).toBeNull();
+
+    // Editing Image address on a kiosk config with devices marks Kiosk dirty and triggers KioskConfirmModal.
+    fireEvent.change(imageAddr, { target: { value: 'https://mdm.example/files/new-bg.png' } });
+    expect(navEntry('Kiosk').textContent).toContain('1 changed');
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+
+    const confirmDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: /Save and apply/ }));
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].backgroundImageUrl).toBe('https://mdm.example/files/new-bg.png');
+    await settled();
+  });
+});

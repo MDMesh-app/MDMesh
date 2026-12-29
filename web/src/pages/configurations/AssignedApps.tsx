@@ -34,9 +34,18 @@ const ACTION: Record<Exclude<StateFilter, 'all'>, number> = { install: 1, skip: 
 const STATE_RANK: Record<number, number> = { 1: 0, 0: 1, 2: 2 };
 
 const SORT_LABEL: Record<SortKey, string> = { name: 'Name', pkg: 'Package', state: 'On devices' };
-const text = defineMessages<{ actionColumn: NoMessageValues; kioskColumn: NoMessageValues; control: { column: string; app: string } }>({
+const text = defineMessages<{
+  actionColumn: NoMessageValues;
+  kioskColumn: NoMessageValues;
+  removeHelp: NoMessageValues;
+  control: { column: string; app: string };
+}>({
   actionColumn: { id: 'configEditor.apps.actionColumn', defaultMessage: 'On devices' },
   kioskColumn: { id: 'configEditor.apps.kioskColumn', defaultMessage: 'Show in kiosk' },
+  removeHelp: {
+    id: 'configEditor.apps.removeActionHelp',
+    defaultMessage: 'Takes the app out of this configuration. Only the legacy launcher uninstalls it.',
+  },
   control: {
     id: 'configEditor.apps.controlName',
     defaultMessage: '{column}, {app}',
@@ -304,18 +313,29 @@ function useControlName(column: string, a: ConfigApp) {
 }
 
 function ActionCell({ app: a, column, readOnly, onAction }: { app: ConfigApp; column: string } & EditProps) {
+  const intl = useIntl();
+  const helpId = useId();
+  const action = actionOf(a);
   return (
-    <Select
-      size="sm"
-      aria-label={useControlName(column, a)}
-      value={actionOf(a)}
-      disabled={readOnly}
-      onChange={(e) => onAction(a.id, Number(e.target.value))}
-    >
-      <option value={1}>Install</option>
-      <option value={2}>Remove</option>
-      <option value={0}>Do not install</option>
-    </Select>
+    <div className="v2-cfged-apps__actionbox">
+      <Select
+        size="sm"
+        aria-label={useControlName(column, a)}
+        aria-describedby={action === 2 ? helpId : undefined}
+        value={action}
+        disabled={readOnly}
+        onChange={(e) => onAction(a.id, Number(e.target.value))}
+      >
+        <option value={1}>Install</option>
+        <option value={2}>Remove</option>
+        <option value={0}>Do not install</option>
+      </Select>
+      {action === 2 ? (
+        <span id={helpId} className="v2-cfged-apps__remove-help">
+          {intl.formatMessage(text.removeHelp)}
+        </span>
+      ) : null}
+    </div>
   );
 }
 

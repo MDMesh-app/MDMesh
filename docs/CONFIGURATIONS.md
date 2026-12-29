@@ -18,7 +18,10 @@ setting.
 </picture>
 
 <a id="what-a-configuration-contains"></a>The editor has these sections: **Identity**, **Apps**, **Updates**, **Kiosk**, **Network**, **Security**, **Enrollment** and
-**Legacy launcher settings**. A setting you change is marked **Changed** until you save.
+**Legacy launcher settings**. A setting you change is marked **Changed** until you save. **Kiosk** includes
+**Background image** and **Image address** (the legacy launcher also uses Image address as its wallpaper; setting a
+new address replaces the kiosk image). **Legacy launcher settings** stays collapsed for fields read only by the legacy
+launcher (`LEGACY_DEVICE_API=1`) and links each superseded setting to its MDMesh replacement.
 
 Under **Network**, configurations (agent 0.7.0 or later, Device Owner) can also allow or block **Mobile network
 settings**, **Data roaming**, **Airplane mode** (Android 9 / API 28+), **Tethering and hotspot**, **Outgoing calls**,
@@ -35,7 +38,7 @@ devices** says what happens:
 |---|---|
 | **Install** | Devices install it: within seconds with a live connection, otherwise at their next check-in. |
 | **Do not install** | The app stays listed but is not installed. |
-| **Remove** | The app is taken out of this configuration. It is **not** uninstalled from devices. |
+| **Remove** | The app is taken out of this configuration. Only the legacy launcher uninstalls it. |
 
 The library takes your own APK uploads, apps from the F-Droid catalog, and links to an APK. Every install is checked
 against the app's SHA-256: uploads and F-Droid apps have one already, and for a link you add it. The agent installs

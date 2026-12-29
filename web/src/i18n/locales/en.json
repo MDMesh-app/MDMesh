@@ -500,6 +500,15 @@
   "configEditor.apps.kioskColumn": {
     "defaultMessage": "Show in kiosk"
   },
+  "configEditor.apps.onDevicesNote": {
+    "defaultMessage": "“Do not install” keeps an app listed without installing it. “Remove” takes the app out of this configuration. Only the legacy launcher uninstalls it."
+  },
+  "configEditor.apps.onDevicesNoteKiosk": {
+    "defaultMessage": "“Do not install” keeps an app listed without installing it. “Remove” takes the app out of this configuration. Only the legacy launcher uninstalls it. “Show in kiosk” sets whether an installed app appears in the kiosk launcher."
+  },
+  "configEditor.apps.removeActionHelp": {
+    "defaultMessage": "Takes the app out of this configuration. Only the legacy launcher uninstalls it."
+  },
   "configEditor.enrollment.qrInvalid": {
     "defaultMessage": "Not one JSON object yet. Fix it to save."
   },
@@ -526,6 +535,15 @@
   },
   "configEditor.enrollment.qrUnusedWifi": {
     "defaultMessage": "{keys}: left out of the Enroll page's code. Wi-Fi comes from the setup Wi-Fi above and the Enroll page."
+  },
+  "configEditor.kiosk.backgroundImageUrl.help": {
+    "defaultMessage": "The legacy launcher also uses it as its wallpaper. A new address replaces the kiosk image."
+  },
+  "configEditor.kiosk.backgroundImageUrl.label": {
+    "defaultMessage": "Image address"
+  },
+  "configEditor.kiosk.backgroundImageUrl.more": {
+    "defaultMessage": "With a kiosk background image, this shows its address."
   },
   "configEditor.kiosk.folded": {
     "defaultMessage": "Kiosk mode is off, so {count, plural, one {# kiosk setting doesn’t} other {# kiosk settings don’t}} apply"
@@ -574,6 +592,78 @@
   },
   "configEditor.kiosk.turnOn": {
     "defaultMessage": "Turn on kiosk mode"
+  },
+  "configEditor.legacy.appPermissions.label": {
+    "defaultMessage": "Legacy permission mode"
+  },
+  "configEditor.legacy.appUpdateFrom.help": {
+    "defaultMessage": "Start of the legacy launcher’s app-update window (HH:MM)."
+  },
+  "configEditor.legacy.appUpdateTo.help": {
+    "defaultMessage": "End of the legacy launcher’s app-update window (HH:MM)."
+  },
+  "configEditor.legacy.brightness.help": {
+    "defaultMessage": "Manual brightness 0–255 for the legacy launcher (when auto brightness is off)."
+  },
+  "configEditor.legacy.desktopHeaderTemplate.help": {
+    "defaultMessage": "Custom header text for the legacy launcher (when header = Template)."
+  },
+  "configEditor.legacy.eventReceivingComponent.help": {
+    "defaultMessage": "Admin component class in the legacy launcher’s server QR, after the Main app package. The MDMesh enrollment QR names its own."
+  },
+  "configEditor.legacy.replacedBy": {
+    "defaultMessage": "Use {target} instead."
+  },
+  "configEditor.legacy.replacedBy.appPermissions": {
+    "defaultMessage": "per-app Permissions"
+  },
+  "configEditor.legacy.replacedBy.kioskAppearance": {
+    "defaultMessage": "Kiosk appearance"
+  },
+  "configEditor.legacy.replacedBy.kioskLockVolume": {
+    "defaultMessage": "Kiosk lock volume"
+  },
+  "configEditor.legacy.replacedBy.kioskNotifications": {
+    "defaultMessage": "Kiosk notifications"
+  },
+  "configEditor.legacy.replacedBy.kioskTitle": {
+    "defaultMessage": "Kiosk title"
+  },
+  "configEditor.legacy.replacedBy.locationServices": {
+    "defaultMessage": "Location services"
+  },
+  "configEditor.legacy.replacedBy.mainApp": {
+    "defaultMessage": "Main app"
+  },
+  "configEditor.legacy.replacedBy.mobileNetworks": {
+    "defaultMessage": "Mobile networks"
+  },
+  "configEditor.legacy.replacedBy.passwordPolicy": {
+    "defaultMessage": "Passcode policy"
+  },
+  "configEditor.legacy.replacedBy.systemDisplay": {
+    "defaultMessage": "System & display"
+  },
+  "configEditor.legacy.replacedBy.systemUpdate": {
+    "defaultMessage": "OS system updates"
+  },
+  "configEditor.legacy.subtitle": {
+    "defaultMessage": "Only the legacy launcher reads these, and only with LEGACY_DEVICE_API=1, on a configuration no MDMesh agent uses or enrolls into."
+  },
+  "configEditor.legacy.systemUpdateFrom.help": {
+    "defaultMessage": "Start of the legacy launcher’s system-update window (HH:MM, when Scheduled)."
+  },
+  "configEditor.legacy.systemUpdateTo.help": {
+    "defaultMessage": "End of the legacy launcher’s system-update window (HH:MM, when Scheduled)."
+  },
+  "configEditor.legacy.systemUpdateType.label": {
+    "defaultMessage": "Legacy system update mode"
+  },
+  "configEditor.legacy.timeout.help": {
+    "defaultMessage": "Legacy launcher screen-off timeout in seconds (when managed)."
+  },
+  "configEditor.legacy.volume.help": {
+    "defaultMessage": "Legacy launcher system volume 0–100% (when managed)."
   },
   "configEditor.network.airplaneMode.help": {
     "defaultMessage": "Block prevents turning on airplane mode. Requires Android 9 or later."

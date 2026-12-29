@@ -72,13 +72,14 @@ it. It asks first, says so when that kiosk has no exit on the device, enters onl
 finishes the entry even if the screen goes away (a rotation); once in kiosk it queues a check-in. A newer delivered kiosk-off configuration removes the option even if another policy failed; a remote
 `kiosk.exit` leaves it available while the configuration still enables kiosk.
 
-**The 27 enforced fields**
+**Enforced configuration fields**
 
 | Area | Fields |
 |------|--------|
 | Kiosk | `mainAppId`, `kioskMode`, `kioskExit`, `kioskHome`, `kioskRecents`, `kioskNotifications`, `kioskSystemInfo`, `kioskKeyguard`, `kioskLockButtons`, `kioskLockVolume`, `password` (exit PIN: 6 to 12 digits; one saved before 0.5.0 may be any text and is applied as stored) |
-| Launcher look | `backgroundColor`, `textColor`, `iconSize` (colours: see below); also the kiosk background image (`backgroundImageFileId`, set in the Kiosk section, agent 0.5.0; see below) |
+| Launcher look | `backgroundColor`, `textColor`, `iconSize` (colours: see below); also the kiosk background image (`backgroundImageFileId`, `backgroundImageUrl`, `backgroundImageSha256`, `backgroundImageFit`, `backgroundImageFocalX`, `backgroundImageFocalY`, set in the Kiosk section, agent 0.5.0; see below) |
 | Device policy | `wifi`, `wifiRadio`, `locationServices`, `bluetooth`, `camera`, `modifyAccounts`, `usbStorage`, `disableScreenshots`, `disableFactoryReset`, `disableSafeBoot` |
+| Structured & 0.7.0 policies | `policies` JSONB (boolean policy toggles plus `systemUpdate`, `organization`, `kioskTitle`, `passwordPolicy`, `privateDns`, and `system`) |
 | Location | `requestUpdates` (location capture mode) |
 | Connectivity | `connectivityMode` (live-connection mode, 1.5) |
 | App permissions | `managedAppPermissions` (per installed app: Grant or Deny a runtime permission, 1.7) |
@@ -92,7 +93,7 @@ text colours (or black or white) reads best, for all of its text and buttons. Se
 80% over the background, kept at 4.5:1 or more; focused apps and buttons get a 2dp ring in the text colour. Older
 agents use both colours as sent.
 
-`name` and `description` are metadata only. Wire shapes: `proto/payloads/config-apply.schema.json` and
+`name`, `description` and `autoUpdate` are metadata or server-side settings only (never sent in `config.apply`). Wire shapes: `proto/payloads/config-apply.schema.json` and
 `proto/payloads/config-apply-result.schema.json`.
 
 **Protocol history** (all additive; older agents keep working)

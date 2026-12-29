@@ -358,6 +358,23 @@ const networkGroupMessages = defineMessages({
     defaultMessage: 'Location and connectivity',
   },
 });
+const legacyCardMessages = defineMessages({
+  subtitle: {
+    id: 'configEditor.legacy.subtitle',
+    defaultMessage:
+      'Only the legacy launcher reads these, and only with LEGACY_DEVICE_API=1, on a configuration no MDMesh agent uses or enrolls into.',
+  },
+  appsRemoveNote: {
+    id: 'configEditor.apps.onDevicesNote',
+    defaultMessage:
+      '“Do not install” keeps an app listed without installing it. “Remove” takes the app out of this configuration. Only the legacy launcher uninstalls it.',
+  },
+  appsRemoveNoteKiosk: {
+    id: 'configEditor.apps.onDevicesNoteKiosk',
+    defaultMessage:
+      '“Do not install” keeps an app listed without installing it. “Remove” takes the app out of this configuration. Only the legacy launcher uninstalls it. “Show in kiosk” sets whether an installed app appears in the kiosk launcher.',
+  },
+});
 
 /** Configuration editor; `:id` is a configuration id or "new" (optionally `?from=<id>`). */
 export function ConfigEditorPage() {
@@ -595,8 +612,9 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = 
   ],
   enrollment: ['wifiSSID', 'wifiPassword', 'wifiSecurityType', 'qrParameters'],
 };
-// `dateTime` is rendered inside SystemSettingsControls under the "Date and time" sub-group of Security.
-const CUSTOM_PLACED_FIELDS: ReadonlySet<string> = new Set(['dateTime']);
+// `dateTime` is rendered inside SystemSettingsControls under the "Date and time" sub-group of Security;
+// `backgroundImageUrl` is rendered right after the kiosk background image control in Kiosk appearance.
+const CUSTOM_PLACED_FIELDS: ReadonlySet<string> = new Set(['dateTime', 'backgroundImageUrl']);
 for (const [sec, items] of Object.entries(LAYOUT) as Array<[keyof typeof LAYOUT, Item[]]>) {
   const placed = new Set(items.filter((i): i is string => typeof i === 'string'));
   for (const f of PRIMARY_FIELDS) if (sectionOf(f) === sec && !placed.has(f.key) && !CUSTOM_PLACED_FIELDS.has(f.key)) items.push(f.key);
@@ -604,7 +622,9 @@ for (const [sec, items] of Object.entries(LAYOUT) as Array<[keyof typeof LAYOUT,
 
 /** Kiosk rows whose control is wide (long or three choices, a field with a button): it goes under the label, as the
  *  background image's does. Switches and Allow/Block stay on the right. */
-const UNDER_LABEL = new Set(['kioskExit', 'password', 'kioskTitle', 'backgroundColor', 'textColor', 'iconSize']);
+const UNDER_LABEL = new Set([
+  'kioskExit', 'password', 'kioskTitle', 'backgroundColor', 'textColor', 'iconSize', 'backgroundImageUrl',
+]);
 
 /** Board help where it is clearer and still accurate; otherwise configFields help is used. */
 const HELP: Record<string, string> = {
@@ -770,6 +790,9 @@ function Editor({
   const set = useCallback((key: string, value: unknown) => setDraft((d) => {
     if (key === 'locationServices') {
       return { ...d, locationServices: value, locationServicesAction: locationServicesAction(value) };
+    }
+    if (key === 'backgroundImageUrl') {
+      return { ...d, backgroundImageUrl: value, backgroundImageAction: undefined };
     }
     const def = FIELD[key];
     return def ? writeConfigField(d, def, value) : { ...d, [key]: value };
@@ -1269,6 +1292,36 @@ function Editor({
     const showPinWarn = key === 'password' && pinWarn != null && (readOnly || !off);
     const showHazard = def.hazard != null && !off && ((def.hazard !== 'adb' && def.hazard !== 'usb' && def.hazard !== 'clock') || fieldValue === false);
     const showUsbDebuggingKioskWarn = key === 'usbDebugging' && !off && kioskOn && fieldValue === true;
+    const replaced = def.replacedBy;
+    const replacedNote = replaced ? (
+      <p className="v2-cfged-hw__replaced">
+        <FormattedMessage
+          id="configEditor.legacy.replacedBy"
+          defaultMessage="Use {target} instead."
+          values={{
+            target: (
+              <a
+                className="v2-cfged-hw__replaced-link"
+                href={`#${replaced.section}`}
+                onClick={(e) => {
+                  if (replaced.section === 'kiosk' && !kioskOn && !kioskShown) {
+                    setKioskShown(true);
+                  }
+                  const targetId = FIELD[replaced.target] ? `${ids}-${replaced.target}` : replaced.section;
+                  const el = document.getElementById(targetId) ?? document.getElementById(replaced.section);
+                  if (el) {
+                    e.preventDefault();
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }
+                }}
+              >
+                {intl.formatMessage(replaced.labelMessage)}
+              </a>
+            ),
+          }}
+        />
+      </p>
+    ) : null;
     const below = showPinWarn ? (
       <Callout tone={pinProblem ? 'alert' : 'warn'} icon={<IconWarning size={16} />}>
         {pinWarn}
@@ -1302,10 +1355,11 @@ function Editor({
         divider={opts.divider}
         className={def.type === 'textarea' ? 'v2-cfged-row--wide' : UNDER_LABEL.has(key) ? 'v2-cfged-row--under' : undefined}
         below={
-          below || showHazard ? (
+          below || showHazard || replacedNote ? (
             <>
               {below}
               {showHazard && def.hazard ? <PolicyHazardBanner hazard={def.hazard} /> : null}
+              {replacedNote}
             </>
           ) : undefined
         }
@@ -1506,7 +1560,7 @@ function Editor({
         <div className="v2-cfged-grow__in">
           <div className="v2-cfged-fold__line">
             <span className="v2-cfged-fold__text">
-              {intl.formatMessage(kioskFolded, { count: kioskRows.filter((it) => typeof it === 'string').length })}
+              {intl.formatMessage(kioskFolded, { count: kioskRows.filter((it) => typeof it === 'string').length + 1 })}
             </span>
             {readOnly ? null : (
               <Button
@@ -1557,6 +1611,7 @@ function Editor({
           ) : null}
           {renderItems(kioskRows)}
           {backgroundImageRow}
+          {row('backgroundImageUrl')}
           {gallery}
         </div>
       </div>
@@ -1934,11 +1989,7 @@ function Editor({
           }}
         />
         <Disclosure className="v2-cfged-apps__note" summary="What On devices does">
-          <p>
-            “Do not install” keeps an app listed without installing it. “Remove” takes the app out of this
-            configuration; it is not uninstalled from devices yet.
-            {kioskOn ? ' “Show in kiosk” sets whether an installed app appears in the kiosk launcher.' : ''}
-          </p>
+          <p>{intl.formatMessage(kioskOn ? legacyCardMessages.appsRemoveNoteKiosk : legacyCardMessages.appsRemoveNote)}</p>
         </Disclosure>
       </Card>
     ),
@@ -1961,7 +2012,7 @@ function Editor({
             <h2 id={`${ids}-hw-h`} className="v2-cfged-h2">
               Legacy launcher settings <span className="v2-cfged-hw__count v2-num">{LEGACY_FIELDS.length}</span>
             </h2>
-            <span className="v2-cfged-hw__sub">Only the legacy launcher read these. {hwChanged ? `${hwChanged} changed.` : ''}</span>
+            <span className="v2-cfged-hw__sub">{intl.formatMessage(legacyCardMessages.subtitle)}</span>
           </div>
           <Button
             size="sm"

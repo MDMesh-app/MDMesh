@@ -257,6 +257,14 @@ const STATES = [
     },
   },
   { name: 'config-editor', route: '/configurations/4' },
+  {
+    name: 'config-editor-legacy',
+    route: '/configurations/5',
+    setup: async (p) => {
+      await click(p, 'button', 'Show settings');
+      await p.locator('.v2-cfged-hw__body .v2-cfged-hw__replaced-link').first().waitFor({ timeout: 5000 });
+    },
+  },
   // The kiosk background image (#193): the image's facts, the focal point picker (focused) and the preview (open by
   // default) as a phone; the preview as a landscape tablet; and the uploaded-images dialog.
   {

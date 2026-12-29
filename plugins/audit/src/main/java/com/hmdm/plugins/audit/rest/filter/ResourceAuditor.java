@@ -119,6 +119,9 @@ class ResourceAuditor {
     /** Who was signed in before the request ran, for {@link #IMPERSONATIONS}. */
     private User actorBefore;
 
+    /** Whether downstream request processing threw an exception or error. */
+    private boolean failed;
+
     /**
      * In a session signed in as another account, the administrator who signed in as it, as the session was when the
      * request came: the actions taken in it are the administrator's, not the account's alone.
@@ -191,11 +194,16 @@ class ResourceAuditor {
      * @throws ServletException if an unexpected error occurs.
      */
     void doProcess() throws IOException, ServletException {
-        if (IMPERSONATIONS.contains(auditLogActionKey)) {
-            actorBefore = actingUser((HttpServletRequest) this.request);
+        try {
+            if (IMPERSONATIONS.contains(auditLogActionKey)) {
+                actorBefore = actingUser((HttpServletRequest) this.request);
+            }
+            impersonatedBy = ConsoleSession.impersonatorOf((HttpServletRequest) this.request);
+            chain.doFilter(this.request, this.response);
+        } catch (Throwable t) {
+            this.failed = true;
+            throw t;
         }
-        impersonatedBy = ConsoleSession.impersonatorOf((HttpServletRequest) this.request);
-        chain.doFilter(this.request, this.response);
     }
 
     /**
@@ -247,7 +255,9 @@ class ResourceAuditor {
                 logRecord.setLogin(login.length() > MAX_LOGIN ? login.substring(0, MAX_LOGIN) : login);
             }
         }
-        if (this.response.getStatus() == 200) {
+        if (this.failed) {
+            logRecord.setErrorCode(2);
+        } else if (this.response.getStatus() == 200) {
             if (checkResponse && !isOk(this.response.getContent())) {
                 logRecord.setErrorCode(1);
             } else {

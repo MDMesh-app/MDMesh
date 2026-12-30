@@ -77,6 +77,7 @@
   min-height: var(--control-sm);
   padding: 0 0 0 var(--space-4);
   border-left: var(--indicator) solid transparent;
+  scroll-margin-block: var(--space-1);
   color: var(--secondary);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
@@ -143,6 +144,7 @@
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-chip);
+  scroll-margin-block: var(--space-1);
   color: var(--secondary);
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
@@ -305,6 +307,6 @@
   .v2 .v2-secnav__item:focus-visible,
   .v2 .v2-secnav__subitem:focus-visible {
     outline: var(--indicator) solid Highlight;
-    outline-offset: var(--hairline);
+    outline-offset: calc(-1 * var(--indicator));
   }
 }

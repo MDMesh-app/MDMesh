@@ -433,6 +433,7 @@ describe('SectionNav nested sub-anchors', () => {
     expect(activeSubRule).toContain('border-left-color: Highlight');
     expect(activeSubRule).not.toContain('outline:');
     expect(focusRule).toContain('outline: var(--indicator) solid Highlight');
-    expect(focusRule).toContain('outline-offset: var(--hairline)');
+    expect(focusRule).toContain('outline-offset: calc(-1 * var(--indicator))');
+    expect(CSS).toContain('scroll-margin-block: var(--space-1);');
   });
 });

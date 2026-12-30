@@ -195,8 +195,10 @@ internal object ConfigCheckInScheduleSerializer : KSerializer<ConfigCheckInSched
             throw SerializationException("ConfigCheckInSchedule requires JSON encoding")
         }
         val payload = buildJsonObject {
-            value.window?.let { w ->
-                put("window", encoder.json.encodeToJsonElement(DailyTimeWindow.serializer(), w))
+            if (!value.malformed) {
+                value.window?.let { w ->
+                    put("window", encoder.json.encodeToJsonElement(DailyTimeWindow.serializer(), w))
+                }
             }
         }
         encoder.encodeJsonElement(payload)
@@ -204,7 +206,7 @@ internal object ConfigCheckInScheduleSerializer : KSerializer<ConfigCheckInSched
 
     override fun deserialize(decoder: Decoder): ConfigCheckInSchedule {
         if (decoder !is JsonDecoder) {
-            return ConfigCheckInSchedule(window = null, malformed = true)
+            throw SerializationException("ConfigCheckInSchedule requires JSON decoding")
         }
         return decodeElement(decoder.json, decoder.decodeJsonElement())
     }

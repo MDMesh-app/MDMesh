@@ -148,7 +148,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["window"],
-      "description": "1.15 (agent 0.7.1): Local-time connectivity schedule window (gated on device.connectivitySchedule). Absent = unscheduled (always open) with zero revision drift. Days are required, non-empty, unique ISO-8601 weekdays 1..7 sorted ascending; cross-field semantics (startMinute != endMinute, open duration 60..1380 minutes) and strict integer token syntax (rejecting 1.0/1e0) are enforced by the cross-plane runtime validators.",
+      "description": "1.15 (agent 0.7.1): Local-time connectivity schedule window (gated on device.connectivitySchedule). Absent = unscheduled (always open) with zero revision drift. Days are required, non-empty, unique ISO-8601 weekdays 1..7 sorted ascending; cross-field semantics (startMinute != endMinute, open duration 60..1380 minutes) are enforced by all three runtime validators, and strict integer token syntax (rejecting 1.0/1e0) is enforced by the Java and Kotlin parsers (JSON Schema and JavaScript treat 1.0/1e0 as integers).",
       "properties": {
         "window": {
           "type": "object",

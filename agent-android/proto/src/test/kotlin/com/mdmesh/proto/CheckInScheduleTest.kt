@@ -1,7 +1,13 @@
 package com.mdmesh.proto
 
 import java.io.File
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.encoding.AbstractDecoder
+import kotlinx.serialization.modules.EmptySerializersModule
+import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -98,6 +104,28 @@ class CheckInScheduleTest {
         assertFalse(decodesValid(ProtocolJson.json, expLiteral))
         assertFalse(decodesValid(strictJson, floatLiteral))
         assertFalse(decodesValid(strictJson, expLiteral))
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    @Test
+    fun `malformed schedule never serializes as valid and non-JSON decoder throws`() {
+        val poisoned = ConfigCheckInSchedule(
+            window = DailyTimeWindow(60, 120, listOf(1)),
+            malformed = true,
+        )
+        val encoded = ProtocolJson.json.encodeToString(ConfigCheckInSchedule.serializer(), poisoned)
+        assertEquals("{}", encoded)
+        val decoded = ProtocolJson.json.decodeFromString(ConfigCheckInSchedule.serializer(), encoded)
+        assertTrue(decoded.malformed)
+        assertNull(decoded.window)
+        assertFalse(CheckInScheduleValidator.isValid(decoded))
+
+        val nonJsonDecoder = object : AbstractDecoder() {
+            override val serializersModule: SerializersModule = EmptySerializersModule()
+            override fun decodeElementIndex(descriptor: SerialDescriptor): Int = 0
+        }
+        val error = runCatching { ConfigCheckInSchedule.serializer().deserialize(nonJsonDecoder) }.exceptionOrNull()
+        assertTrue("Expected SerializationException, got $error", error is SerializationException)
     }
 
     @Test

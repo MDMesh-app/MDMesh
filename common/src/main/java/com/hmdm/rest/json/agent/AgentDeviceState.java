@@ -1,5 +1,6 @@
 package com.hmdm.rest.json.agent;
 
+import com.fasterxml.jackson.annotation.JsonGetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -48,6 +49,7 @@ public class AgentDeviceState {
     public String getAppliedConfigRevision() { return appliedConfigRevision; }
     public void setAppliedConfigRevision(String v) { this.appliedConfigRevision = v; }
 
+    @JsonGetter("quietInSec")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public Long getQuietInSec() { return quietInSec; }
 
@@ -80,6 +82,7 @@ public class AgentDeviceState {
     @JsonIgnore
     public boolean isQuietInSecMalformed() { return quietInSecMalformed; }
 
+    @JsonGetter("quietForSec")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public Long getQuietForSec() { return quietForSec; }
 

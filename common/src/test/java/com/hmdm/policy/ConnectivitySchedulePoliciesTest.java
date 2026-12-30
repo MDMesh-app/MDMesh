@@ -288,6 +288,40 @@ public class ConnectivitySchedulePoliciesTest {
         assertEquals(Long.valueOf(691200L), boundary.getQuietForSec());
         assertFalse(boundary.isQuietInSecMalformed());
         assertFalse(boundary.isQuietForSecMalformed());
+        JsonNode boundaryTree = MAPPER.readTree(MAPPER.writeValueAsString(boundary));
+        assertEquals(0L, boundaryTree.get("quietInSec").longValue());
+        assertEquals(691200L, boundaryTree.get("quietForSec").longValue());
+        assertFalse(boundaryTree.has("quietInSecPresent"));
+        assertFalse(boundaryTree.has("quietInSecMalformed"));
+        assertFalse(boundaryTree.has("quietForSecPresent"));
+        assertFalse(boundaryTree.has("quietForSecMalformed"));
+
+        AgentCheckInRequest req = MAPPER.readValue(
+                "{\"deviceId\":\"dev\",\"capabilities\":{},\"state\":{\"quietInSec\":0,\"quietForSec\":691200}}",
+                AgentCheckInRequest.class);
+        JsonNode roundTripState = MAPPER.readTree(MAPPER.writeValueAsString(req)).get("state");
+        assertEquals(0L, roundTripState.get("quietInSec").longValue());
+        assertEquals(691200L, roundTripState.get("quietForSec").longValue());
+        assertFalse(roundTripState.has("quietInSecPresent"));
+        assertFalse(roundTripState.has("quietInSecMalformed"));
+
+        AgentDeviceState explicitNullRoundTrip = MAPPER.readValue(
+                "{\"androidRelease\":\"14\",\"quietInSec\":null,\"quietForSec\":null}",
+                AgentDeviceState.class);
+        String nullJson = MAPPER.writeValueAsString(explicitNullRoundTrip);
+        assertFalse(nullJson.contains("quietInSec"));
+        assertFalse(nullJson.contains("quietForSec"));
+        assertFalse(nullJson.contains("Present"));
+        assertFalse(nullJson.contains("Malformed"));
+
+        AgentDeviceState malformedRoundTrip = MAPPER.readValue(
+                "{\"androidRelease\":\"14\",\"quietInSec\":true,\"quietForSec\":\"1\"}",
+                AgentDeviceState.class);
+        String malformedJson = MAPPER.writeValueAsString(malformedRoundTrip);
+        assertFalse(malformedJson.contains("quietInSec"));
+        assertFalse(malformedJson.contains("quietForSec"));
+        assertFalse(malformedJson.contains("Present"));
+        assertFalse(malformedJson.contains("Malformed"));
     }
 
     @Test

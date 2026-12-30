@@ -319,4 +319,98 @@ describe('SectionNav nested sub-anchors', () => {
     applyAt(390);
     expect(getComputedStyle(container.querySelector('.v2-secnav__sub')!).display).toBe('none');
   });
+
+  it('constrains desktop sticky rail height for short viewports and resets overflow on mobile', () => {
+    const desktopNavRule = /\.v2\s+\.v2-seclayout__nav\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? '';
+    expect(desktopNavRule).toContain('max-height: calc(100vh - var(--space-6) - var(--space-6));');
+    expect(desktopNavRule).toContain('max-height: calc(100dvh - var(--space-6) - var(--space-6));');
+
+    applyAt(1100);
+    const { rail } = renderNav();
+    expect(rail.overflowY).toBe('auto');
+    expect(rail.overscrollBehavior).toBe('contain');
+
+    applyAt(390);
+    const mobile = renderNav();
+    expect(mobile.rail.maxHeight).toBe('none');
+    expect(mobile.rail.overflowY).toBe('visible');
+    expect(mobile.rail.overscrollBehavior).toBe('auto');
+  });
+
+  it('clears a stale pinned child section when its children collapse and keeps aria-current valid', () => {
+    const withChildren = [
+      { id: 'identity', label: 'Identity' },
+      {
+        id: 'kiosk',
+        label: 'Kiosk',
+        children: [
+          { id: 'kiosk-buttons', label: 'Buttons & screens' },
+          { id: 'kiosk-look', label: 'Launcher look' },
+        ],
+      },
+      { id: 'security', label: 'Security' },
+    ];
+    const collapsed = [
+      { id: 'identity', label: 'Identity' },
+      { id: 'kiosk', label: 'Kiosk' },
+      { id: 'security', label: 'Security' },
+    ];
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <div className="v2" style={TOKENS}>
+          <SectionLayout nav={<SectionNav items={withChildren} aria-label="Sections" />}>
+            <section id="identity" />
+            <section id="kiosk">
+              <div id="kiosk-buttons" />
+              <div id="kiosk-look" />
+            </section>
+            <section id="security" />
+          </SectionLayout>
+        </div>
+      </MemoryRouter>,
+    );
+
+    // Pin the Kiosk section, then pin its child band #kiosk-buttons.
+    fireEvent.click(screen.getByRole('link', { name: 'Kiosk' }));
+    const buttonsSub = screen.getByRole('link', { name: 'Buttons & screens' });
+    fireEvent.click(buttonsSub);
+    expect(buttonsSub.getAttribute('aria-current')).toBe('location');
+
+    // Collapse Kiosk (children removed): stale child pin falls back to parent Kiosk rather than losing aria-current.
+    rerender(
+      <MemoryRouter>
+        <div className="v2" style={TOKENS}>
+          <SectionLayout nav={<SectionNav items={collapsed} aria-label="Sections" />}>
+            <section id="identity" />
+            <section id="kiosk" />
+            <section id="security" />
+          </SectionLayout>
+        </div>
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByRole('link', { name: 'Buttons & screens' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Kiosk' }).getAttribute('aria-current')).toBe('location');
+
+    // If the entire pinned section disappears, fall back to a valid remaining section.
+    const withoutKiosk = [
+      { id: 'identity', label: 'Identity' },
+      { id: 'security', label: 'Security' },
+    ];
+    rerender(
+      <MemoryRouter>
+        <div className="v2" style={TOKENS}>
+          <SectionLayout nav={<SectionNav items={withoutKiosk} aria-label="Sections" />}>
+            <section id="identity" />
+            <section id="security" />
+          </SectionLayout>
+        </div>
+      </MemoryRouter>,
+    );
+
+    const currentLinks = document.querySelectorAll('.v2-secnav [aria-current="location"]');
+    expect(currentLinks.length).toBe(1);
+    expect(['#identity', '#security']).toContain(currentLinks[0].getAttribute('href'));
+  });
 });

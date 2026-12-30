@@ -93,17 +93,25 @@ const SETTLE_IDLE_MS = 160;
 /** Post-settle scroll movement (px) that releases a pinned section (scrollbar drag, autoscroll, etc.). */
 const UNPIN_SCROLL_PX = 8;
 
+interface PinnedTarget {
+  id: string;
+  parentId?: string;
+}
+
 /**
  * The section the user jumped to (a side-nav click, or a link to the page's #section) stays current until they
  * scroll by hand — via wheel, touch, keys, scrollbar drag, or any scroll after the jump settles.
  */
-function usePinnedSection(ids: ReadonlyArray<string>): [string | null, (id: string | null) => void] {
+function usePinnedSection(
+  ids: ReadonlyArray<string>,
+  parentById: ReadonlyMap<string, string>,
+): [PinnedTarget | null, (next: PinnedTarget | null) => void] {
   const { hash, key } = useLocation();
-  const [pinned, setPinned] = useState<string | null>(null);
+  const [pinned, setPinned] = useState<PinnedTarget | null>(null);
   const idsKey = ids.join('|');
   useEffect(() => {
     const id = decodeURIComponent(hash.replace(/^#/, ''));
-    if (id && ids.includes(id)) setPinned(id);
+    if (id && ids.includes(id)) setPinned({ id, parentId: parentById.get(id) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hash, key, idsKey]);
   useEffect(() => {
@@ -162,11 +170,13 @@ function usePinnedSection(ids: ReadonlyArray<string>): [string | null, (id: stri
  * scrolls by hand.
  */
 export function SectionNav({ items, activeId, spyOffset, className, ...aria }: SectionNavProps) {
-  const { allIds, parentById } = useMemo(() => {
+  const { allIds, allIdSet, topIdSet, parentById } = useMemo(() => {
     const idsList: string[] = [];
+    const topSet = new Set<string>();
     const parents = new Map<string, string>();
     for (const it of items) {
       idsList.push(it.id);
+      topSet.add(it.id);
       if (it.children) {
         for (const sub of it.children) {
           idsList.push(sub.id);
@@ -174,18 +184,42 @@ export function SectionNav({ items, activeId, spyOffset, className, ...aria }: S
         }
       }
     }
-    return { allIds: idsList, parentById: parents };
+    return { allIds: idsList, allIdSet: new Set(idsList), topIdSet: topSet, parentById: parents };
   }, [items]);
+
   const spied = useScrollSpy(allIds, spyOffset);
-  const [pinned, setPinned] = usePinnedSection(allIds);
-  const activeRaw = activeId ?? pinned ?? spied;
-  const activeTop = activeRaw ? (parentById.get(activeRaw) ?? activeRaw) : undefined;
+  const [pinned, setPinned] = usePinnedSection(allIds, parentById);
+
+  // If a pinned child (e.g. a folded kiosk band) disappears from `items`, clear the stale pin and fall back cleanly
+  // to its parent section (or to the scroll-spied / first visible section) so `aria-current` is never orphaned.
+  const validPinned = pinned
+    ? allIdSet.has(pinned.id)
+      ? pinned.id
+      : pinned.parentId && topIdSet.has(pinned.parentId)
+        ? pinned.parentId
+        : undefined
+    : undefined;
+
+  useEffect(() => {
+    if (!pinned || allIdSet.has(pinned.id)) return;
+    if (pinned.parentId && topIdSet.has(pinned.parentId)) {
+      setPinned({ id: pinned.parentId });
+    } else {
+      setPinned(null);
+    }
+  }, [pinned, allIdSet, topIdSet, setPinned]);
+
+  const validActiveProp = activeId && allIdSet.has(activeId) ? activeId : undefined;
+  const validSpied = spied && allIdSet.has(spied) ? spied : undefined;
+  const activeRaw = (activeId !== undefined ? validActiveProp : validPinned ?? validSpied) ?? items[0]?.id;
+  const resolvedTop = activeRaw ? (parentById.get(activeRaw) ?? activeRaw) : undefined;
+  const activeTop = resolvedTop && topIdSet.has(resolvedTop) ? resolvedTop : items[0]?.id;
 
   const go = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
     const el = document.getElementById(id);
     if (!el) return;
     e.preventDefault();
-    setPinned(id);
+    setPinned({ id, parentId: parentById.get(id) });
     history.replaceState(history.state, '', `#${id}`);
     // Move focus to the section so keyboard users continue from there.
     if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');

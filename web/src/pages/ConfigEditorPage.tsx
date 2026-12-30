@@ -99,6 +99,7 @@ import { SystemUpdateSection } from './configurations/SystemUpdateSection';
 import { SystemSettingsControls } from './configurations/SystemSettingsControls';
 import { TriStateMatrix, type TriStateMatrixItem } from './configurations/TriStateMatrix';
 import {
+  countActivePasswordPolicyFields,
   hasPasswordKeyguardConflict,
   passwordPolicyChanged,
   readPasswordPolicy,
@@ -118,6 +119,7 @@ import {
   writeSystemUpdatePolicy,
 } from '../data/systemUpdatePolicy';
 import {
+  countActiveSystemSettings,
   readSystemSettingsPolicy,
   systemSettingsChanged,
   validateSystemSettingsPolicy,
@@ -1046,36 +1048,30 @@ function Editor({
   const networkChanged = changedIn('network');
   const securityChanged = changedIn('security');
 
-  // Live active/enforced counts for band headers and SectionNav rail badges.
-  const orgSetCount = [
-    organizationDraft?.name,
-    organizationDraft?.lockScreenInfo,
-    organizationDraft?.shortSupportMessage,
-    organizationDraft?.longSupportMessage,
-  ].filter((v) => typeof v === 'string' && v.trim() !== '').length;
+  // Live active/enforced counts for band headers and SectionNav rail badges (validated values only).
+  const orgSetCount = (
+    [
+      ['name', organizationDraft?.name],
+      ['lockScreenInfo', organizationDraft?.lockScreenInfo],
+      ['shortSupportMessage', organizationDraft?.shortSupportMessage],
+      ['longSupportMessage', organizationDraft?.longSupportMessage],
+    ] as const
+  ).filter(([k, v]) => typeof v === 'string' && v.trim() !== '' && organizationValidation.fields[k] == null).length;
 
   const wirelessEnforced = countManagedFields(draft, NETWORK_WIRELESS_KEYS);
   const cellularEnforced = countManagedFields(draft, NETWORK_CELLULAR_KEYS);
   const locationManaged = readConfigField(draft, FIELD.locationServices) != null ? 1 : 0;
-  const privateDnsActive = privateDnsDraft != null ? 1 : 0;
+  const privateDnsActive = privateDnsValidation.valid && privateDnsValidation.normalized != null ? 1 : 0;
   const networkTotalEnforced = wirelessEnforced + cellularEnforced + locationManaged + privateDnsActive;
 
   const hardwareEnforced = countManagedFields(draft, SECURITY_HARDWARE_KEYS);
   const appsLocksEnforced = countManagedFields(draft, SECURITY_APPS_KEYS);
   const deviceLocksEnforced = countManagedFields(draft, SECURITY_LOCKS_KEYS);
-  const passcodeActive =
-    (passwordPolicyDraft?.complexity !== undefined ? 1 : 0) +
-    (passwordPolicyDraft?.maxTimeToLockSec !== undefined && !Number.isNaN(passwordPolicyDraft.maxTimeToLockSec) ? 1 : 0);
+  const passcodeActive = countActivePasswordPolicyFields(draft.policies?.passwordPolicy, passwordKeyguardConflict);
   const dateTimeManaged = readConfigField(draft, FIELD.dateTime) != null;
-  const dateTimeActive =
-    (dateTimeManaged ? 1 : 0) +
-    (systemSettingsDraft?.autoTime !== undefined ? 1 : 0) +
-    (systemSettingsDraft?.timeZone !== undefined ? 1 : 0);
-  const displayActive =
-    (systemSettingsDraft?.screenTimeout !== undefined ? 1 : 0) +
-    (systemSettingsDraft?.keepScreenOn !== undefined ? 1 : 0) +
-    (systemSettingsDraft?.autoBrightness !== undefined ? 1 : 0) +
-    (systemSettingsDraft?.brightness !== undefined ? 1 : 0);
+  const systemActiveCounts = countActiveSystemSettings(systemSettingsDraft);
+  const dateTimeActive = (dateTimeManaged ? 1 : 0) + systemActiveCounts.dateTime;
+  const displayActive = systemActiveCounts.display;
   const securityTotalEnforced =
     hardwareEnforced + appsLocksEnforced + deviceLocksEnforced + passcodeActive + dateTimeActive + displayActive;
 

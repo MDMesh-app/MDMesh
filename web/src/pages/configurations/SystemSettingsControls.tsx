@@ -2,6 +2,7 @@ import { useId, useMemo, type ReactNode } from 'react';
 import { defineMessage, defineMessages, useIntl } from 'react-intl';
 import { DEFAULT_SEGMENTS } from '../../data/configFields';
 import {
+  countActiveSystemSettings,
   MAX_BRIGHTNESS_PERCENT,
   MAX_SCREEN_TIMEOUT_SECONDS,
   MIN_BRIGHTNESS_PERCENT,
@@ -203,15 +204,9 @@ export function SystemSettingsControls({
       ? Math.max(MIN_BRIGHTNESS_PERCENT, Math.min(MAX_BRIGHTNESS_PERCENT, Math.round(brightnessNum)))
       : 50;
 
-  const dateTimeActive =
-    (dateTimeManaged ? 1 : 0) +
-    (value?.autoTime !== undefined ? 1 : 0) +
-    (value?.timeZone !== undefined ? 1 : 0);
-  const displayActive =
-    (value?.screenTimeout !== undefined ? 1 : 0) +
-    (value?.keepScreenOn !== undefined ? 1 : 0) +
-    (value?.autoBrightness !== undefined ? 1 : 0) +
-    (value?.brightness !== undefined ? 1 : 0);
+  const activeCounts = countActiveSystemSettings(value);
+  const dateTimeActive = (dateTimeManaged ? 1 : 0) + activeCounts.dateTime;
+  const displayActive = activeCounts.display;
 
   return (
     <>

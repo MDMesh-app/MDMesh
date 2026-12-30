@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  countActiveSystemSettings,
   isValidTimeZone,
   readSystemSettingsPolicy,
   supportedTimeZones,
@@ -113,5 +114,40 @@ describe('systemSettingsPolicy', () => {
     expect(cleared.policies).toEqual({});
     expect(readSystemSettingsPolicy(cleared)).toBeNull();
     expect(systemSettingsChanged(base, cleared)).toBe(false);
+  });
+
+  it('counts only validated system settings in each band', () => {
+    expect(countActiveSystemSettings(null)).toEqual({ dateTime: 0, display: 0 });
+    expect(
+      countActiveSystemSettings({
+        timeZone: 'Invalid/Zone',
+        screenTimeout: 5,
+        brightness: 150,
+      }),
+    ).toEqual({ dateTime: 0, display: 0 });
+    expect(
+      countActiveSystemSettings({
+        screenTimeout: Number.NaN,
+        brightness: Number.NaN,
+      }),
+    ).toEqual({ dateTime: 0, display: 0 });
+    expect(
+      countActiveSystemSettings({
+        autoTime: true,
+        timeZone: 'UTC',
+        screenTimeout: 60,
+        keepScreenOn: true,
+        autoBrightness: false,
+        brightness: 80,
+      }),
+    ).toEqual({ dateTime: 2, display: 4 });
+    expect(
+      countActiveSystemSettings({
+        autoTime: true,
+        timeZone: 'Invalid/Zone',
+        screenTimeout: 5,
+        brightness: 50,
+      }),
+    ).toEqual({ dateTime: 1, display: 1 });
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Configuration } from '../api/configurations';
 import {
+  countActivePasswordPolicyFields,
   hasPasswordKeyguardConflict,
   passwordPolicyChanged,
   readPasswordPolicy,
@@ -122,5 +123,22 @@ describe('read/write and change detection', () => {
 
     // Zero timeout equals omitted.
     expect(passwordPolicyChanged(base, { policies: { passwordPolicy: { maxTimeToLockSec: 0 } } })).toBe(false);
+  });
+
+  it('counts only validated, non-conflicting active password policy fields', () => {
+    expect(countActivePasswordPolicyFields(null)).toBe(0);
+    expect(countActivePasswordPolicyFields({})).toBe(0);
+    expect(countActivePasswordPolicyFields({ maxTimeToLockSec: 0 })).toBe(0);
+    expect(countActivePasswordPolicyFields({ maxTimeToLockSec: 5 })).toBe(0);
+    expect(countActivePasswordPolicyFields({ maxTimeToLockSec: 999999 })).toBe(0);
+    expect(countActivePasswordPolicyFields({ maxTimeToLockSec: Number.NaN })).toBe(0);
+    expect(countActivePasswordPolicyFields({ complexity: 'bogus' })).toBe(0);
+    expect(countActivePasswordPolicyFields({ complexity: 'high', unknownKey: true })).toBe(0);
+
+    expect(countActivePasswordPolicyFields({ complexity: 'medium' })).toBe(1);
+    expect(countActivePasswordPolicyFields({ complexity: 'medium' }, true)).toBe(0);
+    expect(countActivePasswordPolicyFields({ complexity: 'medium', maxTimeToLockSec: 5 })).toBe(1);
+    expect(countActivePasswordPolicyFields({ complexity: 'medium', maxTimeToLockSec: 60 })).toBe(2);
+    expect(countActivePasswordPolicyFields({ complexity: 'medium', maxTimeToLockSec: 60 }, true)).toBe(1);
   });
 });

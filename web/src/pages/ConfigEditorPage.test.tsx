@@ -1062,4 +1062,68 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
     expect(document.activeElement).toBe(document.getElementById('security-apps'));
     await settled();
   });
+
+  it('does not count invalid Private DNS hostnames or invalid numeric password and display settings as active', async () => {
+    openEditor({
+      config: {
+        id: 7,
+        name: 'Warehouse',
+        policies: {},
+        extensions: {},
+      },
+    });
+
+    const networkHeading = await screen.findByRole('heading', { name: 'Network', level: 2 });
+    await settled();
+    const networkCard = within(networkHeading.closest('section')!);
+    const securityCard = within(screen.getByRole('heading', { name: 'Security and restrictions', level: 2 }).closest('section')!);
+
+    // Private DNS: Custom hostname with empty or invalid host must NOT show Active or "1 rule active".
+    const dnsGroup = networkCard.getByRole('radiogroup', { name: 'Private DNS' });
+    fireEvent.click(within(dnsGroup).getByRole('radio', { name: 'Custom hostname' }));
+    expect(networkCard.queryByText('Active')).toBeNull();
+    expect(networkCard.queryByText(/rule active/)).toBeNull();
+
+    const dnsHostInput = networkCard.getByRole<HTMLInputElement>('textbox', { name: 'DNS-over-TLS hostname' });
+    fireEvent.change(dnsHostInput, { target: { value: 'not a valid host!' } });
+    expect(networkCard.queryByText('Active')).toBeNull();
+    expect(networkCard.queryByText(/rule active/)).toBeNull();
+
+    // Entering a valid hostname marks Private DNS Active and increments the active rule count.
+    fireEvent.change(dnsHostInput, { target: { value: 'dns.quad9.net' } });
+    expect(networkCard.getByText('Active')).toBeTruthy();
+    expect(networkCard.getByText('1 rule active')).toBeTruthy();
+
+    // Password policy: invalid or 0 auto-lock timeout must NOT count as enforced or active.
+    const passcodeBand = within(document.getElementById('security-passcode')!);
+    const displayBand = within(document.getElementById('security-display')!);
+    const autoLockInput = securityCard.getByRole<HTMLInputElement>('textbox', { name: 'Auto-lock timeout (seconds)' });
+    fireEvent.change(autoLockInput, { target: { value: '5' } });
+    expect(passcodeBand.queryByText(/enforced/)).toBeNull();
+    expect(securityCard.queryByText(/rule active/)).toBeNull();
+
+    fireEvent.change(autoLockInput, { target: { value: '0' } });
+    expect(passcodeBand.queryByText(/enforced/)).toBeNull();
+    expect(securityCard.queryByText(/rule active/)).toBeNull();
+
+    // Valid auto-lock timeout counts as 1 enforced / 1 rule active.
+    fireEvent.change(autoLockInput, { target: { value: '60' } });
+    expect(passcodeBand.getByText('1 enforced')).toBeTruthy();
+    expect(securityCard.getByText('1 rule active')).toBeTruthy();
+
+    // Display settings: invalid screen timeout (below 15s) and brightness (above 100%) must NOT add to counts.
+    const screenTimeoutInput = securityCard.getByRole<HTMLInputElement>('spinbutton', { name: 'Screen timeout' });
+    const brightnessInput = securityCard.getByRole<HTMLInputElement>('spinbutton', { name: 'Screen brightness' });
+    fireEvent.change(screenTimeoutInput, { target: { value: '5' } });
+    fireEvent.change(brightnessInput, { target: { value: '150' } });
+    expect(displayBand.queryByText(/enforced/)).toBeNull();
+    expect(securityCard.getByText('1 rule active')).toBeTruthy();
+
+    // Fixing both increments Security to 3 rules active and Display band to 2 enforced.
+    fireEvent.change(screenTimeoutInput, { target: { value: '120' } });
+    fireEvent.change(brightnessInput, { target: { value: '75' } });
+    expect(displayBand.getByText('2 enforced')).toBeTruthy();
+    expect(securityCard.getByText('3 rules active')).toBeTruthy();
+    await settled();
+  });
 });

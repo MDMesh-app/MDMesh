@@ -1,8 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { CONFIG_FIELDS, type FieldDef } from '../../data/configFields';
 import { render } from '../../test/render';
 import { TriStateMatrix } from './TriStateMatrix';
+
+const MATRIX_CSS = readFileSync(resolve(import.meta.dirname, 'TriStateMatrix.css'), 'utf8');
+const TOKENS_CSS = readFileSync(resolve(import.meta.dirname, '../../tokens.css'), 'utf8');
 
 function field(key: string): FieldDef {
   const def = CONFIG_FIELDS.find((f) => f.key === key);
@@ -117,5 +122,24 @@ describe('TriStateMatrix', () => {
     fireEvent.click(buttons[0]);
     fireEvent.keyDown(buttons[2], { key: 'ArrowLeft' });
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps forced-colors selection separate from keyboard focus outline and enforces 44px mobile touch targets', () => {
+    // Forced-colors: selection uses border/color rather than outline so :focus-visible keeps a distinct outer outline.
+    const forcedBlock = /@media\s*\(forced-colors:\s*active\)\s*\{([\s\S]*?)\n\}/.exec(MATRIX_CSS)?.[1] ?? '';
+    expect(forcedBlock).toBeTruthy();
+    const selectedRule = /\.v2\s+\.v2-tri-seg__opt\.is-selected\s*\{([^}]*)\}/.exec(forcedBlock)?.[1] ?? '';
+    const focusRule = /\.v2\s+\.v2-tri-seg__opt:focus-visible\s*\{([^}]*)\}/.exec(forcedBlock)?.[1] ?? '';
+    expect(selectedRule).toContain('border-color: Highlight');
+    expect(selectedRule).not.toContain('outline:');
+    expect(focusRule).toContain('outline: var(--indicator) solid Highlight');
+    expect(focusRule).toContain('outline-offset: var(--indicator)');
+
+    // Mobile & coarse pointers: 44px touch-target sizing plus membership in tokens.css's shared 44px hit-area list.
+    const touchBlock = /@media\s*\(max-width:\s*860px\),\s*\(pointer:\s*coarse\)\s*\{([\s\S]*?)\n\}/.exec(MATRIX_CSS)?.[1] ?? '';
+    expect(touchBlock).toContain('min-height: var(--touch)');
+    expect(touchBlock).toContain('min-width: calc(var(--touch) - var(--space-1))');
+    expect(TOKENS_CSS).toContain('.v2-tri-seg__opt');
+    expect(TOKENS_CSS).toContain('.v2-tri-seg');
   });
 });

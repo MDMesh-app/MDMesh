@@ -122,14 +122,15 @@ export function PrivateDnsControls({
   }
 
   const modeLabel = intl.formatMessage(messages.modeLabel);
+  const isActive = validation.valid && validation.normalized != null;
 
   return (
     <>
       <ConfigBandHeader
         id={bandId}
         title={intl.formatMessage(messages.groupHeading)}
-        meta={selection !== 'unmanaged' ? intl.formatMessage(messages.activeBadge) : undefined}
-        metaTone={selection !== 'unmanaged' ? 'ok' : 'neutral'}
+        meta={isActive ? intl.formatMessage(messages.activeBadge) : undefined}
+        metaTone={isActive ? 'ok' : 'neutral'}
       />
 
       <FieldRow

@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { defineMessage, defineMessages, useIntl } from 'react-intl';
 import {
+  countActivePasswordPolicyFields,
   validatePasswordPolicyInput,
   type PasswordComplexity,
   type PasswordPolicyConfig,
@@ -138,9 +139,7 @@ export function PasswordPolicyControls({
 
   const complexityLabel = intl.formatMessage(messages.complexityLabel);
   const timeoutLabel = intl.formatMessage(messages.timeoutLabel);
-  const activeCount =
-    (selection !== 'unmanaged' ? 1 : 0) +
-    (value?.maxTimeToLockSec !== undefined && !Number.isNaN(value.maxTimeToLockSec) ? 1 : 0);
+  const activeCount = countActivePasswordPolicyFields(rawValue, keyguardConflict);
 
   return (
     <>

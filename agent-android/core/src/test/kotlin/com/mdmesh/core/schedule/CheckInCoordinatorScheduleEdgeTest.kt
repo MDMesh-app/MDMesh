@@ -332,4 +332,47 @@ class CheckInCoordinatorScheduleEdgeTest {
         repeat(5) { coord.runOnce() }
         assertEquals("backoff must block rapid safety retries while Loading", 1, api.checkInRequests.size)
     }
+
+    @Test
+    fun `post-drain abort restore flush failure does not duplicate events in real EventLog`() = runTest {
+        val beforeClose = Instant.parse("2026-03-02T15:59:59.500Z")
+        val afterClose = Instant.parse("2026-03-02T16:00:00.300Z")
+        var now = beforeClose
+        var flushCalls = 0
+        val backing = mutableMapOf<String, String>()
+        val flakyEventStore = object : EventLog.Store {
+            override fun get(key: String): String? = backing[key]
+            override fun put(vararg changes: Pair<String, String?>) {
+                for ((k, v) in changes) {
+                    if (v == null) backing.remove(k) else backing[k] = v
+                }
+            }
+            override fun flush() {
+                flushCalls++
+                // Flush #1 is inside drain(): advance clock past the 16:00 close boundary.
+                if (flushCalls == 1) now = afterClose
+                // Flush #2 is inside post-drain abort's restore() AFTER put() already wrote [one]:
+                // throwing here must NOT trigger a second restore() in the outer catch block!
+                if (flushCalls == 2) throw IOException("restore flush failed after write")
+            }
+        }
+        val realEventLog = EventLog(flakyEventStore)
+        realEventLog.record(EventType.BOOT, "one")
+
+        val store = CheckInScheduleStore.inMemory().apply { set(schedule) }
+        val safety = SafetyContactTracker.inMemory(elapsedMs = { 1_000L }).apply { recordSuccess("dev-1") }
+        val gate = ScheduleGate(store, safety, clock = { now }, zone = { zone })
+        val api = FakeMdmApi()
+        val coord = buildCoordinator(api = api, eventSink = realEventLog, scheduleGate = gate)
+
+        val err = runCatching { coord.runOnce() }.exceptionOrNull()
+        assertTrue("expected IOException from restore flush", err is IOException)
+        assertEquals("aborted closed check-in must send 0 POSTs", 0, api.checkInRequests.size)
+
+        // Next opening POST must contain ["one"] exactly once — never duplicated as ["one", "one"]!
+        now = openInstant
+        coord.runOnce()
+        assertEquals(1, api.checkInRequests.size)
+        assertEquals(listOf("one"), api.checkInRequests.single().events.map { it.detail })
+    }
 }

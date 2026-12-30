@@ -510,4 +510,52 @@ class WifiRadioPolicyTest {
         assertFalse(p2.selfHeal(lastCheckInOkMs = 100 * min, schedule = healthyClosed))
         assertEquals("stale marker cleared even when offSinceMs is null", null, state2.safetyOverdueSinceMs)
     }
+
+    @Test fun `pre-rollback future lastSuccessMs never erases safetyOverdueSinceMs across Loading or overdue heals`() {
+        val radio = FakeRadio(on = true, otherNetwork = true); val state = InMemoryWifiRadioOffState()
+        val p = healing(radio, FakeRestrictions(), state)
+        now = 100 * min
+        p.setEnabled(false)
+
+        // Clock rolled back: lastSuccessMs is 220m (future relative to 200m) when overdue recovery starts at 200m.
+        now = 200 * min
+        val overdueClosed = ScheduleSelfHealContext(
+            effectiveOpen = false,
+            currentEffectiveOpenAtMs = null,
+            safetyOverdue = true,
+        )
+        assertFalse(p.selfHeal(lastCheckInOkMs = 220 * min, schedule = overdueClosed))
+        assertEquals(200 * min, state.safetyOverdueSinceMs)
+
+        // At minute 230 (wall clock caught up past 220m, with NO new contact), Loading (safetyOverdue = null)
+        // must preserve safetyOverdueSinceMs = 200m untouched!
+        now = 230 * min
+        val loadingCtx = ScheduleSelfHealContext(
+            effectiveOpen = false,
+            currentEffectiveOpenAtMs = null,
+            safetyOverdue = null,
+        )
+        assertFalse(p.selfHeal(lastCheckInOkMs = 220 * min, schedule = loadingCtx))
+        assertEquals(
+            "Loading must preserve safetyOverdueSinceMs even after wall clock passes pre-rollback lastSuccessMs",
+            200 * min,
+            state.safetyOverdueSinceMs,
+        )
+        assertFalse(radio.on)
+
+        // Confirmed safetyOverdue = true at minute 230 must still heal immediately (not treat 220m as new contact)!
+        assertTrue(p.selfHeal(lastCheckInOkMs = 220 * min, schedule = overdueClosed))
+        assertTrue("Wi-Fi must heal cleanly once 30m overdue", radio.on)
+
+        // Once a genuine new contact occurs (safetyOverdue = false), overdue marker clears immediately.
+        val state2 = InMemoryWifiRadioOffState().apply { safetyOverdueSinceMs = 200 * min }
+        val p2 = healing(FakeRadio(on = true, otherNetwork = true), FakeRestrictions(), state2)
+        val healthyClosed = ScheduleSelfHealContext(
+            effectiveOpen = false,
+            currentEffectiveOpenAtMs = null,
+            safetyOverdue = false,
+        )
+        assertFalse(p2.selfHeal(lastCheckInOkMs = 231 * min, schedule = healthyClosed))
+        assertEquals(null, state2.safetyOverdueSinceMs)
+    }
 }

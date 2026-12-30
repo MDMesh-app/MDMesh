@@ -341,4 +341,39 @@ class CheckInServiceScheduleTest {
             actualDelayMs in 52_000L..55_000L,
         )
     }
+
+    @Test
+    fun `scheduled CheckInService with missing credentials does not loop on loadedId notifications`() {
+        val intent = Intent(app, CheckInService::class.java)
+        val controller = Robolectric.buildService(CheckInService::class.java, intent).create()
+        val service = controller.get()
+        val zone = ZoneId.of("UTC")
+        val now = Instant.parse("2026-03-02T10:00:00Z")
+        service.clock = { now }
+        service.zone = { zone }
+
+        val emptyPrefs = MutableStateFlow(preferencesOf())
+        val fakeDataStore = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = emptyPrefs
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                transform(emptyPrefs.value).also { emptyPrefs.value = it }
+        }
+        val missingCredsStore = DeviceIdStore(fakeDataStore)
+        service.deviceIdStore = missingCredsStore
+        service.identity = missingCredsStore
+        service.scheduleStore = CheckInScheduleStore.inMemory().apply { set(weekdaySchedule) }
+
+        var alarmCalls = 0
+        service.alarmScheduler = { alarmCalls++ }
+
+        // Trigger wake reevaluation with missing credentials (wake.current == null):
+        // CredentialsFollower calls deviceIdStore.current(), which must NEVER feed back into an alarm loop.
+        service.reevaluateScheduleAndWake(rearmAlarm = true)
+        repeat(10) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals("missing credentials must not cause a loadedId feedback loop", 1, alarmCalls)
+        controller.destroy()
+    }
 }

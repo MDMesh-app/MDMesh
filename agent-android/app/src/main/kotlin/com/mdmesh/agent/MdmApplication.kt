@@ -52,8 +52,8 @@ class MdmApplication : Application(), Configuration.Provider {
         OverlayAccess(this).watch { pkg -> if (kioskGuard.overlayAccessChanged(pkg)) KioskGuardWorker.schedule(this) }
         KioskGuardWorker.schedule(this)
         scope.launch {
-            deviceIdStore.loadedId.collect {
-                if (scheduleStore.state.value is ScheduleLoadState.Scheduled) {
+            deviceIdStore.loadedId.collect { id ->
+                if (!id.isNullOrBlank() && scheduleStore.state.value is ScheduleLoadState.Scheduled) {
                     runCatching { WakeKeepAlive.schedule(this@MdmApplication) }
                         .onFailure { Log.w("MdmApplication", "wake alarm schedule on identity load", it) }
                 }

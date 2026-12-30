@@ -164,8 +164,8 @@ class CheckInService : LifecycleService() {
             }
         }
         lifecycleScope.launch {
-            deviceIdStore.loadedId.collect {
-                if (scheduleStore.state.value is ScheduleLoadState.Scheduled) {
+            deviceIdStore.loadedId.collect { id ->
+                if (!id.isNullOrBlank() && scheduleStore.state.value is ScheduleLoadState.Scheduled) {
                     reevaluateScheduleAndWake(rearmAlarm = true)
                 }
             }

@@ -164,7 +164,16 @@ class WifiRadioPolicy(
             if (state.safetyOverdueSinceMs != null) state.safetyOverdueSinceMs = null
         }
         val validLastSuccess = lastCheckInOkMs?.takeIf { it <= now }
-        val trackedOverdue = if (offSince != null) resolveTrackedOverdue(now, validLastSuccess) else null
+        // Only read/clamp tracked overdue state when confirmed overdue (`true`):
+        // - `null` (Loading/unknown) preserves `safetyOverdueSinceMs` completely untouched.
+        // - `false` (or unscheduled) already cleared `safetyOverdueSinceMs` above.
+        // Never clear `safetyOverdueSinceMs` from wall-clock `lastCheckInOkMs` while `safetyOverdue == true`,
+        // because a pre-rollback future timestamp catching up to wall clock is not a new contact.
+        val trackedOverdue = if (offSince != null && schedule?.safetyOverdue == true) {
+            resolveTrackedOverdue(now)
+        } else {
+            null
+        }
         return if (offSince == null || !isHealDue(now, offSince, validLastSuccess, trackedOverdue, schedule)) {
             false
         } else {
@@ -193,16 +202,8 @@ class WifiRadioPolicy(
         }
     }
 
-    private fun resolveTrackedOverdue(now: Long, validLastSuccess: Long?): Long? {
-        val existing = state.safetyOverdueSinceMs?.let { since ->
-            if (now < since) now.also { state.safetyOverdueSinceMs = it } else since
-        }
-        return if (existing != null && validLastSuccess != null && validLastSuccess >= existing) {
-            state.safetyOverdueSinceMs = null
-            null
-        } else {
-            existing
-        }
+    private fun resolveTrackedOverdue(now: Long): Long? = state.safetyOverdueSinceMs?.let { since ->
+        if (now < since) now.also { state.safetyOverdueSinceMs = it } else since
     }
 
     private fun isHealDue(

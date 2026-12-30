@@ -32,6 +32,8 @@ class DeviceIdStore(private val store: DataStore<Preferences>) : DeviceIdentity 
     @Volatile var isLoaded: Boolean = false
         private set
 
+    private val publishLock = Any()
+
     private val _loadedId = MutableSharedFlow<String?>(
         extraBufferCapacity = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
@@ -70,9 +72,14 @@ class DeviceIdStore(private val store: DataStore<Preferences>) : DeviceIdentity 
     }
 
     private fun publishLoaded(id: String?) {
-        cachedId = id
-        isLoaded = true
-        _loadedId.tryEmit(id)
+        val shouldEmit = synchronized(publishLock) {
+            val wasLoaded = isLoaded
+            val previous = cachedId
+            cachedId = id
+            isLoaded = true
+            !wasLoaded || previous != id
+        }
+        if (shouldEmit) _loadedId.tryEmit(id)
     }
 
     private companion object {

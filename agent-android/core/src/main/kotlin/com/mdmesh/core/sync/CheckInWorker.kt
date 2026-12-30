@@ -85,6 +85,7 @@ class CheckInWorker @AssistedInject constructor(
         internal interface CheckInQueue {
             fun enqueue(name: String, policy: ExistingWorkPolicy)
             fun cancel(name: String)
+            fun isRunning(name: String): Boolean = false
         }
 
         private class WorkManagerQueue(private val workManager: WorkManager) : CheckInQueue {
@@ -95,6 +96,9 @@ class CheckInWorker @AssistedInject constructor(
             override fun cancel(name: String) {
                 workManager.cancelUniqueWork(name)
             }
+
+            override fun isRunning(name: String): Boolean =
+                workManager.getWorkInfosForUniqueWork(name).get().any { it.state == WorkInfo.State.RUNNING }
         }
 
         /**
@@ -119,15 +123,18 @@ class CheckInWorker @AssistedInject constructor(
 
         /**
          * Prompt startup check-in queued asynchronously after connectivity-schedule reconciliation finishes.
-         * Uses [ExistingWorkPolicy.KEEP] so an enrollment or check-in worker that already started while
-         * reconciliation was in flight is NEVER cancelled mid-POST.
+         * Leaves any already-[WorkInfo.State.RUNNING] check-in/enrollment worker untouched so an active
+         * POST is never cancelled mid-flight, while replacing absent, terminal, or retry-backoff work
+         * ([ExistingWorkPolicy.REPLACE]) so startup contact runs promptly without waiting out stale backoff.
          */
         fun scheduleAfterStartupReconcile(context: Context) =
             scheduleAfterStartupReconcile(WorkManagerQueue(WorkManager.getInstance(context)))
 
         internal fun scheduleAfterStartupReconcile(queue: CheckInQueue) {
             queue.cancel(LEGACY_START_NAME)
-            queue.enqueue(NOW_NAME, ExistingWorkPolicy.KEEP)
+            if (!queue.isRunning(NOW_NAME)) {
+                queue.enqueue(NOW_NAME, ExistingWorkPolicy.REPLACE)
+            }
         }
 
         /** Run a single check-in as soon as the network allows — used right after

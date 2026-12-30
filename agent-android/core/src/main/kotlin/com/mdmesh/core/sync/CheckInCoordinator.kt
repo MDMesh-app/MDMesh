@@ -346,17 +346,21 @@ class CheckInCoordinator @Inject constructor(
         }
     }
 
-    private fun restoreDrained(
-        acks: List<com.mdmesh.proto.CommandResult>,
-        bufferedEvents: List<com.mdmesh.proto.TelemetryEventDto>,
-    ) {
-        if (acks.isNotEmpty()) pending.restore(acks)
-        if (bufferedEvents.isNotEmpty()) eventSink.restore(bufferedEvents)
-    }
-
     private suspend fun drainAndSendCheckIn(prepared: PreparedCheckIn): com.mdmesh.proto.AgentCheckInResponse? {
         val acks = pending.drain()
         var bufferedEvents: List<com.mdmesh.proto.TelemetryEventDto> = emptyList()
+        var pendingRestored = false
+        var eventsRestored = false
+        fun restoreOnce() {
+            if (!pendingRestored && acks.isNotEmpty()) {
+                pendingRestored = true
+                pending.restore(acks)
+            }
+            if (!eventsRestored && bufferedEvents.isNotEmpty()) {
+                eventsRestored = true
+                eventSink.restore(bufferedEvents)
+            }
+        }
         return try {
             bufferedEvents = eventSink.drain(eventBatch)
             val scheduleEval = checkPostDrainScheduleGate(
@@ -368,33 +372,42 @@ class CheckInCoordinator @Inject constructor(
                 ),
             )
             if (scheduleEval == null) {
-                restoreDrained(acks, bufferedEvents)
+                restoreOnce()
                 null
             } else {
-                val stateSnapshot = prepared.baseState?.copy(
-                    quietInSec = scheduleEval.quietInSec,
-                    quietForSec = scheduleEval.quietForSec,
-                )
-                sending()
-                unwrapCheckInResponse(
-                    api.checkIn(
-                        prepared.authorization,
-                        AgentCheckInRequest(
-                            deviceId = prepared.deviceId,
-                            capabilities = prepared.capabilities,
-                            results = acks,
-                            state = stateSnapshot,
-                            telemetry = prepared.telemetry,
-                            events = bufferedEvents,
-                            hardwareId = prepared.hardwareId,
-                        ),
-                    ),
-                )
+                sendCheckIn(prepared, scheduleEval, acks, bufferedEvents)
             }
         } catch (t: Throwable) {
-            restoreDrained(acks, bufferedEvents)
+            restoreOnce()
             throw t
         }
+    }
+
+    private suspend fun sendCheckIn(
+        prepared: PreparedCheckIn,
+        scheduleEval: com.mdmesh.core.schedule.ScheduleEvaluator.ScheduleEvaluation,
+        acks: List<com.mdmesh.proto.CommandResult>,
+        bufferedEvents: List<com.mdmesh.proto.TelemetryEventDto>,
+    ): com.mdmesh.proto.AgentCheckInResponse {
+        val stateSnapshot = prepared.baseState?.copy(
+            quietInSec = scheduleEval.quietInSec,
+            quietForSec = scheduleEval.quietForSec,
+        )
+        sending()
+        return unwrapCheckInResponse(
+            api.checkIn(
+                prepared.authorization,
+                AgentCheckInRequest(
+                    deviceId = prepared.deviceId,
+                    capabilities = prepared.capabilities,
+                    results = acks,
+                    state = stateSnapshot,
+                    telemetry = prepared.telemetry,
+                    events = bufferedEvents,
+                    hardwareId = prepared.hardwareId,
+                ),
+            ),
+        )
     }
 
     private fun unwrapCheckInResponse(

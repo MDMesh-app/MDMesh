@@ -217,6 +217,10 @@
   border: var(--dot-ring) solid var(--muted);
   background: transparent;
 }
+.v2 .v2-cmd__dot.is-outsideSchedule {
+  border: var(--dot-ring) solid var(--muted);
+  background: linear-gradient(90deg, var(--muted) 50%, transparent 50%);
+}
 .v2 .v2-cmd__dot.is-wiped {
   background: var(--bar-idle);
 }

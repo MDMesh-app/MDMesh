@@ -301,6 +301,26 @@ const common = defineMessages({
     id: 'api.error.policiesPrivateDnsLockInvalid',
     defaultMessage: 'Private DNS lock must be true or false.',
   },
+  'error.policies.checkInSchedule.invalid': {
+    id: 'api.error.policiesCheckInScheduleInvalid',
+    defaultMessage: 'Connectivity schedule is not valid.',
+  },
+  'error.policies.checkInSchedule.window.required': {
+    id: 'api.error.policiesCheckInScheduleWindowRequired',
+    defaultMessage: 'Connectivity schedule requires an active time window.',
+  },
+  'error.policies.checkInSchedule.window.invalid': {
+    id: 'api.error.policiesCheckInScheduleWindowInvalid',
+    defaultMessage: 'Choose valid opening and closing times and at least one day of the week.',
+  },
+  'error.policies.checkInSchedule.days.required': {
+    id: 'api.error.policiesCheckInScheduleDaysRequired',
+    defaultMessage: 'Select at least one day of the week for the connectivity schedule.',
+  },
+  'error.policies.checkInSchedule.duration.invalid': {
+    id: 'api.error.policiesCheckInScheduleDurationInvalid',
+    defaultMessage: 'The active window must be at least 1 hour open and at least 1 hour closed.',
+  },
   'error.rollout.version.empty': {
     id: 'api.error.rolloutVersionEmpty',
     defaultMessage: 'Enter a target version.',

@@ -4,7 +4,14 @@
 //
 // Enforces wrapper-only rules without tightening the shared DailyTimeWindow primitive in timeWindow.ts.
 
-import { isValidTimeWindow, type DailyTimeWindow } from './timeWindow';
+import type { Configuration } from '../api/configurations';
+import { deepEqual } from './configFields';
+import {
+  isValidTimeWindow,
+  MAX_MINUTE,
+  MIN_MINUTE,
+  type DailyTimeWindow,
+} from './timeWindow';
 
 export interface CheckInScheduleWindow extends DailyTimeWindow {
   days: number[];
@@ -13,6 +20,37 @@ export interface CheckInScheduleWindow extends DailyTimeWindow {
 export interface CheckInSchedulePolicy {
   window: CheckInScheduleWindow;
 }
+
+/** Editable draft shape (may hold intermediate invalid states such as 0 days or <60m duration). */
+export interface CheckInScheduleDraft {
+  window: {
+    days: number[];
+    startMinute: number;
+    endMinute: number;
+  };
+}
+
+export interface CheckInScheduleValidation {
+  valid: boolean;
+  errorKey?: string;
+  normalized: CheckInSchedulePolicy | null;
+}
+
+export interface ScheduleTimelineSegment {
+  /** Left offset percentage (0..100). */
+  startPct: number;
+  /** Width percentage (0..100). */
+  widthPct: number;
+}
+
+/** Default schedule when first enabled: Mon–Fri 07:15–15:45 (device local time). */
+export const DEFAULT_CHECK_IN_SCHEDULE: CheckInSchedulePolicy = {
+  window: {
+    days: [1, 2, 3, 4, 5],
+    startMinute: 7 * 60 + 15,
+    endMinute: 15 * 60 + 45,
+  },
+};
 
 export const CHECK_IN_SCHEDULE_MIN_DURATION_MIN = 60;
 export const CHECK_IN_SCHEDULE_MAX_DURATION_MIN = 1380;
@@ -85,4 +123,130 @@ export function validateCheckInSchedulePolicy(value: unknown): CheckInScheduleVa
 
 export function isValidCheckInSchedulePolicy(value: unknown): value is CheckInSchedulePolicy {
   return validateCheckInSchedulePolicy(value).ok;
+}
+
+/**
+ * Validates an optional `policies.checkInSchedule` value (`null`/`undefined` = no schedule).
+ */
+export function validateCheckInScheduleOptional(raw: unknown): CheckInScheduleValidation {
+  if (raw === null || raw === undefined) {
+    return { valid: true, normalized: null };
+  }
+  const res = validateCheckInSchedulePolicy(raw);
+  if (res.ok) {
+    return { valid: true, normalized: res.value };
+  }
+  return { valid: false, errorKey: res.errorKey, normalized: null };
+}
+
+/**
+ * Reads `policies.checkInSchedule` from a Configuration without mutating or discarding invalid drafts
+ * so the editor can highlight and fix them.
+ */
+export function readCheckInSchedulePolicy(
+  config: Pick<Configuration, 'policies'> | null | undefined,
+): CheckInScheduleDraft | null {
+  const raw = config?.policies?.checkInSchedule;
+  if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const win = obj.window;
+  if (win == null || typeof win !== 'object' || Array.isArray(win)) {
+    return {
+      window: {
+        days: [],
+        startMinute: DEFAULT_CHECK_IN_SCHEDULE.window.startMinute,
+        endMinute: DEFAULT_CHECK_IN_SCHEDULE.window.endMinute,
+      },
+    };
+  }
+  const w = win as Record<string, unknown>;
+  const days = Array.isArray(w.days)
+    ? w.days.filter((d): d is number => typeof d === 'number' && Number.isInteger(d))
+    : [];
+  const startMinute =
+    typeof w.startMinute === 'number' && Number.isInteger(w.startMinute)
+      ? w.startMinute
+      : DEFAULT_CHECK_IN_SCHEDULE.window.startMinute;
+  const endMinute =
+    typeof w.endMinute === 'number' && Number.isInteger(w.endMinute)
+      ? w.endMinute
+      : DEFAULT_CHECK_IN_SCHEDULE.window.endMinute;
+  return { window: { days, startMinute, endMinute } };
+}
+
+/**
+ * Returns a copy of `config` with `policies.checkInSchedule` updated. Passing `null` deletes the key
+ * from `policies`, always preserving `policies: {}` when deleting the last key so the server clears it.
+ */
+export function writeCheckInSchedulePolicy<T extends Pick<Configuration, 'policies'>>(
+  config: T,
+  next: CheckInScheduleDraft | null,
+): T {
+  const nextPolicies: Record<string, unknown> = { ...(config.policies ?? {}) };
+  if (next == null) {
+    delete nextPolicies.checkInSchedule;
+  } else {
+    nextPolicies.checkInSchedule = next;
+  }
+  return { ...config, policies: nextPolicies };
+}
+
+/** Compares `policies.checkInSchedule` between baseline and draft for dirty detection. */
+export function checkInScheduleChanged(
+  before: Pick<Configuration, 'policies'>,
+  after: Pick<Configuration, 'policies'>,
+): boolean {
+  const a = validateCheckInScheduleOptional(before.policies?.checkInSchedule);
+  const b = validateCheckInScheduleOptional(after.policies?.checkInSchedule);
+  if (a.valid && b.valid) {
+    return !deepEqual(a.normalized, b.normalized);
+  }
+  return !deepEqual(before.policies?.checkInSchedule ?? null, after.policies?.checkInSchedule ?? null);
+}
+
+/** Whether a window crosses midnight (e.g. 22:00–06:00). */
+export function isOvernightWindow(startMinute: number, endMinute: number): boolean {
+  return startMinute > endMinute;
+}
+
+/**
+ * Computes percentage segments for the 24-hour visual timeline bar:
+ * 1 segment for daytime (`start < end`), 2 split segments for overnight (`start > end`), or `[]` when invalid.
+ */
+export function scheduleTimelineSegments(startMinute: number, endMinute: number): ScheduleTimelineSegment[] {
+  if (
+    !Number.isInteger(startMinute) ||
+    !Number.isInteger(endMinute) ||
+    startMinute < MIN_MINUTE ||
+    startMinute > MAX_MINUTE ||
+    endMinute < MIN_MINUTE ||
+    endMinute > MAX_MINUTE ||
+    startMinute === endMinute
+  ) {
+    return [];
+  }
+  if (startMinute < endMinute) {
+    return [
+      {
+        startPct: (startMinute / MINUTES_PER_DAY) * 100,
+        widthPct: ((endMinute - startMinute) / MINUTES_PER_DAY) * 100,
+      },
+    ];
+  }
+  return [
+    {
+      startPct: (startMinute / MINUTES_PER_DAY) * 100,
+      widthPct: ((MINUTES_PER_DAY - startMinute) / MINUTES_PER_DAY) * 100,
+    },
+    {
+      startPct: 0,
+      widthPct: (endMinute / MINUTES_PER_DAY) * 100,
+    },
+  ];
+}
+
+/** Splits a minute count into whole hours and remaining minutes for tabular duration readouts. */
+export function splitDurationMinutes(totalMinutes: number): { hours: number; minutes: number } {
+  const clamped = Math.max(0, Math.round(totalMinutes));
+  return { hours: Math.floor(clamped / 60), minutes: clamped % 60 };
 }

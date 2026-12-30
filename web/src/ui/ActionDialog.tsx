@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
 import type { CommandTemplateExt } from '../api/commands';
 import type { DeviceView } from '../api/devices';
+import { formatQuietOpeningTime, scheduleDelayFor } from '../data/fleetHealth';
 import { Button } from './Button';
 import { Callout } from './Card';
 import { Field } from './Field';
@@ -12,7 +13,10 @@ import { Input } from './Input';
 import { Modal } from './Modal';
 
 const messages = defineMessages<
-  Record<'devicePrefix' | 'cancel' | 'send' | 'sending' | 'interruptsWarning', NoMessageValues>
+  Record<'devicePrefix' | 'cancel' | 'send' | 'sending' | 'interruptsWarning' | 'scheduleOpeningGrace', NoMessageValues> & {
+    scheduleDelay: { time: string };
+    scheduleExpiresBeforeOpen: { time: string };
+  }
 >({
   devicePrefix: { id: 'ui.actionDialog.devicePrefix', defaultMessage: 'Device' },
   cancel: { id: 'ui.actionDialog.cancel', defaultMessage: 'Cancel' },
@@ -22,7 +26,28 @@ const messages = defineMessages<
     id: 'ui.actionDialog.interruptsWarning',
     defaultMessage: 'This interrupts whoever is using the device.',
   },
+  scheduleDelay: {
+    id: 'ui.actionDialog.scheduleDelay',
+    defaultMessage:
+      'Outside connectivity schedule: this device will not pick up the command until its window opens around {time}, or at its next safety check-in.',
+  },
+  scheduleExpiresBeforeOpen: {
+    id: 'ui.actionDialog.scheduleExpiresBeforeOpen',
+    defaultMessage:
+      'This command expires after 60 minutes, before the connectivity window opens around {time}. It will expire undelivered unless the device checks in early.',
+  },
+  scheduleOpeningGrace: {
+    id: 'ui.actionDialog.scheduleOpeningGrace',
+    defaultMessage:
+      'Waiting for check-in: the connectivity window just opened and this device has not checked in yet. It will pick up the command once it connects.',
+  },
 });
+
+export type ActionDialogDevice = Pick<DeviceView, 'number' | 'description'> & {
+  quietFrom?: number | null;
+  quietUntil?: number | null;
+  lastUpdate?: number;
+};
 
 /** "WH-SCAN-07 · Warehouse scanner": which device a dialog acts on. */
 export function DialogTarget({ device }: { device: Pick<DeviceView, 'number' | 'description'> }) {
@@ -57,14 +82,16 @@ export function ActionDialog({
   template,
   device,
   busy,
+  now,
   onCancel,
   onSend,
 }: {
   open?: boolean;
   template: CommandTemplateExt;
   /** Named in the dialog, so a confirmation always says which device it goes to. */
-  device: Pick<DeviceView, 'number' | 'description'>;
+  device: ActionDialogDevice;
   busy: boolean;
+  now?: number;
   onCancel: () => void;
   onSend: (values: Record<string, string>) => void;
 }) {
@@ -80,6 +107,8 @@ export function ActionDialog({
     : !t.params?.some((p) => p.required && !values[p.key]);
   const hasInputs = (t.params?.length ?? 0) > 0 || typeToConfirm;
   const irreversible = t.group === 'destructive';
+  const effectiveNow = now ?? Date.now();
+  const delay = scheduleDelayFor(device, t.request.type, effectiveNow);
   const submit = () => {
     if (open && !busy && canSend) onSend(values);
   };
@@ -117,6 +146,19 @@ export function ActionDialog({
       }
     >
       <DialogTarget device={device} />
+      {delay ? (
+        <Callout tone="warn" icon={<IconWarning size={16} />}>
+          {delay.kind === 'openingGrace'
+            ? intl.formatMessage(messages.scheduleOpeningGrace)
+            : delay.expiresBeforeOpening
+              ? intl.formatMessage(messages.scheduleExpiresBeforeOpen, {
+                  time: formatQuietOpeningTime(intl, delay.quietUntil, effectiveNow),
+                })
+              : intl.formatMessage(messages.scheduleDelay, {
+                  time: formatQuietOpeningTime(intl, delay.quietUntil, effectiveNow),
+                })}
+        </Callout>
+      ) : null}
       {hasInputs ? (
         <form
           id={formId}

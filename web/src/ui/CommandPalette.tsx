@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router';
 import { appCategory, listApplications, type Application } from '../api/applications';
 import { listConfigurations, type ConfigurationSummary } from '../api/configurations';
 import { searchDevices, type DeviceView } from '../api/devices';
-import { isOnline } from '../data/presence';
+import { presenceOf } from '../data/fleetHealth';
 import { getSwr, setSwr } from '../data/swrCache';
 import { CORE_PAGE_ACCESS } from '../ext/core/access';
 import { useCurrentUser, usePermission } from '../ext/permissions';
@@ -69,6 +69,8 @@ const paletteMessages = defineMessages<
     | 'actThemeMeta'
     | 'actOffline'
     | 'actOfflineMeta'
+    | 'actOutsideSchedule'
+    | 'actOutsideScheduleMeta'
     | 'actAttention'
     | 'actAttentionMeta',
     NoMessageValues
@@ -139,6 +141,11 @@ const paletteMessages = defineMessages<
   actThemeMeta: { id: 'ui.commandPalette.act.themeMeta', defaultMessage: 'Toggle console appearance' },
   actOffline: { id: 'ui.commandPalette.act.offline', defaultMessage: 'View offline devices' },
   actOfflineMeta: { id: 'ui.commandPalette.act.offlineMeta', defaultMessage: 'Filter Devices list by offline status' },
+  actOutsideSchedule: { id: 'ui.commandPalette.act.outsideSchedule', defaultMessage: 'View devices outside schedule' },
+  actOutsideScheduleMeta: {
+    id: 'ui.commandPalette.act.outsideScheduleMeta',
+    defaultMessage: 'Filter Devices list by quiet hours',
+  },
   actAttention: { id: 'ui.commandPalette.act.attention', defaultMessage: 'View devices needing attention' },
   actAttentionMeta: {
     id: 'ui.commandPalette.act.attentionMeta',
@@ -190,7 +197,7 @@ interface PaletteItem {
   metaMono?: boolean;
   recency?: number;
   mono?: boolean;
-  tone?: 'online' | 'offline' | 'wiped';
+  tone?: 'online' | 'outsideSchedule' | 'offline' | 'wiped';
   icon?: ReactNode;
   keywords: string;
   run: () => void;
@@ -405,18 +412,20 @@ function CommandPaletteDialog({
   }, [configs]);
 
   const configDeviceStats = useMemo(() => {
+    const now = Date.now();
     const map = new Map<number, { total: number; online: number }>();
     for (const d of devices) {
       if (d.configurationId == null) continue;
       const cur = map.get(d.configurationId) ?? { total: 0, online: 0 };
       cur.total += 1;
-      if (d.wipedAt == null && isOnline(d.lastUpdate)) cur.online += 1;
+      if (presenceOf(d.lastUpdate, false, now, d.wipedAt, d) === 'online') cur.online += 1;
       map.set(d.configurationId, cur);
     }
     return map;
   }, [devices]);
 
   const allItems = useMemo<PaletteItem[]>(() => {
+    const now = Date.now();
     const go = (to: string) => () => {
       onClose();
       navigate(to);
@@ -426,7 +435,15 @@ function CommandPaletteDialog({
 
     for (const d of devices) {
       const cfgName = d.configurationId != null ? configMap.get(d.configurationId) : undefined;
-      const tone: PaletteItem['tone'] = d.wipedAt != null ? 'wiped' : isOnline(d.lastUpdate) ? 'online' : 'offline';
+      const presence = presenceOf(d.lastUpdate, false, now, d.wipedAt, d);
+      const tone: PaletteItem['tone'] =
+        presence === 'wiped'
+          ? 'wiped'
+          : presence === 'outsideSchedule'
+            ? 'outsideSchedule'
+            : presence === 'online'
+              ? 'online'
+              : 'offline';
       const named = Boolean(d.description?.trim());
       const metaParts = [
         cfgName,
@@ -592,6 +609,15 @@ function CommandPaletteDialog({
         icon: <IconDevices size={15} />,
         keywords: 'offline missing unreachable devices filter',
         run: go(`${paths.devices}?status=offline`),
+      },
+      {
+        id: 'act:outsideSchedule',
+        group: 'quickActions',
+        label: intl.formatMessage(paletteMessages.actOutsideSchedule),
+        meta: intl.formatMessage(paletteMessages.actOutsideScheduleMeta),
+        icon: <IconDevices size={15} />,
+        keywords: 'outside schedule quiet hours connectivity window filter',
+        run: go(`${paths.devices}?status=outsideSchedule`),
       },
       {
         id: 'act:attention',

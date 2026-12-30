@@ -1,8 +1,8 @@
 import type { Key, ReactNode } from 'react';
 import { Link } from 'react-router';
-import { StackedBar } from './Bars';
+import { StackedBar, type BarTone } from './Bars';
 import { Skeleton } from './Skeleton';
-import { StatusDot } from './Status';
+import { StatusDot, type StatusShape } from './Status';
 import { cx } from './cx';
 import './Stats.css';
 
@@ -52,6 +52,10 @@ export interface FleetLegendItem {
   /** The count is a lower bound ("3+"): some devices couldn't be checked. */
   atLeast?: boolean;
   tone: 'ok' | 'warn' | 'idle';
+  /** Optional explicit shape override for the legend mark (e.g. half circle for Outside schedule). */
+  shape?: StatusShape;
+  /** Optional bar segment fill override (e.g. 'pending' for Outside schedule so it stays distinct from Offline). */
+  barTone?: BarTone;
   /** Filtered Devices link. */
   to?: string;
 }
@@ -110,7 +114,7 @@ export function FleetSummary({
         <StackedBar
           variant="fleet"
           label={label}
-          segments={[...legend.map((l) => ({ value: l.count ?? 0, tone: l.tone })), { value: uncounted, tone: 'track' as const }]}
+          segments={[...legend.map((l) => ({ value: l.count ?? 0, tone: l.barTone ?? l.tone })), { value: uncounted, tone: 'track' as const }]}
         />
       ) : (
         <span className="v2-fleet__track" aria-hidden="true" />
@@ -119,7 +123,7 @@ export function FleetSummary({
         {legend.map((l) => {
           const body = (
             <>
-              <StatusDot tone={l.tone} size={8} />
+              <StatusDot tone={l.tone} shape={l.shape} size={8} />
               <span className="v2-fleet__label">{l.label}</span>
               <span className="v2-fleet__count">{text(l)}</span>
               {known && l.count !== null && !l.atLeast ? <span className="v2-fleet__pct">{pct(l.count)}</span> : null}

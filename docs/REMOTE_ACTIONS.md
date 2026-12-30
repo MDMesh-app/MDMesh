@@ -22,4 +22,16 @@ To act on many devices, select them on **Devices** and choose **Run action**.
 For commands to reach a locked device right away, set **Connectivity** to Always-on in its configuration
 ([Location reporting and Connectivity](CONFIGURATION_SETTINGS.md#location-reporting-and-connectivity)).
 
+## Scheduled quiet hours
+
+When a device has a [Connectivity schedule](CONFIGURATION_SETTINGS.md#connectivity-schedule) and is outside its active
+window, the agent pauses its live wake connection and routine check-ins.
+
+- Standard actions (**Lock**, **Factory reset**, configuration updates, and app installs) stay queued for up to 7 days.
+  They run when the active window opens or at the device's next safety check-in.
+- Time-sensitive actions (**Reboot**, **Ring**, **Stop ringing**, and **Alert**) expire after 60 minutes. If the window
+  opens more than 60 minutes later, the dialog warns that the command will expire unless the device checks in early.
+- Right after the active window opens, before the device checks in, the console shows **Waiting for check-in** instead
+  of a past opening time.
+
 **Next:** [Location](LOCATION.md)

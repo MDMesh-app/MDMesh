@@ -129,6 +129,8 @@ export interface DeviceState {
     kioskGeneration?: number | null;
     kioskReturnGeneration?: number | null;
     wsConnected?: boolean;
+    quietFrom?: number | null;
+    quietUntil?: number | null;
 }
 
 // ---- api/configSync ----
@@ -221,6 +223,8 @@ export interface DeviceView {
         name: string;
     }[];
     wipedAt?: number;
+    quietFrom?: number;
+    quietUntil?: number;
 }
 
 // ---- api/telemetry ----
@@ -984,8 +988,8 @@ export declare function StatCell({ label, value, of, notes }: StatCellProps): im
 
 // ---- ui/Status ----
 export type StatusTone = 'ok' | 'warn' | 'alert' | 'idle';
-export type StatusShape = 'circle' | 'diamond' | 'square' | 'ring';
-export type StatusKind = 'online' | 'onlineUnchecked' | 'attention' | 'offline' | 'wiped' | 'inSync' | 'applying' | 'applyFailed' | 'agentTooOld' | 'notReported' | 'noConfiguration' | 'applied' | 'failed' | 'notSupported' | 'done' | 'pending' | 'expired';
+export type StatusShape = 'circle' | 'diamond' | 'square' | 'ring' | 'half';
+export type StatusKind = 'online' | 'onlineUnchecked' | 'attention' | 'outsideSchedule' | 'offline' | 'wiped' | 'inSync' | 'applying' | 'applyFailed' | 'agentTooOld' | 'notReported' | 'noConfiguration' | 'applied' | 'failed' | 'notSupported' | 'done' | 'pending' | 'expired';
 export interface StatusDotProps {
     tone: StatusTone;
     shape?: StatusShape;

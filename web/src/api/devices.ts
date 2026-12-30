@@ -70,6 +70,10 @@ export interface DeviceView {
   /** When the server delivered a factory reset (device.wipe) to it, ms since epoch; absent when it was not wiped.
    *  The device erases itself before it can report, so it never checks in again under this record. */
   wipedAt?: number;
+  /** Start of the device's current or most recent quiet window (epoch ms), when a connectivity schedule applies. */
+  quietFrom?: number;
+  /** Estimated opening time of that quiet window (epoch ms), when a connectivity schedule applies. */
+  quietUntil?: number;
 }
 
 /** Configuration lookup entry — see ConfigurationView. */

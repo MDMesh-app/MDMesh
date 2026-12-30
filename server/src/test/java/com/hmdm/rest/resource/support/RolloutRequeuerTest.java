@@ -54,19 +54,20 @@ public class RolloutRequeuerTest {
         @Override public int completeOpenInstalls(int rolloutId, int customerId, String deviceNumber, String payload,
                                                   long since, long now, String detail) {
             calls.add("complete:" + deviceNumber + "@" + since);
+            boolean hasTagged = stored.stream().anyMatch(c -> Integer.valueOf(rolloutId).equals(c.getRolloutId()));
             int n = 0;
             for (AgentCommand c : stored) {
-                boolean sameOrLegacyRollout = c.getRolloutId() == null || c.getRolloutId().equals(rolloutId);
+                boolean owns = Integer.valueOf(rolloutId).equals(c.getRolloutId())
+                        || (!hasTagged && c.getRolloutId() == null && c.getDeliveredAt() != null);
                 boolean newest = stored.stream().noneMatch(o -> o.getDeviceNumber().equals(c.getDeviceNumber())
                         && "app.install".equals(o.getType()) && c.getPayload().equals(o.getPayload())
+                        && java.util.Objects.equals(o.getRolloutId(), c.getRolloutId())
                         && o.getId() != null && o.getId() > c.getId());
                 if (deviceNumber.equals(c.getDeviceNumber()) && "app.install".equals(c.getType())
-                        && payload.equals(c.getPayload()) && sameOrLegacyRollout && c.getCreatedAt() >= since
+                        && payload.equals(c.getPayload()) && owns && c.getCreatedAt() >= since
                         && ("pending".equals(c.getStatus()) || "delivered".equals(c.getStatus())
-                            || ("expired".equals(c.getStatus()) && newest
-                                && ((c.getDeliveredAt() != null && c.getDetail() == null)
-                                    || (Integer.valueOf(rolloutId).equals(c.getRolloutId())
-                                        && RolloutDAO.ROLLOUT_COMPLETED.equals(c.getDetail())))))) {
+                            || ("expired".equals(c.getStatus()) && c.getDeliveredAt() != null
+                                && c.getDetail() == null && newest))) {
                     c.setStatus("done");
                     c.setCompletedAt(now);
                     c.setDetail(detail);

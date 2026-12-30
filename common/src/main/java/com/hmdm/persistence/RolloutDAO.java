@@ -62,6 +62,28 @@ public class RolloutDAO {
         return mapper.findById(id);
     }
 
+    /** Moves the rollout from {@code from} to {@code done}, runs {@code onStageDone} inside the same transaction to
+     *  record version-confirmed completion for updated devices before retiring remaining pending rows, and then
+     *  atomically retires any still-pending commands owned by the rollout as {@link #ROLLOUT_COMPLETED}. Holding the
+     *  {@code customers} (FOR KEY SHARE) and {@code agentRollout} (FOR NO KEY UPDATE) locks until all three steps
+     *  commit prevents any replacement rollout or manual install from interleaving between completion evidence and
+     *  pending-row retirement, while strictly preserving the {@code customers -> agentRollout -> devices ->
+     *  agentCommand} lock order.
+     *  @return false when the rollout was no longer in {@code from} (another request moved or cancelled it first). */
+    @Transactional
+    public boolean completeStage(int id, String from, Runnable onStageDone) {
+        mapper.lockRolloutCustomerKeyShare(id);
+        long now = System.currentTimeMillis();
+        if (mapper.moveStage(id, from, "done", now) == 0) {
+            return false;
+        }
+        if (onStageDone != null) {
+            onStageDone.run();
+        }
+        mapper.retirePendingByRollout(id, now, ROLLOUT_COMPLETED);
+        return true;
+    }
+
     /** Moves the rollout from {@code from} to {@code to}. When entering a terminal stage ({@code done} or
      *  {@code cancelled}), locks the rollout's {@code customers} row (FOR KEY SHARE) first — matching the global
      *  {@code customers -> agentRollout -> devices -> agentCommand} lock order so bulk retirement never deadlocks with
@@ -70,6 +92,9 @@ public class RolloutDAO {
      *  @return false when the rollout was no longer in {@code from} (another request moved it first). */
     @Transactional
     public boolean moveStage(int id, String from, String to) {
+        if ("done".equals(to)) {
+            return completeStage(id, from, null);
+        }
         String retiredDetail = retiredDetailForStage(to);
         if (retiredDetail != null) {
             mapper.lockRolloutCustomerKeyShare(id);

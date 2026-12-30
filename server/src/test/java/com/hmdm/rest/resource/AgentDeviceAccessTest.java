@@ -279,6 +279,11 @@ public class AgentDeviceAccessTest {
                 sideEffects.add("stage " + to);
                 return true;
             }
+            @Override public boolean completeStage(int id, String from, Runnable onStageDone) {
+                if (!moveStage(id, from, "done")) return false;
+                if (onStageDone != null) onStageDone.run();
+                return true;
+            }
             @Override public boolean cancelActive(int id) {
                 if ("done".equals(racedStage) || "cancelled".equals(racedStage)) return false;
                 sideEffects.add("stage cancelled");

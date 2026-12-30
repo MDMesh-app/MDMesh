@@ -126,27 +126,33 @@ public interface RolloutMapper {
             "AND createdAt >= #{since} ORDER BY id DESC"})
     List<AgentCommand> listInstallsSince(@Param("deviceNumber") String deviceNumber, @Param("since") long since);
 
-    /** Ends the device's pending or delivered app.install belonging to {@code rolloutId} (or an untagged pre-migration
-     *  row for the same customer) with exactly {@code payload}, created at or after {@code since}, as 'done' with
-     *  {@code detail}. Also ends the newest such command when it expired after reaching the device without a reason
-     *  (the 6 h expiry: the server's guess, as with {@link AgentCommandMapper#markResultWithTime}) or was just retired
-     *  by {@link com.hmdm.persistence.RolloutDAO#moveStage} moving this rollout to {@code done} before the caller
-     *  recorded version-confirmed completion. Requires {@code devices.customerId = agentRollout.customerId = customerId}
-     *  so a delayed completion after device-number deletion and cross-tenant reuse cannot touch another tenant's row.
-     *  Left as they are: another rollout's command, one with a result, one that expired undelivered or with another
-     *  reason (not received, superseded, rollout cancelled), and an expired attempt a later one replaced.
+    /** Ends the device's pending or delivered app.install belonging to {@code rolloutId} with exactly {@code payload},
+     *  created at or after {@code since}, as 'done' with {@code detail}. Also ends the newest such command when it
+     *  expired after reaching the device without a reason (the 6 h expiry: the server's guess, as with
+     *  {@link AgentCommandMapper#markResultWithTime}), scoping the newer-attempt exclusion to the same rollout so a
+     *  replacement rollout with the same payload cannot suppress evidence for this rollout.
+     *
+     *  <p>Requires {@code devices.customerId = agentRollout.customerId = customerId} so a delayed completion after
+     *  device-number deletion and cross-tenant reuse cannot touch another tenant's row. A post-migration rollout
+     *  (which tags its commands with {@code rolloutId}) strictly matches {@code agentCommand.rolloutId = r.id} and
+     *  never touches manual {@code rolloutId IS NULL} commands; legacy untagged ({@code rolloutId IS NULL}) rows are
+     *  only matched for pre-migration rollouts that have no tagged commands, were already delivered, and were created
+     *  while the rollout was active (before {@code done}'s {@code updatedAt}).</p>
+     *
      *  @return rows ended. */
     @Update({"UPDATE agentCommand SET status = 'done', completedAt = #{now}, detail = #{detail} " +
             "WHERE deviceNumber = #{deviceNumber} AND type = 'app.install' AND payload = #{payload} " +
-            "AND (rolloutId = #{rolloutId} OR rolloutId IS NULL) " +
             "AND EXISTS (SELECT 1 FROM agentRollout r JOIN devices d ON d.number = agentCommand.deviceNumber " +
-            "WHERE r.id = #{rolloutId} AND r.customerId = #{customerId} AND d.customerId = r.customerId) " +
-            "AND (status IN ('pending','delivered') OR (status = 'expired' " +
-            "AND ((deliveredAt IS NOT NULL AND detail IS NULL) " +
-            "OR (rolloutId = #{rolloutId} AND detail = '" + com.hmdm.persistence.RolloutDAO.ROLLOUT_COMPLETED + "')) " +
-            "AND NOT EXISTS (SELECT 1 FROM agentCommand n " +
+            "WHERE r.id = #{rolloutId} AND r.customerId = #{customerId} AND d.customerId = r.customerId " +
+            "AND (agentCommand.rolloutId = r.id " +
+            "OR (agentCommand.rolloutId IS NULL AND agentCommand.deliveredAt IS NOT NULL " +
+            "AND NOT EXISTS (SELECT 1 FROM agentCommand tagged WHERE tagged.rolloutId = r.id) " +
+            "AND (r.stage IN ('canary','fleet') OR (r.stage = 'done' AND agentCommand.createdAt < r.updatedAt))))) " +
+            "AND (status IN ('pending','delivered') OR (status = 'expired' AND deliveredAt IS NOT NULL " +
+            "AND detail IS NULL AND NOT EXISTS (SELECT 1 FROM agentCommand n " +
             "WHERE n.deviceNumber = agentCommand.deviceNumber AND n.type = 'app.install' " +
-            "AND n.payload = agentCommand.payload AND n.id > agentCommand.id))) " +
+            "AND n.payload = agentCommand.payload " +
+            "AND n.rolloutId IS NOT DISTINCT FROM agentCommand.rolloutId AND n.id > agentCommand.id))) " +
             "AND createdAt >= #{since}"})
     int completeOpenInstalls(@Param("rolloutId") int rolloutId, @Param("customerId") int customerId,
                              @Param("deviceNumber") String deviceNumber, @Param("payload") String payload,

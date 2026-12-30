@@ -28,7 +28,6 @@ public class RolloutInstallSqlTest {
                 + "AND (status IN ('pending','delivered') OR (status = 'expired' AND deliveredAt IS NOT NULL "
                 + "AND detail IS NULL AND NOT EXISTS (SELECT 1 FROM agentCommand n "
                 + "WHERE n.deviceNumber = agentCommand.deviceNumber AND n.type = 'app.install' "
-                + "AND n.payload = agentCommand.payload "
                 + "AND n.rolloutId = agentCommand.rolloutId AND n.id > agentCommand.id))) "
                 + "AND createdAt >= #{since}", sql);
     }

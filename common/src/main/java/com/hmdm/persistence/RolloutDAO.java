@@ -209,9 +209,10 @@ public class RolloutDAO {
         return mapper.listInstallsSince(deviceNumber, since);
     }
 
-    /** Ends the device's open {@code app.install} belonging to {@code rolloutId} with this {@code payload} created at
-     *  or after {@code since} as 'done' with {@code detail} ({@link RolloutMapper#completeOpenInstalls}). Locks
-     *  {@code devices} (FOR KEY SHARE) first and verifies {@code devices.customerId == customerId} so a delayed
+    /** Ends the device's open {@code app.install} tagged with {@code rolloutId} and this {@code payload}, created at
+     *  or after {@code since}, as 'done' with {@code detail} ({@link RolloutMapper#completeOpenInstalls}). Untagged
+     *  pre-migration rows ({@code rolloutId IS NULL}) and unrelated manual/configuration installs are never touched.
+     *  Locks {@code devices} (FOR KEY SHARE) first and verifies {@code devices.customerId == customerId} so a delayed
      *  completion after device-number deletion and cross-tenant reuse never touches another tenant's command.
      *  @return how many were ended. */
     @Transactional

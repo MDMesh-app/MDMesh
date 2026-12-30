@@ -3494,67 +3494,17 @@
 
     <changeSet id="26.12.29-agentCommand-rolloutId" author="lunacy" context="common">
         <comment>Column,new: agentCommand#rolloutId referencing agentRollout(id) ON DELETE SET NULL, with a partial
-            index on non-null rows. Backfills rolloutId on open or latest result-lost app.install rows belonging to
-            active (canary/fleet) pre-migration rollouts matching RolloutRequeuer's exact capability, configured flag,
-            and JSON payload (including explicit runAfterInstall=false), leaving manual, configuration, and superseded
-            expired rows untagged without any runtime untagged-row fallback.</comment>
-        <sql splitStatements="false"><![CDATA[
+            index on non-null rows. Links rollout-queued app.install commands to their rollout so cancelling or
+            finishing a rollout atomically retires only that rollout's still-pending rows. Pre-migration rows are
+            intentionally left with rolloutId IS NULL (no backfill) because historical manual console installs can
+            carry identical requiresCapability, origin, and JSON payload, so ambiguous pre-migration rows are never
+            claimed, cancelled, or completed by a rollout.</comment>
+        <sql>
             ALTER TABLE agentCommand
                 ADD COLUMN rolloutId INT NULL CONSTRAINT agentCommand_rollout_fk
                     REFERENCES agentRollout (id) ON DELETE SET NULL;
             CREATE INDEX agentCommand_rolloutId_idx ON agentCommand (rolloutId) WHERE rolloutId IS NOT NULL;
-            DO $$
-            DECLARE
-                rec RECORD;
-                p JSONB;
-                expected JSONB;
-            BEGIN
-                FOR rec IN
-                    SELECT c.id AS cmd_id, c.payload AS payload,
-                           r.id AS rollout_id, r.packageName AS pkg, r.apkUrl AS apk_url,
-                           r.apkSha256 AS apk_sha256, r.apkVersionCode AS apk_version_code
-                    FROM agentCommand c
-                    JOIN devices d ON d.number = c.deviceNumber
-                    JOIN agentRollout r ON r.customerId = d.customerId
-                    WHERE c.rolloutId IS NULL
-                      AND c.type = 'app.install'
-                      AND c.requiresCapability = 'app.silentInstall'
-                      AND c.configured = FALSE
-                      AND r.stage IN ('canary', 'fleet')
-                      AND c.createdAt >= r.createdAt
-                      AND (c.status IN ('pending', 'delivered')
-                           OR (c.status = 'expired' AND c.deliveredAt IS NOT NULL AND c.detail IS NULL
-                               AND NOT EXISTS (SELECT 1 FROM agentCommand newer
-                                               WHERE newer.deviceNumber = c.deviceNumber
-                                                 AND newer.type = 'app.install'
-                                                 AND newer.payload = c.payload
-                                                 AND newer.createdAt >= r.createdAt
-                                                 AND newer.id > c.id)))
-                      AND mdmesh_install_package(c.payload) = r.packageName
-                      AND (r.stage = 'fleet'
-                           OR EXISTS (SELECT 1 FROM agentRolloutCanary ac
-                                      WHERE ac.rolloutId = r.id AND ac.deviceNumber = c.deviceNumber))
-                LOOP
-                    BEGIN
-                        p := rec.payload::jsonb;
-                    EXCEPTION WHEN data_exception OR program_limit_exceeded THEN
-                        CONTINUE;
-                    END;
-                    expected := jsonb_strip_nulls(jsonb_build_object(
-                        'url', rec.apk_url,
-                        'packageName', rec.pkg,
-                        'versionCode', rec.apk_version_code,
-                        'sha256', rec.apk_sha256,
-                        'runAfterInstall', false
-                    ));
-                    IF p IS DISTINCT FROM expected THEN
-                        CONTINUE;
-                    END IF;
-                    UPDATE agentCommand SET rolloutId = rec.rollout_id
-                    WHERE id = rec.cmd_id AND rolloutId IS NULL;
-                END LOOP;
-            END $$;
-        ]]></sql>
+        </sql>
         <rollback>
             DROP INDEX IF EXISTS agentCommand_rolloutId_idx;
             ALTER TABLE agentCommand DROP COLUMN IF EXISTS rolloutId;

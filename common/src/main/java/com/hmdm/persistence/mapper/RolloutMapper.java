@@ -138,12 +138,14 @@ public interface RolloutMapper {
     /** Ends the device's pending or delivered app.install belonging to {@code rolloutId} with exactly {@code payload},
      *  created at or after {@code since}, as 'done' with {@code detail}. Also ends the newest such command when it
      *  expired after reaching the device without a reason (the 6 h expiry: the server's guess, as with
-     *  {@link AgentCommandMapper#markResultWithTime}), scoping the newer-attempt exclusion to the same rollout so a
-     *  replacement rollout with the same payload cannot suppress evidence for this rollout.
+     *  {@link AgentCommandMapper#markResultWithTime}), checking for any newer attempt of the same rollout regardless of
+     *  JSON key order so a replacement rollout with the same payload cannot suppress evidence for this rollout and a
+     *  newer retry of this rollout with reordered JSON never causes a duplicate {@code done} row.
      *
-     *  <p>Strictly requires {@code agentCommand.rolloutId = #{rolloutId}} (pre-migration active rollout commands are
-     *  backfilled during Liquibase migration) and {@code devices.customerId = agentRollout.customerId = customerId},
-     *  so neither untagged manual/configuration commands nor cross-tenant reused device numbers are ever touched.</p>
+     *  <p>Strictly requires {@code agentCommand.rolloutId = #{rolloutId}} and
+     *  {@code devices.customerId = agentRollout.customerId = customerId}. Pre-migration rows keep
+     *  {@code rolloutId IS NULL} so ambiguous historical manual/configuration installs are never claimed, cancelled,
+     *  or completed by a rollout, and cross-tenant reused device numbers are never touched.</p>
      *
      *  @return rows ended. */
     @Update({"UPDATE agentCommand SET status = 'done', completedAt = #{now}, detail = #{detail} " +
@@ -154,7 +156,6 @@ public interface RolloutMapper {
             "AND (status IN ('pending','delivered') OR (status = 'expired' AND deliveredAt IS NOT NULL " +
             "AND detail IS NULL AND NOT EXISTS (SELECT 1 FROM agentCommand n " +
             "WHERE n.deviceNumber = agentCommand.deviceNumber AND n.type = 'app.install' " +
-            "AND n.payload = agentCommand.payload " +
             "AND n.rolloutId = agentCommand.rolloutId AND n.id > agentCommand.id))) " +
             "AND createdAt >= #{since}"})
     int completeOpenInstalls(@Param("rolloutId") int rolloutId, @Param("customerId") int customerId,

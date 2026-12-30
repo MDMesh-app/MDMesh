@@ -58,7 +58,7 @@ public class RolloutRequeuerTest {
             for (AgentCommand c : stored) {
                 boolean owns = Integer.valueOf(rolloutId).equals(c.getRolloutId());
                 boolean newest = stored.stream().noneMatch(o -> o.getDeviceNumber().equals(c.getDeviceNumber())
-                        && "app.install".equals(o.getType()) && c.getPayload().equals(o.getPayload())
+                        && "app.install".equals(o.getType())
                         && Integer.valueOf(rolloutId).equals(o.getRolloutId())
                         && o.getId() != null && o.getId() > c.getId());
                 if (deviceNumber.equals(c.getDeviceNumber()) && "app.install".equals(c.getType())

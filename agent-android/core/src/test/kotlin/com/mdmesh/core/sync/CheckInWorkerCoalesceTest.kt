@@ -31,11 +31,9 @@ import com.mdmesh.proto.TelemetryEventDto
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -48,6 +46,8 @@ import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -207,63 +207,7 @@ class CheckInWorkerCoalesceTest {
             assertTrue("enrollment credentials saved cleanly", credentialsSaved.get())
         } finally {
             allowFinish.countDown()
-            shutdownPreserveWorkManager(pool)
-        }
-    }
-
-    private fun buildEnrollmentCoordinator(
-        api: FakeMdmApi,
-        identity: FakeIdentity,
-        scheduleStore: CheckInScheduleStore,
-        lastOkAtMs: Long? = null,
-        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    ): CheckInCoordinator {
-        val caps = FakeCapabilitySource()
-        val events = object : EventSink {
-            override fun record(type: String, detail: String?) = Unit
-            override fun drain(max: Int): List<TelemetryEventDto> = emptyList()
-            override fun restore(events: List<TelemetryEventDto>) = Unit
-        }
-        val gate = ScheduleGate(
-            scheduleStore = scheduleStore,
-            safetyContact = SafetyContactTracker.inMemory().apply {
-                val id = runBlocking { identity.current() }
-                if (id != null && lastOkAtMs != null) recordSuccess(id)
-            },
-            clock = { Instant.parse("2026-03-02T20:00:00Z") },
-            zone = { ZoneId.of("UTC") },
-        )
-        return CheckInCoordinator(
-            api = api,
-            enrollment = EnrollmentManager(api, identity, FakeTokenProvider("one-time-tok"), caps, events),
-            identity = identity,
-            capabilitySource = caps,
-            dispatcher = CommandDispatcher(emptyList()),
-            pending = PendingResults(),
-            stateSource = DeviceStateSource {
-                AgentDeviceStateDto(
-                    battery = 90,
-                    charging = true,
-                    locked = false,
-                    kioskActive = false,
-                    androidRelease = "15",
-                    lastBootAt = 1_700_000_000_000L,
-                )
-            },
-            telemetrySource = TelemetrySource { null },
-            eventSink = events,
-            installIntegrity = InstallIntegrityPolicy(),
-            syncStatus = SyncStatus(InMemoryLastCheckIn().apply { okAtMs = lastOkAtMs }),
-            ioDispatcher = ioDispatcher,
-            scheduleGate = gate,
-        )
-    }
-
-    private fun awaitMainUntil(timeoutMs: Long = 5_000L, condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (!condition() && System.currentTimeMillis() < deadline) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(10)
+            shutdownPreserveWorkManager(context, pool)
         }
     }
 
@@ -332,26 +276,8 @@ class CheckInWorkerCoalesceTest {
             assertEquals("token must only be posted once", 1, api.enrollRequests.size)
         } finally {
             enrollGate.complete(Unit)
-            shutdownPreserveWorkManager(pool)
+            shutdownPreserveWorkManager(context, pool)
         }
-    }
-
-    private fun initRealCheckInWorkManager(coordinator: CheckInCoordinator): WorkManager {
-        val factory = object : WorkerFactory() {
-            override fun createWorker(
-                appContext: Context,
-                workerClassName: String,
-                workerParameters: WorkerParameters,
-            ): ListenableWorker = CheckInWorker(appContext, workerParameters, coordinator)
-        }
-        WorkManagerTestInitHelper.initializeTestWorkManager(
-            context,
-            Configuration.Builder()
-                .setExecutor(SynchronousExecutor())
-                .setWorkerFactory(factory)
-                .build(),
-        )
-        return WorkManager.getInstance(context)
     }
 
     @Test fun `twelve offline startups coalesce to one pending worker and one POST on recovery`() {
@@ -363,7 +289,7 @@ class CheckInWorkerCoalesceTest {
             scheduleStore = CheckInScheduleStore.inMemory(),
             lastOkAtMs = 1_000L,
         )
-        val wm = initRealCheckInWorkManager(coordinator)
+        val wm = initRealCheckInWorkManager(context, coordinator)
         val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
 
         // 12 offline startups while network constraint is unmet: KEEP must coalesce to 1 pending worker!
@@ -390,7 +316,7 @@ class CheckInWorkerCoalesceTest {
             scheduleStore = CheckInScheduleStore.inMemory(),
             lastOkAtMs = 1_000L,
         )
-        val wm = initRealCheckInWorkManager(coordinator)
+        val wm = initRealCheckInWorkManager(context, coordinator)
         val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
 
         // 6 startup attempts during a server outage: START_NAME never enters Result.retry() backoff;
@@ -481,279 +407,111 @@ class CheckInWorkerCoalesceTest {
             assertEquals("post-reconciliation check-in must not be lost", 1, api.checkInRequests.size)
         } finally {
             scheduleStore.clear()
-            shutdownPreserveWorkManager(pool)
+            shutdownPreserveWorkManager(context, pool)
         }
     }
+}
 
-    private fun shutdownPreserveWorkManager(vararg pools: java.util.concurrent.ExecutorService) {
-        runCatching { WorkManager.getInstance(context).cancelAllWork().result.get(2, TimeUnit.SECONDS) }
-        repeat(5) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(10)
-        }
-        pools.forEach { it.shutdown() }
-        pools.forEach { it.awaitTermination(2, TimeUnit.SECONDS) }
+internal fun buildEnrollmentCoordinator(
+    api: FakeMdmApi,
+    identity: FakeIdentity,
+    scheduleStore: CheckInScheduleStore,
+    lastOkAtMs: Long? = null,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+): CheckInCoordinator {
+    val caps = FakeCapabilitySource()
+    val events = object : EventSink {
+        override fun record(type: String, detail: String?) = Unit
+        override fun drain(max: Int): List<TelemetryEventDto> = emptyList()
+        override fun restore(events: List<TelemetryEventDto>) = Unit
+    }
+    val gate = ScheduleGate(
+        scheduleStore = scheduleStore,
+        safetyContact = SafetyContactTracker.inMemory().apply {
+            val id = runBlocking { identity.current() }
+            if (id != null && lastOkAtMs != null) recordSuccess(id)
+        },
+        clock = { Instant.parse("2026-03-02T20:00:00Z") },
+        zone = { ZoneId.of("UTC") },
+    )
+    return CheckInCoordinator(
+        api = api,
+        enrollment = EnrollmentManager(api, identity, FakeTokenProvider("one-time-tok"), caps, events),
+        identity = identity,
+        capabilitySource = caps,
+        dispatcher = CommandDispatcher(emptyList()),
+        pending = PendingResults(),
+        stateSource = DeviceStateSource {
+            AgentDeviceStateDto(
+                battery = 90,
+                charging = true,
+                locked = false,
+                kioskActive = false,
+                androidRelease = "15",
+                lastBootAt = 1_700_000_000_000L,
+            )
+        },
+        telemetrySource = TelemetrySource { null },
+        eventSink = events,
+        installIntegrity = InstallIntegrityPolicy(),
+        syncStatus = SyncStatus(InMemoryLastCheckIn().apply { okAtMs = lastOkAtMs }),
+        ioDispatcher = ioDispatcher,
+        scheduleGate = gate,
+    )
+}
+
+internal fun awaitMainUntil(timeoutMs: Long = 5_000L, condition: () -> Boolean) {
+    val deadline = System.currentTimeMillis() + timeoutMs
+    while (!condition() && System.currentTimeMillis() < deadline) {
         Shadows.shadowOf(Looper.getMainLooper()).idle()
-        pools.forEach { it.shutdownNow() }
+        Thread.sleep(10)
     }
+}
 
-    private fun initPreserveWorkManager(
-        executor: java.util.concurrent.Executor,
-        taskExecutor: java.util.concurrent.Executor,
-        factory: WorkerFactory,
-    ): WorkManager {
-        WorkManagerTestInitHelper.initializeTestWorkManager(
-            context,
-            Configuration.Builder()
-                .setExecutor(executor)
-                .setTaskExecutor(taskExecutor)
-                .setWorkerFactory(factory)
-                .build(),
-            WorkManagerTestInitHelper.ExecutorsMode.PRESERVE_EXECUTORS,
-        )
-        return WorkManager.getInstance(context)
+internal fun initRealCheckInWorkManager(context: Context, coordinator: CheckInCoordinator): WorkManager {
+    val factory = object : WorkerFactory() {
+        override fun createWorker(
+            appContext: Context,
+            workerClassName: String,
+            workerParameters: WorkerParameters,
+        ): ListenableWorker = CheckInWorker(appContext, workerParameters, coordinator)
     }
+    WorkManagerTestInitHelper.initializeTestWorkManager(
+        context,
+        Configuration.Builder()
+            .setExecutor(SynchronousExecutor())
+            .setWorkerFactory(factory)
+            .build(),
+    )
+    return WorkManager.getInstance(context)
+}
 
-    @Test fun `startup check-in is not lost when reconciliation races awaitLoaded timeout continuation`() {
-        CheckInWorker.startupLoadingWaitMs = 150L
-        val api = FakeMdmApi()
-        val scheduleStore = CheckInScheduleStore.inMemory(autoLoad = false) // starts in Loading
-        val workerExec = Executors.newSingleThreadExecutor()
-        val taskExec = Executors.newSingleThreadExecutor()
-        val ioDisp = workerExec.asCoroutineDispatcher()
-        val coordinator = buildEnrollmentCoordinator(
-            api = api,
-            identity = FakeIdentity("srv-1", "sek-1"),
-            scheduleStore = scheduleStore,
-            lastOkAtMs = 1_000L,
-            ioDispatcher = ioDisp,
-        )
-        val factory = object : WorkerFactory() {
-            override fun createWorker(c: Context, n: String, p: WorkerParameters): ListenableWorker =
-                CheckInWorker(c, p, coordinator)
-        }
-        val holdWorker = CountDownLatch(1)
-        val workerHeld = CountDownLatch(1)
-        try {
-            val wm = initPreserveWorkManager(workerExec, taskExec, factory)
-            val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+internal fun initPreserveWorkManager(
+    context: Context,
+    executor: Executor,
+    taskExecutor: Executor,
+    factory: WorkerFactory,
+): WorkManager {
+    WorkManagerTestInitHelper.initializeTestWorkManager(
+        context,
+        Configuration.Builder()
+            .setExecutor(executor)
+            .setTaskExecutor(taskExecutor)
+            .setWorkerFactory(factory)
+            .build(),
+        WorkManagerTestInitHelper.ExecutorsMode.PRESERVE_EXECUTORS,
+    )
+    return WorkManager.getInstance(context)
+}
 
-            // 1. Wake enrolled START_NAME while Loading; let it suspend inside awaitLoaded(150ms).
-            CheckInWorker.scheduleAfterStartupReconcile(context)
-            val startId = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get().single().id
-            driver.setAllConstraintsMet(startId)
-            awaitMainUntil { wm.getWorkInfoById(startId).get()?.state == WorkInfo.State.RUNNING }
-            Thread.sleep(30)
-
-            // 2. Occupy the single worker thread across the 150ms timeout so timeout continuation is queued.
-            workerExec.execute {
-                workerHeld.countDown()
-                holdWorker.await(5, TimeUnit.SECONDS)
-            }
-            assertTrue(workerHeld.await(2, TimeUnit.SECONDS))
-            Thread.sleep(220) // past 150ms timeout while continuation stays queued
-
-            // 3. Reconcile (Loading -> Unscheduled) & call scheduleAfterStartupReconcile (KEEP sees RUNNING).
-            scheduleStore.clear()
-            CheckInWorker.scheduleAfterStartupReconcile(context)
-            assertEquals(WorkInfo.State.RUNNING, wm.getWorkInfoById(startId).get()?.state)
-
-            // 4. Release executor: queued timeout continuation resumes and MUST still perform 1 check-in POST!
-            holdWorker.countDown()
-            awaitMainUntil { wm.getWorkInfoById(startId).get()?.state == WorkInfo.State.SUCCEEDED }
-            assertEquals(WorkInfo.State.SUCCEEDED, wm.getWorkInfoById(startId).get()?.state)
-            assertEquals("timeout racing reconciliation must send 1 POST", 1, api.checkInRequests.size)
-        } finally {
-            holdWorker.countDown()
-            scheduleStore.clear()
-            shutdownPreserveWorkManager(workerExec, taskExec)
-            ioDisp.close()
-        }
+internal fun shutdownPreserveWorkManager(context: Context, vararg pools: ExecutorService) {
+    runCatching { WorkManager.getInstance(context).cancelAllWork().result.get(2, TimeUnit.SECONDS) }
+    repeat(5) {
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        Thread.sleep(10)
     }
-
-    @Test fun `post-timeout reconciliation appends START_NAME while START_NAME is still RUNNING`() {
-        CheckInWorker.startupLoadingWaitMs = 50L
-        val api = FakeMdmApi()
-        val scheduleStore = CheckInScheduleStore.inMemory(autoLoad = false)
-        val coordinator = buildEnrollmentCoordinator(api, FakeIdentity("srv-1", "sek-1"), scheduleStore, 1_000L)
-        val holdStart = CountDownLatch(1)
-        val startEntered = CountDownLatch(1)
-        val holdNextStart = AtomicBoolean(false)
-        val factory = object : WorkerFactory() {
-            override fun createWorker(c: Context, n: String, p: WorkerParameters): ListenableWorker =
-                if (holdNextStart.getAndSet(false)) {
-                    object : CoroutineWorker(c, p) {
-                        override suspend fun doWork(): Result {
-                            startEntered.countDown()
-                            holdStart.await(5, TimeUnit.SECONDS)
-                            return Result.success()
-                        }
-                    }
-                } else {
-                    CheckInWorker(c, p, coordinator)
-                }
-        }
-        val pool = Executors.newFixedThreadPool(2)
-        try {
-            val wm = initPreserveWorkManager(pool, pool, factory)
-            val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
-
-            // 1. Real startup worker times out while Loading -> SUCCEEDED and arms Dekker handoff flag.
-            CheckInWorker.scheduleAfterStartupReconcile(context)
-            val timedOutId = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get().single().id
-            driver.setAllConstraintsMet(timedOutId)
-            awaitMainUntil { wm.getWorkInfoById(timedOutId).get()?.state == WorkInfo.State.SUCCEEDED }
-            assertEquals(0, api.checkInRequests.size)
-            assertTrue(CheckInWorker.timedOutLoadingWithoutCheckIn.get())
-
-            // 2. Simulate START_NAME still RUNNING in SQLite before commit while handoff flag is armed.
-            holdNextStart.set(true)
-            val committingStart = OneTimeWorkRequestBuilder<CheckInWorker>().build()
-            wm.enqueueUniqueWork(CheckInWorker.START_NAME, ExistingWorkPolicy.REPLACE, committingStart).result.get()
-            driver.setAllConstraintsMet(committingStart.id)
-            awaitMainUntil { startEntered.count == 0L }
-            awaitMainUntil { wm.getWorkInfoById(committingStart.id).get()?.state == WorkInfo.State.RUNNING }
-
-            // 3. Reconcile + scheduleAfterStartupReconcile -> APPEND_OR_REPLACE on START_NAME (never cancels)!
-            scheduleStore.clear()
-            CheckInWorker.scheduleAfterStartupReconcile(context)
-            assertFalse(CheckInWorker.timedOutLoadingWithoutCheckIn.get())
-            assertEquals(WorkInfo.State.RUNNING, wm.getWorkInfoById(committingStart.id).get()?.state)
-
-            val appended = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get()
-                .single { it.id != committingStart.id }
-            assertEquals(WorkInfo.State.BLOCKED, appended.state)
-
-            // 4. Dying START_NAME commits SUCCEEDED -> appended START_NAME runs with 0ms delay -> 1 POST!
-            holdStart.countDown()
-            awaitMainUntil { wm.getWorkInfoById(appended.id).get()?.state == WorkInfo.State.ENQUEUED }
-            driver.setAllConstraintsMet(appended.id)
-            awaitMainUntil { wm.getWorkInfoById(appended.id).get()?.state == WorkInfo.State.SUCCEEDED }
-            assertEquals("appended START_NAME must deliver 1 POST", 1, api.checkInRequests.size)
-            assertEquals(0, wm.getWorkInfosByTag(CheckInWorker.START_NAME).get().count { !it.state.isFinished })
-        } finally {
-            holdStart.countDown()
-            scheduleStore.clear()
-            shutdownPreserveWorkManager(pool)
-        }
-    }
-
-    @Test fun `appended startup work survives twelve offline restarts with one worker and one POST`() {
-        CheckInWorker.startupLoadingWaitMs = 50L
-        val api = FakeMdmApi()
-        val scheduleStore = CheckInScheduleStore.inMemory(autoLoad = false)
-        val coordinator = buildEnrollmentCoordinator(api, FakeIdentity("srv-1", "sek-1"), scheduleStore, 1_000L)
-        val wm = initRealCheckInWorkManager(coordinator)
-        val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
-
-        // 1. Trigger a real TimedOutLoading handoff, then reconcile while offline (APPEND_OR_REPLACE on START_NAME).
-        CheckInWorker.scheduleAfterStartupReconcile(context)
-        val timedOut = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get().single()
-        driver.setAllConstraintsMet(timedOut.id)
-        awaitMainUntil { wm.getWorkInfoById(timedOut.id).get()?.state == WorkInfo.State.SUCCEEDED }
-        assertTrue(CheckInWorker.timedOutLoadingWithoutCheckIn.get())
-
-        scheduleStore.clear()
-        CheckInWorker.scheduleAfterStartupReconcile(context)
-        assertFalse(CheckInWorker.timedOutLoadingWithoutCheckIn.get())
-
-        // 2. Simulate process restart (process-local Dekker state reset) + 12 offline startup reconciliations.
-        CheckInWorker.timedOutLoadingWithoutCheckIn.set(false)
-        CheckInWorker.startupReconcileSeq.set(0L)
-        repeat(12) { CheckInWorker.scheduleAfterStartupReconcile(context) }
-
-        val pending = wm.getWorkInfosByTag(CheckInWorker.START_NAME).get().filter { !it.state.isFinished }
-        assertEquals("must coalesce to exactly 1 pending startup worker across restarts", 1, pending.size)
-
-        // 3. Network recovers: exactly 1 POST!
-        driver.setAllConstraintsMet(pending.single().id)
-        awaitMainUntil { wm.getWorkInfoById(pending.single().id).get()?.state == WorkInfo.State.SUCCEEDED }
-        assertEquals("offline recovery after handoff + 12 restarts must send 1 POST", 1, api.checkInRequests.size)
-    }
-
-    @Test fun `restarted appended startup work crossing timeout during reconciliation sends one POST`() {
-        CheckInWorker.startupLoadingWaitMs = 150L
-        val api = FakeMdmApi()
-        val scheduleStore = CheckInScheduleStore.inMemory(autoLoad = false)
-        val workerExec = Executors.newSingleThreadExecutor()
-        val taskExec = Executors.newSingleThreadExecutor()
-        val ioDisp = workerExec.asCoroutineDispatcher()
-        val coordinator = buildEnrollmentCoordinator(
-            api, FakeIdentity("srv-1", "sek-1"), scheduleStore, 1_000L, ioDisp,
-        )
-        val factory = object : WorkerFactory() {
-            override fun createWorker(c: Context, n: String, p: WorkerParameters): ListenableWorker =
-                CheckInWorker(c, p, coordinator)
-        }
-        val holdWorker = CountDownLatch(1)
-        val workerHeld = CountDownLatch(1)
-        try {
-            val wm = initPreserveWorkManager(workerExec, taskExec, factory)
-            val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
-
-            // 1. First startup times out while Loading; handoff appends START_NAME offline.
-            CheckInWorker.scheduleAfterStartupReconcile(context)
-            val firstId = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get().single().id
-            driver.setAllConstraintsMet(firstId)
-            awaitMainUntil { wm.getWorkInfoById(firstId).get()?.state == WorkInfo.State.SUCCEEDED }
-            assertTrue(CheckInWorker.timedOutLoadingWithoutCheckIn.get())
-            CheckInWorker.scheduleAfterStartupReconcile(context)
-
-            // 2. Simulate process restart while appended START_NAME is ENQUEUED, then wake it during Loading.
-            CheckInWorker.timedOutLoadingWithoutCheckIn.set(false)
-            CheckInWorker.startupReconcileSeq.set(0L)
-            val appended = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get()
-                .single { !it.state.isFinished }
-            driver.setAllConstraintsMet(appended.id)
-            awaitMainUntil { wm.getWorkInfoById(appended.id).get()?.state == WorkInfo.State.RUNNING }
-            Thread.sleep(30)
-
-            // 3. Occupy worker thread across timeout while reconcile finishes + calls scheduleAfterStartupReconcile.
-            workerExec.execute {
-                workerHeld.countDown()
-                holdWorker.await(5, TimeUnit.SECONDS)
-            }
-            assertTrue(workerHeld.await(2, TimeUnit.SECONDS))
-            Thread.sleep(220)
-            scheduleStore.clear()
-            CheckInWorker.scheduleAfterStartupReconcile(context)
-
-            // 4. Release executor: appended START_NAME finishes with 1 POST (not 2) and 0 leftover startup workers.
-            holdWorker.countDown()
-            awaitMainUntil { wm.getWorkInfoById(appended.id).get()?.state == WorkInfo.State.SUCCEEDED }
-            assertEquals("must send exactly 1 POST, never 2", 1, api.checkInRequests.size)
-            assertEquals(0, wm.getWorkInfosByTag(CheckInWorker.START_NAME).get().count { !it.state.isFinished })
-        } finally {
-            holdWorker.countDown()
-            scheduleStore.clear()
-            shutdownPreserveWorkManager(workerExec, taskExec)
-            ioDisp.close()
-        }
-    }
-
-    @Test fun `four consecutive loading timeouts still coalesce and deliver one POST upon reconciliation`() {
-        CheckInWorker.startupLoadingWaitMs = 40L
-        val api = FakeMdmApi()
-        val scheduleStore = CheckInScheduleStore.inMemory(autoLoad = false)
-        val coordinator = buildEnrollmentCoordinator(api, FakeIdentity("srv-1", "sek-1"), scheduleStore, 1_000L)
-        val wm = initRealCheckInWorkManager(coordinator)
-        val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
-
-        repeat(4) {
-            CheckInWorker.scheduleAfterStartupReconcile(context)
-            val current = wm.getWorkInfosByTag(CheckInWorker.START_NAME).get().single { !it.state.isFinished }
-            driver.setAllConstraintsMet(current.id)
-            awaitMainUntil { wm.getWorkInfoById(current.id).get()?.state == WorkInfo.State.SUCCEEDED }
-            assertTrue(CheckInWorker.timedOutLoadingWithoutCheckIn.get())
-        }
-        assertEquals(0, api.checkInRequests.size)
-
-        scheduleStore.clear()
-        CheckInWorker.scheduleAfterStartupReconcile(context)
-        val finalWork = wm.getWorkInfosByTag(CheckInWorker.START_NAME).get().single { !it.state.isFinished }
-        driver.setAllConstraintsMet(finalWork.id)
-        awaitMainUntil { wm.getWorkInfoById(finalWork.id).get()?.state == WorkInfo.State.SUCCEEDED }
-        assertEquals(1, api.checkInRequests.size)
-        assertEquals(0, wm.getWorkInfosByTag(CheckInWorker.START_NAME).get().count { !it.state.isFinished })
-    }
+    pools.forEach { it.shutdown() }
+    pools.forEach { it.awaitTermination(2, TimeUnit.SECONDS) }
+    Shadows.shadowOf(Looper.getMainLooper()).idle()
+    pools.forEach { it.shutdownNow() }
 }

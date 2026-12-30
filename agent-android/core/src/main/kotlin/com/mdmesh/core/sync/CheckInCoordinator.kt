@@ -114,8 +114,14 @@ class CheckInCoordinator @Inject constructor(
 
     suspend fun runOnce(
         onCheckInSucceeded: () -> Unit = { HandledStartupWorkStore.recordCheckInSuccess() },
+        shouldRun: () -> Boolean = { true },
+        onCompleted: () -> Unit = {},
     ): Unit = withContext(ioDispatcher) {
-        mutex.withLock { holderCycles(onCheckInSucceeded = onCheckInSucceeded) }
+        mutex.withLock {
+            if (!shouldRun()) return@withLock
+            holderCycles(onCheckInSucceeded = onCheckInSucceeded)
+            onCompleted()
+        }
     }
 
     /** True when the connectivity schedule is still in [com.mdmesh.core.schedule.ScheduleLoadState.Loading]. */
@@ -134,6 +140,7 @@ class CheckInCoordinator @Inject constructor(
         loadingWaitMs: Long = CheckInWorker.startupLoadingWaitMs,
         onCheckInSucceeded: () -> Unit = { HandledStartupWorkStore.recordCheckInSuccess() },
         onHandled: () -> Unit = {},
+        onFailureAtSuccessSeq: (Long) -> Unit = {},
     ): Boolean {
         val onHttp200 = {
             onCheckInSucceeded()
@@ -141,7 +148,7 @@ class CheckInCoordinator @Inject constructor(
         }
         val deferredWhileLoading = withContext(ioDispatcher) {
             mutex.withLock {
-                holderCycles(onCheckInSucceeded = onHttp200)
+                holderCyclesCapturingFailure(onHttp200, onFailureAtSuccessSeq)
                 if (!lastCycleSkippedWhileLoading) onHandled()
                 lastCycleSkippedWhileLoading
             }
@@ -151,7 +158,7 @@ class CheckInCoordinator @Inject constructor(
             scheduleGate.awaitLoaded(loadingWaitMs) || !scheduleGate.isLoading() -> {
                 withContext(ioDispatcher) {
                     mutex.withLock {
-                        holderCycles(onCheckInSucceeded = onHttp200)
+                        holderCyclesCapturingFailure(onHttp200, onFailureAtSuccessSeq)
                         onHandled()
                     }
                 }
@@ -159,6 +166,19 @@ class CheckInCoordinator @Inject constructor(
             }
             else -> false
         }
+    }
+
+    private suspend fun holderCyclesCapturingFailure(
+        onCheckInSucceeded: () -> Unit,
+        onFailureAtSuccessSeq: (Long) -> Unit,
+    ) {
+        runCatching {
+            holderCycles(onCheckInSucceeded = onCheckInSucceeded)
+        }.onFailure { t ->
+            if (t !is CancellationException) {
+                onFailureAtSuccessSeq(HandledStartupWorkStore.currentCheckInSuccessSeq())
+            }
+        }.getOrThrow()
     }
 
     /**
@@ -175,7 +195,7 @@ class CheckInCoordinator @Inject constructor(
         while (outcome == null) {
             if (mutex.tryLock()) {
                 try {
-                    holderCycles { HandledStartupWorkStore.recordCheckInSuccess() }
+                    holderCycles()
                 } finally {
                     mutex.unlock()
                 }
@@ -205,7 +225,9 @@ class CheckInCoordinator @Inject constructor(
      * [MAX_TRAILING_CYCLES]. Requests past that, and those of a cycle that failed before sending or was cancelled,
      * are let go unserved; the next trigger covers them.
      */
-    private suspend fun holderCycles(onCheckInSucceeded: () -> Unit = {}) {
+    private suspend fun holderCycles(
+        onCheckInSucceeded: () -> Unit = { HandledStartupWorkStore.recordCheckInSuccess() },
+    ) {
         synchronized(handOffLock) {
             holderOpen = true
             currentSent = false

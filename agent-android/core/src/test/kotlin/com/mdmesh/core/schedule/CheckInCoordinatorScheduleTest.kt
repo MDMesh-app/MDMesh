@@ -713,7 +713,7 @@ class CheckInCoordinatorScheduleTest {
         // Heartbeat at t=10m with cold-cache null identity (identityLoaded=false) after check-in at t=0m:
         wallClock = 10 * min
         val coldCtx = gate.selfHealContext(deviceId = null, identityLoaded = false)!!
-        assertFalse("unloaded identity must not report safetyOverdue", coldCtx.safetyOverdue)
+        assertNull("unloaded identity must report unknown (null) safetyOverdue", coldCtx.safetyOverdue)
         assertFalse(policy.selfHeal(lastCheckInOkMs = 0L, schedule = coldCtx))
         assertNull("safetyOverdueSinceMs must not be spuriously persisted", offState.safetyOverdueSinceMs)
 
@@ -721,13 +721,21 @@ class CheckInCoordinatorScheduleTest {
         wallClock = 40 * min
         elapsed += 30 * min
         val warmCtx = gate.selfHealContext(deviceId = "dev-1", identityLoaded = true)!!
-        assertFalse(warmCtx.safetyOverdue)
+        assertEquals(false, warmCtx.safetyOverdue)
         assertFalse(policy.selfHeal(lastCheckInOkMs = 0L, schedule = warmCtx))
         assertFalse("Wi-Fi must remain off overnight", radio.enabled)
 
         // Genuinely unenrolled device (identityLoaded=true, deviceId=null) DOES report safetyOverdue=true.
         val unenrolledCtx = gate.selfHealContext(deviceId = null, identityLoaded = true)!!
-        assertTrue(unenrolledCtx.safetyOverdue)
+        assertEquals(true, unenrolledCtx.safetyOverdue)
+
+        // While Loading, selfHealContext reports unknown (null) safetyOverdue so recovery progress is kept.
+        val loadingStore = CheckInScheduleStore.inMemory(autoLoad = false)
+        val loadingGate = ScheduleGate(loadingStore, safety, { closedInstant }, { zone })
+        assertNull(
+            "Loading must report unknown (null) safetyOverdue",
+            loadingGate.selfHealContext("dev-1")!!.safetyOverdue,
+        )
     }
 
     @Test

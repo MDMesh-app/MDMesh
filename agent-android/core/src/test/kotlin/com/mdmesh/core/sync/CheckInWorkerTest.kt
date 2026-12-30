@@ -52,4 +52,21 @@ class CheckInWorkerTest {
         CheckInWorker.scheduleNow(queue)
         assertEquals(1, queue.pending["mdm-checkin-now"])
     }
+
+    @Test
+    fun `post-reconciliation startup enqueue keeps active enrollment work and cancels legacy start work`() {
+        // Delayed startup reconciliation must NEVER REPLACE an enrollment or check-in worker already running.
+        val queue = FakeQueue().apply {
+            pending["mdm-checkin-now"] = 1
+            pending["mdm-checkin-start"] = 2
+        }
+        CheckInWorker.scheduleAfterStartupReconcile(queue)
+        assertEquals("active enrollment work must not be cancelled", 1, queue.pending["mdm-checkin-now"])
+        assertFalse("legacy start work still cancelled", "mdm-checkin-start" in queue.pending)
+
+        // When no work is running yet, post-reconciliation startup enqueues one cleanly.
+        val freshQueue = FakeQueue()
+        CheckInWorker.scheduleAfterStartupReconcile(freshQueue)
+        assertEquals(listOf("mdm-checkin-now"), freshQueue.pending.keys.toList())
+    }
 }

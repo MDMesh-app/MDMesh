@@ -83,12 +83,13 @@ object Heartbeat {
      * hands the request to it and waits for the check-in that serves it, so that check-in also runs under the
      * heartbeat's wakelock. [clock] is monotonic milliseconds.
      */
-    @Suppress("TooGenericExceptionCaught") // upkeep never stops the check-in
+    @Suppress("TooGenericExceptionCaught", "LongParameterList") // upkeep never stops the check-in
     suspend fun checkIn(
         coordinator: CheckInCoordinator,
         log: (String) -> Unit,
         clock: () -> Long = { TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) },
         tidy: suspend () -> Unit = {},
+        shouldSkipCheckIn: suspend () -> Boolean = { false },
         selfHeal: suspend () -> Unit,
     ) {
         val start = clock()
@@ -100,6 +101,10 @@ object Heartbeat {
             log("tidy failed: ${e.message}")
         }
         selfHeal()
+        if (shouldSkipCheckIn()) {
+            log("opening check-in already completed; skipping duplicate heartbeat")
+            return
+        }
         // Never queue behind a running cycle (an install holds it for minutes): it checks in for us when it can.
         when (coordinator.runOrHandOff()) {
             CheckInOutcome.RAN -> Unit

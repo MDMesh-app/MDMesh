@@ -4,16 +4,31 @@ import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
+import android.os.SystemClock
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.preferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import com.mdmesh.core.schedule.CheckInScheduleStore
 import com.mdmesh.core.schedule.SafetyContactTracker
 import com.mdmesh.core.schedule.ScheduleEvaluator
+import com.mdmesh.core.schedule.ScheduleGate
 import com.mdmesh.core.schedule.ScheduleLoadState
+import com.mdmesh.core.store.DeviceIdStore
 import com.mdmesh.proto.ConfigCheckInSchedule
 import com.mdmesh.proto.DailyTimeWindow
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -219,5 +234,111 @@ class CheckInServiceScheduleTest {
         assertEquals("already synced since opening: no duplicate trigger", 1, openingTriggers)
 
         controller.destroy()
+    }
+
+    @Test
+    fun `future wall-clock lastSuccessAtMs after clock rollback does not suppress opening check-in`() {
+        val intent = Intent(app, CheckInService::class.java)
+        val controller = Robolectric.buildService(CheckInService::class.java, intent).create()
+        val service = controller.get()
+        val zone = ZoneId.of("UTC")
+        val jitterSec = ScheduleEvaluator.jitterSeconds("", LocalDate.of(2026, 3, 3))
+        val effectiveOpen = Instant.parse("2026-03-03T08:00:00Z").plusSeconds(jitterSec.toLong())
+
+        service.powerModeStore.set("adaptive")
+        val powerManager = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+        Shadows.shadowOf(powerManager).setIsInteractive(false)
+
+        var now = effectiveOpen.minusSeconds(2)
+        service.clock = { now }
+        service.zone = { zone }
+        service.scheduleStore = CheckInScheduleStore.inMemory().apply { set(weekdaySchedule) }
+        // Simulate wall-clock rollback leaving lastSuccessAtMs 1 hour ahead of the current clock.
+        service.syncStatus = com.mdmesh.core.sync.SyncStatus(
+            com.mdmesh.core.sync.InMemoryLastCheckIn().apply {
+                okAtMs = effectiveOpen.plusSeconds(3_600).toEpochMilli()
+            },
+        )
+        var openingTriggers = 0
+        service.openingCheckIn = { openingTriggers++ }
+        service.alarmScheduler = {}
+
+        service.reevaluateScheduleAndWake(rearmAlarm = false)
+        assertEquals(0, openingTriggers)
+
+        now = effectiveOpen
+        service.reevaluateScheduleAndWake(rearmAlarm = false)
+        assertEquals("future lastSuccessAtMs must not suppress opening check-in", 1, openingTriggers)
+        controller.destroy()
+    }
+
+    @Test
+    fun `WakeKeepAlive resolves cold persisted device ID and arms alarm for real jitter delay`() {
+        val zone = ZoneId.of("UTC")
+        val date = LocalDate.of(2026, 3, 3)
+        val persistedId = "dev-cold-alarm-id"
+        val realJitterSec = ScheduleEvaluator.jitterSeconds(persistedId, date)
+        val emptyJitterSec = ScheduleEvaluator.jitterSeconds("", date)
+        assertNotEquals("test ID jitter must differ from empty-ID jitter", emptyJitterSec, realJitterSec)
+
+        val realEffectiveOpen = Instant.parse("2026-03-03T08:00:00Z").plusSeconds(realJitterSec.toLong())
+        val now = realEffectiveOpen.minusSeconds(53)
+        val store = CheckInScheduleStore.inMemory().apply { set(weekdaySchedule) }
+        val safety = SafetyContactTracker.inMemory(elapsedMs = { 10_000L }).apply { recordSuccess(persistedId) }
+        val gate = ScheduleGate(store, safety, clock = { now }, zone = { zone })
+
+        val persistedPrefs = MutableStateFlow(
+            preferencesOf(stringPreferencesKey("server_device_id") to persistedId),
+        )
+        val fakeDataStore = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = persistedPrefs
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                transform(persistedPrefs.value).also { persistedPrefs.value = it }
+        }
+        val coldDeviceIdStore = DeviceIdStore(fakeDataStore)
+        assertFalse("deviceIdStore must start cold", coldDeviceIdStore.isLoaded)
+
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val deps = object : WakeKeepAlive.ScheduleAlarmDeps {
+            override fun scheduleGate(): ScheduleGate = gate
+            override fun deviceIdStore(): DeviceIdStore = coldDeviceIdStore
+            override fun scope(): CoroutineScope = testScope
+        }
+
+        val am = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val shadowAm = Shadows.shadowOf(am)
+        // Wait for MdmApplication's async startup reconciliation + initial WakeKeepAlive.schedule()
+        // to settle so it cannot overwrite the test's AlarmManager state mid-assertion.
+        val appDeps = EntryPointAccessors.fromApplication(app, WakeKeepAlive.ScheduleAlarmDeps::class.java)
+        val startupDeadline = System.currentTimeMillis() + 5_000L
+        while (
+            (appDeps.scheduleGate().isLoading() || shadowAm.scheduledAlarms.isEmpty()) &&
+            System.currentTimeMillis() < startupDeadline
+        ) {
+            Thread.sleep(10)
+        }
+        shadowAm.scheduledAlarms.clear()
+
+        val elapsedBefore = SystemClock.elapsedRealtime()
+        WakeKeepAlive.schedule(app, deps)
+
+        // Wait for background identity resolution & automatic re-arm (no manual external re-arm!).
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (
+            (!coldDeviceIdStore.isLoaded || shadowAm.scheduledAlarms.isEmpty()) &&
+            System.currentTimeMillis() < deadline
+        ) {
+            Thread.sleep(10)
+        }
+        testScope.cancel()
+
+        assertTrue("deviceIdStore loaded automatically", coldDeviceIdStore.isLoaded)
+        val alarm = shadowAm.nextScheduledAlarm
+        assertNotNull("alarm must be armed after identity load", alarm)
+        val actualDelayMs = alarm!!.triggerAtTime - elapsedBefore
+        assertTrue(
+            "expected ~53s opening alarm for persisted device ID, got ${actualDelayMs}ms",
+            actualDelayMs in 52_000L..55_000L,
+        )
     }
 }

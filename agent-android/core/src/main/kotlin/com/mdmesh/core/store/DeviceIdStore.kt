@@ -4,7 +4,11 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -28,20 +32,23 @@ class DeviceIdStore(private val store: DataStore<Preferences>) : DeviceIdentity 
     @Volatile var isLoaded: Boolean = false
         private set
 
+    private val _loadedId = MutableSharedFlow<String?>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /**
+     * Hot signal emitted whenever identity finishes loading or changes, without opening DataStore
+     * when merely collected (so startup observers can re-arm jittered alarms once identity loads).
+     */
+    val loadedId: SharedFlow<String?> = _loadedId.asSharedFlow()
+
     /** The stored id, then each change; a storage error is retried ([retryOnStorageError]), never thrown. */
     val deviceId: Flow<String?> = store.data
-        .map { prefs ->
-            prefs[KEY_DEVICE_ID].also {
-                cachedId = it
-                isLoaded = true
-            }
-        }
+        .map { prefs -> prefs[KEY_DEVICE_ID].also(::publishLoaded) }
         .retryOnStorageError("device id")
 
-    override suspend fun current(): String? = store.data.first()[KEY_DEVICE_ID].also {
-        cachedId = it
-        isLoaded = true
-    }
+    override suspend fun current(): String? = store.data.first()[KEY_DEVICE_ID].also(::publishLoaded)
 
     override suspend fun secret(): String? =
         store.data.first()[KEY_DEVICE_SECRET]
@@ -51,8 +58,7 @@ class DeviceIdStore(private val store: DataStore<Preferences>) : DeviceIdentity 
             it[KEY_DEVICE_ID] = id
             if (secret != null) it[KEY_DEVICE_SECRET] = secret else it.remove(KEY_DEVICE_SECRET)
         }
-        cachedId = id
-        isLoaded = true
+        publishLoaded(id)
     }
 
     suspend fun clear() {
@@ -60,8 +66,13 @@ class DeviceIdStore(private val store: DataStore<Preferences>) : DeviceIdentity 
             it.remove(KEY_DEVICE_ID)
             it.remove(KEY_DEVICE_SECRET)
         }
-        cachedId = null
+        publishLoaded(null)
+    }
+
+    private fun publishLoaded(id: String?) {
+        cachedId = id
         isLoaded = true
+        _loadedId.tryEmit(id)
     }
 
     private companion object {

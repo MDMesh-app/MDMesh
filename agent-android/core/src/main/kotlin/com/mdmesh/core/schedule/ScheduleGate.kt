@@ -3,8 +3,11 @@ package com.mdmesh.core.schedule
 import com.mdmesh.core.store.DeviceIdentity
 import com.mdmesh.core.sync.PendingResults
 import com.mdmesh.core.sync.SyncStatus
+import com.mdmesh.core.telemetry.EventLog
 import com.mdmesh.core.telemetry.EventSink
 import com.mdmesh.policy.wifi.ScheduleSelfHealContext
+import com.mdmesh.proto.CommandResult
+import com.mdmesh.proto.TelemetryEventDto
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -41,8 +44,28 @@ class ScheduleGate(
         data object Skipped : Decision
     }
 
+    /** Inputs for the post-drain, pre-HTTP schedule gate check. */
+    data class PostDrainContext(
+        val deviceId: String,
+        val hasSecret: Boolean,
+        val drainedAcks: List<CommandResult> = emptyList(),
+        val drainedEvents: List<TelemetryEventDto> = emptyList(),
+    )
+
+    private data class ContactInput(
+        val deviceId: String?,
+        val hasCredentials: Boolean,
+        val hasDrainedUrgent: Boolean = false,
+    )
+
+    @Volatile private var lastSucceededOpeningAt: Instant? = null
+    @Volatile private var lastSuccessElapsedMs: Long? = null
+
     /** True while initial durable schedule load / startup reconciliation has not finished yet. */
     fun isLoading(): Boolean = scheduleStore.state.value is ScheduleLoadState.Loading
+
+    /** True when an active connectivity schedule is loaded. */
+    fun isScheduled(): Boolean = scheduleStore.state.value is ScheduleLoadState.Scheduled
 
     /** Evaluates the current schedule at snapshot instant [now]. */
     fun evaluateNow(deviceId: String, now: Instant = clock()): ScheduleEvaluator.ScheduleEvaluation =
@@ -80,8 +103,7 @@ class ScheduleGate(
         val deviceId = identity.current()?.takeIf { it.isNotBlank() }
         val secret = identity.secret()?.takeIf { it.isNotBlank() }
         return evaluateDecision(
-            deviceId = deviceId,
-            hasCredentials = deviceId != null && secret != null,
+            input = ContactInput(deviceId = deviceId, hasCredentials = deviceId != null && secret != null),
             syncStatus = syncStatus,
             pending = pending,
             eventSink = eventSink,
@@ -99,16 +121,39 @@ class ScheduleGate(
         pending: PendingResults,
         eventSink: EventSink,
     ): Decision = evaluateDecision(
-        deviceId = deviceId,
-        hasCredentials = deviceId.isNotBlank() && hasSecret,
+        input = ContactInput(deviceId = deviceId, hasCredentials = deviceId.isNotBlank() && hasSecret),
         syncStatus = syncStatus,
         pending = pending,
         eventSink = eventSink,
     )
 
+    /**
+     * Re-evaluates contact eligibility and samples a fresh `(quietInSec, quietForSec)` pair AFTER draining
+     * pending results/events and IMMEDIATELY before HTTP submission, so a blocking drain crossing a close
+     * boundary can never POST a stale open window pair.
+     */
+    fun postDrainDecision(
+        context: PostDrainContext,
+        syncStatus: SyncStatus,
+        pending: PendingResults,
+        eventSink: EventSink,
+    ): Decision {
+        val drainedUrgent = context.drainedAcks.isNotEmpty() ||
+            context.drainedEvents.any { it.type in EventLog.URGENT_KIOSK_EVENT_TYPES }
+        return evaluateDecision(
+            input = ContactInput(
+                deviceId = context.deviceId,
+                hasCredentials = context.deviceId.isNotBlank() && context.hasSecret,
+                hasDrainedUrgent = drainedUrgent,
+            ),
+            syncStatus = syncStatus,
+            pending = pending,
+            eventSink = eventSink,
+        )
+    }
+
     private fun evaluateDecision(
-        deviceId: String?,
-        hasCredentials: Boolean,
+        input: ContactInput,
         syncStatus: SyncStatus,
         pending: PendingResults,
         eventSink: EventSink,
@@ -116,44 +161,75 @@ class ScheduleGate(
         ScheduleLoadState.Unscheduled -> Decision.Allowed(ScheduleEvaluator.ScheduleEvaluation.Unscheduled)
 
         ScheduleLoadState.Loading -> {
-            val bypass = hasOutsideWindowBypass(deviceId, hasCredentials, syncStatus, pending, eventSink)
+            val bypass = hasOutsideWindowBypass(input, syncStatus, pending, eventSink)
             if (bypass) Decision.Allowed(LoadingEvaluation) else Decision.Skipped
         }
 
         is ScheduleLoadState.Scheduled -> {
-            val eval = if (deviceId != null) {
-                ScheduleEvaluator.evaluate(loadState.schedule, deviceId, clock(), zone())
+            val eval = if (input.deviceId != null) {
+                ScheduleEvaluator.evaluate(loadState.schedule, input.deviceId, clock(), zone())
             } else {
                 ScheduleEvaluator.ScheduleEvaluation.Unscheduled
             }
             val allowed = eval.effectiveOpen ||
-                hasOutsideWindowBypass(deviceId, hasCredentials, syncStatus, pending, eventSink)
+                hasOutsideWindowBypass(input, syncStatus, pending, eventSink)
             if (allowed) Decision.Allowed(eval) else Decision.Skipped
         }
     }
 
     private fun hasOutsideWindowBypass(
-        deviceId: String?,
-        hasCredentials: Boolean,
+        input: ContactInput,
         syncStatus: SyncStatus,
         pending: PendingResults,
         eventSink: EventSink,
-    ): Boolean = !hasCredentials ||
+    ): Boolean = !input.hasCredentials ||
         syncStatus.lastSuccessAtMs == null ||
+        input.hasDrainedUrgent ||
         hasUrgentBypass(pending, eventSink) ||
-        (deviceId != null && safetyContact.isRetryDue(deviceId))
+        (input.deviceId != null && safetyContact.isRetryDue(input.deviceId))
 
     /** Records an accepted server response before command dispatch. */
     fun recordCheckInSuccess(deviceId: String) {
+        val eval = evaluateNow(deviceId)
+        lastSucceededOpeningAt = if (eval.effectiveOpen) eval.currentOpening?.effectiveOpenAt else null
+        lastSuccessElapsedMs = safetyContact.elapsedNowMs()
         safetyContact.recordSuccess(deviceId)
     }
 
+    /** True when a check-in already succeeded during the opening that started at [openingAt]. */
+    fun hasSatisfiedOpening(openingAt: Instant): Boolean = lastSucceededOpeningAt == openingAt
+
     /**
-     * Records a failed check-in attempt against safety retry backoff whenever a schedule is active and
-     * the safety contact is currently overdue — whether the attempt failed in a closed OR open window.
+     * True when a delayed heartbeat arrives immediately after the boundary timer's opening check-in already
+     * succeeded for the current opening and no urgent or overdue work requires another POST.
+     */
+    fun shouldSkipRedundantHeartbeat(
+        deviceId: String?,
+        pending: PendingResults,
+        eventSink: EventSink,
+    ): Boolean {
+        val eligible = scheduleStore.state.value is ScheduleLoadState.Scheduled &&
+            !deviceId.isNullOrBlank() &&
+            !hasUrgentBypass(pending, eventSink) &&
+            !safetyContact.isOverdue(deviceId)
+        if (!eligible) return false
+        val eval = evaluateNow(deviceId)
+        val openingAt = eval.currentOpening?.effectiveOpenAt
+        val succeededAt = lastSuccessElapsedMs
+        val elapsedSince = if (succeededAt != null) safetyContact.elapsedNowMs() - succeededAt else -1L
+        return eval.effectiveOpen &&
+            openingAt != null &&
+            lastSucceededOpeningAt == openingAt &&
+            elapsedSince in 0L until OPENING_HEARTBEAT_COALESCE_MS
+    }
+
+    /**
+     * Records a failed check-in attempt against safety retry backoff whenever the schedule is active or
+     * still loading and the safety contact is currently overdue — whether the attempt failed in a closed,
+     * open, or loading state.
      */
     fun recordCheckInFailureIfOverdue(deviceId: String) {
-        if (scheduleStore.state.value is ScheduleLoadState.Scheduled && safetyContact.isOverdue(deviceId)) {
+        if (scheduleStore.state.value !is ScheduleLoadState.Unscheduled && safetyContact.isOverdue(deviceId)) {
             safetyContact.recordFailure()
         }
     }
@@ -161,9 +237,11 @@ class ScheduleGate(
     /**
      * Builds the schedule context for `WifiRadioPolicy.selfHeal`, or `null` when confirmed unscheduled.
      *
-     * Distinguishes unloaded/cold-cache identity ([identityLoaded] == false) from a genuinely unenrolled
-     * device ([identityLoaded] == true with blank/null [deviceId]) so cold start never fabricates a
-     * spurious overdue safety timer overnight.
+     * Uses tri-state `safetyOverdue`:
+     * - `null` while [ScheduleLoadState.Loading] or when device identity is still unloaded (preserve any
+     *   persisted `safetyOverdueSinceMs` untouched without starting or erasing recovery progress);
+     * - `true` when confirmed overdue (or confirmed unenrolled with loaded identity);
+     * - `false` when confirmed healthy (clears any stale `safetyOverdueSinceMs`).
      */
     fun selfHealContext(
         deviceId: String?,
@@ -172,12 +250,16 @@ class ScheduleGate(
         ScheduleLoadState.Loading -> ScheduleSelfHealContext(
             effectiveOpen = false,
             currentEffectiveOpenAtMs = null,
-            safetyOverdue = false,
+            safetyOverdue = null,
         )
         ScheduleLoadState.Unscheduled -> null
         is ScheduleLoadState.Scheduled -> {
             val eval = ScheduleEvaluator.evaluate(loadState.schedule, deviceId.orEmpty(), clock(), zone())
-            val overdue = if (deviceId.isNullOrBlank()) identityLoaded else safetyContact.isOverdue(deviceId)
+            val overdue: Boolean? = when {
+                !deviceId.isNullOrBlank() -> safetyContact.isOverdue(deviceId)
+                identityLoaded -> true
+                else -> null
+            }
             ScheduleSelfHealContext(
                 effectiveOpen = eval.effectiveOpen,
                 currentEffectiveOpenAtMs = eval.currentOpening?.effectiveOpenAt?.toEpochMilli(),
@@ -225,6 +307,7 @@ class ScheduleGate(
     companion object {
         private const val MIN_DELAY_MS: Long = 1_000L
         private const val DEFAULT_IMAGE_DEFER_MS: Long = 10L * 60L * 1000L
+        internal const val OPENING_HEARTBEAT_COALESCE_MS: Long = 2L * 60L * 1000L
 
         private val LoadingEvaluation = ScheduleEvaluator.ScheduleEvaluation(
             effectiveOpen = false,

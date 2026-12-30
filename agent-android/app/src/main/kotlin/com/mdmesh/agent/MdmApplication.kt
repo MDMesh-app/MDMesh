@@ -11,7 +11,9 @@ import com.mdmesh.core.kiosk.AndroidUserSetup
 import com.mdmesh.core.kiosk.KioskGuard
 import com.mdmesh.core.kiosk.SetupQuiet
 import com.mdmesh.core.schedule.CheckInScheduleStore
+import com.mdmesh.core.schedule.ScheduleLoadState
 import com.mdmesh.core.store.ConfigStateStore
+import com.mdmesh.core.store.DeviceIdStore
 import com.mdmesh.core.sync.CheckInWorker
 import com.mdmesh.core.sync.KioskGuardWorker
 import com.mdmesh.kiosk.OverlayAccess
@@ -35,6 +37,7 @@ class MdmApplication : Application(), Configuration.Provider {
     @Inject lateinit var kioskGuard: KioskGuard
     @Inject lateinit var scheduleStore: CheckInScheduleStore
     @Inject lateinit var configStateStore: ConfigStateStore
+    @Inject lateinit var deviceIdStore: DeviceIdStore
     @Inject @AgentScope lateinit var scope: CoroutineScope
 
     override val workManagerConfiguration: Configuration
@@ -48,13 +51,26 @@ class MdmApplication : Application(), Configuration.Provider {
         // Overlay access is read again once per process, and whenever a kiosk app's changes (KioskGuard).
         OverlayAccess(this).watch { pkg -> if (kioskGuard.overlayAccessChanged(pkg)) KioskGuardWorker.schedule(this) }
         KioskGuardWorker.schedule(this)
+        scope.launch {
+            deviceIdStore.loadedId.collect {
+                if (scheduleStore.state.value is ScheduleLoadState.Scheduled) {
+                    runCatching { WakeKeepAlive.schedule(this@MdmApplication) }
+                        .onFailure { Log.w("MdmApplication", "wake alarm schedule on identity load", it) }
+                }
+            }
+        }
         scope.launch(Dispatchers.IO) {
             // Reconcile schedule copies against delivered/saved config history BEFORE queuing the startup
             // check-in or arming WakeKeepAlive, so an empty schedule store cannot open a temporary
             // unrestricted contact window on cold start.
             runCatching { scheduleStore.reconcileWithConfig(configStateStore) }
                 .onFailure { Log.w("MdmApplication", "schedule reconciliation", it) }
-            runCatching { CheckInWorker.scheduleOnProcessStart(this@MdmApplication) }
+            if (scheduleStore.state.value is ScheduleLoadState.Scheduled && !deviceIdStore.isLoaded) {
+                runCatching { deviceIdStore.current() }
+                    .onFailure { Log.w("MdmApplication", "identity load for schedule", it) }
+            }
+            // KEEP (never REPLACE) so a one-shot enrollment or check-in worker already running is not cancelled.
+            runCatching { CheckInWorker.scheduleAfterStartupReconcile(this@MdmApplication) }
                 .onFailure { Log.w("MdmApplication", "start check-in schedule", it) }
             runCatching { WakeKeepAlive.schedule(this@MdmApplication) }
                 .onFailure { Log.w("MdmApplication", "wake alarm schedule", it) }

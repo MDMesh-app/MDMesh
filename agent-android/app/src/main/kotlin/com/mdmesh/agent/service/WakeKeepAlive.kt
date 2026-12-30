@@ -7,13 +7,18 @@ import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import androidx.annotation.VisibleForTesting
+import com.mdmesh.core.di.AgentScope
 import com.mdmesh.core.schedule.ScheduleGate
 import com.mdmesh.core.store.DeviceIdStore
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Doze-proof reconcile heartbeat. WorkManager's periodic floor gets deferred in deep Doze, and a
@@ -27,29 +32,61 @@ object WakeKeepAlive {
     private const val REQUEST_CODE = 0x57414B45 // "WAKE"
     private val INTERVAL_MS = TimeUnit.MINUTES.toMillis(10)
     private const val MIN_DELAY_MS = 1_000L
+    private val resolvingIdentity = AtomicBoolean(false)
 
     @EntryPoint
     @InstallIn(SingletonComponent::class)
     interface ScheduleAlarmDeps {
         fun scheduleGate(): ScheduleGate
         fun deviceIdStore(): DeviceIdStore
+        @AgentScope fun scope(): CoroutineScope
     }
 
     /** Schedule the next heartbeat. Idempotent (FLAG_UPDATE_CURRENT replaces any pending alarm). */
     fun schedule(context: Context) {
-        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pi = pendingIntent(context)
         val deps = runCatching {
             EntryPointAccessors.fromApplication(context.applicationContext, ScheduleAlarmDeps::class.java)
         }.getOrNull()
-        if (deps != null && deps.scheduleGate().isLoading()) {
-            // Avoid arming a premature Unscheduled alarm before startup reconciliation completes;
-            // MdmApplication and CheckInScheduleStore.onChanged arm the alarm immediately on completion.
-            return
-        }
+        schedule(context, deps)
+    }
+
+    @VisibleForTesting
+    internal fun schedule(context: Context, deps: ScheduleAlarmDeps?) {
+        val deferred = deps != null && (deps.scheduleGate().isLoading() || deferForColdIdentity(context, deps))
+        if (deferred) return
         val (boundaryDelayMs, safetyDelayMs) = runCatching {
             deps?.scheduleGate()?.nextWakeAlarmDelays(deps.deviceIdStore().cachedId)
         }.getOrNull() ?: (null to null)
+        armAlarm(context, boundaryDelayMs, safetyDelayMs)
+    }
+
+    /**
+     * When a schedule is active and [DeviceIdStore] has not loaded the persisted device ID yet, resolve
+     * identity off the main thread and re-arm with the real device ID's jitter instead of arming with `""`.
+     */
+    private fun deferForColdIdentity(context: Context, deps: ScheduleAlarmDeps): Boolean {
+        if (!deps.scheduleGate().isScheduled() || deps.deviceIdStore().isLoaded) return false
+        if (resolvingIdentity.compareAndSet(false, true)) {
+            val appContext = context.applicationContext
+            deps.scope().launch(Dispatchers.IO) {
+                try {
+                    val loaded = runCatching { deps.deviceIdStore().current() }
+                    if (loaded.isSuccess) {
+                        schedule(appContext, deps)
+                    } else {
+                        armAlarm(appContext, boundaryDelayMs = null, safetyDelayMs = null)
+                    }
+                } finally {
+                    resolvingIdentity.set(false)
+                }
+            }
+        }
+        return true
+    }
+
+    private fun armAlarm(context: Context, boundaryDelayMs: Long?, safetyDelayMs: Long?) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pi = pendingIntent(context)
         // Inexact and allowed while idle: fires in Doze maintenance windows without the exact-alarm permission.
         arm(
             now = SystemClock.elapsedRealtime(),

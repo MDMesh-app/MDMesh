@@ -162,6 +162,9 @@ class SafetyContactTracker internal constructor(
     @Synchronized
     fun failureCount(): Int = consecutiveFailures
 
+    /** Monotonic elapsed-realtime milliseconds from the same clock seam used for safety tracking. */
+    internal fun elapsedNowMs(): Long = elapsedMs()
+
     /**
      * Relative delay (ms) until the next safety deadline or bounded safety retry for [WakeKeepAlive].
      * Always >= [MIN_ALARM_DELAY_MS] so an overdue safety contact never causes a 0 ms alarm loop.

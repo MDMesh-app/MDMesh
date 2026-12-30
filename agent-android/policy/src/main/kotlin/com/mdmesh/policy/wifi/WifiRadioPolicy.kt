@@ -31,8 +31,15 @@ data class ScheduleSelfHealContext(
     val effectiveOpen: Boolean,
     /** Wall-clock epoch ms when the current effective open window started (non-null while open). */
     val currentEffectiveOpenAtMs: Long? = null,
-    /** True when the monotonic boot/24h safety contact is currently overdue. */
-    val safetyOverdue: Boolean = false,
+    /**
+     * Tri-state monotonic boot/24h safety overdue signal:
+     * - `true`: confirmed overdue (starts/preserves durable `safetyOverdueSinceMs`),
+     * - `false`: confirmed not overdue (always clears any persisted `safetyOverdueSinceMs`, even when
+     *   `offSinceMs == null`),
+     * - `null`: unknown (`Loading` or identity not yet loaded — preserves any existing `safetyOverdueSinceMs`
+     *   untouched without starting or erasing recovery progress).
+     */
+    val safetyOverdue: Boolean? = false,
 )
 
 /**
@@ -151,6 +158,11 @@ class WifiRadioPolicy(
     private fun selfHealUnguarded(lastCheckInOkMs: Long?, schedule: ScheduleSelfHealContext?): Boolean {
         val now = clock()
         val offSince = resolveOffSince(now)
+        // Always clear any stale safetyOverdueSinceMs when confirmed not overdue (or unscheduled),
+        // even when offSince == null. Preserve untouched when schedule.safetyOverdue == null (unknown/Loading).
+        if (schedule == null || schedule.safetyOverdue == false) {
+            if (state.safetyOverdueSinceMs != null) state.safetyOverdueSinceMs = null
+        }
         val validLastSuccess = lastCheckInOkMs?.takeIf { it <= now }
         val trackedOverdue = if (offSince != null) resolveTrackedOverdue(now, validLastSuccess) else null
         return if (offSince == null || !isHealDue(now, offSince, validLastSuccess, trackedOverdue, schedule)) {
@@ -203,17 +215,7 @@ class WifiRadioPolicy(
         if (trackedOverdue != null) state.safetyOverdueSinceMs = null
         now - maxOf(offSince, validLastSuccess ?: 0L) >= HEAL_AFTER_MS
     } else {
-        // Start durable safetyOverdueSinceMs once when safety becomes overdue; never reset on repeated heartbeats
-        // and never erase on reopening while safety remains overdue. Whenever safetyOverdue is false, clear any
-        // persisted safetyOverdueSinceMs so stale overdue state can never linger and trigger Wi-Fi recovery later.
-        val overdueSince = if (!schedule.safetyOverdue) {
-            if (trackedOverdue != null || state.safetyOverdueSinceMs != null) {
-                state.safetyOverdueSinceMs = null
-            }
-            null
-        } else {
-            trackedOverdue ?: now.also { state.safetyOverdueSinceMs = it }
-        }
+        val overdueSince = resolveOverdueSince(now, trackedOverdue, schedule.safetyOverdue)
         val overdueDue = overdueSince != null && now - maxOf(offSince, overdueSince) >= HEAL_AFTER_MS
         if (!schedule.effectiveOpen) {
             overdueDue
@@ -223,6 +225,20 @@ class WifiRadioPolicy(
             overdueDue || now - openBaseline >= HEAL_AFTER_MS
         }
     }
+
+    /**
+     * Resolves the durable overdue timestamp: starts once when confirmed overdue (`true`), clears when confirmed
+     * healthy (`false`), and preserves untouched without starting or healing when unknown (`null`, e.g. Loading).
+     */
+    private fun resolveOverdueSince(now: Long, trackedOverdue: Long?, safetyOverdue: Boolean?): Long? =
+        when (safetyOverdue) {
+            false -> {
+                if (trackedOverdue != null || state.safetyOverdueSinceMs != null) state.safetyOverdueSinceMs = null
+                null
+            }
+            null -> null
+            true -> trackedOverdue ?: now.also { state.safetyOverdueSinceMs = it }
+        }
 
     private fun unlock() {
         if (sdkInt >= TOGGLE_LOCK_SDK) restrict(UserRestrictions.DISALLOW_CHANGE_WIFI_STATE, false)

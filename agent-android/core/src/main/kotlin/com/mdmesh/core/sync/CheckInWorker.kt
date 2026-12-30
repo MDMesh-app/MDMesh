@@ -97,8 +97,6 @@ class CheckInWorker @AssistedInject constructor(
             }
         }
 
-        private fun queue(context: Context): CheckInQueue = WorkManagerQueue(WorkManager.getInstance(context))
-
         /**
          * A prompt check-in for a process that just started (after an install, a reboot, or a kill), from
          * `Application.onCreate` only. It uses the same unique work as [scheduleNow], so the boot, self-update and
@@ -110,12 +108,26 @@ class CheckInWorker @AssistedInject constructor(
          * before any job is started on that same executor, so nothing of this name is running yet. The app has one
          * process. That reasoning holds only here: never call this from anywhere but `Application.onCreate`.
          */
-        fun scheduleOnProcessStart(context: Context) = scheduleOnProcessStart(queue(context))
+        fun scheduleOnProcessStart(context: Context) =
+            scheduleOnProcessStart(WorkManagerQueue(WorkManager.getInstance(context)))
 
         internal fun scheduleOnProcessStart(queue: CheckInQueue) {
             // Work an earlier build of this branch enqueued under its own name (never released): drop it.
             queue.cancel(LEGACY_START_NAME)
             queue.enqueue(NOW_NAME, ExistingWorkPolicy.REPLACE)
+        }
+
+        /**
+         * Prompt startup check-in queued asynchronously after connectivity-schedule reconciliation finishes.
+         * Uses [ExistingWorkPolicy.KEEP] so an enrollment or check-in worker that already started while
+         * reconciliation was in flight is NEVER cancelled mid-POST.
+         */
+        fun scheduleAfterStartupReconcile(context: Context) =
+            scheduleAfterStartupReconcile(WorkManagerQueue(WorkManager.getInstance(context)))
+
+        internal fun scheduleAfterStartupReconcile(queue: CheckInQueue) {
+            queue.cancel(LEGACY_START_NAME)
+            queue.enqueue(NOW_NAME, ExistingWorkPolicy.KEEP)
         }
 
         /** Run a single check-in as soon as the network allows — used right after
@@ -124,7 +136,7 @@ class CheckInWorker @AssistedInject constructor(
          *  starting the foreground service from a background receiver is blocked on Android 12+.
          *  A plain one-time job (no expedited) keeps it safe on minSdk 24 — WorkManager runs it
          *  promptly once the network constraint is met. */
-        fun scheduleNow(context: Context) = scheduleNow(queue(context))
+        fun scheduleNow(context: Context) = scheduleNow(WorkManagerQueue(WorkManager.getInstance(context)))
 
         internal fun scheduleNow(queue: CheckInQueue) {
             // KEEP, not REPLACE: replacing cancels an in-flight run, which can kill an enroll

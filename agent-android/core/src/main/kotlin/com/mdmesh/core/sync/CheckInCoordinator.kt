@@ -24,6 +24,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -300,11 +301,29 @@ class CheckInCoordinator @Inject constructor(
         }
     }
 
+    private fun checkPostDrainScheduleGate(
+        context: ScheduleGate.PostDrainContext,
+    ): com.mdmesh.core.schedule.ScheduleEvaluator.ScheduleEvaluation? = when (
+        val decision = scheduleGate.postDrainDecision(context, syncStatus, pending, eventSink)
+    ) {
+        is ScheduleGate.Decision.Allowed -> decision.evaluation
+        ScheduleGate.Decision.Skipped -> {
+            sending()
+            if (scheduleGate.hasUrgentBypass(pending, eventSink)) {
+                synchronized(handOffLock) { currentSent = false }
+                scheduleGate.evaluateNow(context.deviceId)
+            } else {
+                null
+            }
+        }
+    }
+
     private data class PreparedCheckIn(
         val deviceId: String,
+        val hasSecret: Boolean,
         val authorization: String,
         val capabilities: com.mdmesh.proto.Capabilities,
-        val stateSnapshot: com.mdmesh.proto.AgentDeviceStateDto?,
+        val baseState: com.mdmesh.proto.AgentDeviceStateDto?,
         val telemetry: com.mdmesh.proto.TelemetrySnapshot?,
         val hardwareId: String?,
     )
@@ -315,44 +334,65 @@ class CheckInCoordinator @Inject constructor(
         // Complete ALL fallible preparation (credentials, capabilities, slow telemetry/location, state)
         // BEFORE draining pending results/events or sampling the final wire schedule pair.
         val secret = identity.secret()
+        val hasSecret = !secret.isNullOrBlank()
         val authorization = "Bearer ${secret.orEmpty()}"
         val matrix = capabilitySource.matrix(deviceId)
         val telemetry = runCatching { telemetrySource.snapshot() }.getOrNull()
         val baseState = runCatching { stateSource.snapshot() }.getOrNull()
         val hardwareId = runCatching { hardwareIdSource.get() }.getOrNull()
 
-        return checkPreSubmitScheduleGate(deviceId, hasSecret = !secret.isNullOrBlank())?.let { scheduleEval ->
-            val stateSnapshot = baseState?.copy(
-                quietInSec = scheduleEval.quietInSec,
-                quietForSec = scheduleEval.quietForSec,
-            )
-            PreparedCheckIn(deviceId, authorization, matrix.capabilities, stateSnapshot, telemetry, hardwareId)
+        return checkPreSubmitScheduleGate(deviceId, hasSecret)?.let {
+            PreparedCheckIn(deviceId, hasSecret, authorization, matrix.capabilities, baseState, telemetry, hardwareId)
         }
     }
 
-    private suspend fun drainAndSendCheckIn(prepared: PreparedCheckIn): com.mdmesh.proto.AgentCheckInResponse {
+    private fun restoreDrained(
+        acks: List<com.mdmesh.proto.CommandResult>,
+        bufferedEvents: List<com.mdmesh.proto.TelemetryEventDto>,
+    ) {
+        if (acks.isNotEmpty()) pending.restore(acks)
+        if (bufferedEvents.isNotEmpty()) eventSink.restore(bufferedEvents)
+    }
+
+    private suspend fun drainAndSendCheckIn(prepared: PreparedCheckIn): com.mdmesh.proto.AgentCheckInResponse? {
         val acks = pending.drain()
         var bufferedEvents: List<com.mdmesh.proto.TelemetryEventDto> = emptyList()
         return try {
             bufferedEvents = eventSink.drain(eventBatch)
-            sending()
-            unwrapCheckInResponse(
-                api.checkIn(
-                    prepared.authorization,
-                    AgentCheckInRequest(
-                        deviceId = prepared.deviceId,
-                        capabilities = prepared.capabilities,
-                        results = acks,
-                        state = prepared.stateSnapshot,
-                        telemetry = prepared.telemetry,
-                        events = bufferedEvents,
-                        hardwareId = prepared.hardwareId,
-                    ),
+            val scheduleEval = checkPostDrainScheduleGate(
+                ScheduleGate.PostDrainContext(
+                    deviceId = prepared.deviceId,
+                    hasSecret = prepared.hasSecret,
+                    drainedAcks = acks,
+                    drainedEvents = bufferedEvents,
                 ),
             )
+            if (scheduleEval == null) {
+                restoreDrained(acks, bufferedEvents)
+                null
+            } else {
+                val stateSnapshot = prepared.baseState?.copy(
+                    quietInSec = scheduleEval.quietInSec,
+                    quietForSec = scheduleEval.quietForSec,
+                )
+                sending()
+                unwrapCheckInResponse(
+                    api.checkIn(
+                        prepared.authorization,
+                        AgentCheckInRequest(
+                            deviceId = prepared.deviceId,
+                            capabilities = prepared.capabilities,
+                            results = acks,
+                            state = stateSnapshot,
+                            telemetry = prepared.telemetry,
+                            events = bufferedEvents,
+                            hardwareId = prepared.hardwareId,
+                        ),
+                    ),
+                )
+            }
         } catch (t: Throwable) {
-            pending.restore(acks)
-            if (bufferedEvents.isNotEmpty()) eventSink.restore(bufferedEvents)
+            restoreDrained(acks, bufferedEvents)
             throw t
         }
     }
@@ -369,18 +409,23 @@ class CheckInCoordinator @Inject constructor(
 
     private suspend fun cycle(): Boolean {
         wipeHold.expireIfDue()
-        val prepared = prepareCycle() ?: return false
+        val prepared = prepareCycle()
+        val data = prepared?.let { drainAndSendCheckIn(it) } ?: return false
         val deviceId = prepared.deviceId
-        val data = drainAndSendCheckIn(prepared)
 
+        // Settle drained results/events IMMEDIATELY upon receiving the HTTP response inside NonCancellable,
+        // BEFORE any fallible post-response housekeeping (syncStatus, safetyStore, installIntegrity, dispatch)
+        // so downstream exceptions or cancellation can never leave PendingResults.inFlight out of sync.
+        withContext(NonCancellable) {
+            pending.delivered(data.resultsAccepted)
+            eventSink.delivered(data.eventsAccepted)
+            // A server that says how many events it took (protocol 1.12) takes up to the whole buffer; one that
+            // doesn't (an older one, or after a rollback) keeps only the first 100.
+            eventBatch = if (data.eventsAccepted != null) EventLog.CAP else EventLog.OLD_SERVER_EVENTS
+        }
         // The server answered: recorded now, not after the commands (an app.install can download for minutes).
         syncStatus.recordSuccess()
         scheduleGate.recordCheckInSuccess(deviceId)
-        pending.delivered(data.resultsAccepted)
-        eventSink.delivered(data.eventsAccepted)
-        // A server that says how many events it took (protocol 1.12) takes up to the whole buffer; one that doesn't (an
-        // older one, or after a rollback) keeps only the first 100.
-        eventBatch = if (data.eventsAccepted != null) EventLog.CAP else EventLog.OLD_SERVER_EVENTS
         // Before this batch runs: its installs are judged by what this server guarantees.
         installIntegrity.update(data.installIntegrity)
 

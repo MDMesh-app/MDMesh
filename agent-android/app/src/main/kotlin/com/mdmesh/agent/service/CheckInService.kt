@@ -27,6 +27,7 @@ import com.mdmesh.core.kiosk.KioskBackgroundPrefetchWorker
 import com.mdmesh.core.power.PowerModeStore
 import com.mdmesh.core.schedule.CheckInScheduleStore
 import com.mdmesh.core.schedule.ScheduleEvaluator
+import com.mdmesh.core.schedule.ScheduleGate
 import com.mdmesh.core.schedule.ScheduleLoadState
 import com.mdmesh.core.store.AgentDataStores
 import com.mdmesh.core.store.DeviceIdStore
@@ -76,6 +77,7 @@ class CheckInService : LifecycleService() {
     @Inject lateinit var syncStatus: SyncStatus
     @Inject lateinit var dataStores: AgentDataStores
     @Inject lateinit var scheduleStore: CheckInScheduleStore
+    @Inject lateinit var scheduleGate: ScheduleGate
     @Inject lateinit var deviceIdStore: DeviceIdStore
     @Inject lateinit var kioskStateStore: KioskStateStore
 
@@ -161,6 +163,13 @@ class CheckInService : LifecycleService() {
                 reevaluateScheduleAndWake(rearmAlarm = true)
             }
         }
+        lifecycleScope.launch {
+            deviceIdStore.loadedId.collect {
+                if (scheduleStore.state.value is ScheduleLoadState.Scheduled) {
+                    reevaluateScheduleAndWake(rearmAlarm = true)
+                }
+            }
+        }
         // Best effort: the system caps callbacks per app (API 30+ throws past it); the backoff still retries.
         runCatching { connectivity.registerDefaultNetworkCallback(networkCallback) }
             .onFailure { Log.w(TAG, "network callback not registered", it) }
@@ -234,21 +243,23 @@ class CheckInService : LifecycleService() {
         isScheduleEffectiveOpen() &&
             (powerModeStore.isAlwaysOn() || isInteractive() || isCharging() || System.currentTimeMillis() < graceUntil)
 
-    private fun evaluateSchedule(): ScheduleEvaluator.ScheduleEvaluation? = when (val s = scheduleStore.state.value) {
-        ScheduleLoadState.Loading -> null
-        ScheduleLoadState.Unscheduled -> ScheduleEvaluator.ScheduleEvaluation.Unscheduled
-        is ScheduleLoadState.Scheduled -> {
-            val id = wake.current?.deviceId ?: deviceIdStore.cachedId.orEmpty()
-            ScheduleEvaluator.evaluate(s.schedule, id, clock(), zone())
+    private fun evaluateSchedule(now: Instant = clock()): ScheduleEvaluator.ScheduleEvaluation? =
+        when (val s = scheduleStore.state.value) {
+            ScheduleLoadState.Loading -> null
+            ScheduleLoadState.Unscheduled -> ScheduleEvaluator.ScheduleEvaluation.Unscheduled
+            is ScheduleLoadState.Scheduled -> {
+                val id = wake.current?.deviceId ?: deviceIdStore.cachedId.orEmpty()
+                ScheduleEvaluator.evaluate(s.schedule, id, now, zone())
+            }
         }
-    }
 
     @VisibleForTesting
     internal fun isScheduleEffectiveOpen(): Boolean = evaluateSchedule()?.effectiveOpen == true
 
     @VisibleForTesting
     internal fun reevaluateScheduleAndWake(rearmAlarm: Boolean = true) {
-        val eval = evaluateSchedule()
+        val now = clock()
+        val eval = evaluateSchedule(now)
         val isOpen = eval?.effectiveOpen == true
         val wasOpen = lastScheduleOpen
         if (eval != null) {
@@ -264,7 +275,7 @@ class CheckInService : LifecycleService() {
             alarmScheduler()
         }
         if (wasOpen == false && isOpen) {
-            maybeTriggerOpeningCheckIn(eval)
+            maybeTriggerOpeningCheckIn(eval, now)
             lifecycleScope.launch {
                 runCatching { kioskStateStore.load()?.theme?.backgroundImage }
                     .getOrNull()
@@ -276,13 +287,19 @@ class CheckInService : LifecycleService() {
     /**
      * Triggers a coalesced check-in on closed-to-open transitions so an adaptive battery/screen-off device
      * makes prompt opening contact even when the service boundary timer fires before Android's inexact alarm
-     * (and replaces that alarm with the 10-minute floor). Deduplicated per opening instant and skipped if a
-     * check-in has already succeeded since this opening began.
+     * (and replaces that alarm with the 10-minute floor). Deduplicated per opening instant and skipped only
+     * if a check-in has already succeeded during this opening (never treating a future wall-clock timestamp
+     * after a clock rollback as having satisfied the opening).
      */
     @Synchronized
-    private fun maybeTriggerOpeningCheckIn(eval: ScheduleEvaluator.ScheduleEvaluation?) {
+    private fun maybeTriggerOpeningCheckIn(eval: ScheduleEvaluator.ScheduleEvaluation?, now: Instant) {
         val openingAt = eval?.currentOpening?.effectiveOpenAt
-        val alreadySynced = openingAt != null && (syncStatus.lastSuccessAtMs ?: 0L) >= openingAt.toEpochMilli()
+        val lastSuccess = syncStatus.lastSuccessAtMs
+        val nowMs = now.toEpochMilli()
+        val alreadySynced = openingAt != null && (
+            scheduleGate.hasSatisfiedOpening(openingAt) ||
+                (lastSuccess != null && lastSuccess >= openingAt.toEpochMilli() && lastSuccess <= nowMs)
+            )
         val alreadyTriggered = openingAt != null && lastOpeningTriggeredAt == openingAt
         if (alreadySynced || alreadyTriggered) return
         lastOpeningTriggeredAt = openingAt

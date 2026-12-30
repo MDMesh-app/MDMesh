@@ -391,4 +391,57 @@ class CheckInScheduleStoreTest {
         assertTrue(events.recorded.any { it.first == EventType.STORAGE_RECOVERED })
         assertEquals(ConfigStateStore.STALE_REVISION, configWithSchedule.revision())
     }
+
+    @Test
+    fun `failed primary write during reconciliation keeps recovered Scheduled in memory and marks config stale`() {
+        val primary = CheckInScheduleStore.InMemoryStorage().apply { failWrites = true }
+        val mirror = CheckInScheduleStore.InMemoryStorage()
+        val configStore = InMemoryConfigStateStore().apply {
+            delivered = ConfigApplyPayload(revision = "r-deliv", configurationId = 1, checkInSchedule = weekdaySchedule)
+        }
+        val store = CheckInScheduleStore(
+            primary = primary,
+            mirror = mirror,
+            configStateStore = configStore,
+            awaitInitialReconcile = true,
+        )
+
+        store.reconcileWithConfig(configStore)
+
+        assertEquals(
+            "recovered valid schedule must stay Scheduled despite primary write failure",
+            ScheduleLoadState.Scheduled(canonicalWeekday),
+            store.state.value,
+        )
+        assertTrue("partial write must flag store as needing repair", store.isRepairNeeded())
+        assertTrue("mirror write must remain persisted", mirror.record.hasAnyKeys)
+        assertEquals(
+            "config revision must be marked stale for resync",
+            ConfigStateStore.STALE_REVISION,
+            configStore.revision(),
+        )
+    }
+
+    @Test
+    fun `unexpected runtime exception during reconciliation transitions out of Loading cleanly`() {
+        val backing = InMemoryConfigStateStore()
+        val throwingConfigStore = object : ConfigStateStore by backing {
+            override var delivered: ConfigApplyPayload?
+                get() = error("corrupt config db")
+                set(_) = Unit
+            override fun load(): ConfigApplyPayload? = error("corrupt config db")
+        }
+        val store = CheckInScheduleStore(
+            primary = CheckInScheduleStore.InMemoryStorage(),
+            mirror = CheckInScheduleStore.InMemoryStorage(),
+            configStateStore = throwingConfigStore,
+            awaitInitialReconcile = true,
+        )
+        assertEquals(ScheduleLoadState.Loading, store.state.value)
+
+        // Must NOT throw and must NOT strand the store in Loading forever.
+        store.reconcileWithConfig(throwingConfigStore)
+        assertEquals(ScheduleLoadState.Unscheduled, store.state.value)
+        assertEquals("config store marked stale on unexpected reconciliation error", 1L, backing.staleMarks)
+    }
 }

@@ -3494,9 +3494,10 @@
 
     <changeSet id="26.12.29-agentCommand-rolloutId" author="lunacy" context="common">
         <comment>Column,new: agentCommand#rolloutId referencing agentRollout(id) ON DELETE SET NULL, with a partial
-            index on non-null rows. Backfills rolloutId on open or result-lost app.install rows belonging to active
-            (canary/fleet) pre-migration rollouts whose payload matches the rollout's APK, so upgraded rollouts keep
-            completion tracking and cancel/finish pending-row retirement without any runtime untagged-row fallback.</comment>
+            index on non-null rows. Backfills rolloutId on open or latest result-lost app.install rows belonging to
+            active (canary/fleet) pre-migration rollouts matching RolloutRequeuer's exact capability, configured flag,
+            and JSON payload (including explicit runAfterInstall=false), leaving manual, configuration, and superseded
+            expired rows untagged without any runtime untagged-row fallback.</comment>
         <sql splitStatements="false"><![CDATA[
             ALTER TABLE agentCommand
                 ADD COLUMN rolloutId INT NULL CONSTRAINT agentCommand_rollout_fk
@@ -3506,22 +3507,29 @@
             DECLARE
                 rec RECORD;
                 p JSONB;
-                vc_node JSONB;
-                rai_node JSONB;
+                expected JSONB;
             BEGIN
                 FOR rec IN
                     SELECT c.id AS cmd_id, c.payload AS payload,
-                           r.id AS rollout_id, r.apkUrl AS apk_url, r.apkSha256 AS apk_sha256,
-                           r.apkVersionCode AS apk_version_code
+                           r.id AS rollout_id, r.packageName AS pkg, r.apkUrl AS apk_url,
+                           r.apkSha256 AS apk_sha256, r.apkVersionCode AS apk_version_code
                     FROM agentCommand c
                     JOIN devices d ON d.number = c.deviceNumber
                     JOIN agentRollout r ON r.customerId = d.customerId
                     WHERE c.rolloutId IS NULL
                       AND c.type = 'app.install'
+                      AND c.requiresCapability = 'app.silentInstall'
+                      AND c.configured = FALSE
                       AND r.stage IN ('canary', 'fleet')
                       AND c.createdAt >= r.createdAt
                       AND (c.status IN ('pending', 'delivered')
-                           OR (c.status = 'expired' AND c.deliveredAt IS NOT NULL AND c.detail IS NULL))
+                           OR (c.status = 'expired' AND c.deliveredAt IS NOT NULL AND c.detail IS NULL
+                               AND NOT EXISTS (SELECT 1 FROM agentCommand newer
+                                               WHERE newer.deviceNumber = c.deviceNumber
+                                                 AND newer.type = 'app.install'
+                                                 AND newer.payload = c.payload
+                                                 AND newer.createdAt >= r.createdAt
+                                                 AND newer.id > c.id)))
                       AND mdmesh_install_package(c.payload) = r.packageName
                       AND (r.stage = 'fleet'
                            OR EXISTS (SELECT 1 FROM agentRolloutCanary ac
@@ -3532,35 +3540,14 @@
                     EXCEPTION WHEN data_exception OR program_limit_exceeded THEN
                         CONTINUE;
                     END;
-                    IF jsonb_typeof(p) IS DISTINCT FROM 'object' THEN
-                        CONTINUE;
-                    END IF;
-                    IF jsonb_typeof(p -> 'url') IS DISTINCT FROM 'string'
-                            OR (p ->> 'url') IS DISTINCT FROM rec.apk_url THEN
-                        CONTINUE;
-                    END IF;
-                    IF rec.apk_sha256 IS NULL THEN
-                        IF (p -> 'sha256') IS NOT NULL AND (p -> 'sha256') <> 'null'::jsonb THEN
-                            CONTINUE;
-                        END IF;
-                    ELSE
-                        IF jsonb_typeof(p -> 'sha256') IS DISTINCT FROM 'string'
-                                OR (p ->> 'sha256') IS DISTINCT FROM rec.apk_sha256 THEN
-                            CONTINUE;
-                        END IF;
-                    END IF;
-                    vc_node := p -> 'versionCode';
-                    IF rec.apk_version_code IS NULL THEN
-                        IF vc_node IS NOT NULL AND vc_node <> 'null'::jsonb THEN
-                            CONTINUE;
-                        END IF;
-                    ELSE
-                        IF vc_node IS DISTINCT FROM to_jsonb(rec.apk_version_code) THEN
-                            CONTINUE;
-                        END IF;
-                    END IF;
-                    rai_node := p -> 'runAfterInstall';
-                    IF rai_node IS NOT NULL AND rai_node <> 'null'::jsonb AND rai_node <> 'false'::jsonb THEN
+                    expected := jsonb_strip_nulls(jsonb_build_object(
+                        'url', rec.apk_url,
+                        'packageName', rec.pkg,
+                        'versionCode', rec.apk_version_code,
+                        'sha256', rec.apk_sha256,
+                        'runAfterInstall', false
+                    ));
+                    IF p IS DISTINCT FROM expected THEN
                         CONTINUE;
                     END IF;
                     UPDATE agentCommand SET rolloutId = rec.rollout_id

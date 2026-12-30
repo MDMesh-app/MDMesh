@@ -137,6 +137,7 @@ public class RolloutRequeuerTest {
         assertEquals(1, inserted.size());
         assertTrue(inserted.get(0).getPayload().contains("\"packageName\":\"" + PKG + "\""));
         assertEquals("pending", inserted.get(0).getStatus());
+        assertEquals(rollout.getId(), inserted.get(0).getRolloutId());
     }
 
     @Test
@@ -191,6 +192,21 @@ public class RolloutRequeuerTest {
         installs();
         assertTrue(requeuer.requeue(device, CREATED + 100));
         assertTrue(rolloutDAO.calls.contains("installs:d1@" + CREATED));
+    }
+
+    @Test
+    public void failuresTaggedWithAnotherRolloutDoNotExhaustThisRollout() {
+        // A replacement rollout created in the same millisecond ignores rows tagged with an earlier rolloutId.
+        AgentCommand f1 = install(PKG, "failed", CREATED);
+        AgentCommand f2 = install(PKG, "failed", CREATED);
+        AgentCommand f3 = install(PKG, "failed", CREATED);
+        f1.setRolloutId(6);
+        f2.setRolloutId(6);
+        f3.setRolloutId(6);
+        installs(f1, f2, f3);
+        assertTrue(requeuer.requeue(device, CREATED + 100));
+        assertEquals(1, inserted.size());
+        assertEquals(rollout.getId(), inserted.get(0).getRolloutId());
     }
 
     @Test

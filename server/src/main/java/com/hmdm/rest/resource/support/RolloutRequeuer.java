@@ -45,6 +45,7 @@ public class RolloutRequeuer {
         cmd.setRequiresCapability(RolloutProgress.INSTALL_CAPABILITY);
         cmd.setStatus("pending");
         cmd.setCreatedAt(now);
+        cmd.setRolloutId(r.getId());
         return rolloutDAO.insertIfNotInFlight(cmd);
     }
 
@@ -70,6 +71,7 @@ public class RolloutRequeuer {
             AgentCommand latest = null;
             int attempts = 0;   // commands that reached the device
             for (AgentCommand c : rolloutDAO.listInstallsSince(number, r.getCreatedAt() == null ? 0L : r.getCreatedAt())) {
+                if (c.getRolloutId() != null && !c.getRolloutId().equals(r.getId())) continue;
                 if (!RolloutProgress.isFor(r.getPackageName(), c)) continue;
                 if (latest == null) latest = c;   // newest first
                 if (c.getDeliveredAt() != null) attempts++;

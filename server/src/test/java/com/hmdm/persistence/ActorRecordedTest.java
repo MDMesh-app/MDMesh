@@ -18,6 +18,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
@@ -40,9 +41,10 @@ public class ActorRecordedTest {
     @Test
     public void aQueueRequestBodyCannotSayWhoSentIt() throws Exception {
         AgentCommand body = new ObjectMapper().readValue("{\"type\":\"device.lock\",\"origin\":\"server\","
-                + "\"createdBy\":1,\"createdByLogin\":\"x\",\"createdAs\":\"y\"}", AgentCommand.class);
+                + "\"createdBy\":1,\"createdByLogin\":\"x\",\"createdAs\":\"y\",\"rolloutId\":42}", AgentCommand.class);
         assertEquals("device.lock", body.getType());
         assertEquals(new Actor(null, null, null, null), body.actor());
+        assertNull(body.getRolloutId());
     }
 
     @Test

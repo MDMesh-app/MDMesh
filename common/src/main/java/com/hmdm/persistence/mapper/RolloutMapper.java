@@ -47,6 +47,19 @@ public interface RolloutMapper {
             "WHERE id = #{id} AND stage IN ('canary','fleet')"})
     int cancelActive(@Param("id") int id, @Param("updatedAt") long updatedAt);
 
+    /** Locks an active rollout row in SHARE mode so concurrent rollout command inserts serialize with
+     *  {@link #cancelActive} without blocking each other. @return the rollout id while active, or null otherwise. */
+    @Select({"SELECT id FROM agentRollout WHERE id = #{id} AND stage IN ('canary','fleet') FOR SHARE"})
+    Integer lockActiveRolloutShare(@Param("id") int id);
+
+    /** Retires only this rollout's still-pending commands so a cancelled rollout stops offering its APK and frees the
+     *  one-open-install slot for a replacement rollout. Delivered/done rows, pre-migration untagged rows
+     *  ({@code rolloutId IS NULL}) and unrelated installs stay untouched. @return rows retired. */
+    @Update({"UPDATE agentCommand SET status = 'expired', completedAt = #{now}, detail = #{detail} " +
+            "WHERE rolloutId = #{rolloutId} AND status = 'pending'"})
+    int retirePendingByRollout(@Param("rolloutId") int rolloutId, @Param("now") long now,
+                               @Param("detail") String detail);
+
     @Select({"SELECT deviceNumber FROM agentRolloutCanary WHERE rolloutId = #{rolloutId}"})
     List<String> listCanaryNumbers(@Param("rolloutId") int rolloutId);
 
@@ -68,14 +81,18 @@ public interface RolloutMapper {
     boolean isCanary(@Param("rolloutId") int rolloutId, @Param("deviceNumber") String deviceNumber);
 
     /** Queues {@code cmd} unless the same command, or an app.install of the same app, is already pending or delivered
-     *  to the device. Two at the same instant both pass NOT EXISTS (READ COMMITTED): the one-open-install index
-     *  (agentCommand_one_open_app_install) then makes the second wait for the first and insert nothing.
+     *  to the device. When {@code cmd.rolloutId} is set, also requires that rollout to still be active
+     *  ({@code canary}/{@code fleet}), so a cancelled rollout cannot queue new commands. Two at the same instant both
+     *  pass NOT EXISTS (READ COMMITTED): the one-open-install index (agentCommand_one_open_app_install) then makes the
+     *  second wait for the first and insert nothing.
      *  @return rows inserted, 0 or 1. */
     @Insert({"INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt, " +
-            "origin, createdBy, createdByLogin, createdAs) " +
+            "origin, createdBy, createdByLogin, createdAs, rolloutId) " +
             "SELECT #{deviceNumber}, #{type}, #{payload}, #{requiresCapability}, #{status}, #{createdAt}, " +
-            "#{origin}, #{createdBy}, #{createdByLogin}, #{createdAs} " +
-            "WHERE NOT EXISTS (SELECT 1 FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = #{type} " +
+            "#{origin}, #{createdBy}, #{createdByLogin}, #{createdAs}, #{rolloutId,jdbcType=INTEGER} " +
+            "WHERE (#{rolloutId,jdbcType=INTEGER} IS NULL OR EXISTS (SELECT 1 FROM agentRollout " +
+            "WHERE id = #{rolloutId,jdbcType=INTEGER} AND stage IN ('canary','fleet'))) " +
+            "AND NOT EXISTS (SELECT 1 FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = #{type} " +
             "AND payload = #{payload} AND status IN ('pending','delivered')) " +
             "ON CONFLICT (deviceNumber, mdmesh_install_package(payload)) " +
             "WHERE type = 'app.install' AND status IN ('pending','delivered') DO NOTHING"})

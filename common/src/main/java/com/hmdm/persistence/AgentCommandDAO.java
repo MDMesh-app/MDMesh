@@ -139,6 +139,9 @@ public class AgentCommandDAO {
      */
     @Transactional
     public AgentCommand claimForDelivery(AgentCommand command, Long deliveredAt) {
+        if (command.getRolloutId() != null && mapper.lockActiveRolloutShare(command.getRolloutId()) == null) {
+            return null;
+        }
         if (changesKiosk(command.getType()) && deviceMapper.lockDeviceKeyShare(command.getDeviceNumber()) == null) {
             throw new DeviceGoneException(command.getDeviceNumber(), null);
         }

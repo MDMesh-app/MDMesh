@@ -47,13 +47,23 @@ public interface AgentCommandMapper {
     @Select({"SELECT * FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND id = #{id}"})
     AgentCommand findByDeviceAndId(@Param("deviceNumber") String deviceNumber, @Param("id") Integer id);
 
+    /** Locks an active rollout row in SHARE mode before claiming one of its commands, in the same lock order
+     *  ({@code agentRollout} before {@code agentCommand}) as rollout cancellation so the two serialize without
+     *  deadlocking. @return the rollout id while active, or null once done/cancelled/absent. */
+    @Select({"SELECT id FROM agentRollout WHERE id = #{id} AND stage IN ('canary','fleet') FOR SHARE"})
+    Integer lockActiveRolloutShare(@Param("id") int id);
+
     /**
      * Atomically claim a pending command for delivery. Returns the row as THIS caller claimed it, or null if a
      * concurrent check-in already did — so a command is delivered to exactly one check-in, with the payload it held when
-     * claimed. A select that writes: affectData marks the session dirty, so the transaction commits it.
+     * claimed. A rollout-owned command is claimed only while its rollout is still active. A select that writes:
+     * affectData marks the session dirty, so the transaction commits it.
      */
     @Select(affectData = true, value = {"UPDATE agentCommand SET status = 'delivered', deliveredAt = #{deliveredAt} " +
-            "WHERE id = #{id} AND status = 'pending' RETURNING *"})
+            "WHERE id = #{id} AND status = 'pending' " +
+            "AND (rolloutId IS NULL OR EXISTS (SELECT 1 FROM agentRollout " +
+            "WHERE id = agentCommand.rolloutId AND stage IN ('canary','fleet'))) " +
+            "RETURNING *"})
     @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
     AgentCommand claimForDelivery(@Param("id") Integer id, @Param("deliveredAt") Long deliveredAt);
 

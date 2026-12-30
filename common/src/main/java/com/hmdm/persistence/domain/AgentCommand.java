@@ -40,6 +40,8 @@ public class AgentCommand extends CreatedByRow implements Serializable {
     @Getter @Setter @JsonIgnore private boolean configured;
     /** The device's kiosk generation this command's delivery started (server-side only). */
     @Getter @Setter @JsonIgnore private Long deliveredKioskGeneration;
+    /** The rollout that queued this command (server-side only, never sent or accepted). */
+    @Getter @Setter @JsonIgnore private Integer rolloutId;
 
     public AgentCommand() {
     }

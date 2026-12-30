@@ -4,15 +4,22 @@
 
 package com.hmdm.persistence;
 
+import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.AgentRollout;
+import com.hmdm.persistence.domain.Device;
+import com.hmdm.persistence.mapper.AgentCommandMapper;
 import com.hmdm.persistence.mapper.RolloutMapper;
+import com.hmdm.rest.resource.support.RolloutRequeuer;
 import com.hmdm.testsupport.PgDatabase;
 import org.junit.ClassRule;
 import org.junit.Test;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -22,6 +29,7 @@ import java.util.stream.Collectors;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -200,20 +208,353 @@ public class RolloutStagePgTest {
         assertEquals(tenantABeforeRace2, rolloutRowsSnapshot(canaryA.getId()));
     }
 
+    @Test
+    public void cancelActiveRetiresOnlyThatRolloutsPendingInstallsAndPreservesEverythingElse() throws Exception {
+        int tenantA = DB.customer();
+        int tenantB = DB.customer();
+        devices(tenantA, "rc-pending-1", "rc-pending-2", "rc-delivered", "rc-done",
+                "rc-untagged", "rc-manual", "rc-config");
+        devices(tenantB, "rc-tenant-b");
+
+        RolloutDAO rolloutDAO = DB.get(RolloutDAO.class);
+        AgentCommandDAO commandDAO = DB.get(AgentCommandDAO.class);
+        AgentCommandMapper commandMapper = DB.get(AgentCommandMapper.class);
+        RolloutRequeuer requeuer = new RolloutRequeuer(rolloutDAO);
+
+        AgentRollout r1 = insertRollout(rolloutDAO, tenantA, "fleet", 1000L);
+        AgentRollout rOtherTenant = insertRollout(rolloutDAO, tenantB, "fleet", 1000L);
+
+        // Queue rollout-owned app.install commands via RolloutRequeuer.enqueue (used by create, promote, and requeue).
+        assertTrue(requeuer.enqueue(r1, "rc-pending-1", 1100L));
+        assertTrue(requeuer.enqueue(r1, "rc-pending-2", 1100L));
+        assertTrue(requeuer.enqueue(r1, "rc-delivered", 1100L));
+        assertTrue(requeuer.enqueue(r1, "rc-done", 1100L));
+        assertTrue(requeuer.enqueue(rOtherTenant, "rc-tenant-b", 1100L));
+
+        AgentCommand pending1 = commandDAO.listPending("rc-pending-1").get(0);
+        AgentCommand pending2 = commandDAO.listPending("rc-pending-2").get(0);
+        AgentCommand delivered = commandDAO.listPending("rc-delivered").get(0);
+        AgentCommand done = commandDAO.listPending("rc-done").get(0);
+        AgentCommand otherTenantCmd = commandDAO.listPending("rc-tenant-b").get(0);
+        assertEquals(r1.getId(), pending1.getRolloutId());
+        assertEquals(r1.getId(), pending2.getRolloutId());
+        assertEquals(rOtherTenant.getId(), otherTenantCmd.getRolloutId());
+
+        // Advance one rollout command to delivered and one to done before cancel.
+        assertNotNull(commandDAO.claimForDelivery(delivered, 1200L));
+        assertNotNull(commandDAO.claimForDelivery(done, 1200L));
+        commandDAO.markResultWithTime("rc-done", done.getId(), "done", "installed", 1300L);
+
+        // Pre-migration untagged pending command (rolloutId IS NULL) with the exact same payload as r1.
+        int untaggedId = insertUntaggedInstall("rc-untagged", pending1.getPayload(), 1100L);
+
+        // Unrelated manual app.install for the SAME package on another device and for a DIFFERENT package on rc-pending-1.
+        AgentCommand manualSamePkg = appInstall("rc-manual", pending1.getPayload(), 1100L);
+        assertTrue(commandDAO.insertNewestInstall(manualSamePkg));
+        AgentCommand manualOtherPkg = appInstall("rc-pending-1", installPayload("com.example.pos", 1), 1100L);
+        assertTrue(commandDAO.insertNewestInstall(manualOtherPkg));
+
+        // Unrelated configuration app.install (AppReconciler calls RolloutDAO.insertIfNotInFlight with rolloutId == null).
+        AgentCommand configInstall = appInstall("rc-config", installPayload("com.example.cfg", 2), 1100L);
+        assertTrue(rolloutDAO.insertIfNotInFlight(configInstall));
+        AgentCommand configStored = commandDAO.listPending("rc-config").get(0);
+        assertNull(configStored.getRolloutId());
+
+        // Cancel rollout r1 atomically.
+        assertTrue(rolloutDAO.cancelActive(r1.getId()));
+        assertEquals("cancelled", rolloutDAO.findById(r1.getId()).getStage());
+
+        // r1's pending commands are retired with status='expired', completedAt set, detail='rollout cancelled'.
+        assertEquals("expired|rollout cancelled", commandStatusAndDetail(pending1.getId()));
+        assertEquals("expired|rollout cancelled", commandStatusAndDetail(pending2.getId()));
+        assertEquals(1, DB.scalar("SELECT count(*) FROM agentCommand WHERE id = " + pending1.getId()
+                + " AND completedAt IS NOT NULL AND deliveredAt IS NULL"));
+
+        // A check-in on rc-pending-2 sees no pending commands, requeuer queues nothing, and stale claim returns null.
+        Device device2 = new Device();
+        device2.setNumber("rc-pending-2");
+        device2.setCustomerId(tenantA);
+        assertFalse(requeuer.requeue(device2, 2000L));
+        assertFalse(commandDAO.hasPending("rc-pending-2"));
+        assertTrue(commandDAO.listPending("rc-pending-2").isEmpty());
+        assertNull("stale reference to retired command must not be claimed via DAO",
+                commandDAO.claimForDelivery(pending2, 2000L));
+        assertNull("stale id must not be claimed via mapper",
+                commandMapper.claimForDelivery(pending2.getId(), 2000L));
+
+        // rc-pending-1 still keeps its unrelated manual install, and only that.
+        List<AgentCommand> pendingOn1 = commandDAO.listPending("rc-pending-1");
+        assertEquals(1, pendingOn1.size());
+        assertEquals(manualOtherPkg.getId(), pendingOn1.get(0).getId());
+
+        // Delivered & done commands from r1, pre-migration untagged row, manual/config installs, and tenant B are untouched.
+        assertEquals("delivered|-", commandStatusAndDetail(delivered.getId()));
+        assertEquals("done|installed", commandStatusAndDetail(done.getId()));
+        assertEquals("pending|-", commandStatusAndDetail(untaggedId));
+        assertEquals("pending|-", commandStatusAndDetail(manualSamePkg.getId()));
+        assertEquals("pending|-", commandStatusAndDetail(manualOtherPkg.getId()));
+        assertEquals("pending|-", commandStatusAndDetail(configStored.getId()));
+        assertEquals("pending|-", commandStatusAndDetail(otherTenantCmd.getId()));
+        assertEquals("fleet", rolloutDAO.findById(rOtherTenant.getId()).getStage());
+
+        // Pre-migration untagged command remains deliverable on its old TTL.
+        AgentCommand untaggedCmd = commandDAO.listPending("rc-untagged").get(0);
+        assertNull(untaggedCmd.getRolloutId());
+        assertNotNull("pre-migration untagged command must remain claimable",
+                commandDAO.claimForDelivery(untaggedCmd, 2100L));
+
+        // FK ON DELETE SET NULL: deleting a rollout clears rolloutId without deleting command history.
+        DB.sql("DELETE FROM agentRollout WHERE id = " + r1.getId());
+        assertEquals(1, DB.scalar("SELECT count(*) FROM agentCommand WHERE id = " + pending1.getId()
+                + " AND rolloutId IS NULL AND status = 'expired'"));
+    }
+
+    @Test
+    public void stageCheckedEnqueueRefusesCancelledOrDoneRolloutsAndReplacementRolloutSucceeds() throws Exception {
+        int tenant = DB.customer();
+        devices(tenant, "rr-1");
+        DB.sql("UPDATE devices SET agentCapabilities = '{\"appManagement\":[\"silentInstall\"]}' WHERE number = 'rr-1'");
+
+        RolloutDAO rolloutDAO = DB.get(RolloutDAO.class);
+        RolloutMapper rolloutMapper = DB.get(RolloutMapper.class);
+        AgentCommandDAO commandDAO = DB.get(AgentCommandDAO.class);
+        RolloutRequeuer requeuer = new RolloutRequeuer(rolloutDAO);
+
+        AgentRollout r1 = insertRollout(rolloutDAO, tenant, "canary", 1000L, "1.2.3", 123);
+        rolloutDAO.insertCanary(r1.getId(), "rr-1");
+        assertTrue(requeuer.enqueue(r1, "rr-1", 1100L));
+        assertTrue(rolloutDAO.listPendingInstallNumbers(tenant, "com.mdmesh.agent").contains("rr-1"));
+
+        // Cancel r1: retires pending install and blocks further enqueues for r1 (via both DAO and direct mapper SQL).
+        assertTrue(rolloutDAO.cancelActive(r1.getId()));
+        assertFalse("requeuer.enqueue must refuse a cancelled rollout", requeuer.enqueue(r1, "rr-1", 1200L));
+        AgentCommand directCmd = appInstall("rr-1", installPayload("com.mdmesh.agent", 123), 1200L);
+        directCmd.setRolloutId(r1.getId());
+        assertEquals("direct mapper insertIfNotInFlight must refuse a cancelled rollout",
+                0, rolloutMapper.insertIfNotInFlight(directCmd));
+
+        // Done rollout also refuses new inserts.
+        AgentRollout doneRollout = insertRollout(rolloutDAO, tenant, "done", 1250L, "1.2.4", 124);
+        assertFalse("requeuer.enqueue must refuse a done rollout", requeuer.enqueue(doneRollout, "rr-1", 1260L));
+
+        // Starting a replacement rollout for a newer version of the same package is unblocked immediately.
+        assertNull(rolloutDAO.findActiveByCustomer(tenant));
+        Set<String> inFlightAfterCancel = rolloutDAO.listPendingInstallNumbers(tenant, "com.mdmesh.agent");
+        assertFalse("cancelled rollout must no longer hold package in-flight", inFlightAfterCancel.contains("rr-1"));
+
+        AgentRollout r2 = insertRollout(rolloutDAO, tenant, "canary", 1300L, "1.3.0", 130);
+        rolloutDAO.insertCanary(r2.getId(), "rr-1");
+        assertTrue("replacement rollout for newer version of same package must enqueue cleanly",
+                requeuer.enqueue(r2, "rr-1", 1300L));
+
+        List<AgentCommand> pending = commandDAO.listPending("rr-1");
+        assertEquals(1, pending.size());
+        assertEquals(r2.getId(), pending.get(0).getRolloutId());
+        assertTrue(pending.get(0).getPayload().contains("\"versionCode\":130"));
+
+        AgentCommand claimed = commandDAO.claimForDelivery(pending.get(0), 1400L);
+        assertNotNull("replacement rollout command must be claimable", claimed);
+        assertEquals("delivered", claimed.getStatus());
+        assertEquals(r2.getId(), claimed.getRolloutId());
+    }
+
+    @Test
+    public void concurrentCancelSerializesWithEnqueueAndClaimWithoutLeavingDeliverableRows() throws Exception {
+        int tenant = DB.customer();
+        devices(tenant, "race-enq-1", "race-enq-2", "race-claim-1", "race-claim-2a", "race-claim-2b");
+
+        RolloutDAO rolloutDAO = DB.get(RolloutDAO.class);
+        AgentCommandDAO commandDAO = DB.get(AgentCommandDAO.class);
+        AgentCommandMapper commandMapper = DB.get(AgentCommandMapper.class);
+        RolloutRequeuer requeuer = new RolloutRequeuer(rolloutDAO);
+
+        // Race A: Cancel locks agentRollout first -> concurrent enqueue (promote/requeue) blocks and inserts nothing.
+        AgentRollout rA = insertRollout(rolloutDAO, tenant, "fleet", 1000L);
+        ExecutorService poolA = Executors.newSingleThreadExecutor();
+        try (Connection tx = DB.connect()) {
+            tx.setAutoCommit(false);
+            try (PreparedStatement ps = tx.prepareStatement(
+                    "UPDATE agentRollout SET stage = 'cancelled', updatedAt = ? WHERE id = ? AND stage IN ('canary','fleet')")) {
+                ps.setLong(1, 2000L);
+                ps.setInt(2, rA.getId());
+                assertEquals(1, ps.executeUpdate());
+            }
+
+            Future<Boolean> blockedEnqueue = poolA.submit(() -> requeuer.enqueue(rA, "race-enq-1", 2100L));
+            DB.awaitLockWaits(1, blockedEnqueue);
+            assertFalse("enqueue must wait on cancel's agentRollout lock", blockedEnqueue.isDone());
+
+            tx.commit();
+            assertEquals("enqueue must insert nothing once cancel commits",
+                    Boolean.FALSE, blockedEnqueue.get(15, TimeUnit.SECONDS));
+        } finally {
+            poolA.shutdownNow();
+        }
+        assertEquals(0, DB.scalar("SELECT count(*) FROM agentCommand WHERE rolloutId = " + rA.getId()));
+
+        // Race B: Enqueue acquires FOR SHARE first and inserts a row -> concurrent cancelActive waits, then retires it.
+        AgentRollout rB = insertRollout(rolloutDAO, tenant, "fleet", 1000L);
+        ExecutorService poolB = Executors.newSingleThreadExecutor();
+        int insertedByRaceB;
+        try (Connection tx = DB.connect()) {
+            tx.setAutoCommit(false);
+            try (PreparedStatement lock = tx.prepareStatement(
+                    "SELECT id FROM agentRollout WHERE id = ? AND stage IN ('canary','fleet') FOR SHARE")) {
+                lock.setInt(1, rB.getId());
+                assertTrue(lock.executeQuery().next());
+            }
+            try (PreparedStatement ins = tx.prepareStatement(
+                    "INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt, rolloutId) "
+                            + "VALUES ('race-enq-2', 'app.install', ?, 'app.silentInstall', 'pending', 2100, ?) RETURNING id")) {
+                ins.setString(1, installPayload("com.mdmesh.agent", 123));
+                ins.setInt(2, rB.getId());
+                try (java.sql.ResultSet rs = ins.executeQuery()) {
+                    assertTrue(rs.next());
+                    insertedByRaceB = rs.getInt(1);
+                }
+            }
+
+            Future<Boolean> blockedCancel = poolB.submit(() -> rolloutDAO.cancelActive(rB.getId()));
+            DB.awaitLockWaits(1, blockedCancel);
+            assertFalse("cancelActive must wait for in-flight FOR SHARE enqueue", blockedCancel.isDone());
+
+            tx.commit();
+            assertEquals(Boolean.TRUE, blockedCancel.get(15, TimeUnit.SECONDS));
+        } finally {
+            poolB.shutdownNow();
+        }
+        assertEquals("cancelled", rolloutDAO.findById(rB.getId()).getStage());
+        assertEquals("row inserted before cancel locked rollout must be retired by cancelActive",
+                "expired|rollout cancelled", commandStatusAndDetail(insertedByRaceB));
+
+        // Race C: Cancel locks agentRollout first -> concurrent claimForDelivery blocks and returns null.
+        AgentRollout rC = insertRollout(rolloutDAO, tenant, "fleet", 1000L);
+        assertTrue(requeuer.enqueue(rC, "race-claim-1", 1100L));
+        AgentCommand cmdC = commandDAO.listPending("race-claim-1").get(0);
+        ExecutorService poolC = Executors.newSingleThreadExecutor();
+        try (Connection tx = DB.connect()) {
+            tx.setAutoCommit(false);
+            // Update only agentRollout (before retiring agentCommand) to prove claim serializes on agentRollout.
+            try (PreparedStatement ps = tx.prepareStatement(
+                    "UPDATE agentRollout SET stage = 'cancelled', updatedAt = ? WHERE id = ? AND stage IN ('canary','fleet')")) {
+                ps.setLong(1, 2000L);
+                ps.setInt(2, rC.getId());
+                assertEquals(1, ps.executeUpdate());
+            }
+
+            Future<AgentCommand> blockedClaim = poolC.submit(() -> commandDAO.claimForDelivery(cmdC, 2200L));
+            DB.awaitLockWaits(1, blockedClaim);
+            assertFalse("claimForDelivery must wait on cancel's agentRollout lock", blockedClaim.isDone());
+
+            tx.commit();
+            assertNull("claimForDelivery must refuse a cancelled rollout's command",
+                    blockedClaim.get(15, TimeUnit.SECONDS));
+        } finally {
+            poolC.shutdownNow();
+        }
+        // Even direct mapper.claimForDelivery(id, ts) refuses a pending row whose rollout is cancelled.
+        assertNull("mapper.claimForDelivery must also check rollout stage in SQL",
+                commandMapper.claimForDelivery(cmdC.getId(), 2300L));
+        assertEquals("pending|-", commandStatusAndDetail(cmdC.getId()));
+
+        // Race D: Claim holds FOR SHARE and marks one command delivered -> concurrent cancelActive waits,
+        // leaves the delivered command intact, and retires the sibling still-pending command.
+        AgentRollout rD = insertRollout(rolloutDAO, tenant, "fleet", 1000L);
+        assertTrue(requeuer.enqueue(rD, "race-claim-2a", 1100L));
+        assertTrue(requeuer.enqueue(rD, "race-claim-2b", 1100L));
+        AgentCommand cmdDelivered = commandDAO.listPending("race-claim-2a").get(0);
+        AgentCommand cmdStillPending = commandDAO.listPending("race-claim-2b").get(0);
+        ExecutorService poolD = Executors.newSingleThreadExecutor();
+        try (Connection tx = DB.connect()) {
+            tx.setAutoCommit(false);
+            try (PreparedStatement lock = tx.prepareStatement(
+                    "SELECT id FROM agentRollout WHERE id = ? AND stage IN ('canary','fleet') FOR SHARE")) {
+                lock.setInt(1, rD.getId());
+                assertTrue(lock.executeQuery().next());
+            }
+            try (PreparedStatement claim = tx.prepareStatement(
+                    "UPDATE agentCommand SET status = 'delivered', deliveredAt = 2400 WHERE id = ? AND status = 'pending'")) {
+                claim.setInt(1, cmdDelivered.getId());
+                assertEquals(1, claim.executeUpdate());
+            }
+
+            Future<Boolean> blockedCancel = poolD.submit(() -> rolloutDAO.cancelActive(rD.getId()));
+            DB.awaitLockWaits(1, blockedCancel);
+            assertFalse("cancelActive must wait for in-flight claim FOR SHARE", blockedCancel.isDone());
+
+            tx.commit();
+            assertEquals(Boolean.TRUE, blockedCancel.get(15, TimeUnit.SECONDS));
+        } finally {
+            poolD.shutdownNow();
+        }
+        assertEquals("cancelled", rolloutDAO.findById(rD.getId()).getStage());
+        assertEquals("delivered|-", commandStatusAndDetail(cmdDelivered.getId()));
+        assertEquals("expired|rollout cancelled", commandStatusAndDetail(cmdStillPending.getId()));
+    }
+
     private static AgentRollout insertRollout(RolloutDAO dao, int customerId, String stage, long timestamp) {
+        return insertRollout(dao, customerId, stage, timestamp, "1.2.3", 123);
+    }
+
+    private static AgentRollout insertRollout(RolloutDAO dao, int customerId, String stage, long timestamp,
+                                              String targetVersion, int versionCode) {
         AgentRollout rollout = new AgentRollout();
         rollout.setCustomerId(customerId);
-        rollout.setTargetVersion("1.2.3");
+        rollout.setTargetVersion(targetVersion);
         rollout.setPackageName("com.mdmesh.agent");
-        rollout.setApkUrl("https://mdm.example.test/update/agent.apk?v=123");
+        rollout.setApkUrl("https://mdm.example.test/update/agent.apk?v=" + versionCode);
         rollout.setApkSha256("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
-        rollout.setApkVersionCode(123);
+        rollout.setApkVersionCode(versionCode);
         rollout.setStage(stage);
         rollout.setCreatedAt(timestamp);
         rollout.setUpdatedAt(timestamp);
         dao.insertRollout(rollout);
         assertNotNull(rollout.getId());
         return rollout;
+    }
+
+    private static void devices(int customer, String... numbers) throws SQLException {
+        int configuration = DB.configuration(customer, "rollout-cancel");
+        for (String number : numbers) {
+            DB.sql("INSERT INTO devices (number, customerId, configurationId) VALUES ('" + number + "', " + customer
+                    + ", " + configuration + ")");
+        }
+    }
+
+    private static int insertUntaggedInstall(String deviceNumber, String payload, long createdAt) throws SQLException {
+        try (Connection c = DB.connect(); PreparedStatement ps = c.prepareStatement(
+                "INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt) "
+                        + "VALUES (?, 'app.install', ?, 'app.silentInstall', 'pending', ?) RETURNING id")) {
+            ps.setString(1, deviceNumber);
+            ps.setString(2, payload);
+            ps.setLong(3, createdAt);
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private static AgentCommand appInstall(String deviceNumber, String payload, long createdAt) {
+        AgentCommand cmd = new AgentCommand();
+        cmd.setDeviceNumber(deviceNumber);
+        cmd.setType("app.install");
+        cmd.setPayload(payload);
+        cmd.setRequiresCapability("app.silentInstall");
+        cmd.setStatus("pending");
+        cmd.setCreatedAt(createdAt);
+        return cmd;
+    }
+
+    private static String installPayload(String packageName, int versionCode) {
+        return "{\"url\":\"https://mdm.example.test/files/" + packageName + "-" + versionCode + ".apk\","
+                + "\"packageName\":\"" + packageName + "\",\"versionCode\":" + versionCode
+                + ",\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\","
+                + "\"runAfterInstall\":false}";
+    }
+
+    private static String commandStatusAndDetail(int id) throws SQLException {
+        return DB.text("SELECT status || '|' || COALESCE(detail, '-') FROM agentCommand WHERE id = " + id);
     }
 
     private static void assertStageAndUpdatedAt(RolloutMapper mapper, int id, String expectedStage, long expectedUpdatedAt) {

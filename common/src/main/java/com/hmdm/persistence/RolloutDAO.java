@@ -12,6 +12,7 @@ import com.hmdm.persistence.domain.RolloutDeviceRow;
 import com.hmdm.persistence.mapper.RolloutMapper;
 import com.hmdm.security.Actor;
 import com.hmdm.util.RolloutProgress;
+import org.mybatis.guice.transactional.Transactional;
 
 import java.util.List;
 import java.util.Set;
@@ -19,6 +20,9 @@ import java.util.Set;
 /** DAO for staged agent-APK rollouts. Thin wrapper over {@link RolloutMapper}. */
 @Singleton
 public class RolloutDAO {
+
+    /** The detail a rollout's undelivered app.install gets when the rollout is cancelled before pickup. */
+    public static final String ROLLOUT_CANCELLED = "rollout cancelled";
 
     private final RolloutMapper mapper;
 
@@ -49,9 +53,18 @@ public class RolloutDAO {
         return mapper.moveStage(id, from, to, System.currentTimeMillis()) > 0;
     }
 
-    /** @return false when the rollout had already finished or been cancelled. */
+    /** Cancels the rollout while it is still running and atomically retires its still-pending commands in one
+     *  transaction. Already-delivered installs, pre-migration untagged rows ({@code rolloutId IS NULL}) and unrelated
+     *  manual/configuration installs stay untouched.
+     *  @return false when the rollout had already finished or been cancelled. */
+    @Transactional
     public boolean cancelActive(int id) {
-        return mapper.cancelActive(id, System.currentTimeMillis()) > 0;
+        long now = System.currentTimeMillis();
+        if (mapper.cancelActive(id, now) == 0) {
+            return false;
+        }
+        mapper.retirePendingByRollout(id, now, ROLLOUT_CANCELLED);
+        return true;
     }
 
     public List<String> listCanaryNumbers(int rolloutId) {
@@ -77,10 +90,16 @@ public class RolloutDAO {
 
     /** Queues {@code cmd} unless the same command, or an install of the same app, is already in flight for the
      *  device ({@link com.hmdm.persistence.mapper.RolloutMapper#insertIfNotInFlight}), recording who is acting
-     *  ({@link Actor#current}). @return true when queued.
+     *  ({@link Actor#current}). When {@code cmd.getRolloutId()} is set, locks the rollout row in SHARE mode first so
+     *  a concurrent {@link #cancelActive} either waits for this insert (and then retires it) or cancels first (and this
+     *  insert inserts nothing). @return true when queued.
      *  @throws DeviceGoneException the device was deleted meanwhile */
+    @Transactional
     public boolean insertIfNotInFlight(AgentCommand cmd) {
         cmd.recordActor(Actor.current());
+        if (cmd.getRolloutId() != null && mapper.lockActiveRolloutShare(cmd.getRolloutId()) == null) {
+            return false;
+        }
         return DeviceGoneException.guard(cmd.getDeviceNumber(), () -> mapper.insertIfNotInFlight(cmd)) > 0;
     }
 

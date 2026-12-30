@@ -146,7 +146,7 @@ const messages = defineMessages<
   staggerNote: {
     id: 'configEditor.schedule.staggerNote',
     defaultMessage:
-      'Devices use their own local time zone, stagger wake-up over 0–5 minutes when the window opens, and still attempt a safety check-in after boot or 24 hours of uptime.',
+      'Devices use their own local time zone, stagger wake-up over 0–5 minutes when the window opens, and still attempt a safety check-in after boot or 24 hours since the last successful server contact.',
   },
   enrolledWarningCount: {
     id: 'configEditor.schedule.enrolledWarningCount',

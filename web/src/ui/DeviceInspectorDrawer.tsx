@@ -634,7 +634,7 @@ export function DeviceInspectorDrawer({
         toast.push(
           'warn',
           intl.formatMessage(inspectorMessages.actionQueued, { action: label }),
-          capabilityWaitText(intl),
+          capabilityWaitText(intl, undefined, queued.expiresAt),
         );
       }
       if (activeDeviceIdRef.current === targetId) {

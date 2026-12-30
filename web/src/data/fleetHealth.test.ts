@@ -10,6 +10,7 @@ import {
   isInOpeningGrace,
   isOutsideSchedule,
   issueKind,
+  nextScheduleBoundaryMs,
   presenceOf,
   scheduleDelayFor,
   suspectDevices,
@@ -232,5 +233,16 @@ describe('connectivity schedule quiet presence and delay helpers', () => {
       { configurationId: 3, total: 3, inSync: 0, outOfSync: 3, unsupported: 0, neverSeen: 0 },
     ];
     expect(suspectDevices(devices, summary, atClose).map((d) => d.number)).toEqual(['O-1']);
+  });
+
+  it('includes quietUntil - 60m boundary in nextScheduleBoundaryMs for ephemeral commands only', () => {
+    const justOverOneHourLeft = QUIET_UNTIL - (HOUR + 2_000);
+    expect(nextScheduleBoundaryMs(WINDOW, justOverOneHourLeft, 'device.ring')).toBe(QUIET_UNTIL - HOUR);
+    expect(nextScheduleBoundaryMs(WINDOW, justOverOneHourLeft, 'device.reboot')).toBe(QUIET_UNTIL - HOUR);
+    expect(nextScheduleBoundaryMs(WINDOW, justOverOneHourLeft, 'device.lock')).toBe(QUIET_UNTIL);
+    expect(nextScheduleBoundaryMs(WINDOW, justOverOneHourLeft)).toBe(QUIET_UNTIL);
+    // Once under 60 minutes remaining, the next boundary is quietUntil itself
+    const justUnderOneHourLeft = QUIET_UNTIL - (HOUR - 3_000);
+    expect(nextScheduleBoundaryMs(WINDOW, justUnderOneHourLeft, 'device.ring')).toBe(QUIET_UNTIL);
   });
 });

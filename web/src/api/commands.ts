@@ -70,25 +70,51 @@ export interface BulkCommandResult {
   withoutCapability?: number[];
 }
 
-const capabilityMessages = defineMessages<{ waits: NoMessageValues; someWait: { count: number } }>({
+const capabilityMessages = defineMessages<{
+  waits: NoMessageValues;
+  waitsUntil: { until: string };
+  someWait: { count: number };
+}>({
   waits: {
     id: 'device.command.waitsForCapability',
-    defaultMessage: 'The device’s agent doesn’t report that it can do this yet. The command waits up to an hour for it.',
+    defaultMessage: 'The device’s agent doesn’t report that it can do this yet. The command stays queued until it expires.',
+  },
+  waitsUntil: {
+    id: 'device.command.waitsForCapabilityUntil',
+    defaultMessage: 'The device’s agent doesn’t report that it can do this yet. The command stays queued until {until}.',
   },
   someWait: {
     id: 'device.command.someWaitForCapability',
     defaultMessage:
-      '{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command waits up to an hour for them.',
+      '{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command stays queued for them until it expires.',
   },
 });
+
+function formatCapabilityExpiry(intl: IntlShape, expiresAt: number, now: number): string {
+  const target = new Date(expiresAt);
+  const current = new Date(now);
+  const sameDay =
+    target.getFullYear() === current.getFullYear() &&
+    target.getMonth() === current.getMonth() &&
+    target.getDate() === current.getDate();
+  if (sameDay) {
+    return intl.formatTime(target, { hour: 'numeric', minute: '2-digit' });
+  }
+  return intl.formatDate(target, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 /**
  * What the console says when a queued command waits for a capability the device's agent doesn't report yet: for one
- * device, or with `count`, for that many of several.
+ * device (using the server-returned `expiresAt` deadline when present), or with `count`, for that many of several.
  */
-export function capabilityWaitText(intl: IntlShape, count?: number): string {
-  return count === undefined
-    ? intl.formatMessage(capabilityMessages.waits)
-    : intl.formatMessage(capabilityMessages.someWait, { count });
+export function capabilityWaitText(intl: IntlShape, count?: number, expiresAt?: number, now: number = Date.now()): string {
+  if (count !== undefined) return intl.formatMessage(capabilityMessages.someWait, { count });
+  if (typeof expiresAt === 'number' && Number.isFinite(expiresAt) && expiresAt > now) {
+    return intl.formatMessage(capabilityMessages.waitsUntil, {
+      until: formatCapabilityExpiry(intl, expiresAt, now),
+    });
+  }
+  return intl.formatMessage(capabilityMessages.waits);
 }
 
 /**

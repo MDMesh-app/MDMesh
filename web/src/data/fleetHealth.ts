@@ -111,20 +111,28 @@ export function scheduleDelaySeverity(delay: ScheduleDelayInfo | null): number {
 const MAX_BOUNDARY_WAIT_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Returns the earliest upcoming quiet-schedule transition timestamp (`quietFrom`, `quietUntil`, or end of opening
- * grace `quietUntil + ONLINE_WINDOW_MS`) strictly after `now` and within 24 hours, or `null` if none applies.
+ * Returns the earliest upcoming quiet-schedule transition timestamp (`quietFrom`, `quietUntil`, end of opening
+ * grace `quietUntil + ONLINE_WINDOW_MS`, and for 60-minute ephemeral commands the expiry-threshold crossing
+ * `quietUntil - EPHEMERAL_COMMAND_TTL_MS`) strictly after `now` and within 24 hours, or `null` if none applies.
  */
 export function nextScheduleBoundaryMs(
   items: QuietWindow | null | undefined | ReadonlyArray<QuietWindow | null | undefined>,
   now: number = Date.now(),
+  commandType?: string,
 ): number | null {
   const list = Array.isArray(items) ? items : [items];
   const cutoff = now + MAX_BOUNDARY_WAIT_MS;
+  const ephemeral = Boolean(commandType && isEphemeralCommandType(commandType));
   let soonest: number | null = null;
   for (const item of list) {
     const b = validQuietBounds(item);
     if (!b) continue;
-    for (const ts of [b.from, b.until, b.until + ONLINE_WINDOW_MS]) {
+    const candidates = [b.from, b.until, b.until + ONLINE_WINDOW_MS];
+    if (ephemeral) {
+      const ttlBoundary = b.until - EPHEMERAL_COMMAND_TTL_MS;
+      if (ttlBoundary > b.from) candidates.push(ttlBoundary);
+    }
+    for (const ts of candidates) {
       if (ts > now && ts <= cutoff && (soonest === null || ts < soonest)) {
         soonest = ts;
       }

@@ -790,7 +790,7 @@ export function DeviceDetailPage() {
         const req = request();
         const res = await queueCommand(number, req);
         const cmdId = (res?.id as number | string | undefined) ?? '';
-        if (res?.missingCapability) toast.push('warn', `${label} queued`, capabilityWaitText(intl));
+        if (res?.missingCapability) toast.push('warn', `${label} queued`, capabilityWaitText(intl, undefined, res.expiresAt));
         else toast.push('ok', `${label} queued`, cmdId ? `Command ${cmdId}` : '');
         onQueued?.(res?.id);
         const nudge = await forceSync(number).catch(() => undefined); // nudge the device
@@ -1285,6 +1285,7 @@ export function DeviceDetailPage() {
                 onEnterKiosk={openKiosk}
                 kioskReturn={kioskReturn}
                 onInstallConfigApps={() => void installConfigApps()}
+                outsideSchedule={currentlyQuiet}
                 powerMode={powerShown}
                 powerPending={!!powerRequested && ds?.powerMode !== powerRequested}
                 configPowerMode={configPowerMode}

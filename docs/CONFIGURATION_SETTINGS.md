@@ -185,7 +185,7 @@ Outside the active window, the agent pauses its live wake socket and routine che
   minutes; see [Scheduled quiet hours](REMOTE_ACTIONS.md#scheduled-quiet-hours).
 - APK downloads, app installs, and kiosk background image downloads wait until the active window opens.
 - Devices still check in outside the window for urgent kiosk events and pending command results. They also attempt a
-  best-effort safety check-in after boot or after 24 hours of uptime.
+  best-effort safety check-in after boot or after 24 hours since the last successful server contact.
 
 Operational caveats:
 

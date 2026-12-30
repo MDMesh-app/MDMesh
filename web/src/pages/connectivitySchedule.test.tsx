@@ -4,6 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { createIntl, createIntlCache } from 'react-intl';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bulkToast, capabilityWaitText } from '../api/commands';
 import { configReachMessages } from '../api/configurations';
 import type { DeviceView } from '../api/devices';
 import { AppRoutes } from '../App';
@@ -15,7 +16,7 @@ import { RunActionModal } from '../ui/BulkModals';
 import { CommandPaletteProvider, useCommandPalette } from '../ui/CommandPalette';
 import { DeployModal } from '../ui/DeployModal';
 import { ToastProvider } from '../ui/toast';
-import { ConfigPanel, TEMPLATE } from './DeviceDetailControl';
+import { ConfigPanel, RemoteActions, TEMPLATE } from './DeviceDetailControl';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -775,5 +776,141 @@ describe('Round 1 review regressions (closing boundaries, Ring/syncApps, capped 
       expiresAt: now + 7 * 24 * HOUR,
     });
     expect(lockBody).toContain('will pick up the command when its window opens');
+  });
+
+  it('clears the 60-minute expiry warning live in ActionDialog and BulkModals when crossing quietUntil - 60m', async () => {
+    vi.useFakeTimers();
+    const base = Date.UTC(2026, 11, 27, 20, 0, 0);
+    vi.setSystemTime(base);
+    const quietFrom = base - 2 * HOUR;
+    const quietUntil = base + HOUR + 2_000; // 3,602s until opening
+
+    const onSend = vi.fn();
+    const single = render(
+      <ActionDialog
+        template={TEMPLATE.ring}
+        device={{ number: 'WH-1', quietFrom, quietUntil, lastUpdate: quietFrom - 5 * MIN }}
+        busy={false}
+        onCancel={() => undefined}
+        onSend={onSend}
+      />,
+    );
+    expect(screen.getByRole('alert').textContent).toContain('expires after 60 minutes');
+
+    // Advance 5s so 3,597s remain (< 60m): expiry warning clears live without reopening the dialog
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+    });
+    const updatedAlert = screen.getByRole('alert').textContent ?? '';
+    expect(updatedAlert).not.toContain('expires after 60 minutes');
+    expect(updatedAlert).toContain('Outside connectivity schedule');
+    single.unmount();
+
+    // Now test BulkModals crossing the same quietUntil - 60m threshold on Ring
+    vi.setSystemTime(base);
+    render(
+      <ToastProvider>
+        <RunActionModal
+          deviceIds={[1]}
+          devices={[{ id: 1, quietFrom, quietUntil, lastUpdate: quietFrom - 5 * MIN }]}
+          onClose={() => undefined}
+          onDone={() => undefined}
+        />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Ring\b/ }));
+    expect(screen.getByRole('alert').textContent).toContain('expires after 60 minutes');
+
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+    });
+    const bulkAlert = screen.getByRole('alert').textContent ?? '';
+    expect(bulkAlert).not.toContain('expires after 60 minutes');
+    expect(bulkAlert).toContain('outside their connectivity schedule');
+    vi.useRealTimers();
+  });
+
+  it('shows a quiet-hours app-install tooltip on RemoteActions instead of promising delivery at a safety check-in', async () => {
+    render(
+      <RemoteActions
+        busy={false}
+        onAction={() => undefined}
+        onEnterKiosk={() => undefined}
+        kioskReturn={{ offered: false, onReturn: () => undefined }}
+        onInstallConfigApps={() => undefined}
+        outsideSchedule={true}
+        powerMode="alwaysOn"
+        powerPending={false}
+        configPowerMode={undefined}
+        locationMode="passive"
+        locationPending={false}
+        locationUnknown={false}
+        doNotTrack={false}
+      />,
+    );
+    const btn = screen.getByRole('button', { name: 'Install configuration apps' });
+    fireEvent.keyDown(document, { key: 'Tab' });
+    fireEvent.focus(btn);
+    const tip = await screen.findByRole('tooltip');
+    expect(tip.textContent).toContain('next scheduled connectivity window opens');
+    expect(tip.textContent).toContain('quiet-hours safety check-ins skip app installs');
+    expect(tip.textContent).not.toContain('at the next check-in');
+  });
+
+  it('uses server expiresAt for single-device missingCapability and avoids hardcoded 1h deadlines in bulk', async () => {
+    const intl = createIntl({ locale: 'en', messages: {} }, createIntlCache());
+    const now = Date.UTC(2026, 11, 27, 16, 0, 0);
+    const sevenDays = now + 7 * 24 * HOUR;
+    const singleWithExpiry = capabilityWaitText(intl, undefined, sevenDays, now);
+    expect(singleWithExpiry).toContain('stays queued until');
+    expect(singleWithExpiry).not.toContain('up to an hour');
+
+    const singleNoExpiry = capabilityWaitText(intl);
+    expect(singleNoExpiry).toContain('until it expires');
+    expect(singleNoExpiry).not.toContain('up to an hour');
+
+    const [, , bulkBody] = bulkToast(intl, 'Lock', 3, 0, 'Queued for 3 devices.', 2);
+    expect(bulkBody).toContain('stays queued for them until it expires');
+    expect(bulkBody).not.toContain('up to an hour');
+
+    // End-to-end DeviceDetailPage: missingCapability + 7-day expiresAt + quiet sync response
+    const liveNow = Date.now();
+    const quietFrom = liveNow - 15 * MIN;
+    const quietUntil = liveNow + 5 * HOUR;
+    const cmdExpiresAt = liveNow + 7 * 24 * HOUR;
+    stubApi((path, init) => {
+      if (path.includes('/devices/search')) {
+        return {
+          devices: {
+            items: [{ id: 1, number: 'WH-1', configurationId: 3, lastUpdate: quietFrom - 5 * MIN, quietFrom, quietUntil }],
+            totalItemsCount: 1,
+          },
+          configurations: { 3: { id: 3, name: 'Warehouse' } },
+        };
+      }
+      if (path.endsWith('/state')) {
+        return { deviceId: 1, wsConnected: false, powerMode: 'alwaysOn', quietFrom, quietUntil };
+      }
+      if (path.endsWith('/telemetry')) return {};
+      if (path.endsWith('/commands') && (!init?.method || init.method === 'GET')) return [];
+      if (path.endsWith('/commands') && init?.method === 'POST') {
+        return { id: 91, status: 'pending', missingCapability: 'device.lock', expiresAt: cmdExpiresAt };
+      }
+      if (path.includes('/sync') && init?.method === 'POST') {
+        return { connected: false, powerMode: 'alwaysOn', quietFrom, quietUntil };
+      }
+      return null;
+    });
+
+    renderInConsole(<AppRoutes />, { path: '/devices/WH-1', user: ROLES.admin });
+    const lockBtn = await screen.findByRole('button', { name: 'Lock' }, LOAD);
+    fireEvent.click(lockBtn);
+    const dlg = await screen.findByRole('alertdialog', { name: 'Lock device?' }, LOAD);
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Lock' }));
+    const toastRegion = await screen.findByRole('region', { name: 'Notifications' }, LOAD);
+    await waitFor(() => expect(toastRegion.textContent).toContain('Lock queued'), LOAD);
+    expect(toastRegion.textContent).toContain('stays queued until');
+    expect(toastRegion.textContent).not.toContain('up to an hour');
+    await settled();
   });
 });

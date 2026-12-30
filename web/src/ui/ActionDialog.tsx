@@ -123,12 +123,12 @@ export function ActionDialog({
 
   useEffect(() => {
     if (!open || now !== undefined) return;
-    const boundary = nextScheduleBoundaryMs(device, clockNow);
+    const boundary = nextScheduleBoundaryMs(device, clockNow, t.request.type);
     if (boundary === null) return;
     const waitMs = Math.max(10, boundary - Date.now() + 25);
     const id = window.setTimeout(() => setClockNow(Date.now()), waitMs);
     return () => window.clearTimeout(id);
-  }, [open, now, clockNow, device]);
+  }, [open, now, clockNow, device, t.request.type]);
 
   const effectiveNow = now ?? clockNow;
   const delay = scheduleDelayFor(device, t.request.type, effectiveNow);

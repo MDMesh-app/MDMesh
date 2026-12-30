@@ -65,7 +65,7 @@ describe('ConnectivityScheduleControls', () => {
     expect(screen.queryByLabelText(/interval/i)).toBeNull();
     expect(screen.queryByLabelText(/jitter/i)).toBeNull();
     expect(screen.getByText(/stagger wake-up over 0–5 minutes/)).toBeTruthy();
-    expect(screen.getByText(/after boot or 24 hours of uptime/)).toBeTruthy();
+    expect(screen.getByText(/after boot or 24 hours since the last successful server contact/)).toBeTruthy();
   });
 
   it('renders overnight window (22:00–06:00) with 2 split timeline segments and Overnight badge', () => {

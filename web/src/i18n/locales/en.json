@@ -1137,7 +1137,7 @@
     "defaultMessage": "Connectivity schedule changes on devices using this configuration at their next check-in."
   },
   "configEditor.schedule.staggerNote": {
-    "defaultMessage": "Devices use their own local time zone, stagger wake-up over 0–5 minutes when the window opens, and still attempt a safety check-in after boot or 24 hours of uptime."
+    "defaultMessage": "Devices use their own local time zone, stagger wake-up over 0–5 minutes when the window opens, and still attempt a safety check-in after boot or 24 hours since the last successful server contact."
   },
   "configEditor.schedule.timeline.aria": {
     "defaultMessage": "24-hour connectivity window from {opens} to {closes}"
@@ -1732,11 +1732,17 @@
   "device.actions.cancelRingTip": {
     "defaultMessage": "Cancels the queued ring command before the device plays it."
   },
+  "device.actions.installConfigAppsQuietTip": {
+    "defaultMessage": "Sends every app the configuration marks Install again. App installs wait until the next scheduled connectivity window opens (quiet-hours safety check-ins skip app installs)."
+  },
   "device.command.someWaitForCapability": {
-    "defaultMessage": "{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command waits up to an hour for them."
+    "defaultMessage": "{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command stays queued for them until it expires."
   },
   "device.command.waitsForCapability": {
-    "defaultMessage": "The device’s agent doesn’t report that it can do this yet. The command waits up to an hour for it."
+    "defaultMessage": "The device’s agent doesn’t report that it can do this yet. The command stays queued until it expires."
+  },
+  "device.command.waitsForCapabilityUntil": {
+    "defaultMessage": "The device’s agent doesn’t report that it can do this yet. The command stays queued until {until}."
   },
   "device.commands.actions": {
     "defaultMessage": "Actions"

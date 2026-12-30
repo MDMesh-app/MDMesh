@@ -31,7 +31,7 @@ window, the agent pauses its live wake connection and routine check-ins.
 
 - Standard commands (**Lock**, **Factory reset**, configuration updates, and kiosk actions) stay queued for up to 7
   days. They run when the active window opens, or earlier during a quiet-hours safety check-in after boot or 24 hours
-  of uptime.
+  since the last successful server contact.
 - App installs and rollouts wait until the active window opens. During quiet-hours safety check-ins, the server skips
   app reconciliation and rollout requeue and holds pending `app.install` commands until the scheduled window opens.
 - Time-sensitive actions (**Reboot**, **Ring**, **Stop ringing**, and **Alert**) expire after 60 minutes. If the window

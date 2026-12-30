@@ -401,10 +401,13 @@ export function RunActionModal({
   const intl = useIntl();
   const n = deviceIds.length;
   const [clockNow, setClockNow] = useState<number>(() => Date.now());
+  const [step, setStep] = useState<Step>({ kind: 'catalog' });
   const selectedDevices = useMemo(() => {
     const idSet = new Set(deviceIds);
     return devices.filter((d) => idSet.has(d.id));
   }, [deviceIds, devices]);
+
+  const activeCommandType = step.kind === 'params' ? step.t.request.type : undefined;
 
   useEffect(() => {
     if (!open || now !== undefined) return;
@@ -413,12 +416,12 @@ export function RunActionModal({
 
   useEffect(() => {
     if (!open || now !== undefined) return;
-    const boundary = nextScheduleBoundaryMs(selectedDevices, clockNow);
+    const boundary = nextScheduleBoundaryMs(selectedDevices, clockNow, activeCommandType);
     if (boundary === null) return;
     const waitMs = Math.max(10, boundary - Date.now() + 25);
     const id = window.setTimeout(() => setClockNow(Date.now()), waitMs);
     return () => window.clearTimeout(id);
-  }, [open, now, clockNow, selectedDevices]);
+  }, [open, now, clockNow, selectedDevices, activeCommandType]);
 
   const effectiveNow = now ?? clockNow;
   const quietDevices = useMemo(
@@ -429,7 +432,6 @@ export function RunActionModal({
     () => selectedDevices.filter((d) => !isCurrentlyQuiet(d, effectiveNow) && isInOpeningGrace(d.lastUpdate, d, effectiveNow)),
     [selectedDevices, effectiveNow],
   );
-  const [step, setStep] = useState<Step>({ kind: 'catalog' });
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [appQuery, setAppQuery] = useState('');

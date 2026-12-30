@@ -87,9 +87,10 @@ JSON Schema enforces structural shapes and per-field bounds only. Cross-field sc
 and `60..1380`-minute open duration in `vectors/checkin-schedule.json`) are enforced by all three runtime validators, while
 strict integer token syntax (rejecting zero-fraction/exponent JSON numbers like `1.0` and `1e0`) is enforced by the Java and
 Kotlin parsers (JSON Schema Draft 2020-12 and JavaScript `timeWindow.ts` treat `1.0`/`1e0` as integers, matching
-`vectors/daily-time-window.json`). On check-in `state`, `quietInSec < quietForSec` and bounds enforcement are server check-in
-runtime rules (enforced by the server check-in handler, while the Jackson DTO decodes integral tokens without coercion or
-request failure). These boundaries are pinned in `tests/proto/test_proto_schemas.py`.
+`vectors/daily-time-window.json`). On check-in `state`, the JSON schema enforces pairing and individual bounds
+(`0..691199` / `1..691200`), `AgentDeviceState` decodes representable integral values without coercion or request failure,
+and server-side semantic validation (`0 <= quietInSec < quietForSec <= 691200`) and persistence are deferred to the server
+runtime implementation. These boundaries are pinned in `tests/proto/test_proto_schemas.py`.
 
 ## Transport
 

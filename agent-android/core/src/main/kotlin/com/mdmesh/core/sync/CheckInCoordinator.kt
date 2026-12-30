@@ -128,17 +128,26 @@ class CheckInCoordinator @Inject constructor(
      * @return `true` when startup ran or legitimately skipped after loading finished, or `false` when it timed
      *   out while still `Loading` without performing a post-reconciliation check-in.
      */
-    internal suspend fun runStartup(loadingWaitMs: Long = CheckInWorker.startupLoadingWaitMs): Boolean {
+    internal suspend fun runStartup(
+        loadingWaitMs: Long = CheckInWorker.startupLoadingWaitMs,
+        onHandled: () -> Unit = {},
+    ): Boolean {
         val deferredWhileLoading = withContext(ioDispatcher) {
             mutex.withLock {
-                holderCycles()
+                holderCycles(onCheckInSucceeded = onHandled)
+                if (!lastCycleSkippedWhileLoading) onHandled()
                 lastCycleSkippedWhileLoading
             }
         }
         return when {
             !deferredWhileLoading -> true
             scheduleGate.awaitLoaded(loadingWaitMs) || !scheduleGate.isLoading() -> {
-                runOnce()
+                withContext(ioDispatcher) {
+                    mutex.withLock {
+                        holderCycles(onCheckInSucceeded = onHandled)
+                        onHandled()
+                    }
+                }
                 true
             }
             else -> false
@@ -189,13 +198,13 @@ class CheckInCoordinator @Inject constructor(
      * [MAX_TRAILING_CYCLES]. Requests past that, and those of a cycle that failed before sending or was cancelled,
      * are let go unserved; the next trigger covers them.
      */
-    private suspend fun holderCycles() {
+    private suspend fun holderCycles(onCheckInSucceeded: () -> Unit = {}) {
         synchronized(handOffLock) {
             holderOpen = true
             currentSent = false
         }
         try {
-            servedCycle()
+            servedCycle(onCheckInSucceeded)
             var trailing = 0
             while (true) {
                 val proceed = synchronized(handOffLock) {
@@ -212,7 +221,7 @@ class CheckInCoordinator @Inject constructor(
                 }
                 if (!proceed) break
                 trailing++
-                servedCycle()
+                servedCycle(onCheckInSucceeded)
             }
         } finally {
             synchronized(handOffLock) {
@@ -241,11 +250,11 @@ class CheckInCoordinator @Inject constructor(
      * One cycle, then its joined requests: served if it ran no commands; moved on to the next cycle if it did (that
      * one reports their results); on a failure, served only if the request had gone out.
      */
-    private suspend fun servedCycle() {
+    private suspend fun servedCycle(onCheckInSucceeded: () -> Unit = {}) {
         var made = false
         var ranCommands = false
         try {
-            ranCommands = recordedCycle()
+            ranCommands = recordedCycle(onCheckInSucceeded)
             made = true
         } catch (e: CancellationException) {
             throw e
@@ -268,9 +277,9 @@ class CheckInCoordinator @Inject constructor(
     private fun sending() = synchronized(handOffLock) { currentSent = true }
 
     /** Returns whether the cycle ran commands. */
-    private suspend fun recordedCycle(): Boolean {
+    private suspend fun recordedCycle(onCheckInSucceeded: () -> Unit = {}): Boolean {
         try {
-            return cycle()
+            return cycle(onCheckInSucceeded)
         } catch (t: Throwable) {
             if (t !is CancellationException) {
                 syncStatus.recordFailure(t)
@@ -455,7 +464,7 @@ class CheckInCoordinator @Inject constructor(
         return data
     }
 
-    private suspend fun cycle(): Boolean {
+    private suspend fun cycle(onCheckInSucceeded: () -> Unit = {}): Boolean {
         wipeHold.expireIfDue()
         val prepared = prepareCycle()
         val data = prepared?.let { drainAndSendCheckIn(it) } ?: return false
@@ -470,6 +479,7 @@ class CheckInCoordinator @Inject constructor(
             // A server that says how many events it took (protocol 1.12) takes up to the whole buffer; one that
             // doesn't (an older one, or after a rollback) keeps only the first 100.
             eventBatch = if (data.eventsAccepted != null) EventLog.CAP else EventLog.OLD_SERVER_EVENTS
+            onCheckInSucceeded()
         }
         // The server answered: recorded now, not after the commands (an app.install can download for minutes).
         syncStatus.recordSuccess()

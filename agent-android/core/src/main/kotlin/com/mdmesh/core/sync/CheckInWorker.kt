@@ -72,12 +72,19 @@ class CheckInWorker @AssistedInject constructor(
             return Result.success(workDataOf(KEY_STARTUP_HANDLED to true))
         }
         timedOutLoadingWithoutCheckIn.set(false)
+        var markedHandled = false
+        val markHandledOnce = {
+            if (!markedHandled) {
+                markedHandled = true
+                HandledStartupWorkStore.markHandled(applicationContext, id)
+            }
+        }
         var handled = false
         var done = false
         while (!done) {
             val seenSeq = startupReconcileSeq.get()
-            if (coordinator.runStartup(startupLoadingWaitMs)) {
-                HandledStartupWorkStore.markHandled(applicationContext, id)
+            if (coordinator.runStartup(startupLoadingWaitMs, onHandled = markHandledOnce)) {
+                markHandledOnce()
                 handled = true
                 done = true
             } else {
@@ -92,6 +99,10 @@ class CheckInWorker @AssistedInject constructor(
 
     private suspend fun handleFailure(t: Throwable, isStartup: Boolean): Result {
         if (t is CancellationException) throw t
+        if (isStartup && HandledStartupWorkStore.isHandled(applicationContext, id)) {
+            Log.w(TAG, "post-check-in startup housekeeping failed after HTTP 200", t)
+            return Result.success(workDataOf(KEY_STARTUP_HANDLED to true))
+        }
         Log.w(TAG, "check-in failed", t)
         // Terminal server rejections (burned/expired token, enrollment off) can never succeed
         // by retrying — fail so WorkManager doesn't hammer the enroll endpoint. Everything else
@@ -236,9 +247,14 @@ class CheckInWorker @AssistedInject constructor(
             }
 
             override suspend fun enqueueRetryHandoff(delaySeconds: Long) {
+                val infos = workManager.getWorkInfosForUniqueWork(NOW_NAME).awaitResult()
+                val hasQueuedFollowUp = infos.any {
+                    it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED
+                }
+                if (hasQueuedFollowUp) return
                 workManager.enqueueUniqueWork(
                     NOW_NAME,
-                    ExistingWorkPolicy.KEEP,
+                    ExistingWorkPolicy.APPEND_OR_REPLACE,
                     immediateRequest(initialDelaySeconds = delaySeconds),
                 ).result.awaitResult()
             }

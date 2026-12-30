@@ -84,12 +84,17 @@ class CheckInWorker @AssistedInject constructor(
         /** Unique one-shot check-ins by name: a seam over WorkManager, so the policies can be tested. */
         internal interface CheckInQueue {
             fun enqueue(name: String, policy: ExistingWorkPolicy)
+            fun enqueueOneShot(tag: String)
             fun cancel(name: String)
         }
 
         private class WorkManagerQueue(private val workManager: WorkManager) : CheckInQueue {
             override fun enqueue(name: String, policy: ExistingWorkPolicy) {
                 workManager.enqueueUniqueWork(name, policy, immediateRequest())
+            }
+
+            override fun enqueueOneShot(tag: String) {
+                workManager.enqueue(immediateRequest(tag))
             }
 
             override fun cancel(name: String) {
@@ -119,16 +124,16 @@ class CheckInWorker @AssistedInject constructor(
 
         /**
          * Prompt startup check-in queued asynchronously after connectivity-schedule reconciliation finishes.
-         * Uses dedicated [START_NAME] unique work with [ExistingWorkPolicy.REPLACE] without touching [NOW_NAME]:
-         * - an active or just-starting [NOW_NAME] enrollment/check-in worker can never be cancelled mid-POST
-         *   (`CheckInCoordinator` serializes concurrent runs safely), and
-         * - an `ENQUEUED` [NOW_NAME] worker sitting in a long retry backoff never delays prompt startup contact.
+         * Enqueues a non-replacing one-shot request tagged with [START_NAME] (never [ExistingWorkPolicy.REPLACE]):
+         * - neither an active/starting [NOW_NAME] nor an older [START_NAME] enrollment/check-in worker can ever
+         *   be cancelled mid-POST (`CheckInCoordinator` serializes concurrent runs safely via its mutex), and
+         * - neither a retry backoff on [NOW_NAME] nor a retry backoff on a prior [START_NAME] delays startup contact.
          */
         fun scheduleAfterStartupReconcile(context: Context) =
             scheduleAfterStartupReconcile(WorkManagerQueue(WorkManager.getInstance(context)))
 
         internal fun scheduleAfterStartupReconcile(queue: CheckInQueue) {
-            queue.enqueue(START_NAME, ExistingWorkPolicy.REPLACE)
+            queue.enqueueOneShot(START_NAME)
         }
 
         /** Run a single check-in as soon as the network allows — used right after
@@ -174,12 +179,13 @@ class CheckInWorker @AssistedInject constructor(
         }
 
         /** A one-time check-in that waits for a network; shared by [scheduleNow] and [scheduleAfterCurrent]. */
-        private fun immediateRequest() = OneTimeWorkRequestBuilder<CheckInWorker>()
+        private fun immediateRequest(tag: String? = null) = OneTimeWorkRequestBuilder<CheckInWorker>()
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build(),
             )
+            .apply { if (tag != null) addTag(tag) }
             .build()
     }
 }

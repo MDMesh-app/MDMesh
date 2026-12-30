@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
+import com.mdmesh.agent.MdmApplication
 import com.mdmesh.core.schedule.CheckInScheduleStore
 import com.mdmesh.core.schedule.SafetyContactTracker
 import com.mdmesh.core.schedule.ScheduleEvaluator
@@ -25,6 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -311,18 +313,11 @@ class CheckInServiceScheduleTest {
             scheduled.operation?.let { Shadows.shadowOf(it).savedIntent.component?.className } ==
                 KeepAliveReceiver::class.java.name
         }
-        // Wait specifically for MdmApplication's startup WakeKeepAlive.schedule() (not a WorkManager alarm)
-        // to finish so it cannot overwrite our WakeKeepAlive PendingIntent mid-test.
-        val appDeps = EntryPointAccessors.fromApplication(app, WakeKeepAlive.ScheduleAlarmDeps::class.java)
-        val startupDeadline = System.currentTimeMillis() + 5_000L
-        while (
-            (appDeps.scheduleGate().isLoading() || findWakeAlarm() == null) &&
-            System.currentTimeMillis() < startupDeadline
-        ) {
-            Thread.sleep(10)
-        }
+        // Synchronize on actual MdmApplication startup completion (including its final WakeKeepAlive.schedule())
+        // before cancelling startup alarms so nothing from startup can overwrite our test alarm.
+        runBlocking { (app as MdmApplication).startupReconcileJob?.join() }
         // Robolectric's scheduledAlarms returns a copy: cancel the startup WakeKeepAlive alarm via AlarmManager.
-        findWakeAlarm()?.operation?.let(am::cancel)
+        shadowAm.scheduledAlarms.forEach { it.operation?.let(am::cancel) }
         assertEquals("startup WakeKeepAlive alarm must be cleared before test", null, findWakeAlarm())
 
         val elapsedBefore = SystemClock.elapsedRealtime()

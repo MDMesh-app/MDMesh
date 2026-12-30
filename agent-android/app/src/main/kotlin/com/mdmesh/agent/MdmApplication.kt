@@ -2,6 +2,7 @@ package com.mdmesh.agent
 
 import android.app.Application
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.mdmesh.agent.provisioning.EnrollmentHideDevice
@@ -20,6 +21,7 @@ import com.mdmesh.kiosk.OverlayAccess
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -40,6 +42,10 @@ class MdmApplication : Application(), Configuration.Provider {
     @Inject lateinit var deviceIdStore: DeviceIdStore
     @Inject @AgentScope lateinit var scope: CoroutineScope
 
+    @VisibleForTesting
+    internal var startupReconcileJob: Job? = null
+        private set
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -59,7 +65,7 @@ class MdmApplication : Application(), Configuration.Provider {
                 }
             }
         }
-        scope.launch(Dispatchers.IO) {
+        startupReconcileJob = scope.launch(Dispatchers.IO) {
             // Reconcile schedule copies against delivered/saved config history BEFORE queuing the startup
             // check-in or arming WakeKeepAlive, so an empty schedule store cannot open a temporary
             // unrestricted contact window on cold start.
@@ -69,8 +75,8 @@ class MdmApplication : Application(), Configuration.Provider {
                 runCatching { deviceIdStore.current() }
                     .onFailure { Log.w("MdmApplication", "identity load for schedule", it) }
             }
-            // Uses dedicated startup work (`mdm-checkin-start`) so an active/starting enrollment worker on
-            // `mdm-checkin-now` is never cancelled and stale retry backoff never delays startup contact.
+            // Non-replacing one-shot (`mdm-checkin-start` tag) so neither an active/starting enrollment
+            // worker nor a prior startup worker is ever cancelled and stale retry backoff never delays startup.
             runCatching { CheckInWorker.scheduleAfterStartupReconcile(this@MdmApplication) }
                 .onFailure { Log.w("MdmApplication", "start check-in schedule", it) }
             runCatching { WakeKeepAlive.schedule(this@MdmApplication) }

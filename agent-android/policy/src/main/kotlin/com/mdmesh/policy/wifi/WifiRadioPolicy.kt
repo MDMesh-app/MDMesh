@@ -2,6 +2,7 @@ package com.mdmesh.policy.wifi
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
@@ -75,6 +76,16 @@ interface WifiRadioOffState {
     var safetyOverdueContactSeq: Long?
         get() = null
         set(_) = Unit
+
+    /**
+     * Atomically persists (or clears when [sinceMs] is null) both [safetyOverdueSinceMs] and
+     * [safetyOverdueContactSeq] in a single synchronous commit so an interrupted write can never leave
+     * an overdue timestamp without its contact sequence.
+     */
+    fun setSafetyOverdue(sinceMs: Long?, contactSeq: Long?) {
+        safetyOverdueSinceMs = sinceMs
+        safetyOverdueContactSeq = if (sinceMs == null) null else contactSeq
+    }
 }
 
 /** Not persisted: for tests and devices without a store. */
@@ -86,8 +97,13 @@ class InMemoryWifiRadioOffState : WifiRadioOffState {
 }
 
 /** [WifiRadioOffState] in SharedPreferences (commit, not apply: it must be on disk before the radio changes). */
-class SharedPrefsWifiRadioOffState(context: Context) : WifiRadioOffState {
-    private val prefs = context.applicationContext.getSharedPreferences("mdm_wifi_radio", Context.MODE_PRIVATE)
+class SharedPrefsWifiRadioOffState internal constructor(
+    private val prefs: SharedPreferences,
+) : WifiRadioOffState {
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+    )
+
     override var offSinceMs: Long?
         get() = prefs.getLong(KEY_SINCE, -1L).takeIf { it >= 0 }
         set(v) { prefs.edit().putLong(KEY_SINCE, v ?: -1L).commit() }
@@ -100,7 +116,16 @@ class SharedPrefsWifiRadioOffState(context: Context) : WifiRadioOffState {
     override var safetyOverdueContactSeq: Long?
         get() = prefs.getLong(KEY_SAFETY_OVERDUE_SEQ, -1L).takeIf { it >= 0 }
         set(v) { prefs.edit().putLong(KEY_SAFETY_OVERDUE_SEQ, v ?: -1L).commit() }
-    private companion object {
+
+    override fun setSafetyOverdue(sinceMs: Long?, contactSeq: Long?) {
+        prefs.edit()
+            .putLong(KEY_SAFETY_OVERDUE_SINCE, sinceMs ?: -1L)
+            .putLong(KEY_SAFETY_OVERDUE_SEQ, if (sinceMs == null) -1L else (contactSeq ?: -1L))
+            .commit()
+    }
+
+    internal companion object {
+        const val PREFS_NAME = "mdm_wifi_radio"
         const val KEY_SINCE = "offSince"
         const val KEY_HELD = "heldOn"
         const val KEY_SAFETY_OVERDUE_SINCE = "safetyOverdueSince"
@@ -199,8 +224,9 @@ class WifiRadioPolicy(
     }
 
     private fun clearSafetyOverdue() {
-        if (state.safetyOverdueSinceMs != null) state.safetyOverdueSinceMs = null
-        if (state.safetyOverdueContactSeq != null) state.safetyOverdueContactSeq = null
+        if (state.safetyOverdueSinceMs != null || state.safetyOverdueContactSeq != null) {
+            state.setSafetyOverdue(sinceMs = null, contactSeq = null)
+        }
     }
 
     private fun resolveOffSince(now: Long): Long? = state.offSinceMs?.let { since ->
@@ -249,13 +275,16 @@ class WifiRadioPolicy(
         val storedSeq = state.safetyOverdueContactSeq
         val existing = state.safetyOverdueSinceMs
         val contactAdvanced = currentSeq != null && storedSeq != null && currentSeq != storedSeq
-        return if (existing == null || contactAdvanced) {
-            state.safetyOverdueSinceMs = now
-            state.safetyOverdueContactSeq = currentSeq
+        val untaggedAfterContact = storedSeq == null && currentSeq != null && currentSeq > 0L
+        return if (existing == null || contactAdvanced || untaggedAfterContact) {
+            state.setSafetyOverdue(sinceMs = now, contactSeq = currentSeq)
             now
         } else {
-            if (storedSeq == null && currentSeq != null) state.safetyOverdueContactSeq = currentSeq
-            if (now < existing) now.also { state.safetyOverdueSinceMs = it } else existing
+            val clamped = if (now < existing) now else existing
+            if (clamped != existing || (storedSeq == null && currentSeq != null)) {
+                state.setSafetyOverdue(sinceMs = clamped, contactSeq = currentSeq ?: storedSeq)
+            }
+            clamped
         }
     }
 

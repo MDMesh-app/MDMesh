@@ -4,6 +4,7 @@ import androidx.work.ExistingWorkPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CheckInWorkerTest {
@@ -16,7 +17,7 @@ class CheckInWorkerTest {
             if (policy == ExistingWorkPolicy.KEEP && name in pending) return
             pending[name] = ++nextId
         }
-        override fun enqueueStartup() = enqueue(CheckInWorker.START_NAME, ExistingWorkPolicy.KEEP)
+        override fun enqueueStartup(name: String) = enqueue(name, ExistingWorkPolicy.KEEP)
         override fun enqueueRetryHandoff(delaySeconds: Long) = enqueue(CheckInWorker.NOW_NAME, ExistingWorkPolicy.KEEP)
         override fun cancel(name: String) {
             pending.remove(name)
@@ -57,6 +58,7 @@ class CheckInWorkerTest {
 
     @Test
     fun `post-reconciliation startup uses KEEP on start work without cancelling now or prior start work`() {
+        CheckInWorker.timedOutStartupWorkName.set(null)
         // Neither existing mdm-checkin-now nor an unfinished mdm-checkin-start work is cancelled or replaced.
         val queue = FakeQueue().apply {
             pending[CheckInWorker.NOW_NAME] = 1
@@ -71,5 +73,21 @@ class CheckInWorkerTest {
         repeat(12) { CheckInWorker.scheduleAfterStartupReconcile(freshQueue) }
         assertEquals(listOf(CheckInWorker.START_NAME), freshQueue.pending.keys.toList())
         assertEquals(101, freshQueue.pending[CheckInWorker.START_NAME])
+
+        // When START_NAME timed out while Loading, reconcile routes once to START_RECOVERY_NAME;
+        // if START_RECOVERY_NAME timed out on a later boot, reconcile alternates back to START_NAME.
+        CheckInWorker.timedOutStartupWorkName.set(CheckInWorker.START_NAME)
+        CheckInWorker.scheduleAfterStartupReconcile(freshQueue)
+        assertEquals(
+            listOf(CheckInWorker.START_NAME, CheckInWorker.START_RECOVERY_NAME),
+            freshQueue.pending.keys.toList(),
+        )
+        assertNull("recovery handoff consumed once", CheckInWorker.timedOutStartupWorkName.get())
+
+        val recoveryQueue = FakeQueue()
+        CheckInWorker.timedOutStartupWorkName.set(CheckInWorker.START_RECOVERY_NAME)
+        CheckInWorker.scheduleAfterStartupReconcile(recoveryQueue)
+        assertEquals(listOf(CheckInWorker.START_NAME), recoveryQueue.pending.keys.toList())
+        assertNull(CheckInWorker.timedOutStartupWorkName.get())
     }
 }

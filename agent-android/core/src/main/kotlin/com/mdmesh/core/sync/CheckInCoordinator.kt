@@ -116,21 +116,32 @@ class CheckInCoordinator @Inject constructor(
         mutex.withLock { holderCycles() }
     }
 
+    /** True when the connectivity schedule is still in [com.mdmesh.core.schedule.ScheduleLoadState.Loading]. */
+    internal fun isScheduleLoading(): Boolean = scheduleGate.isLoading()
+
     /**
      * Startup worker entry point: runs a normal cycle, and if it was deferred solely because connectivity-schedule
-     * startup reconciliation is still [com.mdmesh.core.schedule.ScheduleLoadState.Loading], waits briefly for
-     * reconciliation to finish and runs once more so `ExistingWorkPolicy.KEEP` on `mdm-checkin-start` never loses
-     * the post-reconciliation check-in.
+     * startup reconciliation is still [com.mdmesh.core.schedule.ScheduleLoadState.Loading], waits up to
+     * [loadingWaitMs] for reconciliation to finish. Re-checks `!scheduleGate.isLoading()` after timeout so a
+     * reconciliation completing while the timeout continuation was queued still runs immediately.
+     *
+     * @return `true` when startup ran or legitimately skipped after loading finished, or `false` when it timed
+     *   out while still `Loading` without performing a post-reconciliation check-in.
      */
-    internal suspend fun runStartup(loadingWaitMs: Long = CheckInWorker.STARTUP_LOADING_WAIT_MS) {
+    internal suspend fun runStartup(loadingWaitMs: Long = CheckInWorker.startupLoadingWaitMs): Boolean {
         val deferredWhileLoading = withContext(ioDispatcher) {
             mutex.withLock {
                 holderCycles()
                 lastCycleSkippedWhileLoading
             }
         }
-        if (deferredWhileLoading && scheduleGate.awaitLoaded(loadingWaitMs)) {
-            runOnce()
+        return when {
+            !deferredWhileLoading -> true
+            scheduleGate.awaitLoaded(loadingWaitMs) || !scheduleGate.isLoading() -> {
+                runOnce()
+                true
+            }
+            else -> false
         }
     }
 

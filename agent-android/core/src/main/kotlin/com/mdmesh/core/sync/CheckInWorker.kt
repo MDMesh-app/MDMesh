@@ -19,6 +19,8 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Periodic check-in driven by WorkManager so it survives reboots/process death and
@@ -35,11 +37,31 @@ class CheckInWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val isStartup = inputData.getBoolean(KEY_IS_STARTUP, false)
         return runCatching {
-            if (isStartup) coordinator.runStartup() else coordinator.runOnce()
+            if (isStartup) {
+                runStartupWork()
+            } else {
+                coordinator.runOnce()
+                Result.success()
+            }
         }.fold(
-            onSuccess = { Result.success() },
+            onSuccess = { it },
             onFailure = { t -> handleFailure(t, isStartup) },
         )
+    }
+
+    private suspend fun runStartupWork(): Result {
+        val workName = inputData.getString(KEY_STARTUP_WORK_NAME) ?: START_NAME
+        timedOutStartupWorkName.compareAndSet(workName, null)
+        while (true) {
+            val seenSeq = startupReconcileSeq.get()
+            if (coordinator.runStartup(startupLoadingWaitMs)) return Result.success()
+            // Timed out while Loading: Dekker handoff with scheduleAfterStartupReconcile().
+            timedOutStartupWorkName.set(workName)
+            val reconciled = startupReconcileSeq.get() != seenSeq || !coordinator.isScheduleLoading()
+            if (!reconciled || !timedOutStartupWorkName.compareAndSet(workName, null)) {
+                return Result.success()
+            }
+        }
     }
 
     private fun handleFailure(t: Throwable, isStartup: Boolean): Result {
@@ -76,10 +98,18 @@ class CheckInWorker @AssistedInject constructor(
         private const val UNIQUE_NAME = "mdm-checkin"
         internal const val NOW_NAME = "$UNIQUE_NAME-now"
         internal const val START_NAME = "$UNIQUE_NAME-start"
+        internal const val START_RECOVERY_NAME = "$UNIQUE_NAME-start-recovery"
         internal const val KEY_IS_STARTUP = "mdm_is_startup"
+        internal const val KEY_STARTUP_WORK_NAME = "mdm_startup_work_name"
         internal const val STARTUP_RETRY_HANDOFF_DELAY_SECONDS = 30L
         internal const val STARTUP_LOADING_WAIT_MS = 5_000L
         private const val INTERVAL_MINUTES = 15L
+
+        @Volatile
+        internal var startupLoadingWaitMs: Long = STARTUP_LOADING_WAIT_MS
+
+        internal val startupReconcileSeq = AtomicLong(0L)
+        internal val timedOutStartupWorkName = AtomicReference<String?>(null)
 
         /** Server envelope messages (passed through [EnrollmentException]) that mean "never retry". */
         private val TERMINAL_ENROLL_MARKERS =
@@ -108,7 +138,7 @@ class CheckInWorker @AssistedInject constructor(
         /** Unique one-shot check-ins by name: a seam over WorkManager, so the policies can be tested. */
         internal interface CheckInQueue {
             fun enqueue(name: String, policy: ExistingWorkPolicy)
-            fun enqueueStartup()
+            fun enqueueStartup(name: String = START_NAME)
             fun enqueueRetryHandoff(delaySeconds: Long)
             fun cancel(name: String)
         }
@@ -118,11 +148,11 @@ class CheckInWorker @AssistedInject constructor(
                 workManager.enqueueUniqueWork(name, policy, immediateRequest())
             }
 
-            override fun enqueueStartup() {
+            override fun enqueueStartup(name: String) {
                 workManager.enqueueUniqueWork(
-                    START_NAME,
+                    name,
                     ExistingWorkPolicy.KEEP,
-                    immediateRequest(isStartup = true),
+                    immediateRequest(isStartup = true, startupWorkName = name),
                 )
             }
 
@@ -173,7 +203,10 @@ class CheckInWorker @AssistedInject constructor(
             scheduleAfterStartupReconcile(WorkManagerQueue(WorkManager.getInstance(context)))
 
         internal fun scheduleAfterStartupReconcile(queue: CheckInQueue) {
-            queue.enqueueStartup()
+            startupReconcileSeq.incrementAndGet()
+            val timedOutName = timedOutStartupWorkName.getAndSet(null)
+            val target = if (timedOutName == START_NAME) START_RECOVERY_NAME else START_NAME
+            queue.enqueueStartup(target)
         }
 
         /** Run a single check-in as soon as the network allows — used right after
@@ -219,22 +252,25 @@ class CheckInWorker @AssistedInject constructor(
         }
 
         /** One-time check-in waiting for a network; shared by [scheduleNow], startup, and [scheduleAfterCurrent]. */
-        private fun immediateRequest(isStartup: Boolean = false, initialDelaySeconds: Long = 0L) =
-            OneTimeWorkRequestBuilder<CheckInWorker>()
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build(),
-                )
-                .apply {
-                    if (isStartup) {
-                        setInputData(workDataOf(KEY_IS_STARTUP to true))
-                        addTag(START_NAME)
-                    }
-                    if (initialDelaySeconds > 0L) {
-                        setInitialDelay(initialDelaySeconds, TimeUnit.SECONDS)
-                    }
+        private fun immediateRequest(
+            isStartup: Boolean = false,
+            startupWorkName: String = START_NAME,
+            initialDelaySeconds: Long = 0L,
+        ) = OneTimeWorkRequestBuilder<CheckInWorker>()
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build(),
+            )
+            .apply {
+                if (isStartup) {
+                    setInputData(workDataOf(KEY_IS_STARTUP to true, KEY_STARTUP_WORK_NAME to startupWorkName))
+                    addTag(START_NAME)
                 }
-                .build()
+                if (initialDelaySeconds > 0L) {
+                    setInitialDelay(initialDelaySeconds, TimeUnit.SECONDS)
+                }
+            }
+            .build()
     }
 }

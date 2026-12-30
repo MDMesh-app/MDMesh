@@ -16,8 +16,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  padding-block: var(--hairline);
-  padding-left: var(--hairline);
+  padding-block: var(--space-1);
+  padding-inline: var(--space-1);
   margin-left: calc(-1 * var(--page-gutter));
   position: sticky;
   top: var(--space-6);
@@ -287,9 +287,24 @@
   }
 }
 @media (forced-colors: active) {
+  .v2 .v2-secnav::before {
+    background: Highlight;
+  }
   .v2 .v2-secnav__item.is-current,
+  .v2 .v2-secnav[data-indicator] .v2-secnav__item.is-current {
+    border-left-color: Highlight;
+    color: Highlight;
+  }
+  .v2 .v2-secnav__subitem {
+    border-left: var(--indicator) solid transparent;
+  }
   .v2 .v2-secnav__subitem.is-active {
+    border-left-color: Highlight;
+    color: Highlight;
+  }
+  .v2 .v2-secnav__item:focus-visible,
+  .v2 .v2-secnav__subitem:focus-visible {
     outline: var(--indicator) solid Highlight;
-    outline-offset: calc(var(--indicator) * -1);
+    outline-offset: var(--hairline);
   }
 }

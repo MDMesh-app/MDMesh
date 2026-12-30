@@ -413,4 +413,26 @@ describe('SectionNav nested sub-anchors', () => {
     expect(currentLinks.length).toBe(1);
     expect(['#identity', '#security']).toContain(currentLinks[0].getAttribute('href'));
   });
+
+  it('keeps forced-colors active link and sublink markers separate from keyboard focus outlines', () => {
+    const forcedBlock = /@media\s*\(forced-colors:\s*active\)\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? '';
+    expect(forcedBlock).toBeTruthy();
+
+    const activeTopRule =
+      /\.v2\s+\.v2-secnav__item\.is-current,\s*\.v2\s+\.v2-secnav\[data-indicator\]\s+\.v2-secnav__item\.is-current\s*\{([^}]*)\}/.exec(
+        forcedBlock,
+      )?.[1] ?? '';
+    const activeSubRule = /\.v2\s+\.v2-secnav__subitem\.is-active\s*\{([^}]*)\}/.exec(forcedBlock)?.[1] ?? '';
+    const focusRule =
+      /\.v2\s+\.v2-secnav__item:focus-visible,\s*\.v2\s+\.v2-secnav__subitem:focus-visible\s*\{([^}]*)\}/.exec(
+        forcedBlock,
+      )?.[1] ?? '';
+
+    expect(activeTopRule).toContain('border-left-color: Highlight');
+    expect(activeTopRule).not.toContain('outline:');
+    expect(activeSubRule).toContain('border-left-color: Highlight');
+    expect(activeSubRule).not.toContain('outline:');
+    expect(focusRule).toContain('outline: var(--indicator) solid Highlight');
+    expect(focusRule).toContain('outline-offset: var(--hairline)');
+  });
 });

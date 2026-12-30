@@ -123,7 +123,7 @@
 
 @media (max-width: 860px), (pointer: coarse) {
   .v2 .v2-tri-seg__opt {
-    min-width: calc(var(--touch) - var(--space-1));
+    min-width: var(--touch);
     min-height: var(--touch);
   }
 }

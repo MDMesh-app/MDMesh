@@ -138,7 +138,7 @@ describe('TriStateMatrix', () => {
     // Mobile & coarse pointers: 44px touch-target sizing plus membership in tokens.css's shared 44px hit-area list.
     const touchBlock = /@media\s*\(max-width:\s*860px\),\s*\(pointer:\s*coarse\)\s*\{([\s\S]*?)\n\}/.exec(MATRIX_CSS)?.[1] ?? '';
     expect(touchBlock).toContain('min-height: var(--touch)');
-    expect(touchBlock).toContain('min-width: calc(var(--touch) - var(--space-1))');
+    expect(touchBlock).toContain('min-width: var(--touch)');
     expect(TOKENS_CSS).toContain('.v2-tri-seg__opt');
     expect(TOKENS_CSS).toContain('.v2-tri-seg');
   });

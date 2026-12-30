@@ -45,6 +45,7 @@ android {
             it.inputs.file(rootProject.file("../proto/vectors/server-addresses.json"))
             it.inputs.file(rootProject.file("../proto/vectors/wake-signal.json"))
             it.inputs.file(rootProject.file("../proto/vectors/network-telemetry.json"))
+            it.inputs.file(rootProject.file("../proto/vectors/checkin-schedule.json"))
             it.inputs.file(rootProject.file("../proto/config-sections.json"))
         }
     }

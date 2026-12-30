@@ -3,6 +3,7 @@ package com.mdmesh.core.config
 import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.kiosk.UserSetup
+import com.mdmesh.core.schedule.CheckInScheduleStore
 import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
@@ -37,6 +38,7 @@ fun ConfigApplier(
     passwordPolicy: PasswordPolicyControl = UnsupportedPasswordPolicyControl,
     privateDns: PrivateDnsControl = UnsupportedPrivateDnsControl,
     privateDnsRetry: PrivateDnsRetryScheduler = PrivateDnsRetryScheduler.NoOp,
+    checkInSchedule: CheckInScheduleStore = CheckInScheduleStore.inMemory(),
 ): ConfigApplier = ConfigApplier(
     toggles, kiosk, store,
     standardSections(
@@ -51,6 +53,7 @@ fun ConfigApplier(
         systemSettings,
         passwordPolicy,
         privateDns,
+        checkInSchedule,
     ),
     userSetup,
     privateDnsRetry,

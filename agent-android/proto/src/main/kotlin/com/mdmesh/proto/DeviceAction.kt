@@ -53,7 +53,6 @@ object DeviceAction {
 
     /**
      * Device key for the `checkInSchedule` desired-state section (protocol 1.15).
-     * PR 1 contract scaffold: intentionally NOT in [ADVERTISED_KEYS] yet; PR 2 adds it once enforcement ships.
      */
     const val CONNECTIVITY_SCHEDULE_KEY = "connectivitySchedule"
 
@@ -61,6 +60,6 @@ object DeviceAction {
     val ADVERTISED_KEYS: List<String> = listOf(
         "lock", "reboot", "lockscreenMessage", "alert", "ring", "ringStop",
         "passcodeReset", "wipe", "powerMode", "locationMode", "configApply", LOCATION_OFF_KEY,
-        KIOSK_CLEAR_PIN_LOCKOUT_KEY,
+        KIOSK_CLEAR_PIN_LOCKOUT_KEY, CONNECTIVITY_SCHEDULE_KEY,
     )
 }

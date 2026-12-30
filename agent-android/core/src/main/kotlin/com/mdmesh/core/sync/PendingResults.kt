@@ -86,6 +86,13 @@ class PendingResults(private val backup: Backup = Backup.None) {
         }
     }
 
+    /** Non-draining check for buffered or in-flight results (loads persisted results lazily on first call). */
+    @Synchronized
+    fun hasPending(): Boolean {
+        load()
+        return buffer.isNotEmpty() || inFlight.isNotEmpty()
+    }
+
     @Synchronized
     fun add(results: List<CommandResult>) {
         load()

@@ -20,12 +20,16 @@ import kotlinx.coroutines.flow.map
  */
 class DeviceIdStore(private val store: DataStore<Preferences>) : DeviceIdentity {
 
+    /** Best-effort in-memory cache of the most recently read or saved device id for synchronous readers. */
+    @Volatile var cachedId: String? = null
+        private set
+
     /** The stored id, then each change; a storage error is retried ([retryOnStorageError]), never thrown. */
     val deviceId: Flow<String?> = store.data
-        .map { it[KEY_DEVICE_ID] }
+        .map { prefs -> prefs[KEY_DEVICE_ID].also { cachedId = it } }
         .retryOnStorageError("device id")
 
-    override suspend fun current(): String? = store.data.first()[KEY_DEVICE_ID]
+    override suspend fun current(): String? = store.data.first()[KEY_DEVICE_ID].also { cachedId = it }
 
     override suspend fun secret(): String? =
         store.data.first()[KEY_DEVICE_SECRET]
@@ -35,6 +39,7 @@ class DeviceIdStore(private val store: DataStore<Preferences>) : DeviceIdentity 
             it[KEY_DEVICE_ID] = id
             if (secret != null) it[KEY_DEVICE_SECRET] = secret else it.remove(KEY_DEVICE_SECRET)
         }
+        cachedId = id
     }
 
     suspend fun clear() {
@@ -42,6 +47,7 @@ class DeviceIdStore(private val store: DataStore<Preferences>) : DeviceIdentity 
             it.remove(KEY_DEVICE_ID)
             it.remove(KEY_DEVICE_SECRET)
         }
+        cachedId = null
     }
 
     private companion object {

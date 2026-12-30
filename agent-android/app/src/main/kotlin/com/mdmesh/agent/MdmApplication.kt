@@ -10,11 +10,14 @@ import com.mdmesh.core.di.AgentScope
 import com.mdmesh.core.kiosk.AndroidUserSetup
 import com.mdmesh.core.kiosk.KioskGuard
 import com.mdmesh.core.kiosk.SetupQuiet
+import com.mdmesh.core.schedule.CheckInScheduleStore
+import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.sync.CheckInWorker
 import com.mdmesh.core.sync.KioskGuardWorker
 import com.mdmesh.kiosk.OverlayAccess
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -30,6 +33,8 @@ class MdmApplication : Application(), Configuration.Provider {
     @Inject lateinit var userSetup: AndroidUserSetup
     @Inject lateinit var setupQuiet: SetupQuiet
     @Inject lateinit var kioskGuard: KioskGuard
+    @Inject lateinit var scheduleStore: CheckInScheduleStore
+    @Inject lateinit var configStateStore: ConfigStateStore
     @Inject @AgentScope lateinit var scope: CoroutineScope
 
     override val workManagerConfiguration: Configuration
@@ -45,6 +50,11 @@ class MdmApplication : Application(), Configuration.Provider {
         // Overlay access is read again once per process, and whenever a kiosk app's changes (KioskGuard).
         OverlayAccess(this).watch { pkg -> if (kioskGuard.overlayAccessChanged(pkg)) KioskGuardWorker.schedule(this) }
         KioskGuardWorker.schedule(this)
+        scope.launch(Dispatchers.IO) {
+            runCatching { scheduleStore.reconcileWithConfig(configStateStore) }
+                .onFailure { Log.w("MdmApplication", "schedule reconciliation", it) }
+            runCatching { WakeKeepAlive.schedule(this@MdmApplication) }
+        }
         // A kiosk still waiting for the setup wizard (a killed process, a reboot): off the main thread.
         scope.launch { runCatching { userSetup.resume() }.onFailure { Log.w("MdmApplication", "setup wait", it) } }
         // Crash dialogs held back since enrollment, lifted once setup completed or the wait's cap passed.

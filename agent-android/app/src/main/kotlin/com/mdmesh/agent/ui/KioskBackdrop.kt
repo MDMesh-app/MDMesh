@@ -116,6 +116,11 @@ class KioskBackdrop(
                     waitToRetry(now.inMs)
                     store.obtain(image)
                 }
+                is Obtained.Deferred -> {
+                    showLastGood(key)
+                    waitToRetry(now.inMs)
+                    store.obtain(image)
+                }
                 Obtained.Invalid -> null.also { showLastGood(key) }
             }
         }

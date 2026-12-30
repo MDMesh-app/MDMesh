@@ -7,6 +7,12 @@ import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import androidx.annotation.VisibleForTesting
+import com.mdmesh.core.schedule.ScheduleGate
+import com.mdmesh.core.store.DeviceIdStore
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import java.util.concurrent.TimeUnit
 
 /**
@@ -20,13 +26,29 @@ object WakeKeepAlive {
 
     private const val REQUEST_CODE = 0x57414B45 // "WAKE"
     private val INTERVAL_MS = TimeUnit.MINUTES.toMillis(10)
+    private const val MIN_DELAY_MS = 1_000L
+
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface ScheduleAlarmDeps {
+        fun scheduleGate(): ScheduleGate
+        fun deviceIdStore(): DeviceIdStore
+    }
 
     /** Schedule the next heartbeat. Idempotent (FLAG_UPDATE_CURRENT replaces any pending alarm). */
     fun schedule(context: Context) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = pendingIntent(context)
+        val (boundaryDelayMs, safetyDelayMs) = runCatching {
+            val deps = EntryPointAccessors.fromApplication(context.applicationContext, ScheduleAlarmDeps::class.java)
+            deps.scheduleGate().nextWakeAlarmDelays(deps.deviceIdStore().cachedId)
+        }.getOrDefault(null to null)
         // Inexact and allowed while idle: fires in Doze maintenance windows without the exact-alarm permission.
-        arm(SystemClock.elapsedRealtime()) { type, triggerAt -> am.setAndAllowWhileIdle(type, triggerAt, pi) }
+        arm(
+            now = SystemClock.elapsedRealtime(),
+            nextBoundaryDelayMs = boundaryDelayMs,
+            nextSafetyDelayMs = safetyDelayMs,
+        ) { type, triggerAt -> am.setAndAllowWhileIdle(type, triggerAt, pi) }
     }
 
     /**
@@ -34,10 +56,28 @@ object WakeKeepAlive {
      * not wall time: a device that boots with a wrong clock which NTP then moves back would otherwise wait out the
      * correction. [now] is `elapsedRealtime()`. An alarm an older agent set on the wall clock uses the same
      * PendingIntent, so the first schedule here replaces it.
+     *
+     * Arms for `min(10 min, nextBoundaryDelayMs, nextSafetyDelayMs)` so schedule boundaries and safety deadlines are
+     * reached promptly while keeping the 10-minute Doze upkeep floor.
      */
     @VisibleForTesting
-    internal fun arm(now: Long, set: (type: Int, triggerAt: Long) -> Unit) {
-        set(AlarmManager.ELAPSED_REALTIME_WAKEUP, now + INTERVAL_MS)
+    internal fun arm(
+        now: Long,
+        nextBoundaryDelayMs: Long? = null,
+        nextSafetyDelayMs: Long? = null,
+        set: (type: Int, triggerAt: Long) -> Unit,
+    ) {
+        set(AlarmManager.ELAPSED_REALTIME_WAKEUP, now + nextDelayMs(nextBoundaryDelayMs, nextSafetyDelayMs))
+    }
+
+    @VisibleForTesting
+    internal fun nextDelayMs(nextBoundaryDelayMs: Long?, nextSafetyDelayMs: Long?): Long {
+        val candidates = listOfNotNull(
+            INTERVAL_MS,
+            nextBoundaryDelayMs?.coerceAtLeast(MIN_DELAY_MS),
+            nextSafetyDelayMs?.coerceAtLeast(MIN_DELAY_MS),
+        )
+        return candidates.min().coerceIn(MIN_DELAY_MS, INTERVAL_MS)
     }
 
     private fun pendingIntent(context: Context): PendingIntent {

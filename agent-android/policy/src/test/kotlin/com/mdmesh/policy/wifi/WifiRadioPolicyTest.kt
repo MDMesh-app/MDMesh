@@ -301,4 +301,140 @@ class WifiRadioPolicyTest {
         assertFalse(WifiRadioPolicy.isOtherInternet(internet = true, validated = true, wifi = true, vpn = false))
         assertFalse(WifiRadioPolicy.isOtherInternet(internet = true, validated = false, wifi = false, vpn = false))
     }
+
+    @Test fun `schedule closed without overdue safety does not heal overnight`() {
+        val radio = FakeRadio(on = true, otherNetwork = true); val state = InMemoryWifiRadioOffState()
+        val p = healing(radio, FakeRestrictions(), state)
+        now = 100 * min
+        p.setEnabled(false)
+        now += 10 * 60 * min // 10 hours overnight while closed and safety contact is not overdue
+        val closed = ScheduleSelfHealContext(
+            effectiveOpen = false,
+            currentEffectiveOpenAtMs = null,
+            safetyOverdue = false,
+        )
+        assertFalse(p.selfHeal(lastCheckInOkMs = 100 * min, schedule = closed))
+        assertFalse(radio.on)
+        assertEquals(null, state.safetyOverdueSinceMs)
+    }
+
+    @Test fun `schedule closed heals after 30 min overdue and never resets safetyOverdueSinceMs on heartbeats`() {
+        val radio = FakeRadio(on = true, otherNetwork = true); val state = InMemoryWifiRadioOffState()
+        val p = healing(radio, FakeRestrictions(), state)
+        now = 100 * min
+        p.setEnabled(false)
+
+        val overdueClosed = ScheduleSelfHealContext(
+            effectiveOpen = false,
+            currentEffectiveOpenAtMs = null,
+            safetyOverdue = true,
+        )
+        now = 200 * min
+        assertFalse("starts overdue clock", p.selfHeal(lastCheckInOkMs = 100 * min, schedule = overdueClosed))
+        assertEquals(200 * min, state.safetyOverdueSinceMs)
+
+        // Repeated heartbeats at +10m and +29m must never reset safetyOverdueSinceMs.
+        now = 210 * min
+        assertFalse(p.selfHeal(lastCheckInOkMs = 100 * min, schedule = overdueClosed))
+        assertEquals(200 * min, state.safetyOverdueSinceMs)
+
+        now = 229 * min
+        assertFalse("29 min overdue: still waiting", p.selfHeal(lastCheckInOkMs = 100 * min, schedule = overdueClosed))
+        assertEquals(200 * min, state.safetyOverdueSinceMs)
+
+        now = 230 * min
+        assertTrue("30 min overdue: Wi-Fi heals", p.selfHeal(lastCheckInOkMs = 100 * min, schedule = overdueClosed))
+        assertTrue(radio.on)
+    }
+
+    @Test fun `safetyOverdueSinceMs survives reopening until a check-in actually succeeds`() {
+        val radio = FakeRadio(on = true, otherNetwork = true); val state = InMemoryWifiRadioOffState()
+        val p = healing(radio, FakeRestrictions(), state)
+        now = 100 * min
+        p.setEnabled(false)
+
+        val overdueClosed = ScheduleSelfHealContext(
+            effectiveOpen = false,
+            currentEffectiveOpenAtMs = null,
+            safetyOverdue = true,
+        )
+        // Becomes overdue while closed at t=200m.
+        now = 200 * min
+        assertFalse(p.selfHeal(lastCheckInOkMs = 100 * min, schedule = overdueClosed))
+        assertEquals(200 * min, state.safetyOverdueSinceMs)
+
+        // Window reopens at t=220m with no check-in success yet: overdue marker MUST survive!
+        now = 225 * min
+        val reopened = ScheduleSelfHealContext(
+            effectiveOpen = true,
+            currentEffectiveOpenAtMs = 220 * min,
+            safetyOverdue = true,
+        )
+        assertFalse("only 25m overdue, 5m open", p.selfHeal(lastCheckInOkMs = 100 * min, schedule = reopened))
+        assertEquals("overdue marker survived reopen", 200 * min, state.safetyOverdueSinceMs)
+
+        // At t=230m (30m overdue even though only 10m since reopen), Wi-Fi heals!
+        now = 230 * min
+        assertTrue("heals at 30m overdue across reopen", p.selfHeal(lastCheckInOkMs = 100 * min, schedule = reopened))
+        assertTrue(radio.on)
+
+        // If a check-in DOES succeed after overdue started, safetyOverdueSinceMs clears cleanly.
+        val radio2 = FakeRadio(on = true, otherNetwork = true); val state2 = InMemoryWifiRadioOffState()
+        val p2 = healing(radio2, FakeRestrictions(), state2)
+        now = 100 * min
+        p2.setEnabled(false)
+        now = 200 * min
+        p2.selfHeal(100 * min, overdueClosed)
+        assertEquals(200 * min, state2.safetyOverdueSinceMs)
+        now = 225 * min
+        val openOk = ScheduleSelfHealContext(
+            effectiveOpen = true,
+            currentEffectiveOpenAtMs = 220 * min,
+            safetyOverdue = false,
+        )
+        assertFalse(p2.selfHeal(lastCheckInOkMs = 221 * min, schedule = openOk))
+        assertEquals("cleared once check-in succeeded", null, state2.safetyOverdueSinceMs)
+    }
+
+    @Test fun `future lastSuccess timestamp is filtered before taking max with currentEffectiveOpenAt`() {
+        val radio = FakeRadio(on = true, otherNetwork = true); val state = InMemoryWifiRadioOffState()
+        val p = healing(radio, FakeRestrictions(), state)
+        now = 100 * min
+        p.setEnabled(false)
+
+        // Device clock jumped backward so lastCheckInOkMs is in the future (999 * min > now).
+        // Open window started at 100 * min; at 130 * min, future lastSuccess must be ignored so Wi-Fi heals!
+        now = 130 * min
+        val openCtx = ScheduleSelfHealContext(
+            effectiveOpen = true,
+            currentEffectiveOpenAtMs = 100 * min,
+            safetyOverdue = false,
+        )
+        assertTrue(
+            "future lastSuccess must not suppress self-heal indefinitely",
+            p.selfHeal(lastCheckInOkMs = 999 * min, schedule = openCtx),
+        )
+        assertTrue(radio.on)
+    }
+
+    @Test fun `open window measures 30 min from currentEffectiveOpenAt when offSince predates opening`() {
+        val radio = FakeRadio(on = true, otherNetwork = true); val state = InMemoryWifiRadioOffState()
+        val p = healing(radio, FakeRestrictions(), state)
+        now = 100 * min
+        p.setEnabled(false)
+
+        // Reopened at t=500m; at t=529m only 29m elapsed since opening -> do not heal yet.
+        now = 529 * min
+        val openCtx = ScheduleSelfHealContext(
+            effectiveOpen = true,
+            currentEffectiveOpenAtMs = 500 * min,
+            safetyOverdue = false,
+        )
+        assertFalse(p.selfHeal(lastCheckInOkMs = 100 * min, schedule = openCtx))
+        assertFalse(radio.on)
+
+        now = 530 * min
+        assertTrue(p.selfHeal(lastCheckInOkMs = 100 * min, schedule = openCtx))
+        assertTrue(radio.on)
+    }
 }

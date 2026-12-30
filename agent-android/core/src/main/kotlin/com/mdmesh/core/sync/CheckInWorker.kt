@@ -15,13 +15,20 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.google.common.util.concurrent.ListenableFuture
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.suspendCoroutine
 
 /**
  * Periodic check-in driven by WorkManager so it survives reboots/process death and
@@ -75,7 +82,7 @@ class CheckInWorker @AssistedInject constructor(
         return Result.success(workDataOf(KEY_STARTUP_HANDLED to handled))
     }
 
-    private fun handleFailure(t: Throwable, isStartup: Boolean): Result {
+    private suspend fun handleFailure(t: Throwable, isStartup: Boolean): Result {
         if (t is CancellationException) throw t
         Log.w(TAG, "check-in failed", t)
         // Terminal server rejections (burned/expired token, enrollment off) can never succeed
@@ -88,15 +95,21 @@ class CheckInWorker @AssistedInject constructor(
                 Result.failure()
             }
             isStartup -> {
-                // Never let START_NAME enter WorkManager retry backoff: hand off retry to NOW_NAME with KEEP
-                // (short delay so we don't fire an immediate duplicate or disturb an active/backed-off NOW_NAME)
-                // before marking this START_NAME work ID handled so the delayed retry is durably queued first.
-                runCatching {
-                    WorkManagerQueue(applicationContext)
-                        .enqueueRetryHandoff(STARTUP_RETRY_HANDOFF_DELAY_SECONDS)
-                }.onFailure { err -> Log.w(TAG, "startup retry hand-off failed", err) }
-                HandledStartupWorkStore.markHandled(applicationContext, id)
-                Result.success(workDataOf(KEY_STARTUP_HANDLED to true))
+                // Never let START_NAME enter WorkManager retry backoff on normal transient failures:
+                // durably hand off retry to NOW_NAME (KEEP, 30s delay) BEFORE marking this startup
+                // work ID handled. Run both inside NonCancellable so STOP_REASON_CONSTRAINT_CONNECTIVITY
+                // cannot abort awaiting the submitted NOW_NAME insert or skip marking handled once durable.
+                val handedOff = withContext(NonCancellable) {
+                    val ok = runCatching {
+                        WorkManagerQueue(applicationContext)
+                            .enqueueRetryHandoff(STARTUP_RETRY_HANDOFF_DELAY_SECONDS)
+                    }.onFailure { err ->
+                        Log.w(TAG, "startup retry hand-off failed", err)
+                    }.isSuccess
+                    if (ok) HandledStartupWorkStore.markHandled(applicationContext, id)
+                    ok
+                }
+                if (handedOff) Result.success(workDataOf(KEY_STARTUP_HANDLED to true)) else Result.retry()
             }
             else -> Result.retry()
         }
@@ -161,7 +174,7 @@ class CheckInWorker @AssistedInject constructor(
                 policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP,
                 handledBeforeReconcile: Long? = null,
             )
-            fun enqueueRetryHandoff(delaySeconds: Long)
+            suspend fun enqueueRetryHandoff(delaySeconds: Long)
             fun cancel(name: String)
         }
 
@@ -214,12 +227,12 @@ class CheckInWorker @AssistedInject constructor(
                 }
             }
 
-            override fun enqueueRetryHandoff(delaySeconds: Long) {
+            override suspend fun enqueueRetryHandoff(delaySeconds: Long) {
                 workManager.enqueueUniqueWork(
                     NOW_NAME,
                     ExistingWorkPolicy.KEEP,
                     immediateRequest(initialDelaySeconds = delaySeconds),
-                )
+                ).result.awaitResult()
             }
 
             override fun cancel(name: String) {
@@ -397,5 +410,32 @@ internal object HandledStartupWorkStore {
                 .clear()
                 .commit()
         }
+    }
+}
+
+private suspend fun <T> ListenableFuture<T>.awaitResult(): T {
+    if (isDone) {
+        return try {
+            get()
+        } catch (e: ExecutionException) {
+            throw e.cause ?: e
+        }
+    }
+    return suspendCoroutine { cont ->
+        addListener(
+            {
+                try {
+                    cont.resume(get())
+                } catch (e: ExecutionException) {
+                    cont.resumeWithException(e.cause ?: e)
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    cont.resumeWithException(e)
+                } catch (e: CancellationException) {
+                    cont.resumeWithException(e)
+                }
+            },
+            { it.run() },
+        )
     }
 }

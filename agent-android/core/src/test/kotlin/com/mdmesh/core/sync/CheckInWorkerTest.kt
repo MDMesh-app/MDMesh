@@ -21,7 +21,8 @@ class CheckInWorkerTest {
             startupPolicies += policy
             enqueue(CheckInWorker.START_NAME, policy)
         }
-        override fun enqueueRetryHandoff(delaySeconds: Long) = enqueue(CheckInWorker.NOW_NAME, ExistingWorkPolicy.KEEP)
+        override suspend fun enqueueRetryHandoff(delaySeconds: Long) =
+            enqueue(CheckInWorker.NOW_NAME, ExistingWorkPolicy.KEEP)
         override fun cancel(name: String) {
             pending.remove(name)
         }

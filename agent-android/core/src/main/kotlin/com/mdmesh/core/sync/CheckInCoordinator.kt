@@ -98,6 +98,9 @@ class CheckInCoordinator @Inject constructor(
     /** Bounded count of closed-window follow-ups scheduled since the last open or drained cycle. */
     private var closedFollowUps = 0
 
+    /** True when the most recent cycle under [mutex] was skipped solely because schedule state was `Loading`. */
+    private var lastCycleSkippedWhileLoading = false
+
     // Hand-offs, all guarded by handOffLock. While a holder is open, a runOrHandOff() that finds the lock busy leaves
     // a request instead of waiting for the lock. Before the running cycle has sent its check-in, the request joins
     // that cycle ([current]); after, it waits for one more cycle ([handOff]). A request is served by a check-in made
@@ -111,6 +114,24 @@ class CheckInCoordinator @Inject constructor(
 
     suspend fun runOnce(): Unit = withContext(ioDispatcher) {
         mutex.withLock { holderCycles() }
+    }
+
+    /**
+     * Startup worker entry point: runs a normal cycle, and if it was deferred solely because connectivity-schedule
+     * startup reconciliation is still [com.mdmesh.core.schedule.ScheduleLoadState.Loading], waits briefly for
+     * reconciliation to finish and runs once more so `ExistingWorkPolicy.KEEP` on `mdm-checkin-start` never loses
+     * the post-reconciliation check-in.
+     */
+    internal suspend fun runStartup(loadingWaitMs: Long = CheckInWorker.STARTUP_LOADING_WAIT_MS) {
+        val deferredWhileLoading = withContext(ioDispatcher) {
+            mutex.withLock {
+                holderCycles()
+                lastCycleSkippedWhileLoading
+            }
+        }
+        if (deferredWhileLoading && scheduleGate.awaitLoaded(loadingWaitMs)) {
+            runOnce()
+        }
     }
 
     /**
@@ -261,19 +282,22 @@ class CheckInCoordinator @Inject constructor(
      * Evaluates the connectivity schedule gate at cycle entry. Returns `false` when deliberately skipped
      * (after a race-free recheck of urgent bypass state); otherwise `true`.
      */
-    private suspend fun checkInitialScheduleGate(): Boolean = when (
-        scheduleGate.checkInDecision(identity, syncStatus, pending, eventSink)
-    ) {
-        is ScheduleGate.Decision.Allowed -> true
-        ScheduleGate.Decision.Skipped -> {
-            // Close the current cohort before re-checking persisted urgent state so an urgent write
-            // racing this skip either proceeds here or joins `handOff` for a trailing cycle.
-            sending()
-            if (scheduleGate.hasUrgentBypass(pending, eventSink)) {
-                synchronized(handOffLock) { currentSent = false }
-                true
-            } else {
-                false
+    private suspend fun checkInitialScheduleGate(): Boolean {
+        lastCycleSkippedWhileLoading = false
+        val loadingAtGate = scheduleGate.isLoading()
+        return when (scheduleGate.checkInDecision(identity, syncStatus, pending, eventSink)) {
+            is ScheduleGate.Decision.Allowed -> true
+            ScheduleGate.Decision.Skipped -> {
+                // Close the current cohort before re-checking persisted urgent state so an urgent write
+                // racing this skip either proceeds here or joins `handOff` for a trailing cycle.
+                sending()
+                if (scheduleGate.hasUrgentBypass(pending, eventSink)) {
+                    synchronized(handOffLock) { currentSent = false }
+                    true
+                } else {
+                    lastCycleSkippedWhileLoading = loadingAtGate
+                    false
+                }
             }
         }
     }

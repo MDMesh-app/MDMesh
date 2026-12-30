@@ -75,8 +75,9 @@ class MdmApplication : Application(), Configuration.Provider {
                 runCatching { deviceIdStore.current() }
                     .onFailure { Log.w("MdmApplication", "identity load for schedule", it) }
             }
-            // Non-replacing one-shot (`mdm-checkin-start` tag) so neither an active/starting enrollment
-            // worker nor a prior startup worker is ever cancelled and stale retry backoff never delays startup.
+            // Unique `mdm-checkin-start` work with KEEP (never REPLACE, never retry-backed-off) so active
+            // enrollment workers are never cancelled, offline restarts coalesce to 1, and stale retry backoff
+            // on `mdm-checkin-now` never delays startup contact.
             runCatching { CheckInWorker.scheduleAfterStartupReconcile(this@MdmApplication) }
                 .onFailure { Log.w("MdmApplication", "start check-in schedule", it) }
             runCatching { WakeKeepAlive.schedule(this@MdmApplication) }

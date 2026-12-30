@@ -15,6 +15,7 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.workDataOf
 import com.mdmesh.core.command.CommandDispatcher
 import com.mdmesh.core.install.InstallIntegrityPolicy
 import com.mdmesh.core.schedule.CheckInScheduleStore
@@ -39,6 +40,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
@@ -67,7 +69,7 @@ class CheckInWorkerCoalesceTest {
         assertEquals(1, now.size)
     }
 
-    @Test fun `scheduleAfterStartupReconcile runs promptly despite 2-hour retry backoff on now and prior start`() {
+    @Test fun `scheduleAfterStartupReconcile runs promptly despite 2-hour retry backoff on mdm-checkin-now`() {
         val runs = AtomicInteger(0)
         val factory = object : WorkerFactory() {
             override fun createWorker(
@@ -76,7 +78,7 @@ class CheckInWorkerCoalesceTest {
                 workerParameters: WorkerParameters,
             ): ListenableWorker = object : CoroutineWorker(appContext, workerParameters) {
                 override suspend fun doWork(): Result =
-                    if (runs.getAndIncrement() < 2) Result.retry() else Result.success()
+                    if (runs.getAndIncrement() == 0) Result.retry() else Result.success()
             }
         }
         WorkManagerTestInitHelper.initializeTestWorkManager(
@@ -92,38 +94,29 @@ class CheckInWorkerCoalesceTest {
             .setBackoffCriteria(BackoffPolicy.LINEAR, 2, TimeUnit.HOURS)
             .build()
         wm.enqueueUniqueWork(CheckInWorker.NOW_NAME, ExistingWorkPolicy.REPLACE, nowRetryReq).result.get()
-        val priorStartRetryReq = OneTimeWorkRequestBuilder<CheckInWorker>()
-            .addTag(CheckInWorker.START_NAME)
-            .setBackoffCriteria(BackoffPolicy.LINEAR, 2, TimeUnit.HOURS)
-            .build()
-        wm.enqueue(priorStartRetryReq).result.get()
 
-        // Both mdm-checkin-now and prior mdm-checkin-start are ENQUEUED with ~2-hour retry backoff.
+        // mdm-checkin-now is ENQUEUED with ~2-hour retry backoff remaining.
         val beforeNow = wm.getWorkInfoById(nowRetryReq.id).get()!!
-        val beforeStart = wm.getWorkInfoById(priorStartRetryReq.id).get()!!
         assertEquals(WorkInfo.State.ENQUEUED, beforeNow.state)
-        assertEquals(WorkInfo.State.ENQUEUED, beforeStart.state)
         assertTrue(beforeNow.nextScheduleTimeMillis - System.currentTimeMillis() > TimeUnit.HOURS.toMillis(1))
-        assertTrue(beforeStart.nextScheduleTimeMillis - System.currentTimeMillis() > TimeUnit.HOURS.toMillis(1))
 
-        // Post-reconciliation startup enqueues a fresh non-replacing one-shot tagged mdm-checkin-start so
-        // startup contact runs promptly without waiting on either 2-hour retry backoff.
+        // Post-reconciliation startup enqueues unique mdm-checkin-start (KEEP) with 0ms initial delay so
+        // startup contact runs immediately without waiting on mdm-checkin-now's 2-hour backoff.
         CheckInWorker.scheduleAfterStartupReconcile(context)
 
-        val freshStart = wm.getWorkInfosByTag(CheckInWorker.START_NAME).get()
-            .single { it.id != priorStartRetryReq.id }
-        assertNotEquals(nowRetryReq.id, freshStart.id)
-        assertEquals(WorkInfo.State.ENQUEUED, freshStart.state)
-        assertEquals(0, freshStart.runAttemptCount)
+        val startWork = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get().single()
+        assertNotEquals(nowRetryReq.id, startWork.id)
+        assertEquals(WorkInfo.State.ENQUEUED, startWork.state)
+        assertEquals(0, startWork.runAttemptCount)
         assertTrue(
-            "fresh startup one-shot must not carry 2-hour backoff",
-            freshStart.nextScheduleTimeMillis - System.currentTimeMillis() <= TimeUnit.SECONDS.toMillis(5),
+            "startup work must not carry 2-hour backoff",
+            startWork.nextScheduleTimeMillis - System.currentTimeMillis() <= TimeUnit.SECONDS.toMillis(5),
         )
 
-        // Once network constraint is met, fresh startup one-shot executes immediately!
-        driver.setAllConstraintsMet(freshStart.id)
-        assertEquals(WorkInfo.State.SUCCEEDED, wm.getWorkInfoById(freshStart.id).get()?.state)
-        assertEquals("startup check-in ran immediately", 3, runs.get())
+        // Once network constraint is met, mdm-checkin-start executes immediately!
+        driver.setAllConstraintsMet(startWork.id)
+        assertEquals(WorkInfo.State.SUCCEEDED, wm.getWorkInfoById(startWork.id).get()?.state)
+        assertEquals("startup check-in ran immediately", 2, runs.get())
     }
 
     @Test fun `scheduleAfterStartupReconcile never cancels enrollment transitioning ENQUEUED to RUNNING`() {
@@ -209,6 +202,8 @@ class CheckInWorkerCoalesceTest {
         api: FakeMdmApi,
         identity: FakeIdentity,
         scheduleStore: CheckInScheduleStore,
+        lastOkAtMs: Long? = null,
+        clockInstant: Instant = Instant.parse("2026-03-02T20:00:00Z"),
     ): CheckInCoordinator {
         val caps = FakeCapabilitySource()
         val events = object : EventSink {
@@ -218,8 +213,11 @@ class CheckInWorkerCoalesceTest {
         }
         val gate = ScheduleGate(
             scheduleStore = scheduleStore,
-            safetyContact = SafetyContactTracker.inMemory(),
-            clock = { Instant.parse("2026-03-02T20:00:00Z") },
+            safetyContact = SafetyContactTracker.inMemory().apply {
+                val id = runBlocking { identity.current() }
+                if (id != null && lastOkAtMs != null) recordSuccess(id)
+            },
+            clock = { clockInstant },
             zone = { ZoneId.of("UTC") },
         )
         return CheckInCoordinator(
@@ -242,7 +240,7 @@ class CheckInWorkerCoalesceTest {
             telemetrySource = TelemetrySource { null },
             eventSink = events,
             installIntegrity = InstallIntegrityPolicy(),
-            syncStatus = SyncStatus(InMemoryLastCheckIn()),
+            syncStatus = SyncStatus(InMemoryLastCheckIn().apply { okAtMs = lastOkAtMs }),
             ioDispatcher = Dispatchers.IO,
             scheduleGate = gate,
         )
@@ -286,6 +284,7 @@ class CheckInWorkerCoalesceTest {
             // Simulate an older mdm-checkin-start request (even unique-named from a prior process) running
             // enrollment while scheduleStore is Loading and suspended mid-POST after token consumption.
             val priorStart = OneTimeWorkRequestBuilder<CheckInWorker>()
+                .setInputData(workDataOf(CheckInWorker.KEY_IS_STARTUP to true))
                 .addTag(CheckInWorker.START_NAME)
                 .build()
             wm.enqueueUniqueWork(CheckInWorker.START_NAME, ExistingWorkPolicy.REPLACE, priorStart).result.get()
@@ -320,6 +319,156 @@ class CheckInWorkerCoalesceTest {
             assertEquals("token must only be posted once", 1, api.enrollRequests.size)
         } finally {
             enrollGate.complete(Unit)
+            pool.shutdownNow()
+        }
+    }
+
+    private fun initRealCheckInWorkManager(coordinator: CheckInCoordinator): WorkManager {
+        val factory = object : WorkerFactory() {
+            override fun createWorker(
+                appContext: Context,
+                workerClassName: String,
+                workerParameters: WorkerParameters,
+            ): ListenableWorker = CheckInWorker(appContext, workerParameters, coordinator)
+        }
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            Configuration.Builder()
+                .setExecutor(SynchronousExecutor())
+                .setWorkerFactory(factory)
+                .build(),
+        )
+        return WorkManager.getInstance(context)
+    }
+
+    @Test fun `twelve offline startups coalesce to one pending worker and one POST on recovery`() {
+        val api = FakeMdmApi()
+        val identity = FakeIdentity("srv-1", "sek-1")
+        val coordinator = buildEnrollmentCoordinator(
+            api = api,
+            identity = identity,
+            scheduleStore = CheckInScheduleStore.inMemory(),
+            lastOkAtMs = 1_000L,
+        )
+        val wm = initRealCheckInWorkManager(coordinator)
+        val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+
+        // 12 offline startups while network constraint is unmet: KEEP must coalesce to 1 pending worker!
+        repeat(12) { CheckInWorker.scheduleAfterStartupReconcile(context) }
+
+        val pendingStarts = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get()
+            .filter { !it.state.isFinished }
+        assertEquals("12 offline startups must coalesce to exactly 1 pending start worker", 1, pendingStarts.size)
+        assertEquals(1, wm.getWorkInfosByTag(CheckInWorker.START_NAME).get().size)
+
+        // Network recovers: exactly 1 check-in POST fires!
+        driver.setAllConstraintsMet(pendingStarts.single().id)
+        awaitMainUntil { wm.getWorkInfoById(pendingStarts.single().id).get()?.state == WorkInfo.State.SUCCEEDED }
+        assertEquals(WorkInfo.State.SUCCEEDED, wm.getWorkInfoById(pendingStarts.single().id).get()?.state)
+        assertEquals("network recovery must produce exactly 1 check-in POST", 1, api.checkInRequests.size)
+    }
+
+    @Test fun `six outage startups do not accumulate backed-off start workers and seventh recovers immediately`() {
+        val api = FakeMdmApi().apply { checkInThrows = IOException("HTTP 503") }
+        val identity = FakeIdentity("srv-1", "sek-1")
+        val coordinator = buildEnrollmentCoordinator(
+            api = api,
+            identity = identity,
+            scheduleStore = CheckInScheduleStore.inMemory(),
+            lastOkAtMs = 1_000L,
+        )
+        val wm = initRealCheckInWorkManager(coordinator)
+        val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+
+        // 6 startup attempts during a server outage: START_NAME never enters Result.retry() backoff;
+        // transient retries coalesce onto at most 1 NOW_NAME worker with a short hand-off delay.
+        repeat(6) { attempt ->
+            CheckInWorker.scheduleAfterStartupReconcile(context)
+            val start = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get().single()
+            assertEquals("attempt $attempt must enqueue cleanly with 0 attempts", 0, start.runAttemptCount)
+            driver.setAllConstraintsMet(start.id)
+            awaitMainUntil { wm.getWorkInfoById(start.id).get()?.state == WorkInfo.State.SUCCEEDED }
+            assertEquals(WorkInfo.State.SUCCEEDED, wm.getWorkInfoById(start.id).get()?.state)
+        }
+        assertEquals(6, api.checkInRequests.size)
+        val unfinishedStartsAfterOutage = wm.getWorkInfosByTag(CheckInWorker.START_NAME).get()
+            .filter { !it.state.isFinished }
+        assertEquals("0 backed-off start workers may accumulate", 0, unfinishedStartsAfterOutage.size)
+        val pendingNowAfterOutage = wm.getWorkInfosForUniqueWork(CheckInWorker.NOW_NAME).get()
+            .filter { !it.state.isFinished }
+        assertEquals("retries must coalesce to at most 1 NOW_NAME worker", 1, pendingNowAfterOutage.size)
+
+        // Server recovers: 7th startup runs immediately with 0ms initial delay and succeeds with 0 pending starts!
+        api.checkInThrows = null
+        CheckInWorker.scheduleAfterStartupReconcile(context)
+        val seventh = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get().single()
+        assertEquals(WorkInfo.State.ENQUEUED, seventh.state)
+        assertEquals(0, seventh.runAttemptCount)
+        assertTrue(
+            "7th startup must have 0ms initial delay, got ${seventh.nextScheduleTimeMillis}",
+            seventh.nextScheduleTimeMillis - System.currentTimeMillis() <= TimeUnit.SECONDS.toMillis(5),
+        )
+        driver.setAllConstraintsMet(seventh.id)
+        awaitMainUntil { wm.getWorkInfoById(seventh.id).get()?.state == WorkInfo.State.SUCCEEDED }
+        assertEquals(WorkInfo.State.SUCCEEDED, wm.getWorkInfoById(seventh.id).get()?.state)
+        assertEquals(7, api.checkInRequests.size)
+        assertEquals(
+            "0 pending start workers remain after recovery",
+            0,
+            wm.getWorkInfosByTag(CheckInWorker.START_NAME).get().count { !it.state.isFinished },
+        )
+    }
+
+    @Test fun `enrolled startup worker waking during Loading waits for reconciliation and still checks in`() {
+        val api = FakeMdmApi()
+        val identity = FakeIdentity("srv-1", "sek-1")
+        val scheduleStore = CheckInScheduleStore.inMemory(autoLoad = false) // starts in Loading
+        val coordinator = buildEnrollmentCoordinator(
+            api = api,
+            identity = identity,
+            scheduleStore = scheduleStore,
+            lastOkAtMs = 1_000L,
+            clockInstant = Instant.parse("2026-03-02T10:00:00Z"),
+        )
+        val factory = object : WorkerFactory() {
+            override fun createWorker(
+                appContext: Context,
+                workerClassName: String,
+                workerParameters: WorkerParameters,
+            ): ListenableWorker = CheckInWorker(appContext, workerParameters, coordinator)
+        }
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            WorkManagerTestInitHelper.initializeTestWorkManager(
+                context,
+                Configuration.Builder()
+                    .setExecutor(pool)
+                    .setTaskExecutor(pool)
+                    .setWorkerFactory(factory)
+                    .build(),
+                WorkManagerTestInitHelper.ExecutorsMode.PRESERVE_EXECUTORS,
+            )
+            val wm = WorkManager.getInstance(context)
+            val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+
+            // Prior process left an ENQUEUED START_NAME worker; it wakes up while scheduleStore is still Loading.
+            CheckInWorker.scheduleAfterStartupReconcile(context)
+            val startId = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get().single().id
+            driver.setAllConstraintsMet(startId)
+
+            awaitMainUntil { wm.getWorkInfoById(startId).get()?.state == WorkInfo.State.RUNNING }
+            assertEquals("no premature POST while Loading", 0, api.checkInRequests.size)
+
+            // Reconciliation completes to Unscheduled (open) and calls scheduleAfterStartupReconcile (KEEP):
+            // the running startup worker wakes from awaitLoaded and sends the post-reconciliation check-in!
+            scheduleStore.clear()
+            CheckInWorker.scheduleAfterStartupReconcile(context)
+
+            awaitMainUntil { wm.getWorkInfoById(startId).get()?.state == WorkInfo.State.SUCCEEDED }
+            assertEquals(WorkInfo.State.SUCCEEDED, wm.getWorkInfoById(startId).get()?.state)
+            assertEquals("post-reconciliation check-in must not be lost", 1, api.checkInRequests.size)
+        } finally {
+            scheduleStore.clear()
             pool.shutdownNow()
         }
     }

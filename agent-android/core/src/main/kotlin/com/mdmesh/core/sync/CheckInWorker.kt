@@ -14,8 +14,10 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -30,19 +32,38 @@ class CheckInWorker @AssistedInject constructor(
     private val coordinator: CheckInCoordinator,
 ) : CoroutineWorker(appContext, params) {
 
-    override suspend fun doWork(): Result = runCatching {
-        coordinator.runOnce()
-    }.fold(
-        onSuccess = { Result.success() },
-        onFailure = { t ->
-            Log.w(TAG, "check-in failed", t)
-            // Terminal server rejections (burned/expired token, enrollment off) can never succeed
-            // by retrying — fail so WorkManager doesn't hammer the enroll endpoint. Everything else
-            // (IO/timeout/5xx, and "no enrollment code" — the token may be persisted
-            // milliseconds later by the compliance activity) retries with exponential backoff.
-            if (isTerminalEnrollmentRejection(t)) Result.failure() else Result.retry()
-        },
-    )
+    override suspend fun doWork(): Result {
+        val isStartup = inputData.getBoolean(KEY_IS_STARTUP, false)
+        return runCatching {
+            if (isStartup) coordinator.runStartup() else coordinator.runOnce()
+        }.fold(
+            onSuccess = { Result.success() },
+            onFailure = { t -> handleFailure(t, isStartup) },
+        )
+    }
+
+    private fun handleFailure(t: Throwable, isStartup: Boolean): Result {
+        if (t is CancellationException) throw t
+        Log.w(TAG, "check-in failed", t)
+        // Terminal server rejections (burned/expired token, enrollment off) can never succeed
+        // by retrying — fail so WorkManager doesn't hammer the enroll endpoint. Everything else
+        // (IO/timeout/5xx, and "no enrollment code" — the token may be persisted
+        // milliseconds later by the compliance activity) retries with exponential backoff.
+        return when {
+            isTerminalEnrollmentRejection(t) -> Result.failure()
+            isStartup -> {
+                // Never let START_NAME enter WorkManager retry backoff: hand off retry to NOW_NAME with KEEP
+                // (short delay so we don't fire an immediate duplicate or disturb an active/backed-off NOW_NAME)
+                // and complete START_NAME cleanly so future startups run immediately with 0ms delay.
+                runCatching {
+                    WorkManagerQueue(WorkManager.getInstance(applicationContext))
+                        .enqueueRetryHandoff(STARTUP_RETRY_HANDOFF_DELAY_SECONDS)
+                }.onFailure { err -> Log.w(TAG, "startup retry hand-off failed", err) }
+                Result.success()
+            }
+            else -> Result.retry()
+        }
+    }
 
     private fun isTerminalEnrollmentRejection(t: Throwable): Boolean {
         if (t !is EnrollmentException) return false
@@ -55,6 +76,9 @@ class CheckInWorker @AssistedInject constructor(
         private const val UNIQUE_NAME = "mdm-checkin"
         internal const val NOW_NAME = "$UNIQUE_NAME-now"
         internal const val START_NAME = "$UNIQUE_NAME-start"
+        internal const val KEY_IS_STARTUP = "mdm_is_startup"
+        internal const val STARTUP_RETRY_HANDOFF_DELAY_SECONDS = 30L
+        internal const val STARTUP_LOADING_WAIT_MS = 5_000L
         private const val INTERVAL_MINUTES = 15L
 
         /** Server envelope messages (passed through [EnrollmentException]) that mean "never retry". */
@@ -84,7 +108,8 @@ class CheckInWorker @AssistedInject constructor(
         /** Unique one-shot check-ins by name: a seam over WorkManager, so the policies can be tested. */
         internal interface CheckInQueue {
             fun enqueue(name: String, policy: ExistingWorkPolicy)
-            fun enqueueOneShot(tag: String)
+            fun enqueueStartup()
+            fun enqueueRetryHandoff(delaySeconds: Long)
             fun cancel(name: String)
         }
 
@@ -93,8 +118,20 @@ class CheckInWorker @AssistedInject constructor(
                 workManager.enqueueUniqueWork(name, policy, immediateRequest())
             }
 
-            override fun enqueueOneShot(tag: String) {
-                workManager.enqueue(immediateRequest(tag))
+            override fun enqueueStartup() {
+                workManager.enqueueUniqueWork(
+                    START_NAME,
+                    ExistingWorkPolicy.KEEP,
+                    immediateRequest(isStartup = true),
+                )
+            }
+
+            override fun enqueueRetryHandoff(delaySeconds: Long) {
+                workManager.enqueueUniqueWork(
+                    NOW_NAME,
+                    ExistingWorkPolicy.KEEP,
+                    immediateRequest(initialDelaySeconds = delaySeconds),
+                )
             }
 
             override fun cancel(name: String) {
@@ -124,16 +161,19 @@ class CheckInWorker @AssistedInject constructor(
 
         /**
          * Prompt startup check-in queued asynchronously after connectivity-schedule reconciliation finishes.
-         * Enqueues a non-replacing one-shot request tagged with [START_NAME] (never [ExistingWorkPolicy.REPLACE]):
-         * - neither an active/starting [NOW_NAME] nor an older [START_NAME] enrollment/check-in worker can ever
-         *   be cancelled mid-POST (`CheckInCoordinator` serializes concurrent runs safely via its mutex), and
-         * - neither a retry backoff on [NOW_NAME] nor a retry backoff on a prior [START_NAME] delays startup contact.
+         * Uses unique [START_NAME] with [ExistingWorkPolicy.KEEP] (`KEY_IS_STARTUP = true`) and never lets
+         * [START_NAME] enter `Result.retry()` backoff (transient failures hand off to [NOW_NAME] via `KEEP`
+         * and finish [START_NAME] cleanly):
+         * - repeated offline restarts coalesce to 1 pending [START_NAME] worker (never unbounded accumulation),
+         * - active/starting [NOW_NAME] or [START_NAME] enrollment workers are never cancelled,
+         * - 2-hour retry backoff on [NOW_NAME] never delays prompt startup contact, and
+         * - outage retries coalesce on [NOW_NAME] while subsequent startups execute with 0ms delay.
          */
         fun scheduleAfterStartupReconcile(context: Context) =
             scheduleAfterStartupReconcile(WorkManagerQueue(WorkManager.getInstance(context)))
 
         internal fun scheduleAfterStartupReconcile(queue: CheckInQueue) {
-            queue.enqueueOneShot(START_NAME)
+            queue.enqueueStartup()
         }
 
         /** Run a single check-in as soon as the network allows — used right after
@@ -178,14 +218,23 @@ class CheckInWorker @AssistedInject constructor(
             if (!waiting) scheduleAfterCurrent(context)
         }
 
-        /** A one-time check-in that waits for a network; shared by [scheduleNow] and [scheduleAfterCurrent]. */
-        private fun immediateRequest(tag: String? = null) = OneTimeWorkRequestBuilder<CheckInWorker>()
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build(),
-            )
-            .apply { if (tag != null) addTag(tag) }
-            .build()
+        /** One-time check-in waiting for a network; shared by [scheduleNow], startup, and [scheduleAfterCurrent]. */
+        private fun immediateRequest(isStartup: Boolean = false, initialDelaySeconds: Long = 0L) =
+            OneTimeWorkRequestBuilder<CheckInWorker>()
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build(),
+                )
+                .apply {
+                    if (isStartup) {
+                        setInputData(workDataOf(KEY_IS_STARTUP to true))
+                        addTag(START_NAME)
+                    }
+                    if (initialDelaySeconds > 0L) {
+                        setInitialDelay(initialDelaySeconds, TimeUnit.SECONDS)
+                    }
+                }
+                .build()
     }
 }

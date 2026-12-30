@@ -8,6 +8,8 @@ import com.mdmesh.core.telemetry.EventSink
 import com.mdmesh.policy.wifi.ScheduleSelfHealContext
 import com.mdmesh.proto.CommandResult
 import com.mdmesh.proto.TelemetryEventDto
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -63,6 +65,16 @@ class ScheduleGate(
 
     /** True while initial durable schedule load / startup reconciliation has not finished yet. */
     fun isLoading(): Boolean = scheduleStore.state.value is ScheduleLoadState.Loading
+
+    /**
+     * Suspends until [scheduleStore] transitions out of [ScheduleLoadState.Loading], returning `true` once
+     * loaded or `false` if [timeoutMs] elapses while still loading.
+     */
+    suspend fun awaitLoaded(timeoutMs: Long): Boolean =
+        withTimeoutOrNull(timeoutMs) {
+            scheduleStore.state.first { it !is ScheduleLoadState.Loading }
+            true
+        } ?: false
 
     /** True when an active connectivity schedule is loaded. */
     fun isScheduled(): Boolean = scheduleStore.state.value is ScheduleLoadState.Scheduled

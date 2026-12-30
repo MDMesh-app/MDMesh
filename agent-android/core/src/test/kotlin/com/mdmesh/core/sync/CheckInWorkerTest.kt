@@ -11,15 +11,13 @@ class CheckInWorkerTest {
     /** WorkManager's unique-work rules: KEEP leaves a pending work alone, REPLACE swaps in a new one. */
     private class FakeQueue : CheckInWorker.Companion.CheckInQueue {
         val pending = linkedMapOf<String, Int>()
-        val oneShots = mutableListOf<String>()
         private var nextId = 100
         override fun enqueue(name: String, policy: ExistingWorkPolicy) {
             if (policy == ExistingWorkPolicy.KEEP && name in pending) return
             pending[name] = ++nextId
         }
-        override fun enqueueOneShot(tag: String) {
-            oneShots += tag
-        }
+        override fun enqueueStartup() = enqueue(CheckInWorker.START_NAME, ExistingWorkPolicy.KEEP)
+        override fun enqueueRetryHandoff(delaySeconds: Long) = enqueue(CheckInWorker.NOW_NAME, ExistingWorkPolicy.KEEP)
         override fun cancel(name: String) {
             pending.remove(name)
         }
@@ -58,21 +56,20 @@ class CheckInWorkerTest {
     }
 
     @Test
-    fun `post-reconciliation startup enqueues non-replacing one-shot without cancelling now or prior start work`() {
-        // Neither existing mdm-checkin-now nor a prior mdm-checkin-start work is cancelled or replaced;
-        // startup enqueues a fresh non-replacing one-shot tagged mdm-checkin-start instead.
+    fun `post-reconciliation startup uses KEEP on start work without cancelling now or prior start work`() {
+        // Neither existing mdm-checkin-now nor an unfinished mdm-checkin-start work is cancelled or replaced.
         val queue = FakeQueue().apply {
             pending[CheckInWorker.NOW_NAME] = 1
             pending[CheckInWorker.START_NAME] = 2
         }
         CheckInWorker.scheduleAfterStartupReconcile(queue)
         assertEquals("mdm-checkin-now must stay untouched", 1, queue.pending[CheckInWorker.NOW_NAME])
-        assertEquals("prior mdm-checkin-start must not be replaced", 2, queue.pending[CheckInWorker.START_NAME])
-        assertEquals(listOf(CheckInWorker.START_NAME), queue.oneShots)
+        assertEquals("existing mdm-checkin-start must be kept", 2, queue.pending[CheckInWorker.START_NAME])
 
-        // When no work is queued yet, post-reconciliation startup enqueues the tagged one-shot cleanly.
+        // Repeated calls coalesce to a single mdm-checkin-start work.
         val freshQueue = FakeQueue()
-        CheckInWorker.scheduleAfterStartupReconcile(freshQueue)
-        assertEquals(listOf(CheckInWorker.START_NAME), freshQueue.oneShots)
+        repeat(12) { CheckInWorker.scheduleAfterStartupReconcile(freshQueue) }
+        assertEquals(listOf(CheckInWorker.START_NAME), freshQueue.pending.keys.toList())
+        assertEquals(101, freshQueue.pending[CheckInWorker.START_NAME])
     }
 }

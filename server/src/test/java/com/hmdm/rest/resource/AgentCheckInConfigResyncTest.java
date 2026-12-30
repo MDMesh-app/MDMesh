@@ -192,6 +192,8 @@ public class AgentCheckInConfigResyncTest {
         @Override public void updateAndroidVersion(String n, String v) { }
         @Override public void insertEvent(String n, String type, Long ts, String detail) { }
         @Override public void expireStale(String n, long pendingTtl, long deliveredTtl, java.util.Set<String> t) { }
+        @Override public void expireStale(String n, long pendingTtl, long deliveredTtl, java.util.Set<String> t, long now) { }
+        @Override public int extendPendingForScheduleActivation(String n, long now) { return 0; }
 
         @Override public void upsertState(DeviceState row) {
             if (state != null) {
@@ -272,6 +274,42 @@ public class AgentCheckInConfigResyncTest {
             c.setDeliveredAt(at);
             return copy(c);
         }
+        @Override public AgentCommand claimConfigApplyForDelivery(AgentCommand command, String payload,
+                                                                  String agentVersion, Long at) {
+            Runnable hook = beforeClaim;
+            beforeClaim = null;
+            if (hook != null) hook.run();
+            AgentCommand c = commands.get(command.getId() - 1);
+            if (!"pending".equals(c.getStatus())) return null;
+            c.setStatus("delivered");
+            c.setDeliveredAt(at);
+            c.setPayload(payload);
+            c.setAgentVersion(agentVersion);
+            kiosk[0]++;
+            kiosk[1] = -1L;
+            delivered.put(c.getId(), kiosk[0]);
+            return copy(c);
+        }
+        @Override public boolean retirePending(String n, Integer id, Long completedAt, String detail) {
+            AgentCommand c = commands.get(id - 1);
+            if (!"pending".equals(c.getStatus())) return false;
+            c.setStatus("expired");
+            c.setCompletedAt(completedAt);
+            c.setDetail(detail);
+            return true;
+        }
+        @Override public int retirePendingOfType(String n, String type, Long completedAt, String detail) {
+            int count = 0;
+            for (AgentCommand c : commands) {
+                if (type.equals(c.getType()) && "pending".equals(c.getStatus())) {
+                    c.setStatus("expired");
+                    c.setCompletedAt(completedAt);
+                    c.setDetail(detail);
+                    count++;
+                }
+            }
+            return count;
+        }
         @Override public AgentCommand findByDeviceAndId(String n, Integer id) {
             return id < 1 || id > commands.size() ? null : copy(commands.get(id - 1));
         }
@@ -318,6 +356,19 @@ public class AgentCheckInConfigResyncTest {
             for (AgentCommand c : commands) {
                 if (type.equals(c.getType()) && "pending".equals(c.getStatus()) && !payload.equals(c.getPayload())) {
                     c.setPayload(payload);
+                    changed = true;
+                }
+            }
+            return changed;
+        }
+        @Override public boolean refreshPendingConfig(String n, String payload, String agentVersion) {
+            boolean changed = false;
+            for (AgentCommand c : commands) {
+                if (DesiredConfigBuilder.COMMAND_TYPE.equals(c.getType()) && "pending".equals(c.getStatus())
+                        && (!java.util.Objects.equals(payload, c.getPayload())
+                            || !java.util.Objects.equals(agentVersion, c.getAgentVersion()))) {
+                    c.setPayload(payload);
+                    c.setAgentVersion(agentVersion);
                     changed = true;
                 }
             }

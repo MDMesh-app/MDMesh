@@ -27,6 +27,7 @@ import com.hmdm.rest.json.agent.AgentEnrollRequest;
 import com.hmdm.rest.json.agent.AgentEnrollResponse;
 import com.hmdm.rest.json.agent.AgentProtocol;
 import com.hmdm.rest.json.agent.AgentTelemetryEvent;
+import com.hmdm.rest.resource.support.AppReconciler;
 import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.AgentTelemetrySanitizer;
 import com.hmdm.util.CryptoUtil;
@@ -393,6 +394,9 @@ public class AgentResource {
         }
     }
 
+    /** Maximum accepted wire horizon for quietForSec: 8 days (691,200 s). */
+    static final long MAX_QUIET_HORIZON_SEC = 8L * 86_400L;
+
     /** {@link #checkin} once the device is authenticated. */
     private Response checkinAuthenticated(Device device, javax.servlet.http.HttpServletRequest httpRequest,
                                           AgentCheckInRequest request) {
@@ -415,7 +419,7 @@ public class AgentResource {
         }
 
         // Refresh the stored capability matrix (kept fresh every check-in). Computed once here and
-        // reused for command gating below — no need to read back what we just wrote.
+        // reused for quiet-window validation and command gating below — no need to read back what we just wrote.
         String capsJson = null;
         if (request.getCapabilities() != null) {
             capsJson = capabilitiesJson(request.getCapabilities());
@@ -426,12 +430,18 @@ public class AgentResource {
                         deviceNumber);
             }
         }
+        Set<String> deviceTokens = AgentCapabilityTokens.flatten(
+                capsJson != null ? capsJson : commandDAO.getDeviceCapabilities(deviceNumber));
+        boolean scheduleCapable = AgentCapabilityTokens.isAllowed(
+                DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY, deviceTokens);
 
         // Persist the latest device-state snapshot (powers the admin console).
         String appliedRevision = validRevision(deviceNumber,
                 request.getState() == null ? null : request.getState().getAppliedConfigRevision());
         String agentVersion = request.getState() == null ? null : storable("Device " + deviceNumber, "agentVersion",
                 request.getState().getAgentVersion(), MAX_AGENT_VERSION_CHARS);
+        boolean closedWindowCheckIn = false;
+        boolean scheduleActivated = false;
         if (request.getState() != null) {
             AgentDeviceState s = request.getState();
             String androidRelease = storable("Device " + deviceNumber, "androidRelease", s.getAndroidRelease(),
@@ -448,6 +458,36 @@ public class AgentResource {
             row.setPowerMode(storable("Device " + deviceNumber, "powerMode", s.getPowerMode(), MAX_POWER_MODE_CHARS));
             row.setAppliedConfigRevision(appliedRevision);
             row.setAppliedConfigAt(null);
+
+            boolean quietMalformed = s.isQuietInSecMalformed() || s.isQuietForSecMalformed();
+            Long quietInSec = s.getQuietInSec();
+            Long quietForSec = s.getQuietForSec();
+            boolean quietValid = scheduleCapable
+                    && !quietMalformed
+                    && quietInSec != null && quietForSec != null
+                    && quietInSec >= 0L && quietInSec < quietForSec && quietForSec <= MAX_QUIET_HORIZON_SEC;
+            if (quietValid) {
+                row.setQuietFrom(receivedAt + quietInSec * 1000L);
+                row.setQuietUntil(receivedAt + quietForSec * 1000L);
+                closedWindowCheckIn = (quietInSec == 0L);
+                DeviceState prior = commandDAO.getState(deviceNumber);
+                boolean wasScheduled = prior != null
+                        && prior.getQuietFrom() != null && prior.getQuietUntil() != null
+                        && prior.getQuietUntil() > prior.getQuietFrom();
+                boolean newerOrEqual = prior == null || prior.getUpdatedAt() == null
+                        || receivedAt >= prior.getUpdatedAt();
+                scheduleActivated = !wasScheduled && newerOrEqual;
+            } else {
+                boolean quietAttempted = quietMalformed || quietInSec != null || quietForSec != null;
+                if (quietAttempted) {
+                    logger.warn("Device {} sent ignored quiet offsets (capable={}, malformed={}, quietInSec={}, "
+                                    + "quietForSec={}) — clearing quiet window",
+                            deviceNumber, scheduleCapable, quietMalformed, quietInSec, quietForSec);
+                }
+                row.setQuietFrom(null);
+                row.setQuietUntil(null);
+            }
+
             // Extract IMEIs from the raw telemetry before NUL stripping (an IMEI with NUL is invalid, not repaired).
             JsonNode rawTel = request.getTelemetry();
             row.setReportedImeis(reportedImeis(rawTel));
@@ -470,7 +510,7 @@ public class AgentResource {
                 logger.warn("Device {} telemetry oversized ({} chars) — dropped", deviceNumber, sanitized.getRawLength());
             }
             row.setTelemetry(sanitized.getTelemetryJson());
-            row.setUpdatedAt(clock.millis());
+            row.setUpdatedAt(receivedAt);
             unlessRefused(deviceNumber, "state", () -> commandDAO.upsertState(row));
             // Mirror the Android version into the device row (infojson) so the device LIST — which
             // reads infojson->>'androidVersion', not the state table — shows it.
@@ -519,7 +559,7 @@ public class AgentResource {
                     detail = "result too large (" + detail.length() + " chars)";
                 }
                 commandDAO.markResultWithTime(deviceNumber, commandId, status,
-                        detail, System.currentTimeMillis());
+                        detail, clock.millis());
                 if ("done".equals(status)) {
                     // A completed config.apply records which agent version applied it (config resync baseline).
                     commandDAO.recordDone(deviceNumber, commandId);
@@ -536,18 +576,15 @@ public class AgentResource {
         }
 
         // Lazily expire commands nobody acted on before delivering more. Undelivered (pending)
-        // commands age out by creation (60 min — the doze-proof heartbeat ~10 min reaches a parked
-        // device well before that). DELIVERED commands age by delivery time with a much longer
-        // leash (6 h): the device HAS them — a slow install on metered network must not be
-        // expired out from under its own genuine result.
-        // Pending commands are gated by capability-token set membership, reusing the matrix this very
-        // request carried (fall back to the stored copy only when the agent omitted it). One that
-        // expires held back by the gate says which capability it waited for.
-        Set<String> deviceTokens = AgentCapabilityTokens.flatten(
-                capsJson != null ? capsJson : commandDAO.getDeviceCapabilities(deviceNumber));
+        // commands age out by their server-owned pendingExpiresAt deadline (60 min unscheduled/short-lived,
+        // 7 d scheduled); DELIVERED commands age by delivery time with a 6 h leash.
+        long now = clock.millis();
         commandDAO.expireStale(deviceNumber, AgentCommandDAO.DEFAULT_PENDING_TTL_MS,
-                AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS, deviceTokens);
-        long now = System.currentTimeMillis();
+                AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS, deviceTokens, now);
+        // One-time schedule activation extension: runs AFTER expireStale so already-expired rows are never revived.
+        if (scheduleActivated) {
+            commandDAO.extendPendingForScheduleActivation(deviceNumber, now);
+        }
 
         String configAgentVersion = null;
         String appsRevision = null;
@@ -570,11 +607,15 @@ public class AgentResource {
         // runs a different agent version), so the command rides THIS response instead of waiting for the next cycle.
         configReconciler.reconcile(device, deviceTokens, appliedRevision, agentVersion, configAgentVersion, now,
                 receivedAt);
-        // Configuration apps: queue app.install for the apps its configuration gained (an app added, a new version, a
-        // move to another configuration) that the device doesn't have yet, so they ride this response too.
-        appReconciler.reconcile(device, deviceTokens, appsRevision, now);
-        // A staged agent update whose command expired (its result was lost) or was never queued: queue it again here.
-        rolloutRequeuer.requeue(device, now);
+        // During a validated closed-window bypass (quietInSec == 0 && quietForSec > 0), defer heavy APK downloads:
+        // skip app/rollout enqueue and keep pending app.install commands intact for the next effective opening.
+        if (!closedWindowCheckIn) {
+            // Configuration apps: queue app.install for the apps its configuration gained (an app added, a new version,
+            // a move to another configuration) that the device doesn't have yet, so they ride this response too.
+            appReconciler.reconcile(device, deviceTokens, appsRevision, now);
+            // A staged agent update whose command expired (its result was lost) or was never queued: queue it again here.
+            rolloutRequeuer.requeue(device, now);
+        }
 
         // Stamp last-seen so the admin UI shows the device online: after the writes above, so a check-in that fails
         // before the server picks the device's commands doesn't (one that fails delivering them below still can);
@@ -596,10 +637,44 @@ public class AgentResource {
                 logger.warn("Configured kiosk for device {} held back: {}", deviceNumber, e.toString());
             }
         }
+        List<com.hmdm.persistence.domain.Application>[] cachedDesiredApps = null;
         List<com.hmdm.rest.json.agent.AgentCommand> commands = new ArrayList<>();
         for (AgentCommand stored : pending) {
             if (!AgentCapabilityTokens.isAllowed(stored.getRequiresCapability(), deviceTokens)) {
                 continue;
+            }
+            if (closedWindowCheckIn && InstallIntegrity.INSTALL_TYPE.equals(stored.getType())) {
+                // Defer APK downloads before claim on closed-window bypasses; leave pending for the next opening.
+                continue;
+            }
+            if (DesiredConfigBuilder.COMMAND_TYPE.equals(stored.getType()) && configReconciler.supportsFreshDelivery()) {
+                // Delivery-time freshness check atomically coupled with claim (retires redundant/unassigned, refreshes
+                // stale payload + agentVersion, holds on build failure).
+                AgentCommand claimed = configReconciler.claimFreshForDelivery(
+                        device, deviceTokens, appliedRevision, agentVersion, configAgentVersion, stored, now);
+                if (claimed != null) {
+                    stored.setPayload(claimed.getPayload());
+                    commands.add(toWire(stored));
+                }
+                continue;
+            }
+            if (AppReconciler.isManagedConfigInstall(stored)) {
+                if (cachedDesiredApps == null) {
+                    @SuppressWarnings("unchecked")
+                    List<com.hmdm.persistence.domain.Application>[] box =
+                            (List<com.hmdm.persistence.domain.Application>[]) new List<?>[1];
+                    cachedDesiredApps = box;
+                }
+                AppReconciler.ManagedInstallCheck check =
+                        appReconciler.validateManagedInstallForDelivery(device, stored, cachedDesiredApps);
+                if (check == AppReconciler.ManagedInstallCheck.STALE) {
+                    commandDAO.retirePending(deviceNumber, stored.getId(), now,
+                            com.hmdm.util.AppReconcileDecision.STALE_MANAGED_INSTALL_DETAIL);
+                    continue;
+                }
+                if (check == AppReconciler.ManagedInstallCheck.HOLD) {
+                    continue;
+                }
             }
             String read = stored.getPayload();
             // An app.install queued before hashes were required has none: give it one now (this response tells the
@@ -623,8 +698,7 @@ public class AgentResource {
                 stored.setPayload(configuredKiosk);
             }
             // Atomically claim it so a concurrent check-in can't deliver the same command twice. A payload sent as
-            // stored is sent as claimed: a queued config.apply brought up to date since the read above
-            // (ConfigReconciler.refreshQueued) goes out as the row now holds it.
+            // stored is sent as claimed.
             AgentCommand claimed = commandDAO.claimForDelivery(stored, now);
             if (claimed != null) {
                 if (Objects.equals(stored.getPayload(), read)) {

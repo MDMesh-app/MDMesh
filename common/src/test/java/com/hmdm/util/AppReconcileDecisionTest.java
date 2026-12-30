@@ -78,8 +78,36 @@ public class AppReconcileDecisionTest {
         assertEquals(BACK_OFF, decide(4, history(second, first)));
         AgentCommand third = install("com.a", 4, "failed", NOW - 3 * MIN, NOW - 2 * MIN);
         assertEquals(GAVE_UP, decide(4, history(third, second, first)));
-        // Hours later still: no hot loop on an install that keeps failing.
-        assertEquals(GAVE_UP, AppReconcileDecision.decide("com.a", 4, history(third, second, first), NOW + 48 * 60 * MIN));
+        // Hours later still (within ATTEMPT_WINDOW_MS): no hot loop on an install that keeps failing.
+        assertEquals(GAVE_UP, AppReconcileDecision.decide("com.a", 4, history(third, second, first), NOW + 12 * 60 * MIN));
+    }
+    @Test public void seven_day_queued_install_stays_in_flight_and_uses_delivery_completion_window() {
+        long hour = 60 * MIN;
+        long queuedAt = NOW - 72 * hour;
+        // Pending for 72 h (well past the 24 h ATTEMPT_WINDOW_MS): still IN_FLIGHT, never aged out before open check.
+        assertEquals(IN_FLIGHT, decide(4, history(at(install("com.a", 4, "pending", null, null), queuedAt))));
+        assertEquals(IN_FLIGHT, decide(4, history(at(install("com.a", 4, "delivered", NOW - 5 * MIN, null), queuedAt))));
+
+        // Queued 72 h ago, delivered and failed just now: counts as attempt 1 and enforces 15 min backoff.
+        AgentCommand firstFail = at(install("com.a", 4, "failed", NOW - 5 * MIN, NOW - 2 * MIN), queuedAt);
+        assertEquals(BACK_OFF, decide(4, history(firstFail)));
+        assertEquals(BACK_OFF, AppReconcileDecision.decide("com.a", 4, history(firstFail), NOW + 12 * MIN));
+        assertEquals(QUEUE, AppReconcileDecision.decide("com.a", 4, history(firstFail), NOW + 13 * MIN));
+
+        // Second failure after 15 min retry enforces 60 min backoff.
+        long t2 = NOW + 15 * MIN;
+        AgentCommand secondFail = at(install("com.a", 4, "failed", t2 - MIN, t2), t2 - 2 * MIN);
+        assertEquals(BACK_OFF, AppReconcileDecision.decide("com.a", 4, history(secondFail, firstFail), t2 + 59 * MIN));
+        assertEquals(QUEUE, AppReconcileDecision.decide("com.a", 4, history(secondFail, firstFail), t2 + 60 * MIN));
+
+        // Third failure gives up (all three attempts counted from completion/delivery, including the 72 h queued first one).
+        long t3 = t2 + 62 * MIN;
+        AgentCommand thirdFail = at(install("com.a", 4, "failed", t3 - MIN, t3), t3 - 2 * MIN);
+        assertEquals(GAVE_UP, AppReconcileDecision.decide("com.a", 4, history(thirdFail, secondFail, firstFail), t3 + MIN));
+
+        // Lost result (expired after 6 h delivery leash) on a 72 h queued install also counts as attempt 1.
+        AgentCommand lostResult = at(install("com.a", 4, "expired", NOW - 6 * hour - MIN, NOW - MIN), queuedAt);
+        assertEquals(BACK_OFF, decide(4, history(lostResult)));
     }
     @Test public void an_install_the_server_refused_is_recorded_once() {
         // No SHA-256 for the APK: recorded failed without ever being delivered.

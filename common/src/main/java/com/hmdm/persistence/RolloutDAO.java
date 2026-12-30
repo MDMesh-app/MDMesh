@@ -201,7 +201,25 @@ public class RolloutDAO {
                 return false;
             }
         }
+        assignPendingExpiresAt(cmd);
         return DeviceGoneException.guard(cmd.getDeviceNumber(), () -> mapper.insertIfNotInFlight(cmd)) > 0;
+    }
+
+    private void assignPendingExpiresAt(AgentCommand cmd) {
+        if (!"pending".equals(cmd.getStatus())
+                || cmd.getCreatedAt() == null
+                || cmd.getPendingExpiresAt() != null) {
+            return;
+        }
+        boolean scheduled = false;
+        if (!AgentCommandDAO.isShortLivedPendingType(cmd.getType()) && mapper != null && cmd.getDeviceNumber() != null) {
+            RolloutDeviceRow row = mapper.findDeviceRow(cmd.getDeviceNumber());
+            if (row != null) {
+                scheduled = AgentCommandDAO.hasConfirmedSchedule(
+                        row.getQuietFrom(), row.getQuietUntil(), row.getCapabilitiesJson());
+            }
+        }
+        cmd.setPendingExpiresAt(cmd.getCreatedAt() + AgentCommandDAO.pendingTtlMillis(cmd.getType(), scheduled));
     }
 
     /** The device's app.install commands created at or after {@code since}, newest first. */

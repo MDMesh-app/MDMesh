@@ -21,10 +21,10 @@ import java.util.List;
 public interface AgentCommandMapper {
 
     @Insert({"INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt, deliveredAt, " +
-            "completedAt, detail, agentVersion, origin, createdBy, createdByLogin, createdAs, configured) " +
+            "completedAt, detail, agentVersion, origin, createdBy, createdByLogin, createdAs, configured, pendingExpiresAt) " +
             "VALUES (#{deviceNumber}, #{type}, #{payload}, #{requiresCapability}, #{status}, #{createdAt}, #{deliveredAt}, " +
             "#{completedAt}, #{detail}, #{agentVersion}, #{origin}, #{createdBy}, #{createdByLogin}, #{createdAs}, " +
-            "#{configured})"})
+            "#{configured}, #{pendingExpiresAt})"})
     @SelectKey(statement = "SELECT currval('agentcommand_id_seq')", keyColumn = "id", keyProperty = "id",
             before = false, resultType = int.class)
     void insert(AgentCommand command);
@@ -65,16 +65,51 @@ public interface AgentCommandMapper {
     /**
      * Atomically claim a pending command for delivery. Returns the row as THIS caller claimed it, or null if a
      * concurrent check-in already did — so a command is delivered to exactly one check-in, with the payload it held when
-     * claimed. A rollout-owned command is claimed only while its rollout is still active. A select that writes:
-     * affectData marks the session dirty, so the transaction commits it.
+     * claimed. A rollout-owned command is claimed only while its rollout is still active, and a pending command past
+     * its effective pending expiry deadline is never claimed. A select that writes: affectData marks the session dirty,
+     * so the transaction commits it.
      */
     @Select(affectData = true, value = {"UPDATE agentCommand SET status = 'delivered', deliveredAt = #{deliveredAt} " +
             "WHERE id = #{id} AND status = 'pending' " +
+            "AND (createdAt IS NULL OR COALESCE(pendingExpiresAt, createdAt + 3600000) >= #{deliveredAt}) " +
             "AND (rolloutId IS NULL OR EXISTS (SELECT 1 FROM agentRollout " +
             "WHERE id = agentCommand.rolloutId AND stage IN ('canary','fleet'))) " +
             "RETURNING *"})
     @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
     AgentCommand claimForDelivery(@Param("id") Integer id, @Param("deliveredAt") Long deliveredAt);
+
+    /**
+     * Atomically refresh and claim a pending {@code config.apply} command for delivery so the claimed payload and its
+     * {@code agentVersion} baseline always match the freshly validated capability-filtered document.
+     */
+    @Select(affectData = true, value = {"UPDATE agentCommand " +
+            "SET status = 'delivered', deliveredAt = #{deliveredAt}, payload = #{payload}, agentVersion = #{agentVersion} " +
+            "WHERE id = #{id} AND deviceNumber = #{deviceNumber} AND type = 'config.apply' AND status = 'pending' " +
+            "AND (createdAt IS NULL OR COALESCE(pendingExpiresAt, createdAt + 3600000) >= #{deliveredAt}) " +
+            "RETURNING *"})
+    @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+    AgentCommand claimConfigApplyForDelivery(@Param("id") Integer id, @Param("deviceNumber") String deviceNumber,
+                                             @Param("payload") String payload, @Param("agentVersion") String agentVersion,
+                                             @Param("deliveredAt") Long deliveredAt);
+
+    /**
+     * Retire a still-pending command as 'expired' with {@code detail} (used when a pending config.apply becomes
+     * redundant or a managed app.install is no longer desired before delivery). Never touches delivered/terminal rows.
+     */
+    @Update({"UPDATE agentCommand SET status = 'expired', completedAt = #{completedAt}, detail = #{detail} " +
+            "WHERE id = #{id} AND deviceNumber = #{deviceNumber} AND status = 'pending'"})
+    int retirePending(@Param("deviceNumber") String deviceNumber, @Param("id") Integer id,
+                      @Param("completedAt") Long completedAt, @Param("detail") String detail);
+
+    /**
+     * Retire all still-pending commands of {@code type} for {@code deviceNumber} in deterministic {@code id} order.
+     */
+    @Update({"WITH target AS (SELECT id FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = #{type} " +
+            "AND status = 'pending' ORDER BY id FOR NO KEY UPDATE) " +
+            "UPDATE agentCommand SET status = 'expired', completedAt = #{completedAt}, detail = #{detail} " +
+            "FROM target WHERE agentCommand.id = target.id AND agentCommand.status = 'pending'"})
+    int retirePendingOfType(@Param("deviceNumber") String deviceNumber, @Param("type") String type,
+                            @Param("completedAt") Long completedAt, @Param("detail") String detail);
 
     /**
      * Record a terminal result, but only if the command isn't already GENUINELY terminal — first
@@ -100,22 +135,45 @@ public interface AgentCommandMapper {
                     @Param("detail") String detail, @Param("completedAt") Long completedAt);
 
     /**
-     * Two-tier lazy expiry: PENDING ages by creation time, but DELIVERED ages by delivery time
-     * with its own (longer) leash — the device already holds a delivered command, and expiring it
-     * by createdAt was killing slow in-flight installs at the 60-minute mark. A pending one held back because the
-     * device's agent doesn't report its requiresCapability (not among {@code tokens}) gets {@code missing} and that
-     * capability as its detail.
+     * Two-tier lazy expiry: PENDING ages by its server-owned {@code pendingExpiresAt} deadline (falling back to
+     * {@code createdAt + pendingTtlMs} for pre-migration NULL rows with no join to {@code device_state}), while
+     * DELIVERED ages by delivery time with its own (6 h) leash — the device already holds a delivered command, and
+     * expiring it by createdAt was killing slow in-flight installs at the 60-minute mark. A pending one held back
+     * because the device's agent doesn't report its requiresCapability (not among {@code tokens}) gets {@code missing}
+     * and that capability as its detail.
      */
     @Update({"UPDATE agentCommand SET status = 'expired', completedAt = #{now}, " +
             "detail = CASE WHEN status = 'pending' AND requiresCapability <> '' AND NOT (requiresCapability = " +
             "ANY(#{tokens,typeHandler=org.apache.ibatis.type.ArrayTypeHandler})) " +
             "THEN #{missing} || requiresCapability ELSE detail END " +
             "WHERE deviceNumber = #{deviceNumber} AND (" +
-            "(status = 'pending' AND createdAt < #{pendingCutoff}) OR " +
+            "(status = 'pending' AND COALESCE(pendingExpiresAt, createdAt + #{pendingTtlMs}) < #{now}) OR " +
             "(status = 'delivered' AND deliveredAt IS NOT NULL AND deliveredAt < #{deliveredCutoff}))"})
-    void expireStale(@Param("deviceNumber") String deviceNumber, @Param("pendingCutoff") long pendingCutoff,
+    void expireStale(@Param("deviceNumber") String deviceNumber, @Param("pendingTtlMs") long pendingTtlMs,
                      @Param("deliveredCutoff") long deliveredCutoff, @Param("now") long now,
                      @Param("tokens") String[] tokens, @Param("missing") String missing);
+
+    /**
+     * One-time schedule activation extension: extends still-live eligible pending commands once to
+     * {@code createdAt + scheduledPendingTtlMs}. Never revives already-expired rows, never shortens an existing
+     * deadline, and never extends short-lived commands ({@code device.reboot}, {@code device.ring},
+     * {@code device.ringStop}, {@code device.alert}). Locks rows in deterministic {@code id} order.
+     */
+    @Update({"WITH target AS (" +
+            "SELECT id FROM agentCommand " +
+            "WHERE deviceNumber = #{deviceNumber} AND status = 'pending' AND createdAt IS NOT NULL " +
+            "AND type NOT IN ('device.reboot','device.ring','device.ringStop','device.alert') " +
+            "AND COALESCE(pendingExpiresAt, createdAt + #{defaultPendingTtlMs}) >= #{now} " +
+            "AND COALESCE(pendingExpiresAt, createdAt + #{defaultPendingTtlMs}) < createdAt + #{scheduledPendingTtlMs} " +
+            "ORDER BY id FOR NO KEY UPDATE) " +
+            "UPDATE agentCommand " +
+            "SET pendingExpiresAt = GREATEST(" +
+            "COALESCE(agentCommand.pendingExpiresAt, agentCommand.createdAt + #{defaultPendingTtlMs}), " +
+            "agentCommand.createdAt + #{scheduledPendingTtlMs}) " +
+            "FROM target WHERE agentCommand.id = target.id AND agentCommand.status = 'pending'"})
+    int extendPendingForScheduleActivation(@Param("deviceNumber") String deviceNumber, @Param("now") long now,
+                                           @Param("defaultPendingTtlMs") long defaultPendingTtlMs,
+                                           @Param("scheduledPendingTtlMs") long scheduledPendingTtlMs);
 
     /**
      * End the device's DELIVERED commands of {@code type} handed out before {@code deliveredBefore} (the arrival of
@@ -142,6 +200,13 @@ public interface AgentCommandMapper {
             "AND status = 'pending' AND payload IS DISTINCT FROM #{payload}"})
     int refreshPending(@Param("deviceNumber") String deviceNumber, @Param("type") String type,
                        @Param("payload") String payload);
+
+    /** Update both payload and agentVersion baseline on a still-pending {@code config.apply} row. */
+    @Update({"UPDATE agentCommand SET payload = #{payload}, agentVersion = #{agentVersion} " +
+            "WHERE deviceNumber = #{deviceNumber} AND type = 'config.apply' AND status = 'pending' " +
+            "AND (payload IS DISTINCT FROM #{payload} OR agentVersion IS DISTINCT FROM #{agentVersion})"})
+    int refreshPendingConfig(@Param("deviceNumber") String deviceNumber, @Param("payload") String payload,
+                             @Param("agentVersion") String agentVersion);
 
     @Select({"SELECT * FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = #{type} ORDER BY id DESC LIMIT 1"})
     AgentCommand findLatestOfType(@Param("deviceNumber") String deviceNumber, @Param("type") String type);

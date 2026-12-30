@@ -15,8 +15,12 @@ import com.hmdm.persistence.mapper.AgentDeviceMapper;
 import com.hmdm.persistence.mapper.DeviceEventMapper;
 import com.hmdm.persistence.mapper.DeviceStateMapper;
 import com.hmdm.security.Actor;
+import com.hmdm.util.AgentCapabilityTokens;
+import com.hmdm.util.DesiredConfigBuilder;
 
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.mybatis.guice.transactional.Transactional;
@@ -45,12 +49,36 @@ public class AgentCommandDAO {
         this.eventMapper = eventMapper;
     }
 
-    /** Records who is acting ({@link Actor#current}) on {@code command}.
+    /** Records who is acting ({@link Actor#current}) and fixes {@code pendingExpiresAt} on {@code command}.
      *  @throws DeviceGoneException the device was deleted meanwhile (as for every history write here) */
     @Transactional
     public void insert(AgentCommand command) {
         command.recordActor(Actor.current());
+        assignPendingExpiresAt(command);
         DeviceGoneException.guard(command.getDeviceNumber(), () -> mapper.insert(command));
+    }
+
+    private void assignPendingExpiresAt(AgentCommand command) {
+        if (!"pending".equals(command.getStatus())
+                || command.getCreatedAt() == null
+                || command.getPendingExpiresAt() != null) {
+            return;
+        }
+        boolean scheduled = !isShortLivedPendingType(command.getType())
+                && hasConfirmedScheduleForDevice(command.getDeviceNumber());
+        command.setPendingExpiresAt(command.getCreatedAt() + pendingTtlMillis(command.getType(), scheduled));
+    }
+
+    private boolean hasConfirmedScheduleForDevice(String deviceNumber) {
+        if (deviceNumber == null || stateMapper == null || deviceMapper == null) {
+            return false;
+        }
+        DeviceState state = getState(deviceNumber);
+        if (state == null || state.getQuietFrom() == null || state.getQuietUntil() == null) {
+            return false;
+        }
+        return hasConfirmedSchedule(state.getQuietFrom(), state.getQuietUntil(),
+                getDeviceCapabilities(deviceNumber));
     }
 
     /** The reason an open app.install ends with when a newer install of the same app replaces it. */
@@ -94,6 +122,9 @@ public class AgentCommandDAO {
     }
 
     public List<AgentCommand> listPending(String deviceNumber) {
+        if (mapper == null) {
+            return Collections.emptyList();
+        }
         return mapper.listPending(deviceNumber);
     }
 
@@ -157,20 +188,129 @@ public class AgentCommandDAO {
     }
 
     /**
-     * Lazy TTL expiry. Pending commands age out {@code pendingTtlMillis} after creation;
-     * delivered ones get their own {@code deliveredTtlMillis} leash from delivery time (the
-     * device already holds them — see the mapper note). One the agent never reported the capability for
-     * ({@code deviceTokens}, as the delivery gate reads them) says which capability that was.
+     * Atomically refresh and claim a pending {@code config.apply} command for delivery, advancing kiosk ordering only
+     * once claimed. Locks {@code devices} (FOR KEY SHARE) before {@code agentCommand}, preserving the global lock order.
+     */
+    @Transactional
+    public AgentCommand claimConfigApplyForDelivery(AgentCommand command, String payload, String agentVersion,
+                                                    Long deliveredAt) {
+        if (mapper == null) {
+            command.setPayload(payload);
+            command.setAgentVersion(agentVersion);
+            return claimForDelivery(command, deliveredAt);
+        }
+        if (deviceMapper.lockDeviceKeyShare(command.getDeviceNumber()) == null) {
+            throw new DeviceGoneException(command.getDeviceNumber(), null);
+        }
+        AgentCommand claimed = mapper.claimConfigApplyForDelivery(
+                command.getId(), command.getDeviceNumber(), payload, agentVersion, deliveredAt);
+        if (claimed != null) {
+            DeviceGoneException.guard(command.getDeviceNumber(),
+                    () -> stateMapper.advanceKioskGeneration(command.getDeviceNumber(), deliveredAt, command.getId()));
+        }
+        return claimed;
+    }
+
+    /** Retire a still-pending command as 'expired' with {@code detail} before delivery. */
+    public boolean retirePending(String deviceNumber, Integer commandId, Long completedAt, String detail) {
+        if (mapper == null) {
+            return false;
+        }
+        return mapper.retirePending(deviceNumber, commandId, completedAt, detail) == 1;
+    }
+
+    /** Retire all still-pending commands of {@code type} for {@code deviceNumber} as 'expired' with {@code detail}. */
+    public int retirePendingOfType(String deviceNumber, String type, Long completedAt, String detail) {
+        if (mapper == null) {
+            return 0;
+        }
+        return mapper.retirePendingOfType(deviceNumber, type, completedAt, detail);
+    }
+
+    /**
+     * Lazy TTL expiry using the wall clock. Pending commands age out at their fixed {@code pendingExpiresAt} deadline
+     * (falling back to {@code createdAt + pendingTtlMillis} when NULL); delivered ones get {@code deliveredTtlMillis}
+     * from delivery time.
      */
     public void expireStale(String deviceNumber, long pendingTtlMillis, long deliveredTtlMillis,
                             Set<String> deviceTokens) {
         long now = System.currentTimeMillis();
-        mapper.expireStale(deviceNumber, now - pendingTtlMillis, now - deliveredTtlMillis, now,
+        mapper.expireStale(deviceNumber, pendingTtlMillis, now - deliveredTtlMillis, now,
                 deviceTokens.toArray(new String[0]), MISSING_CAPABILITY_DETAIL);
+    }
+
+    /** Lazy TTL expiry using an explicit server timestamp {@code now} (epoch ms). */
+    public void expireStale(String deviceNumber, long pendingTtlMillis, long deliveredTtlMillis,
+                            Set<String> deviceTokens, long now) {
+        if (mapper == null) {
+            expireStale(deviceNumber, pendingTtlMillis, deliveredTtlMillis, deviceTokens);
+            return;
+        }
+        mapper.expireStale(deviceNumber, pendingTtlMillis, now - deliveredTtlMillis, now,
+                deviceTokens.toArray(new String[0]), MISSING_CAPABILITY_DETAIL);
+    }
+
+    /**
+     * One-time schedule activation extension: extends still-live eligible pending commands once to
+     * {@code createdAt + SCHEDULED_PENDING_TTL_MS} without reviving expired rows or extending short-lived types.
+     */
+    public int extendPendingForScheduleActivation(String deviceNumber, long now) {
+        if (mapper == null) {
+            return 0;
+        }
+        return mapper.extendPendingForScheduleActivation(
+                deviceNumber, now, DEFAULT_PENDING_TTL_MS, SCHEDULED_PENDING_TTL_MS);
     }
 
     /** Default lazy expiry for undelivered pending commands (60 min). */
     public static final long DEFAULT_PENDING_TTL_MS = 60L * 60L * 1000L;
+
+    /** Extended pending expiry for non-short-lived commands queued for a confirmed scheduled device (7 days). */
+    public static final long SCHEDULED_PENDING_TTL_MS = 7L * 24L * 60L * 60L * 1000L;
+
+    /** Command types that always stay on the 60-minute pending TTL even on scheduled devices. */
+    public static final Set<String> SHORT_LIVED_PENDING_TYPES = Collections.unmodifiableSet(
+            new LinkedHashSet<String>(Arrays.asList(
+                    "device.reboot", "device.ring", "device.ringStop", "device.alert")));
+
+    /** True when {@code type} always uses the 60-minute pending TTL regardless of connectivity schedule. */
+    public static boolean isShortLivedPendingType(String type) {
+        return type != null && SHORT_LIVED_PENDING_TYPES.contains(type);
+    }
+
+    /** Pending TTL in ms for a command of {@code type} given whether the device has a confirmed active schedule. */
+    public static long pendingTtlMillis(String type, boolean confirmedSchedule) {
+        if (confirmedSchedule && !isShortLivedPendingType(type)) {
+            return SCHEDULED_PENDING_TTL_MS;
+        }
+        return DEFAULT_PENDING_TTL_MS;
+    }
+
+    /**
+     * True when the device has reported a valid schedule window ({@code quietFrom} and {@code quietUntil} with
+     * {@code quietUntil > quietFrom}) and its agent advertises {@code device.connectivitySchedule}.
+     */
+    public static boolean hasConfirmedSchedule(Long quietFrom, Long quietUntil, String capabilitiesJson) {
+        if (quietFrom == null || quietUntil == null || quietUntil <= quietFrom) {
+            return false;
+        }
+        Set<String> tokens = AgentCapabilityTokens.flatten(capabilitiesJson);
+        return AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY, tokens);
+    }
+
+    /** Effective pending expiry deadline (epoch ms) for a command row, falling back to {@code createdAt + 60 min}. */
+    public static Long effectivePendingExpiresAt(AgentCommand command) {
+        if (command == null) {
+            return null;
+        }
+        if (command.getPendingExpiresAt() != null) {
+            return command.getPendingExpiresAt();
+        }
+        if (command.getCreatedAt() == null) {
+            return null;
+        }
+        return command.getCreatedAt() + DEFAULT_PENDING_TTL_MS;
+    }
 
     /** Default lazy expiry for delivered commands still awaiting a device result (6 h). */
     public static final long DEFAULT_DELIVERED_TTL_MS = 6L * 60L * 60L * 1000L;
@@ -345,6 +485,14 @@ public class AgentCommandDAO {
      */
     public boolean refreshPending(String deviceNumber, String type, String payload) {
         return mapper.refreshPending(deviceNumber, type, payload) > 0;
+    }
+
+    /** Update both payload and {@code agentVersion} baseline on a still-pending {@code config.apply}. */
+    public boolean refreshPendingConfig(String deviceNumber, String payload, String agentVersion) {
+        if (mapper == null) {
+            return refreshPending(deviceNumber, DesiredConfigBuilder.COMMAND_TYPE, payload);
+        }
+        return mapper.refreshPendingConfig(deviceNumber, payload, agentVersion) > 0;
     }
 
     /** The most recently created command of {@code type} for the device, or null if none exists. */

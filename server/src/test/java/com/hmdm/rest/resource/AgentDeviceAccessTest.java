@@ -101,8 +101,10 @@ public class AgentDeviceAccessTest {
     private List<com.hmdm.rest.json.agent.DesiredAppPermissions> statusRules;
     private String deviceCapabilities;
     private String stateApplied;
-    /** The connection mode the device last reported; the device has no state row when {@link #noState}. */
+    /** The connection mode and anchored quiet window the device last reported; no state row when {@link #noState}. */
     private String statePowerMode;
+    private Long stateQuietFrom;
+    private Long stateQuietUntil;
     private boolean noState;
     private int revisionReads;
     private final List<String> enrolledQuery = new ArrayList<>();
@@ -168,6 +170,8 @@ public class AgentDeviceAccessTest {
                 DeviceState state = new DeviceState();
                 state.setAppliedConfigRevision(stateApplied);
                 state.setPowerMode(statePowerMode);
+                state.setQuietFrom(stateQuietFrom);
+                state.setQuietUntil(stateQuietUntil);
                 return state;
             }
             @Override public List listEvents(String n, long s, int l) { return new ArrayList<>(); }
@@ -548,6 +552,22 @@ public class AgentDeviceAccessTest {
         // No state row yet (a device that never reported): no mode, as before.
         noState = true;
         assertEquals(Collections.singletonMap("connected", false), resource.forceSync(VISIBLE, null).getData());
+
+        // Scheduled device: forceSync and retryConfig include quietFrom/quietUntil in reach.
+        noState = false;
+        statePowerMode = "adaptive";
+        stateQuietFrom = 1_700_000_000_000L;
+        stateQuietUntil = 1_700_040_000_000L;
+        Map<String, Object> expectedQuiet = new java.util.LinkedHashMap<>();
+        expectedQuiet.put("connected", false);
+        expectedQuiet.put("powerMode", "adaptive");
+        expectedQuiet.put("quietFrom", stateQuietFrom);
+        expectedQuiet.put("quietUntil", stateQuietUntil);
+        assertEquals(expectedQuiet, resource.forceSync(VISIBLE, null).getData());
+        Map<String, Object> retriedQuiet = new java.util.LinkedHashMap<>();
+        retriedQuiet.put("result", "unsupported");
+        retriedQuiet.putAll(expectedQuiet);
+        assertEquals(retriedQuiet, resource.retryConfig(VISIBLE).getData());
     }
 
     private final List<AgentCommand> inserted = new ArrayList<>();

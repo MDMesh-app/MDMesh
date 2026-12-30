@@ -13,6 +13,8 @@ public class RolloutDeviceRow implements Serializable {
     private String deviceNumber;
     private String agentVersion;
     private String capabilitiesJson;
+    private Long quietFrom;
+    private Long quietUntil;
 
     public String getDeviceNumber() { return deviceNumber; }
     public void setDeviceNumber(String deviceNumber) { this.deviceNumber = deviceNumber; }
@@ -22,4 +24,10 @@ public class RolloutDeviceRow implements Serializable {
 
     public String getCapabilitiesJson() { return capabilitiesJson; }
     public void setCapabilitiesJson(String capabilitiesJson) { this.capabilitiesJson = capabilitiesJson; }
+
+    public Long getQuietFrom() { return quietFrom; }
+    public void setQuietFrom(Long quietFrom) { this.quietFrom = quietFrom; }
+
+    public Long getQuietUntil() { return quietUntil; }
+    public void setQuietUntil(Long quietUntil) { this.quietUntil = quietUntil; }
 }

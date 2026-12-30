@@ -41,10 +41,12 @@ public class ActorRecordedTest {
     @Test
     public void aQueueRequestBodyCannotSayWhoSentIt() throws Exception {
         AgentCommand body = new ObjectMapper().readValue("{\"type\":\"device.lock\",\"origin\":\"server\","
-                + "\"createdBy\":1,\"createdByLogin\":\"x\",\"createdAs\":\"y\",\"rolloutId\":42}", AgentCommand.class);
+                + "\"createdBy\":1,\"createdByLogin\":\"x\",\"createdAs\":\"y\",\"rolloutId\":42,"
+                + "\"pendingExpiresAt\":9999999999999}", AgentCommand.class);
         assertEquals("device.lock", body.getType());
         assertEquals(new Actor(null, null, null, null), body.actor());
         assertNull(body.getRolloutId());
+        assertNull(body.getPendingExpiresAt());
     }
 
     @Test

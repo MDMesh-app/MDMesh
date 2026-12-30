@@ -10,6 +10,8 @@
 
 package com.hmdm.rest.resource.support;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hmdm.persistence.DeviceGoneException;
 import com.hmdm.persistence.AgentCommandDAO;
 import com.hmdm.persistence.RolloutDAO;
@@ -17,8 +19,10 @@ import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Device;
+import com.hmdm.security.Actor;
 import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.AppReconcileDecision;
+import com.hmdm.util.InstallIntegrity;
 import com.hmdm.util.RolloutProgress;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,6 +56,105 @@ public class AppReconciler {
 
     /** Install history read per reconcile: an install older than this is queued again, and the agent skips it. */
     static final int HISTORY_LIMIT = 500;
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    /** Claim-time validation result for a pending server-managed configuration {@code app.install}. */
+    public enum ManagedInstallCheck {
+        /** Not a managed configuration install, or still matches the device's current configuration. */
+        VALID,
+        /** No longer desired (removed from configuration, replaced by another version, or device unassigned). */
+        STALE,
+        /** Transient lookup failure: hold pending for a later check-in instead of retiring. */
+        HOLD
+    }
+
+    /**
+     * Explicit provenance predicate for server-managed configuration installs: {@code app.install} queued by the
+     * server ({@code origin = 'server'}) outside any rollout ({@code rolloutId == null}). Manual console installs
+     * ({@code origin = 'user'/'support'}) and rollout installs ({@code rolloutId != null}) stay independent.
+     */
+    public static boolean isManagedConfigInstall(AgentCommand cmd) {
+        return cmd != null
+                && InstallIntegrity.INSTALL_TYPE.equals(cmd.getType())
+                && Actor.SERVER.equals(cmd.getOrigin())
+                && cmd.getRolloutId() == null;
+    }
+
+    /**
+     * Revalidate a pending {@code app.install} right before claim so an app removed or replaced while the device was
+     * offline/scheduled is retired instead of delivered. Caches the device's installable apps in
+     * {@code cachedDesiredApps[0]} across commands in one check-in.
+     */
+    public ManagedInstallCheck validateManagedInstallForDelivery(Device device, AgentCommand cmd,
+                                                                 List<Application>[] cachedDesiredApps) {
+        if (!isManagedConfigInstall(cmd)) {
+            return ManagedInstallCheck.VALID;
+        }
+        if (unsecureDAO == null || installer == null) {
+            return ManagedInstallCheck.VALID;
+        }
+        if (device == null || device.getConfigurationId() == null) {
+            return ManagedInstallCheck.STALE;
+        }
+        List<Application> desired = cachedDesiredApps == null ? null : cachedDesiredApps[0];
+        if (desired == null) {
+            try {
+                desired = installer.installableApps(device);
+                if (cachedDesiredApps != null) {
+                    cachedDesiredApps[0] = desired;
+                }
+            } catch (DeviceGoneException e) {
+                throw e;
+            } catch (Exception e) {
+                logger.warn("Managed app.install {} for {} held back: could not load configuration apps",
+                        cmd.getId(), device.getNumber(), e);
+                return ManagedInstallCheck.HOLD;
+            }
+        }
+        return matchesDesiredApp(cmd, desired) ? ManagedInstallCheck.VALID : ManagedInstallCheck.STALE;
+    }
+
+    static boolean matchesDesiredApp(AgentCommand cmd, List<Application> desiredApps) {
+        if (cmd == null || cmd.getPayload() == null || desiredApps == null || desiredApps.isEmpty()) {
+            return false;
+        }
+        JsonNode payload;
+        try {
+            payload = MAPPER.readTree(cmd.getPayload());
+        } catch (Exception e) {
+            return false;
+        }
+        String pkg = payload.path("packageName").asText(null);
+        if (pkg == null || pkg.trim().isEmpty()) {
+            return false;
+        }
+        String targetPkg = pkg.trim();
+        int versionCode = payload.path("versionCode").asInt(0);
+        for (Application app : desiredApps) {
+            if (app == null || app.getPkg() == null) continue;
+            if (!targetPkg.equals(app.getPkg().trim())) continue;
+            if (versionCode <= 0 || app.getVersionCode() == versionCode) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void retireStalePendingManagedInstalls(Device device, List<Application> desiredApps, long now) {
+        List<AgentCommand> pending = commandDAO.listPending(device.getNumber());
+        if (pending == null || pending.isEmpty()) {
+            return;
+        }
+        for (AgentCommand cmd : pending) {
+            if (isManagedConfigInstall(cmd) && !matchesDesiredApp(cmd, desiredApps)) {
+                if (commandDAO.retirePending(device.getNumber(), cmd.getId(), now,
+                        AppReconcileDecision.STALE_MANAGED_INSTALL_DETAIL)) {
+                    logger.info("Retired stale pending managed app.install {} for {} (no longer in configuration)",
+                            cmd.getId(), device.getNumber());
+                }
+            }
+        }
+    }
 
     private final UnsecureDAO unsecureDAO;
     private final AgentCommandDAO commandDAO;
@@ -89,15 +192,31 @@ public class AppReconciler {
                 added.removeAll(AppReconcileDecision.versionIds(appsRevision));
             }
             if (added.isEmpty()) {
-                // Only removals: nothing to install, no app list or history needed.
+                // Only removals: retire any stale pending managed installs before advancing appsRevision.
+                List<AgentCommand> pending = commandDAO.listPending(number);
+                boolean hasPendingManaged = false;
+                if (pending != null) {
+                    for (AgentCommand p : pending) {
+                        if (isManagedConfigInstall(p)) {
+                            hasPendingManaged = true;
+                            break;
+                        }
+                    }
+                }
+                if (hasPendingManaged) {
+                    retireStalePendingManagedInstalls(device, installer.installableApps(device), now);
+                }
                 commandDAO.updateAppsRevision(number, current);
                 return 0;
             }
+            List<Application> desiredApps = installer.installableApps(device);
+            // Retire stale pending managed installs first so a replaced version frees the one-open-install slot.
+            retireStalePendingManagedInstalls(device, desiredApps, now);
             AppReconcileDecision.History history = AppReconcileDecision.History.of(
                     commandDAO.listLatestAppCommands(number, HISTORY_LIMIT));
             boolean settled = true;
             int queued = 0;
-            for (Application app : installer.installableApps(device)) {
+            for (Application app : desiredApps) {
                 if (!added.contains(app.getUsedVersionId())) continue;
                 AppReconcileDecision.State state = AppReconcileDecision.decide(app.getPkg().trim(),
                         app.getVersionCode(), history, now);

@@ -103,7 +103,8 @@ public interface RolloutMapper {
             "WHERE d.customerId = #{customerId} AND c.type = 'app.install' AND c.status IN ('pending','delivered')"})
     List<AgentCommand> listInFlightInstalls(@Param("customerId") int customerId);
 
-    @Select({"SELECT d.number AS deviceNumber, s.agentVersion AS agentVersion, d.agentCapabilities AS capabilitiesJson " +
+    @Select({"SELECT d.number AS deviceNumber, s.agentVersion AS agentVersion, d.agentCapabilities AS capabilitiesJson, " +
+            "s.quietFrom AS quietFrom, s.quietUntil AS quietUntil " +
             "FROM devices d LEFT JOIN device_state s ON s.deviceNumber = d.number WHERE d.number = #{deviceNumber}"})
     RolloutDeviceRow findDeviceRow(@Param("deviceNumber") String deviceNumber);
 
@@ -118,9 +119,9 @@ public interface RolloutMapper {
      *  (agentCommand_one_open_app_install) then makes the second wait for the first and insert nothing.
      *  @return rows inserted, 0 or 1. */
     @Insert({"INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt, " +
-            "origin, createdBy, createdByLogin, createdAs, rolloutId) " +
+            "origin, createdBy, createdByLogin, createdAs, rolloutId, pendingExpiresAt) " +
             "SELECT #{deviceNumber}, #{type}, #{payload}, #{requiresCapability}, #{status}, #{createdAt}, " +
-            "#{origin}, #{createdBy}, #{createdByLogin}, #{createdAs}, #{rolloutId,jdbcType=INTEGER} " +
+            "#{origin}, #{createdBy}, #{createdByLogin}, #{createdAs}, #{rolloutId,jdbcType=INTEGER}, #{pendingExpiresAt} " +
             "WHERE (#{rolloutId,jdbcType=INTEGER} IS NULL OR EXISTS (" +
             "SELECT 1 FROM agentRollout r JOIN devices d ON d.number = #{deviceNumber} " +
             "WHERE r.id = #{rolloutId,jdbcType=INTEGER} AND r.stage IN ('canary','fleet') " +

@@ -61,6 +61,8 @@ public final class AppReconcileDecision {
     public static final long FIRST_RETRY_MS = 15L * 60L * 1000L;
     /** Attempts older than this don't count: a day, far longer than the retry ladder. */
     public static final long ATTEMPT_WINDOW_MS = 24L * 60L * 60L * 1000L;
+    /** Detail of a pending managed configuration app.install retired before delivery because the app was removed or replaced. */
+    public static final String STALE_MANAGED_INSTALL_DETAIL = "superseded: app is no longer in the device's configuration";
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -173,10 +175,13 @@ public final class AppReconcileDecision {
             }
             if ("done".equals(e.status) && (versionCode <= 0 || e.versionCode >= versionCode)) return State.INSTALLED;
             if (versionCode > 0 && e.versionCode != versionCode) continue;
-            if (e.createdAt != null && now - e.createdAt > ATTEMPT_WINDOW_MS) continue;
+            // Open (in-flight) rows are checked BEFORE age filtering so a scheduled pending install waiting >24 h
+            // (up to 7 d) still reads as IN_FLIGHT rather than aging out by createdAt.
+            if (latest == null && inFlight(e.status)) return State.IN_FLIGHT;
+            Long activityAt = attemptActivityTime(e);
+            if (activityAt != null && now - activityAt > ATTEMPT_WINDOW_MS) continue;
             if (latest == null) {
                 latest = e;
-                if (inFlight(e.status)) return State.IN_FLIGHT;
             }
             if (e.deliveredAt != null && !"done".equals(e.status)) attempts++;
         }
@@ -188,6 +193,13 @@ public final class AppReconcileDecision {
         if ("unsupported".equals(latest.status) || attempts >= MAX_ATTEMPTS) return State.GAVE_UP;
         long ref = latest.completedAt != null ? latest.completedAt : latest.deliveredAt;
         return now - ref < backoffMs(attempts) ? State.BACK_OFF : State.QUEUE;
+    }
+
+    /** When an install attempt actually occurred for {@link #ATTEMPT_WINDOW_MS}: completion, else delivery, else creation. */
+    private static Long attemptActivityTime(Entry e) {
+        if (e.completedAt != null) return e.completedAt;
+        if (e.deliveredAt != null) return e.deliveredAt;
+        return e.createdAt;
     }
 
     /** Still on its way or running: pending, delivered, or accepted by the agent. */

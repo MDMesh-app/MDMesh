@@ -149,6 +149,9 @@ public class AgentCheckInConfigResyncTest {
                     com.hmdm.persistence.mapper.AgentDeviceMapper.class.getClassLoader(),
                     new Class[]{com.hmdm.persistence.mapper.AgentDeviceMapper.class}, (p, m, a) -> {
                         if ("lockDeviceKeyShare".equals(m.getName()) || "lockDeviceShare".equals(m.getName())) return 1;
+                        if ("getScheduleRevokedAt".equals(m.getName()) || "getCapabilitiesUpdatedAt".equals(m.getName())) {
+                            return null;
+                        }
                         throw new AssertionError("unexpected AgentDeviceMapper." + m.getName());
                     });
         }
@@ -303,7 +306,6 @@ public class AgentCheckInConfigResyncTest {
             k.setDetail(c.getDetail());
             k.setAgentVersion(c.getAgentVersion());
             k.setConfigured(c.isConfigured());
-            k.setConfigManaged(c.isConfigManaged());
             return k;
         }
         /** Runs once, just before the next claim: what another request does between a check-in's read and claim. */

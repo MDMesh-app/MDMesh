@@ -87,6 +87,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -121,6 +122,7 @@ public class ConnectivityScheduleLifecyclePgTest {
 
     private AtomicLong nowMs;
     private AtomicBoolean failConfigBuild;
+    private AtomicBoolean failHashLookup;
     private UnsecureDAO unsecureDAO;
     private AgentCommandDAO commandDAO;
     private AgentCommandMapper commandMapper;
@@ -146,6 +148,7 @@ public class ConnectivityScheduleLifecyclePgTest {
     public void setUp() {
         nowMs = new AtomicLong(1_760_000_000_000L);
         failConfigBuild = new AtomicBoolean(false);
+        failHashLookup = new AtomicBoolean(false);
         unsecureDAO = DB.get(UnsecureDAO.class);
         commandDAO = DB.get(AgentCommandDAO.class);
         commandMapper = DB.get(AgentCommandMapper.class);
@@ -169,6 +172,10 @@ public class ConnectivityScheduleLifecyclePgTest {
                         Collections.singleton(flaky)));
         ApkHashResolver hashes = new ApkHashResolver("/nonexistent", "https://mdm.example.test") {
             @Override public String sha256Hex(String url) throws IOException {
+                if (failHashLookup.get()) {
+                    throw new com.hmdm.util.InstallIntegrity.LookupFailedException(
+                            "simulated transient lookup failure", new IOException("transient"));
+                }
                 if (url == null || !url.startsWith("https://mdm.example.test/")) {
                     return super.sha256Hex(url);
                 }
@@ -324,7 +331,12 @@ public class ConnectivityScheduleLifecyclePgTest {
         cmd.setRequiresCapability(reqCap);
         cmd.setStatus("pending");
         cmd.setCreatedAt(createdAt);
-        cmd.setConfigManaged(configManaged);
+        if (configManaged) {
+            assertTrue(rolloutDAO.insertConfigManagedInstallIfNotInFlight(cmd));
+            return commandDAO.listPending(deviceNumber).stream()
+                    .filter(c -> c.isConfigManaged() && payload.equals(c.getPayload()))
+                    .findFirst().orElseThrow(AssertionError::new);
+        }
         commandDAO.insert(cmd);
         return cmd;
     }
@@ -1610,5 +1622,570 @@ public class ConnectivityScheduleLifecyclePgTest {
         assertEquals("pending", afterLive.getStatus());
         assertEquals("strictly live (pendingExpiresAt > now) row MUST be extended to createdAt + 7d",
                 Long.valueOf(t0 - 10 * MIN + 7 * DAY), afterLive.getPendingExpiresAt());
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 15. Round 2 Regression #1 (P1): Activation (expireStale + extend) vs concurrent expireStale never deadlocks
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void activationExpireAndExtendNeverDeadlocksWithConcurrentExpireStale() throws Exception {
+        int customerId = DB.customer();
+        int configId = DB.configuration(customerId, "act-exp-deadlock-cfg");
+        Set<String> tokens = AgentCapabilityTokens.flatten(CAPS_FULL);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 20; round++) {
+                String dev = createDevice(customerId, configId, CAPS_FULL);
+                long t0 = nowMs.get() + round * DAY;
+                // lowId is still live at t0 (needs extension during activation) AND expired at t0 + 2h (concurrent expireStale).
+                // highId is ALREADY expired at t0 (expired during activation AND by concurrent expireStale).
+                // Previously: activation locked highId (expireStale) then lowId (extend), while concurrent expireStale
+                // locked lowId then highId -> PostgreSQL deadlock 40P01!
+                AgentCommand lowId = insertPendingCommand(dev, "device.lock", "{}", "device.lock", t0 - 10 * MIN);
+                AgentCommand highId = insertPendingCommand(dev, "device.wipe", "{}", "device.wipe", t0 - 70 * MIN);
+                assertTrue(lowId.getId() < highId.getId());
+
+                DeviceState stateRow = new DeviceState();
+                stateRow.setDeviceNumber(dev);
+                stateRow.setUpdatedAt(t0);
+
+                CyclicBarrier barrier = new CyclicBarrier(2);
+                Future<AgentCommandDAO.CheckInSnapshotResult> actFuture = pool.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    return commandDAO.applyCheckInSnapshot(dev, CAPS_FULL, stateRow, t0,
+                            true, true, t0, t0 + 10 * HOUR,
+                            AgentCommandDAO.DEFAULT_PENDING_TTL_MS, AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS);
+                });
+                Future<Void> expFuture = pool.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    commandDAO.expireStale(dev, AgentCommandDAO.DEFAULT_PENDING_TTL_MS,
+                            AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS, tokens, t0 + 2 * HOUR);
+                    return null;
+                });
+
+                AgentCommandDAO.CheckInSnapshotResult snap = actFuture.get(15, TimeUnit.SECONDS);
+                expFuture.get(15, TimeUnit.SECONDS);
+                assertTrue(snap.isScheduleActivated());
+                assertEquals("expired", commandDAO.findByDeviceAndId(dev, highId.getId()).getStatus());
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 16. Round 2 Regression #2 (P1): Activation vs concurrent kiosk.exit delivery never deadlocks
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void activationNeverDeadlocksWithConcurrentKioskDelivery() throws Exception {
+        int customerId = DB.customer();
+        int configId = DB.configuration(customerId, "act-kiosk-deadlock-cfg");
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 20; round++) {
+                String dev = createDevice(customerId, configId, CAPS_FULL);
+                long t0 = nowMs.get() + round * DAY;
+                // Seed existing device_state row (unscheduled) so both activation upsert and kiosk advanceKioskGeneration
+                // contend on the same device_state row AND agentCommand rows.
+                DeviceState init = new DeviceState();
+                init.setDeviceNumber(dev);
+                init.setUpdatedAt(t0 - MIN);
+                commandDAO.upsertState(init);
+
+                AgentCommand kioskExit = insertPendingCommand(dev, "kiosk.exit", "{}", "kiosk.exit", t0 - 5 * MIN);
+                AgentCommand lock = insertPendingCommand(dev, "device.lock", "{}", "device.lock", t0 - 5 * MIN);
+
+                DeviceState actState = new DeviceState();
+                actState.setDeviceNumber(dev);
+                actState.setUpdatedAt(t0);
+
+                CyclicBarrier barrier = new CyclicBarrier(2);
+                Future<AgentCommandDAO.CheckInSnapshotResult> actFuture = pool.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    return commandDAO.applyCheckInSnapshot(dev, CAPS_FULL, actState, t0,
+                            true, true, t0, t0 + 10 * HOUR,
+                            AgentCommandDAO.DEFAULT_PENDING_TTL_MS, AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS);
+                });
+                Future<AgentCommand> kioskFuture = pool.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    return commandDAO.claimForDelivery(kioskExit, t0);
+                });
+
+                AgentCommandDAO.CheckInSnapshotResult snap = actFuture.get(15, TimeUnit.SECONDS);
+                AgentCommand claimed = kioskFuture.get(15, TimeUnit.SECONDS);
+                assertTrue(snap.isScheduleActivated());
+                assertNotNull(claimed);
+                assertEquals("delivered", commandDAO.findByDeviceAndId(dev, kioskExit.getId()).getStatus());
+                assertEquals(Long.valueOf(t0 - 5 * MIN + 7 * DAY),
+                        commandDAO.findByDeviceAndId(dev, lock.getId()).getPendingExpiresAt());
+                assertNotNull(commandDAO.getState(dev).getQuietFrom());
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 17. Round 2 Regression #3 (P1): claimFreshConfigApply never reads a torn hybrid configuration across tables
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void claimFreshConfigApplyNeverDeliversTornHybridOnAtomicConfigSave() throws Exception {
+        int customerId = DB.customer();
+        int userId = createAdminUser(customerId);
+        int configId = DB.configuration(customerId, "torn-read-cfg");
+        int appVersionId = addConfigApp(customerId, configId, "com.camera.app", 1, "https://mdm.example.test/cam.apk");
+        int appId = DB.scalar("SELECT applicationId FROM applicationVersions WHERE id = " + appVersionId);
+        loginAdmin(customerId, userId);
+
+        // Save R1: checkInSchedule PRESENT + CAMERA = grant.
+        Configuration cfg1 = configurationDAO.getConfigurationByIdFull(configId);
+        ObjectNode policiesWithSched = JSON.createObjectNode();
+        policiesWithSched.set(CorePolicies.KEY_CHECK_IN_SCHEDULE,
+                JSON.readTree("{\"window\":{\"days\":[1,2,3,4,5],\"startMinute\":480,\"endMinute\":1080}}"));
+        cfg1.setPolicies(policiesWithSched);
+        com.hmdm.persistence.domain.ManagedAppPermission grantCam = new com.hmdm.persistence.domain.ManagedAppPermission();
+        grantCam.setApplicationId(appId);
+        grantCam.setPermission("android.permission.CAMERA");
+        grantCam.setState("grant");
+        cfg1.setManagedAppPermissions(Collections.singletonList(grantCam));
+        configurationDAO.updateConfiguration(cfg1);
+
+        String capsWithPerms = "{\"device\":[\"configApply\",\"connectivitySchedule\"],"
+                + "\"appManagement\":[\"silentInstall\",\"runtimePermissions\"]}";
+        String dev = createDevice(customerId, configId, capsWithPerms);
+        Device d = unsecureDAO.getDeviceByNumber(dev);
+        Set<String> tokens = AgentCapabilityTokens.flatten(capsWithPerms);
+        String revR1 = configReconciler.currentDocument(d).getRevision();
+
+        // Queue a pending config.apply with stale revision so claimFreshForDelivery must rebuild & claim.
+        AgentCommand pending = insertPendingCommand(dev, DesiredConfigBuilder.COMMAND_TYPE,
+                "{\"revision\":\"" + "1".repeat(64) + "\"}", DesiredConfigBuilder.CAPABILITY, nowMs.get());
+
+        // Intercept UnsecureDAO.getManagedAppPermissions right between reading configurations (policies) and
+        // reading managedAppPermissions, and commit an atomic R2 save (schedule REMOVED + CAMERA = deny)!
+        CountDownLatch beforePermsRead = new CountDownLatch(1);
+        CountDownLatch configSaveCommitted = new CountDownLatch(1);
+        AtomicBoolean intercepted = new AtomicBoolean(false);
+        UnsecureDAO wrappingUnsecure = new UnsecureDAO(
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, "/tmp", 0, "x") {
+            @Override public Configuration getConfigurationById(Integer id) {
+                return unsecureDAO.getConfigurationById(id);
+            }
+            @Override public List<com.hmdm.persistence.domain.ManagedAppPermission> getManagedAppPermissions(Integer id) {
+                if (intercepted.compareAndSet(false, true)) {
+                    beforePermsRead.countDown();
+                    try {
+                        assertTrue("atomic R2 save must commit while claim pauses",
+                                configSaveCommitted.await(10, TimeUnit.SECONDS));
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new RuntimeException(e);
+                    }
+                }
+                return unsecureDAO.getManagedAppPermissions(id);
+            }
+            @Override public List<Application> getPlainConfigurationAppsOptimized(Integer id) {
+                return unsecureDAO.getPlainConfigurationAppsOptimized(id);
+            }
+            @Override public <T> T inOneSnapshot(java.util.function.Supplier<T> reads) {
+                return unsecureDAO.inOneSnapshot(reads);
+            }
+        };
+        ConfigReconciler interleavedReconciler = new ConfigReconciler(
+                wrappingUnsecure, commandDAO, Fakes.noExtensionPoints());
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        String revR2;
+        try {
+            Future<String> saveFuture = pool.submit(() -> {
+                loginAdmin(customerId, userId);
+                try {
+                    assertTrue(beforePermsRead.await(10, TimeUnit.SECONDS));
+                    Configuration cfg2 = configurationDAO.getConfigurationByIdFull(configId);
+                    cfg2.setPolicies(JSON.createObjectNode()); // remove checkInSchedule
+                    com.hmdm.persistence.domain.ManagedAppPermission denyCam = new com.hmdm.persistence.domain.ManagedAppPermission();
+                    denyCam.setApplicationId(appId);
+                    denyCam.setPermission("android.permission.CAMERA");
+                    denyCam.setState("deny");
+                    cfg2.setManagedAppPermissions(Collections.singletonList(denyCam));
+                    configurationDAO.updateConfiguration(cfg2);
+                    return configReconciler.currentDocument(d).getRevision();
+                } finally {
+                    configSaveCommitted.countDown();
+                    SecurityContext.release();
+                }
+            });
+
+            AgentCommand claimed = interleavedReconciler.claimFreshForDelivery(
+                    d, tokens, "0".repeat(64), "0.7.1", null, pending, nowMs.get() + MIN);
+            revR2 = saveFuture.get(15, TimeUnit.SECONDS);
+
+            assertNotNull(claimed);
+            assertNotEquals(revR1, revR2);
+            JsonNode payload = JSON.readTree(claimed.getPayload());
+            String claimedRev = payload.get("revision").asText();
+            assertTrue("claimed document must be exact R1 or exact R2, never a torn hybrid (got " + claimedRev + ")",
+                    revR1.equals(claimedRev) || revR2.equals(claimedRev));
+            // Specifically verify under REPEATABLE READ we never pair withdrawn schedule with CAMERA=deny:
+            boolean hasSched = payload.has("checkInSchedule") && !payload.get("checkInSchedule").isNull();
+            String permState = payload.path("appPermissions").path(0).path("permissions")
+                    .path("android.permission.CAMERA").asText();
+            if (hasSched) {
+                assertEquals("if snapshot preceded R2 commit, CAMERA must still be grant (never torn deny)",
+                        "grant", permState);
+            } else {
+                assertEquals("if snapshot followed R2 commit, CAMERA must be deny", "deny", permState);
+            }
+            commandDAO.markResultWithTime(dev, claimed.getId(), "done", null, nowMs.get() + 2 * MIN);
+        } finally {
+            pool.shutdownNow();
+        }
+
+        // Verify a fresh claim started AFTER R2 committed sees R2 (withdrawn schedule absent, CAMERA=deny).
+        AgentCommand pending2 = insertPendingCommand(dev, DesiredConfigBuilder.COMMAND_TYPE,
+                "{\"revision\":\"" + "2".repeat(64) + "\"}", DesiredConfigBuilder.CAPABILITY, nowMs.get() + 2 * MIN);
+        AgentCommand claimedAfter = configReconciler.claimFreshForDelivery(
+                d, tokens, "0".repeat(64), "0.7.1", null, pending2, nowMs.get() + 3 * MIN);
+        assertNotNull(claimedAfter);
+        assertEquals(revR2, ConfigReconcileDecision.revisionOf(claimedAfter));
+        JsonNode afterPayload = JSON.readTree(claimedAfter.getPayload());
+        assertTrue(!afterPayload.has("checkInSchedule") || afterPayload.get("checkInSchedule").isNull());
+        assertEquals("deny", afterPayload.path("appPermissions").path(0).path("permissions")
+                .path("android.permission.CAMERA").asText());
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 18. Round 2 Regression #4 (P1): Live per-request delivery gating decoupled from persisted state/DB refusal
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void liveDeliveryGatingDecoupledFromOlderSnapshotsAndDbRefusal() throws Exception {
+        int customerId = DB.customer();
+        int configId = DB.configuration(customerId, "live-gate-cfg");
+        String dev = createDevice(customerId, configId, CAPS_FULL);
+        long t0 = nowMs.get();
+
+        // Seed newer state at t0 + 10s (open window, CAPS_FULL).
+        nowMs.set(t0 + 10_000L);
+        checkin(dev, CAPS_FULL, "{\"battery\":80,\"quietInSec\":3600,\"quietForSec\":43200}", null);
+
+        AgentCommand install = insertPendingCommand(dev, "app.install",
+                "{\"url\":\"https://mdm.example.test/live.apk\",\"packageName\":\"com.live.gate\",\"versionCode\":1,\"sha256\":\"" + HEX + "\"}",
+                "app.silentInstall", t0 + 11_000L);
+
+        // (a) Older-timestamp check-in at t0 with valid closed-window offsets (quietInSec=0, quietForSec=36000) MUST
+        // defer app.install even though the snapshot is rejected as older!
+        nowMs.set(t0);
+        AgentCheckInResponse olderClosed = checkin(dev, CAPS_FULL,
+                "{\"battery\":50,\"quietInSec\":0,\"quietForSec\":36000}", null);
+        assertTrue("older closed-window check-in must defer app.install",
+                olderClosed.getCommands().stream().noneMatch(c -> "app.install".equals(c.getType())));
+        assertEquals("pending", commandDAO.findByDeviceAndId(dev, install.getId()).getStatus());
+        assertEquals("newer device_state must remain untouched",
+                Long.valueOf(t0 + 10_000L), commandDAO.getState(dev).getUpdatedAt());
+
+        // (b) Check-in where applyCheckInSnapshot fails with a DB data error (SQL state 22001) MUST STILL defer
+        // app.install when the incoming request carries valid closed-window offsets!
+        AgentCommandDAO refusingDAO = new AgentCommandDAO(
+                commandMapper,
+                DB.get(com.hmdm.persistence.mapper.AgentDeviceMapper.class),
+                DB.get(com.hmdm.persistence.mapper.DeviceStateMapper.class),
+                DB.get(com.hmdm.persistence.mapper.DeviceEventMapper.class)) {
+            @Override
+            public CheckInSnapshotResult applyCheckInSnapshot(String deviceNumber, String capsJson,
+                                                              DeviceState stateRow, long receivedAt,
+                                                              boolean quietValidCandidate, boolean quietInSecZero,
+                                                              Long quietFromCandidate, Long quietUntilCandidate,
+                                                              long pendingTtlMs, long deliveredTtlMs) {
+                throw new org.apache.ibatis.exceptions.PersistenceException(
+                        new java.sql.SQLException("value too long", "22001"));
+            }
+        };
+        AgentResource refusingResource = new AgentResource(
+                unsecureDAO, null, refusingDAO,
+                configReconciler, appReconciler, rolloutRequeuer,
+                new InstallHashes(new ApkHashResolver("/nonexistent", "https://mdm.example.test"), unsecureDAO),
+                new KioskLockoutAlert(null, null, null), null, mutableClock(nowMs));
+        nowMs.set(t0 + 20_000L);
+        AgentCheckInRequest refusedReq = new AgentCheckInRequest();
+        refusedReq.setDeviceId(dev);
+        refusedReq.setCapabilities(new AgentCapabilities(JSON.readTree(CAPS_FULL)));
+        refusedReq.setState(JSON.readValue("{\"battery\":70,\"quietInSec\":0,\"quietForSec\":36000}",
+                AgentDeviceState.class));
+        Response refusedResp = refusingResource.checkin(AUTH, null, refusedReq);
+        assertEquals(Response.ResponseStatus.OK, refusedResp.getStatus());
+        AgentCheckInResponse refusedData = (AgentCheckInResponse) refusedResp.getData();
+        assertTrue("DB-refused closed-window check-in must still defer app.install",
+                refusedData.getCommands().stream().noneMatch(c -> "app.install".equals(c.getType())));
+        assertEquals("pending", commandDAO.findByDeviceAndId(dev, install.getId()).getStatus());
+
+        // (c) Older-timestamp check-in at t0 whose request capabilities OMIT app.silentInstall MUST NOT receive
+        // app.install even though DB stores newer CAPS_FULL!
+        String capsNoSilent = "{\"device\":[\"configApply\",\"connectivitySchedule\",\"lock\"]}";
+        nowMs.set(t0);
+        AgentCheckInResponse olderNoCap = checkin(dev, capsNoSilent,
+                "{\"battery\":40,\"quietInSec\":3600,\"quietForSec\":43200}", null);
+        assertTrue("older check-in lacking app.silentInstall must not receive app.install",
+                olderNoCap.getCommands().stream().noneMatch(c -> "app.install".equals(c.getType())));
+        assertEquals("pending", commandDAO.findByDeviceAndId(dev, install.getId()).getStatus());
+        assertTrue("newer DB capabilities must stay intact",
+                AgentCapabilityTokens.isAllowed("app.silentInstall",
+                        AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(dev))));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 19. Round 2 Regression #5 (P1): Transient LookupFailedException on managed install replacement never strands app
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void transientReplacementFailureHoldsAndRecoversOnNextHealthyCheckIn() throws Exception {
+        int customerId = DB.customer();
+        int configId = DB.configuration(customerId, "transient-replace-cfg");
+        String hashOld = "33".repeat(32);
+        int v17Id = addConfigApp(customerId, configId, "com.transient.v17", 17, "https://cdn.example.net/v17-old.apk");
+        DB.sql("UPDATE applicationVersions SET apkHash = '" + hashOld + "' WHERE id = " + v17Id);
+
+        String dev = createDevice(customerId, configId, CAPS_FULL);
+        checkin(dev, CAPS_FULL, "{\"quietInSec\":0,\"quietForSec\":36000}", null);
+        String steadyRev = AppReconcileDecision.revision(configId,
+                unsecureDAO.getConfigurationInstallVersionIds(configId));
+        commandDAO.updateAppsRevision(dev, steadyRev);
+
+        AgentCommand oldPending = insertPendingCommand(dev, "app.install",
+                "{\"url\":\"https://cdn.example.net/v17-old.apk\",\"packageName\":\"com.transient.v17\",\"versionCode\":17,\"sha256\":\"" + hashOld + "\"}",
+                "app.silentInstall", nowMs.get(), true);
+
+        // In-place edit on the same version row to a hosted URL whose hash must be resolved via ApkHashResolver.
+        DB.sql("UPDATE applicationVersions SET url = 'https://mdm.example.test/v17-new.apk', apkHash = NULL WHERE id = " + v17Id);
+
+        // Check-in 1: inject LookupFailedException -> old command MUST NOT be delivered AND MUST NOT be retired!
+        failHashLookup.set(true);
+        nowMs.addAndGet(MIN);
+        AgentCheckInResponse resp1 = checkin(dev, CAPS_FULL, "{\"quietInSec\":3600,\"quietForSec\":43200}", null);
+        assertTrue("obsolete install must not be delivered during lookup failure",
+                resp1.getCommands().stream().noneMatch(c -> "app.install".equals(c.getType())));
+        assertEquals("obsolete install must remain pending (not permanently retired) on lookup failure",
+                "pending", commandDAO.findByDeviceAndId(dev, oldPending.getId()).getStatus());
+
+        // Check-in 2: healthy hash lookup -> old command atomically retired and replacement queued & delivered!
+        failHashLookup.set(false);
+        nowMs.addAndGet(MIN);
+        AgentCheckInResponse resp2 = checkin(dev, CAPS_FULL, "{\"quietInSec\":3600,\"quietForSec\":43200}", null);
+        assertEquals("expired", commandDAO.findByDeviceAndId(dev, oldPending.getId()).getStatus());
+        assertEquals(AppReconcileDecision.STALE_MANAGED_INSTALL_DETAIL,
+                commandDAO.findByDeviceAndId(dev, oldPending.getId()).getDetail());
+        JsonNode delivered = resp2.getCommands().stream()
+                .filter(c -> "app.install".equals(c.getType())
+                        && "com.transient.v17".equals(c.getPayload().get("packageName").asText()))
+                .map(com.hmdm.rest.json.agent.AgentCommand::getPayload)
+                .findFirst().orElseThrow(AssertionError::new);
+        assertEquals("https://mdm.example.test/v17-new.apk", delivered.get("url").asText());
+        assertEquals(HEX, delivered.get("sha256").asText());
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 20. Round 2 Regression #6 (P2): Monotonic stateless capability timestamps & no stateless activation extension
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void statelessCapabilityReportsAreMonotonicAndNeverTriggerActivationExtension() throws Exception {
+        int customerId = DB.customer();
+        int configId = DB.configuration(customerId, "stateless-cap-mono-cfg");
+        // Omit device.lock from the check-in capabilities so pending device.lock commands stay pending across
+        // check-ins while testing monotonic capability retention and activation extension via the real check-in path.
+        String capsSched = "{\"device\":[\"configApply\",\"connectivitySchedule\"]}";
+        String capsNoSched = "{\"device\":[\"configApply\"]}";
+        String dev = createDevice(customerId, configId, capsSched);
+        long t0 = nowMs.get();
+
+        // t0 + 10s: confirmed scheduled state.
+        nowMs.set(t0 + 10_000L);
+        checkin(dev, capsSched, "{\"battery\":90,\"quietInSec\":3600,\"quietForSec\":43200}", null);
+
+        // t0 + 20s: genuine stateless downgrade.
+        nowMs.set(t0 + 20_000L);
+        checkin(dev, capsNoSched, null, null);
+        assertFalse(AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY,
+                AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(dev))));
+
+        // Delayed stateless capable report from t0 + 15s (< t0 + 20s): MUST NOT flip retention back to 7d!
+        nowMs.set(t0 + 15_000L);
+        checkin(dev, capsSched, null, null);
+        assertFalse("delayed stateless capable report must be rejected",
+                AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY,
+                        AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(dev))));
+
+        // Queue lock1 while downgraded -> 60m deadline.
+        AgentCommand lock1 = insertPendingCommand(dev, "device.lock", "{}", "device.lock", t0 + 21_000L);
+        assertEquals(Long.valueOf(t0 + 21_000L + 60 * MIN), lock1.getPendingExpiresAt());
+
+        // t0 + 30s: stateless capability-only restoration (state == null) -> MUST NOT extend lock1!
+        nowMs.set(t0 + 30_000L);
+        checkin(dev, capsSched, null, null);
+        assertTrue(AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY,
+                AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(dev))));
+        assertEquals("pending", commandDAO.findByDeviceAndId(dev, lock1.getId()).getStatus());
+        assertEquals("stateless capability restoration without fresh schedule state must NOT extend lock1",
+                Long.valueOf(t0 + 21_000L + 60 * MIN),
+                commandDAO.findByDeviceAndId(dev, lock1.getId()).getPendingExpiresAt());
+
+        // Queue lock2 after stateless restoration (still no fresh schedule state) -> still 60m!
+        AgentCommand lock2 = insertPendingCommand(dev, "device.lock", "{}", "device.lock", t0 + 31_000L);
+        assertEquals("command queued before fresh schedule state confirmation stays 60m",
+                Long.valueOf(t0 + 31_000L + 60 * MIN), lock2.getPendingExpiresAt());
+
+        // Delayed stateless downgrade from t0 + 25s (< t0 + 30s): MUST be rejected!
+        nowMs.set(t0 + 25_000L);
+        checkin(dev, capsNoSched, null, null);
+        assertTrue("delayed stateless downgrade must not overwrite newer t0+30s capabilities",
+                AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY,
+                        AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(dev))));
+
+        // t0 + 40s: fresh stateful schedule confirmation -> extends BOTH lock1 and lock2 to 7d!
+        nowMs.set(t0 + 40_000L);
+        checkin(dev, capsSched, "{\"battery\":88,\"quietInSec\":0,\"quietForSec\":36000}", null);
+        assertEquals(Long.valueOf(t0 + 21_000L + 7 * DAY),
+                commandDAO.findByDeviceAndId(dev, lock1.getId()).getPendingExpiresAt());
+        assertEquals(Long.valueOf(t0 + 31_000L + 7 * DAY),
+                commandDAO.findByDeviceAndId(dev, lock2.getId()).getPendingExpiresAt());
+
+        // Delayed stateless downgrade from t0 + 35s (< t0 + 40s): MUST NOT flip 7d -> 1h!
+        nowMs.set(t0 + 35_000L);
+        checkin(dev, capsNoSched, null, null);
+        AgentCommand lock3 = insertPendingCommand(dev, "device.lock", "{}", "device.lock", t0 + 41_000L);
+        assertEquals("delayed stateless downgrade cannot drop 7d retention",
+                Long.valueOf(t0 + 41_000L + 7 * DAY), lock3.getPendingExpiresAt());
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 21. Round 2 Regression #7 (P2): Generic insert / replaceOpenInstall cannot forge configManaged provenance
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void manualReplaceOpenInstallAndGenericInsertNeverForgeConfigManaged() throws Exception {
+        int customerId = DB.customer();
+        int configId = DB.configuration(customerId, "provenance-forge-cfg");
+        String dev = createDevice(customerId, configId, CAPS_FULL);
+        long t0 = nowMs.get();
+
+        // 1) Generic commandDAO.insert
+        AgentCommand genericCmd = insertPendingCommand(dev, "app.install",
+                "{\"url\":\"https://mdm.example.test/gen.apk\",\"packageName\":\"com.forge.gen\",\"versionCode\":1,\"sha256\":\"" + HEX + "\"}",
+                "app.silentInstall", t0);
+        AgentCommand loadedGeneric = commandDAO.findByDeviceAndId(dev, genericCmd.getId());
+        assertFalse("generic insert must persist configManaged=false", loadedGeneric.isConfigManaged());
+
+        // 2) Manual replaceOpenInstall
+        AgentCommand manualCmd = new AgentCommand();
+        manualCmd.setDeviceNumber(dev);
+        manualCmd.setType("app.install");
+        manualCmd.setPayload("{\"url\":\"https://mdm.example.test/man.apk\",\"packageName\":\"com.forge.man\",\"versionCode\":1,\"sha256\":\"" + HEX + "\"}");
+        manualCmd.setRequiresCapability("app.silentInstall");
+        manualCmd.setStatus("pending");
+        manualCmd.setCreatedAt(t0);
+        commandDAO.replaceOpenInstall(manualCmd);
+        AgentCommand loadedManual = commandDAO.findByDeviceAndId(dev, manualCmd.getId());
+        assertFalse("replaceOpenInstall must persist configManaged=false", loadedManual.isConfigManaged());
+
+        // 3) RolloutDAO.insertIfNotInFlight
+        AgentCommand rolloutCmd = new AgentCommand();
+        rolloutCmd.setDeviceNumber(dev);
+        rolloutCmd.setType("app.install");
+        rolloutCmd.setPayload("{\"url\":\"https://mdm.example.test/rol.apk\",\"packageName\":\"com.forge.rol\",\"versionCode\":1,\"sha256\":\"" + HEX + "\"}");
+        rolloutCmd.setRequiresCapability("app.silentInstall");
+        rolloutCmd.setStatus("pending");
+        rolloutCmd.setCreatedAt(t0);
+        assertTrue(rolloutDAO.insertIfNotInFlight(rolloutCmd));
+        AgentCommand loadedRollout = commandDAO.listPending(dev).stream()
+                .filter(c -> c.getPayload().contains("com.forge.rol"))
+                .findFirst().orElseThrow(AssertionError::new);
+        assertFalse("rollout insertIfNotInFlight must persist configManaged=false", loadedRollout.isConfigManaged());
+
+        // 4) Config-managed install persisted via dedicated AppReconciler path reads back configManaged=true without a setter!
+        AgentCommand managedCmd = insertPendingCommand(dev, "app.install",
+                "{\"url\":\"https://mdm.example.test/cfg.apk\",\"packageName\":\"com.forge.cfg\",\"versionCode\":1,\"sha256\":\"" + HEX + "\"}",
+                "app.silentInstall", t0, true);
+        assertTrue("config-managed insert must persist and map configManaged=true", managedCmd.isConfigManaged());
+
+        // Reconcile against empty configuration: ONLY managedCmd is retired; generic/manual/rollout stay untouched!
+        Device d = unsecureDAO.getDeviceByNumber(dev);
+        appReconciler.reconcile(d, AgentCapabilityTokens.flatten(CAPS_FULL), null, t0 + MIN);
+        assertEquals("pending", commandDAO.findByDeviceAndId(dev, loadedGeneric.getId()).getStatus());
+        assertEquals("pending", commandDAO.findByDeviceAndId(dev, loadedManual.getId()).getStatus());
+        assertEquals("pending", commandDAO.findByDeviceAndId(dev, loadedRollout.getId()).getStatus());
+        assertEquals("expired", commandDAO.findByDeviceAndId(dev, managedCmd.getId()).getStatus());
+        assertEquals(AppReconcileDecision.STALE_MANAGED_INSTALL_DETAIL,
+                commandDAO.findByDeviceAndId(dev, managedCmd.getId()).getDetail());
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 22. Liquibase upgrade -> rollback -> re-apply of 26.12.30-connectivity-schedule-server-state on real PG18
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void liquibaseMigrationRollbackAndReapplyCleanly() throws Exception {
+        String baseUrl = System.getenv("MDMESH_TEST_PG_URL");
+        String pgUser = System.getenv("MDMESH_TEST_PG_USER");
+        String pgPass = System.getenv("MDMESH_TEST_PG_PASSWORD");
+        String tempSchema = "conn_sched_lb_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        String tempUrl = baseUrl + (baseUrl.contains("?") ? "&" : "?") + "currentSchema=" + tempSchema;
+
+        try (Connection admin = java.sql.DriverManager.getConnection(baseUrl, pgUser, pgPass);
+             java.sql.Statement st = admin.createStatement()) {
+            st.execute("CREATE SCHEMA " + tempSchema);
+        }
+        try (Connection c = java.sql.DriverManager.getConnection(tempUrl, pgUser, pgPass)) {
+            liquibase.database.Database db = liquibase.database.DatabaseFactory.getInstance()
+                    .findCorrectDatabaseImplementation(new liquibase.database.jvm.JdbcConnection(c));
+            liquibase.Liquibase lb = new liquibase.Liquibase(
+                    "liquibase/db.changelog.xml", new liquibase.resource.ClassLoaderResourceAccessor(), db);
+
+            lb.update("common,private");
+            assertEquals(6, countScheduleColumns(c, tempSchema));
+            assertEquals(1, countScheduleIndex(c, tempSchema));
+
+            lb.rollback(1, "common,private");
+            assertEquals("rollback must drop all 6 columns", 0, countScheduleColumns(c, tempSchema));
+            assertEquals("rollback must drop partial expiry index", 0, countScheduleIndex(c, tempSchema));
+
+            lb.update("common,private");
+            assertEquals("re-apply must restore all 6 columns", 6, countScheduleColumns(c, tempSchema));
+            assertEquals("re-apply must restore partial expiry index", 1, countScheduleIndex(c, tempSchema));
+        } finally {
+            try (Connection admin = java.sql.DriverManager.getConnection(baseUrl, pgUser, pgPass);
+                 java.sql.Statement st = admin.createStatement()) {
+                st.execute("DROP SCHEMA IF EXISTS " + tempSchema + " CASCADE");
+            }
+        }
+    }
+
+    private static int countScheduleColumns(Connection c, String schema) throws Exception {
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND ("
+                        + "(table_name = 'device_state' AND column_name IN ('quietfrom','quietuntil')) OR "
+                        + "(table_name = 'devices' AND column_name IN ('capabilitiesupdatedat','schedulerevokedat')) OR "
+                        + "(table_name = 'agentcommand' AND column_name IN ('pendingexpiresat','configmanaged')))")) {
+            ps.setString(1, schema);
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private static int countScheduleIndex(Connection c, String schema) throws Exception {
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = ? AND indexname = 'agentcommand_pending_expires_idx'")) {
+            ps.setString(1, schema);
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
     }
 }

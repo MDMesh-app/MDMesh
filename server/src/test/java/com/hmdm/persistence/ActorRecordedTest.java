@@ -86,7 +86,9 @@ public class ActorRecordedTest {
     public void everyInsertWritesWhoCreatedTheRow() {
         String[] statements = {
                 Fakes.sqlOf(AgentCommandMapper.class, "insert"),
+                Fakes.sqlOf(AgentCommandMapper.class, "insertConfigManagedInstallIfNotInFlight"),
                 Fakes.sqlOf(RolloutMapper.class, "insertIfNotInFlight"),
+                Fakes.sqlOf(RolloutMapper.class, "insertConfigManagedInstallIfNotInFlight"),
                 Fakes.sqlOf(AgentEnrollmentTokenMapper.class, "insert"),
         };
         for (String sql : statements) {
@@ -94,6 +96,64 @@ public class ActorRecordedTest {
                 assertTrue(field + " in " + sql, sql.contains("#{" + field + "}"));
             }
         }
+    }
+
+    @Test
+    public void genericInsertsAlwaysPersistConfigManagedFalseAndAgentCommandHasNoSetter() {
+        for (java.lang.reflect.Method m : AgentCommand.class.getDeclaredMethods()) {
+            if ("setConfigManaged".equals(m.getName())) {
+                throw new AssertionError("AgentCommand must not expose setConfigManaged");
+            }
+        }
+        String genericCmdInsert = Fakes.sqlOf(AgentCommandMapper.class, "insert");
+        assertTrue("generic insert must not bind #{configManaged}", !genericCmdInsert.contains("#{configManaged}"));
+        assertTrue("generic insert must hardcode FALSE for configManaged",
+                genericCmdInsert.replaceAll("\\s+", " ").contains("#{pendingExpiresAt}, FALSE)"));
+
+        String genericRolloutInsert = Fakes.sqlOf(RolloutMapper.class, "insertIfNotInFlight");
+        assertTrue("generic rollout insert must not bind #{configManaged}", !genericRolloutInsert.contains("#{configManaged}"));
+        assertTrue("generic rollout insert must hardcode FALSE for configManaged",
+                genericRolloutInsert.replaceAll("\\s+", " ").contains("#{pendingExpiresAt}, FALSE "));
+
+        String managedRolloutInsert = Fakes.sqlOf(RolloutMapper.class, "insertConfigManagedInstallIfNotInFlight");
+        assertTrue("config-managed rollout insert must hardcode TRUE",
+                managedRolloutInsert.replaceAll("\\s+", " ").contains("NULL, #{pendingExpiresAt}, TRUE "));
+
+        String managedCmdInsert = Fakes.sqlOf(AgentCommandMapper.class, "insertConfigManagedInstallIfNotInFlight");
+        assertTrue("config-managed command insert must hardcode TRUE",
+                managedCmdInsert.replaceAll("\\s+", " ").contains("NULL, #{pendingExpiresAt}, TRUE "));
+    }
+
+    @Test
+    public void onlyAppReconcilerCallsConfigManagedInsertDaoMethods() throws Exception {
+        java.nio.file.Path root = java.nio.file.Paths.get("..").toAbsolutePath().normalize();
+        if (!java.nio.file.Files.isDirectory(root.resolve("server"))) {
+            root = java.nio.file.Paths.get(".").toAbsolutePath().normalize();
+        }
+        java.util.List<String> callers = new java.util.ArrayList<>();
+        for (String module : new String[]{"common/src/main/java", "server/src/main/java"}) {
+            java.nio.file.Path dir = root.resolve(module);
+            if (!java.nio.file.Files.isDirectory(dir)) continue;
+            try (java.util.stream.Stream<java.nio.file.Path> walk = java.nio.file.Files.walk(dir)) {
+                java.util.List<java.nio.file.Path> files = walk
+                        .filter(f -> f.toString().endsWith(".java"))
+                        .collect(java.util.stream.Collectors.toList());
+                for (java.nio.file.Path p : files) {
+                    String name = p.getFileName().toString();
+                    if ("AgentCommandDAO.java".equals(name) || "RolloutDAO.java".equals(name)
+                            || "AgentCommandMapper.java".equals(name) || "RolloutMapper.java".equals(name)) {
+                        continue;
+                    }
+                    String src = new String(java.nio.file.Files.readAllBytes(p),
+                            java.nio.charset.StandardCharsets.UTF_8);
+                    if (src.contains("insertConfigManagedInstallIfNotInFlight")
+                            || src.contains("replacePendingConfigManagedInstall")) {
+                        callers.add(name);
+                    }
+                }
+            }
+        }
+        assertEquals(java.util.Collections.singletonList("AppReconciler.java"), callers);
     }
 
     private static AgentCommand forged(AgentCommand c) {

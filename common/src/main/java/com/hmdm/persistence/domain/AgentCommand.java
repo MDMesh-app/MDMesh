@@ -44,8 +44,9 @@ public class AgentCommand extends CreatedByRow implements Serializable {
     @Getter @Setter @JsonIgnore private Integer rolloutId;
     /** Server-owned pending expiry deadline (epoch ms, fixed at enqueue; server-side only). */
     @Getter @Setter @JsonIgnore private Long pendingExpiresAt;
-    /** Explicit provenance for configuration-reconciler installs (server-side only; FALSE for legacy/manual/rollout rows). */
-    @Getter @Setter @JsonIgnore private boolean configManaged;
+    /** Explicit provenance for configuration-reconciler installs (server-side only, read-only from SQL; FALSE for
+     *  legacy/manual/rollout rows, set ONLY via dedicated config-managed INSERT statements). */
+    @Getter @JsonIgnore private boolean configManaged;
 
     public AgentCommand() {
     }

@@ -2,6 +2,7 @@ package com.hmdm.rest.resource.support;
 
 import com.hmdm.persistence.DeviceGoneException;
 import com.hmdm.persistence.AgentCommandDAO;
+import com.hmdm.persistence.SqlErrors;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.Application;
@@ -413,6 +414,8 @@ public class ConfigReconciler {
         return unsecureDAO != null && commandDAO != null;
     }
 
+    private static final int MAX_SERIALIZATION_RETRIES = 5;
+
     public AgentCommand claimFreshForDelivery(Device device, Set<String> deviceTokens, String appliedRevision,
                                               String agentVersion, String configAgentVersion,
                                               AgentCommand stored, long now) {
@@ -422,37 +425,51 @@ public class ConfigReconciler {
         if (!AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CAPABILITY, deviceTokens)) {
             return null;
         }
-        return commandDAO.claimFreshConfigApply(device, stored, now, (freshDevice, locked) -> {
-            String number = freshDevice.getNumber();
-            DesiredConfig doc;
+        for (int attempt = 1; attempt <= MAX_SERIALIZATION_RETRIES; attempt++) {
             try {
-                doc = currentDocumentDirect(freshDevice, deviceTokens);
-            } catch (DeviceGoneException e) {
-                throw e;
-            } catch (Exception e) {
-                Integer cfgId = freshDevice.getConfigurationId();
-                if (shouldWarn(cfgId == null ? Integer.valueOf(-1) : cfgId, now)) {
-                    logger.warn("config.apply delivery held for {} (configuration {}): build failed", number, cfgId, e);
-                } else {
-                    logger.debug("config.apply delivery held for {} (configuration {}): build failed", number, cfgId, e);
+                return commandDAO.claimFreshConfigApply(device, stored, now, (freshDevice, locked) -> {
+                    String number = freshDevice.getNumber();
+                    DesiredConfig doc;
+                    try {
+                        doc = currentDocumentDirect(freshDevice, deviceTokens);
+                    } catch (DeviceGoneException e) {
+                        throw e;
+                    } catch (Exception e) {
+                        Integer cfgId = freshDevice.getConfigurationId();
+                        if (shouldWarn(cfgId == null ? Integer.valueOf(-1) : cfgId, now)) {
+                            logger.warn("config.apply delivery held for {} (configuration {}): build failed",
+                                    number, cfgId, e);
+                        } else {
+                            logger.debug("config.apply delivery held for {} (configuration {}): build failed",
+                                    number, cfgId, e);
+                        }
+                        return AgentCommandDAO.FreshConfigDecision.hold();
+                    }
+                    if (doc == null) {
+                        logger.info("pending config.apply {} for {} retired: device has no configuration",
+                                locked.getId(), number);
+                        return AgentCommandDAO.FreshConfigDecision.retire(ConfigReconcileDecision.NO_CONFIG_DETAIL);
+                    }
+                    boolean agentChanged = ConfigReconcileDecision.agentChanged(agentVersion, configAgentVersion);
+                    if (doc.getRevision().equals(appliedRevision) && !agentChanged) {
+                        logger.info("pending config.apply {} for {} retired: already matches current revision {}",
+                                locked.getId(), number, doc.getRevision());
+                        return AgentCommandDAO.FreshConfigDecision.retire(ConfigReconcileDecision.REDUNDANT_DETAIL);
+                    }
+                    String freshPayload = DesiredConfigBuilder.toPayloadJson(doc);
+                    String effectiveAgentVersion = agentVersion != null ? agentVersion : locked.getAgentVersion();
+                    return AgentCommandDAO.FreshConfigDecision.claim(freshPayload, effectiveAgentVersion);
+                });
+            } catch (RuntimeException e) {
+                if (SqlErrors.isSqlState(e, SqlErrors.SERIALIZATION_FAILURE) && attempt < MAX_SERIALIZATION_RETRIES) {
+                    logger.debug("config.apply {} claim for {} hit serialization failure (attempt {}/{}), retrying",
+                            stored.getId(), device.getNumber(), attempt, MAX_SERIALIZATION_RETRIES);
+                    continue;
                 }
-                return AgentCommandDAO.FreshConfigDecision.hold();
+                throw e;
             }
-            if (doc == null) {
-                logger.info("pending config.apply {} for {} retired: device has no configuration",
-                        locked.getId(), number);
-                return AgentCommandDAO.FreshConfigDecision.retire(ConfigReconcileDecision.NO_CONFIG_DETAIL);
-            }
-            boolean agentChanged = ConfigReconcileDecision.agentChanged(agentVersion, configAgentVersion);
-            if (doc.getRevision().equals(appliedRevision) && !agentChanged) {
-                logger.info("pending config.apply {} for {} retired: already matches current revision {}",
-                        locked.getId(), number, doc.getRevision());
-                return AgentCommandDAO.FreshConfigDecision.retire(ConfigReconcileDecision.REDUNDANT_DETAIL);
-            }
-            String freshPayload = DesiredConfigBuilder.toPayloadJson(doc);
-            String effectiveAgentVersion = agentVersion != null ? agentVersion : locked.getAgentVersion();
-            return AgentCommandDAO.FreshConfigDecision.claim(freshPayload, effectiveAgentVersion);
-        });
+        }
+        return null;
     }
 
     /**

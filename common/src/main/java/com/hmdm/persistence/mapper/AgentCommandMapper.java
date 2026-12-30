@@ -24,10 +24,43 @@ public interface AgentCommandMapper {
             "completedAt, detail, agentVersion, origin, createdBy, createdByLogin, createdAs, configured, pendingExpiresAt, configManaged) " +
             "VALUES (#{deviceNumber}, #{type}, #{payload}, #{requiresCapability}, #{status}, #{createdAt}, #{deliveredAt}, " +
             "#{completedAt}, #{detail}, #{agentVersion}, #{origin}, #{createdBy}, #{createdByLogin}, #{createdAs}, " +
-            "#{configured}, #{pendingExpiresAt}, #{configManaged})"})
+            "#{configured}, #{pendingExpiresAt}, FALSE)"})
     @SelectKey(statement = "SELECT currval('agentcommand_id_seq')", keyColumn = "id", keyProperty = "id",
             before = false, resultType = int.class)
     void insert(AgentCommand command);
+
+    /**
+     * Inserts a configuration-reconciler {@code app.install} command with hardcoded {@code configManaged = TRUE} and
+     * {@code rolloutId = NULL}, deduplicated by the one-open-install index. Used exclusively for atomic replacement
+     * of obsolete configuration-managed installs by {@code AppReconciler}.
+     */
+    @Insert({"INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt, " +
+            "origin, createdBy, createdByLogin, createdAs, rolloutId, pendingExpiresAt, configManaged) " +
+            "SELECT #{deviceNumber}, 'app.install', #{payload}, #{requiresCapability}, #{status}, #{createdAt}, " +
+            "#{origin}, #{createdBy}, #{createdByLogin}, #{createdAs}, NULL, #{pendingExpiresAt}, TRUE " +
+            "WHERE #{type} = 'app.install' " +
+            "AND NOT EXISTS (SELECT 1 FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = 'app.install' " +
+            "AND payload = #{payload} AND status IN ('pending','delivered')) " +
+            "ON CONFLICT (deviceNumber, mdmesh_install_package(payload)) " +
+            "WHERE type = 'app.install' AND status IN ('pending','delivered') DO NOTHING"})
+    int insertConfigManagedInstallIfNotInFlight(AgentCommand command);
+
+    /**
+     * Sets the current transaction to read-write {@code REPEATABLE READ} so multi-table configuration/permission/app
+     * reads and the coupled claim execute against one consistent atomic MVCC snapshot without altering the pooled
+     * connection's default isolation level. Must run before the first query in the transaction.
+     */
+    @Update({"SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"})
+    void repeatableReadTransaction();
+
+    /**
+     * Locks all open ({@code pending}/{@code delivered}) commands for {@code deviceNumber} once upfront in strictly
+     * ascending {@code id} order so multi-statement transactions (such as expiry followed by activation extension)
+     * never acquire {@code agentCommand} row locks out of order across passes.
+     */
+    @Select({"SELECT id FROM agentCommand WHERE deviceNumber = #{deviceNumber} " +
+            "AND status IN ('pending','delivered') ORDER BY id ASC FOR NO KEY UPDATE"})
+    List<Integer> lockOpenCommandsForUpdate(@Param("deviceNumber") String deviceNumber);
 
     /** Ends the device's open app.install of the app {@code payload} installs as 'expired' with {@code detail}: a
      *  late device result still overwrites it ({@link #markResultWithTime}). @return rows ended, 0 or 1. */

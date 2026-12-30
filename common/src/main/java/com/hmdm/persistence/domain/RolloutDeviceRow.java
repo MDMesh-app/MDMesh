@@ -15,6 +15,8 @@ public class RolloutDeviceRow implements Serializable {
     private String capabilitiesJson;
     private Long quietFrom;
     private Long quietUntil;
+    private Long stateUpdatedAt;
+    private Long scheduleRevokedAt;
 
     public String getDeviceNumber() { return deviceNumber; }
     public void setDeviceNumber(String deviceNumber) { this.deviceNumber = deviceNumber; }
@@ -30,4 +32,10 @@ public class RolloutDeviceRow implements Serializable {
 
     public Long getQuietUntil() { return quietUntil; }
     public void setQuietUntil(Long quietUntil) { this.quietUntil = quietUntil; }
+
+    public Long getStateUpdatedAt() { return stateUpdatedAt; }
+    public void setStateUpdatedAt(Long stateUpdatedAt) { this.stateUpdatedAt = stateUpdatedAt; }
+
+    public Long getScheduleRevokedAt() { return scheduleRevokedAt; }
+    public void setScheduleRevokedAt(Long scheduleRevokedAt) { this.scheduleRevokedAt = scheduleRevokedAt; }
 }

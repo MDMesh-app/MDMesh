@@ -27,6 +27,24 @@ public interface AgentDeviceMapper {
     @Select({"SELECT agentCapabilities FROM devices WHERE number = #{deviceNumber}"})
     String getDeviceCapabilities(@Param("deviceNumber") String deviceNumber);
 
+    @Select({"SELECT capabilitiesUpdatedAt FROM devices WHERE number = #{deviceNumber}"})
+    Long getCapabilitiesUpdatedAt(@Param("deviceNumber") String deviceNumber);
+
+    @Select({"SELECT scheduleRevokedAt FROM devices WHERE number = #{deviceNumber}"})
+    Long getScheduleRevokedAt(@Param("deviceNumber") String deviceNumber);
+
+    /** Updates capabilities, monotonic capability timestamp, and schedule revocation marker under {@code devices FOR NO KEY UPDATE}. */
+    @Update({"UPDATE devices SET agentCapabilities = #{capabilitiesJson}, capabilitiesUpdatedAt = #{updatedAt}, " +
+            "scheduleRevokedAt = #{scheduleRevokedAt} WHERE number = #{deviceNumber}"})
+    void updateDeviceCapabilitiesAndSchedule(@Param("deviceNumber") String deviceNumber,
+                                             @Param("capabilitiesJson") String capabilitiesJson,
+                                             @Param("updatedAt") long updatedAt,
+                                             @Param("scheduleRevokedAt") Long scheduleRevokedAt);
+
+    /** Clears schedule revocation once a fresh valid schedule window is confirmed by a capable agent. */
+    @Update({"UPDATE devices SET scheduleRevokedAt = NULL WHERE number = #{deviceNumber} AND scheduleRevokedAt IS NOT NULL"})
+    void clearScheduleRevokedAt(@Param("deviceNumber") String deviceNumber);
+
     /** Locks the device's row as a foreign key check does (FOR KEY SHARE). @return 1, or null when there is none */
     @Select({"SELECT 1 FROM devices WHERE number = #{deviceNumber} FOR KEY SHARE"})
     Integer lockDeviceKeyShare(@Param("deviceNumber") String deviceNumber);

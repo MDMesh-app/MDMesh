@@ -209,6 +209,29 @@ public class RolloutDAO {
         return DeviceGoneException.guard(cmd.getDeviceNumber(), () -> mapper.insertIfNotInFlight(cmd)) > 0;
     }
 
+    /**
+     * Queues a configuration-reconciler {@code app.install} command with hardcoded {@code configManaged = TRUE} and
+     * {@code rolloutId = NULL}, deduplicated by the one-open-install index. Locks {@code devices} (FOR SHARE) so
+     * concurrent schedule activation serializes cleanly with {@code pendingExpiresAt} computation. Exclusively for
+     * {@code AppReconciler}.
+     */
+    @Transactional
+    public boolean insertConfigManagedInstallIfNotInFlight(AgentCommand cmd) {
+        if (mapper == null) {
+            return insertIfNotInFlight(cmd);
+        }
+        if (!"app.install".equals(cmd.getType()) || cmd.getRolloutId() != null) {
+            throw new IllegalArgumentException("config-managed install requires type=app.install and rolloutId=null");
+        }
+        cmd.recordActor(Actor.current());
+        if (cmd.getDeviceNumber() != null && mapper.lockDeviceCustomerShare(cmd.getDeviceNumber()) == null) {
+            throw new DeviceGoneException(cmd.getDeviceNumber(), null);
+        }
+        assignPendingExpiresAt(cmd);
+        return DeviceGoneException.guard(cmd.getDeviceNumber(),
+                () -> mapper.insertConfigManagedInstallIfNotInFlight(cmd)) > 0;
+    }
+
     private void assignPendingExpiresAt(AgentCommand cmd) {
         if (!"pending".equals(cmd.getStatus())
                 || cmd.getCreatedAt() == null
@@ -220,7 +243,8 @@ public class RolloutDAO {
             RolloutDeviceRow row = mapper.findDeviceRow(cmd.getDeviceNumber());
             if (row != null) {
                 scheduled = AgentCommandDAO.hasConfirmedSchedule(
-                        row.getQuietFrom(), row.getQuietUntil(), row.getCapabilitiesJson());
+                        row.getQuietFrom(), row.getQuietUntil(), row.getCapabilitiesJson(),
+                        row.getStateUpdatedAt(), row.getScheduleRevokedAt());
             }
         }
         cmd.setPendingExpiresAt(cmd.getCreatedAt() + AgentCommandDAO.pendingTtlMillis(cmd.getType(), scheduled));

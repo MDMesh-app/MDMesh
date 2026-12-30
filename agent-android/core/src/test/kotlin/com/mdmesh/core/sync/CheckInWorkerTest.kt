@@ -17,7 +17,7 @@ class CheckInWorkerTest {
             if (policy == ExistingWorkPolicy.KEEP && name in pending) return
             pending[name] = ++nextId
         }
-        override fun enqueueStartup(policy: ExistingWorkPolicy) {
+        override fun enqueueStartup(policy: ExistingWorkPolicy, handledBeforeReconcile: Long?) {
             startupPolicies += policy
             enqueue(CheckInWorker.START_NAME, policy)
         }
@@ -89,5 +89,25 @@ class CheckInWorkerTest {
         CheckInWorker.scheduleAfterStartupReconcile(freshQueue)
         assertEquals(ExistingWorkPolicy.KEEP, freshQueue.startupPolicies.last())
         assertEquals(listOf(CheckInWorker.START_NAME), freshQueue.pending.keys.toList())
+    }
+
+    @Test
+    fun `scheduleAfterStartupReconcile skips enqueue when startupHandledSeq incremented during reconcile`() {
+        CheckInWorker.timedOutLoadingWithoutCheckIn.set(false)
+        val before = CheckInWorker.startupHandledSeq.get()
+
+        // Unchanged sequence -> enqueues START_NAME normally.
+        val unchangedQueue = FakeQueue()
+        CheckInWorker.scheduleAfterStartupReconcile(unchangedQueue, handledBeforeReconcile = before)
+        assertEquals(listOf(CheckInWorker.START_NAME), unchangedQueue.pending.keys.toList())
+
+        // Sequence incremented while reconciliation ran -> skips enqueue and clears any stale timeout flag.
+        CheckInWorker.timedOutLoadingWithoutCheckIn.set(true)
+        CheckInWorker.startupHandledSeq.incrementAndGet()
+        val handledQueue = FakeQueue()
+        CheckInWorker.scheduleAfterStartupReconcile(handledQueue, handledBeforeReconcile = before)
+        assertEquals(emptyList<String>(), handledQueue.pending.keys.toList())
+        assertEquals(emptyList<ExistingWorkPolicy>(), handledQueue.startupPolicies)
+        assertFalse(CheckInWorker.timedOutLoadingWithoutCheckIn.get())
     }
 }

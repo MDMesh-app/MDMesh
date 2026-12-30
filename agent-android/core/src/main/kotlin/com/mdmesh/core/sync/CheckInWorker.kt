@@ -59,6 +59,7 @@ class CheckInWorker @AssistedInject constructor(
         while (!done) {
             val seenSeq = startupReconcileSeq.get()
             if (coordinator.runStartup(startupLoadingWaitMs)) {
+                startupHandledSeq.incrementAndGet()
                 handled = true
                 done = true
             } else {
@@ -79,8 +80,12 @@ class CheckInWorker @AssistedInject constructor(
         // (IO/timeout/5xx, and "no enrollment code" — the token may be persisted
         // milliseconds later by the compliance activity) retries with exponential backoff.
         return when {
-            isTerminalEnrollmentRejection(t) -> Result.failure()
+            isTerminalEnrollmentRejection(t) -> {
+                if (isStartup) startupHandledSeq.incrementAndGet()
+                Result.failure()
+            }
             isStartup -> {
+                startupHandledSeq.incrementAndGet()
                 // Never let START_NAME enter WorkManager retry backoff: hand off retry to NOW_NAME with KEEP
                 // (short delay so we don't fire an immediate duplicate or disturb an active/backed-off NOW_NAME)
                 // and complete START_NAME cleanly so future startups run immediately with 0ms delay.
@@ -115,7 +120,10 @@ class CheckInWorker @AssistedInject constructor(
         internal var startupLoadingWaitMs: Long = STARTUP_LOADING_WAIT_MS
 
         internal val startupReconcileSeq = AtomicLong(0L)
+        internal val startupHandledSeq = AtomicLong(0L)
+        val currentStartupHandledSeq: Long get() = startupHandledSeq.get()
         internal val timedOutLoadingWithoutCheckIn = AtomicBoolean(false)
+        private val startupQueueLock = Any()
 
         /** Server envelope messages (passed through [EnrollmentException]) that mean "never retry". */
         private val TERMINAL_ENROLL_MARKERS =
@@ -144,7 +152,10 @@ class CheckInWorker @AssistedInject constructor(
         /** Unique one-shot check-ins by name: a seam over WorkManager, so the policies can be tested. */
         internal interface CheckInQueue {
             fun enqueue(name: String, policy: ExistingWorkPolicy)
-            fun enqueueStartup(policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP)
+            fun enqueueStartup(
+                policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP,
+                handledBeforeReconcile: Long? = null,
+            )
             fun enqueueRetryHandoff(delaySeconds: Long)
             fun cancel(name: String)
         }
@@ -154,27 +165,45 @@ class CheckInWorker @AssistedInject constructor(
                 workManager.enqueueUniqueWork(name, policy, immediateRequest())
             }
 
-            override fun enqueueStartup(policy: ExistingWorkPolicy) {
-                val effectivePolicy = resolveStartupPolicy(policy) ?: return
-                workManager.enqueueUniqueWork(
-                    START_NAME,
-                    effectivePolicy,
-                    immediateRequest(isStartup = true),
-                )
+            override fun enqueueStartup(policy: ExistingWorkPolicy, handledBeforeReconcile: Long?) {
+                synchronized(startupQueueLock) {
+                    val effectivePolicy = resolveStartupPolicy(policy, handledBeforeReconcile) ?: return
+                    workManager.enqueueUniqueWork(
+                        START_NAME,
+                        effectivePolicy,
+                        immediateRequest(isStartup = true),
+                    )
+                }
             }
 
-            private fun resolveStartupPolicy(policy: ExistingWorkPolicy): ExistingWorkPolicy? =
-                if (policy != ExistingWorkPolicy.APPEND_OR_REPLACE) {
-                    policy
-                } else {
-                    val infos = runCatching { workManager.getWorkInfosForUniqueWork(START_NAME).get() }.getOrNull()
-                    when {
-                        infos == null -> ExistingWorkPolicy.APPEND_OR_REPLACE
-                        infos.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED } -> null
-                        infos.none { it.state == WorkInfo.State.RUNNING } -> ExistingWorkPolicy.KEEP
-                        else -> ExistingWorkPolicy.APPEND_OR_REPLACE
-                    }
+            private fun resolveStartupPolicy(
+                policy: ExistingWorkPolicy,
+                handledBeforeReconcile: Long?,
+            ): ExistingWorkPolicy? {
+                val infos = runCatching { workManager.getWorkInfosForUniqueWork(START_NAME).get() }.getOrNull()
+                val handledDuringReconcile =
+                    handledBeforeReconcile != null && startupHandledSeq.get() != handledBeforeReconcile
+                return when {
+                    handledDuringReconcile -> null
+                    infos == null -> policy
+                    else -> resolveFromInfos(infos, policy)
                 }
+            }
+
+            private fun resolveFromInfos(infos: List<WorkInfo>, policy: ExistingWorkPolicy): ExistingWorkPolicy? {
+                val hasHandledSucceeded = infos.any {
+                    it.state == WorkInfo.State.SUCCEEDED && it.outputData.getBoolean(KEY_STARTUP_HANDLED, false)
+                }
+                val hasUnfinished = infos.any { !it.state.isFinished }
+                return when {
+                    hasHandledSucceeded && hasUnfinished -> ExistingWorkPolicy.REPLACE
+                    policy == ExistingWorkPolicy.KEEP && hasUnfinished -> null
+                    policy != ExistingWorkPolicy.APPEND_OR_REPLACE -> policy
+                    infos.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED } -> null
+                    infos.none { it.state == WorkInfo.State.RUNNING } -> ExistingWorkPolicy.KEEP
+                    else -> ExistingWorkPolicy.APPEND_OR_REPLACE
+                }
+            }
 
             override fun enqueueRetryHandoff(delaySeconds: Long) {
                 workManager.enqueueUniqueWork(
@@ -219,17 +248,29 @@ class CheckInWorker @AssistedInject constructor(
          * - 2-hour retry backoff on [NOW_NAME] never delays prompt startup contact, and
          * - outage retries coalesce on [NOW_NAME] while subsequent startups execute with 0ms delay.
          */
-        fun scheduleAfterStartupReconcile(context: Context) =
-            scheduleAfterStartupReconcile(WorkManagerQueue(WorkManager.getInstance(context)))
+        fun scheduleAfterStartupReconcile(
+            context: Context,
+            handledBeforeReconcile: Long? = null,
+        ) = scheduleAfterStartupReconcile(
+            WorkManagerQueue(WorkManager.getInstance(context)),
+            handledBeforeReconcile,
+        )
 
-        internal fun scheduleAfterStartupReconcile(queue: CheckInQueue) {
+        internal fun scheduleAfterStartupReconcile(
+            queue: CheckInQueue,
+            handledBeforeReconcile: Long? = null,
+        ) {
             startupReconcileSeq.incrementAndGet()
+            if (handledBeforeReconcile != null && startupHandledSeq.get() != handledBeforeReconcile) {
+                timedOutLoadingWithoutCheckIn.set(false)
+                return
+            }
             val policy = if (timedOutLoadingWithoutCheckIn.getAndSet(false)) {
                 ExistingWorkPolicy.APPEND_OR_REPLACE
             } else {
                 ExistingWorkPolicy.KEEP
             }
-            queue.enqueueStartup(policy)
+            queue.enqueueStartup(policy, handledBeforeReconcile)
         }
 
         /** Run a single check-in as soon as the network allows — used right after

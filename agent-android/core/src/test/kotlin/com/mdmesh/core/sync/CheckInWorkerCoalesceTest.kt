@@ -418,6 +418,23 @@ internal fun buildEnrollmentCoordinator(
     scheduleStore: CheckInScheduleStore,
     lastOkAtMs: Long? = null,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+): CheckInCoordinator = buildScheduledCoordinator(
+    api = api,
+    identity = identity,
+    scheduleStore = scheduleStore,
+    lastOkAtMs = lastOkAtMs,
+    ioDispatcher = ioDispatcher,
+    clock = { Instant.parse("2026-03-02T20:00:00Z") },
+)
+
+@Suppress("LongParameterList") // Test helper mirrors buildEnrollmentCoordinator with injectable clock.
+internal fun buildScheduledCoordinator(
+    api: FakeMdmApi,
+    identity: FakeIdentity,
+    scheduleStore: CheckInScheduleStore,
+    lastOkAtMs: Long? = null,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    clock: () -> Instant = { Instant.parse("2026-03-02T20:00:00Z") },
 ): CheckInCoordinator {
     val caps = FakeCapabilitySource()
     val events = object : EventSink {
@@ -431,7 +448,7 @@ internal fun buildEnrollmentCoordinator(
             val id = runBlocking { identity.current() }
             if (id != null && lastOkAtMs != null) recordSuccess(id)
         },
-        clock = { Instant.parse("2026-03-02T20:00:00Z") },
+        clock = clock,
         zone = { ZoneId.of("UTC") },
     )
     return CheckInCoordinator(
@@ -510,6 +527,7 @@ internal fun shutdownPreserveWorkManager(context: Context, vararg pools: Executo
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         Thread.sleep(10)
     }
+    WorkManagerTestInitHelper.initializeTestWorkManager(context)
     pools.forEach { it.shutdown() }
     pools.forEach { it.awaitTermination(2, TimeUnit.SECONDS) }
     Shadows.shadowOf(Looper.getMainLooper()).idle()

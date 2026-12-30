@@ -53,6 +53,7 @@ class MdmApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        val handledBeforeReconcile = CheckInWorker.currentStartupHandledSeq
         CheckInWorker.schedule(this)   // periodic reconcile (WorkManager floor)
         // Overlay access is read again once per process, and whenever a kiosk app's changes (KioskGuard).
         OverlayAccess(this).watch { pkg -> if (kioskGuard.overlayAccessChanged(pkg)) KioskGuardWorker.schedule(this) }
@@ -66,22 +67,7 @@ class MdmApplication : Application(), Configuration.Provider {
             }
         }
         startupReconcileJob = scope.launch(Dispatchers.IO) {
-            // Reconcile schedule copies against delivered/saved config history BEFORE queuing the startup
-            // check-in or arming WakeKeepAlive, so an empty schedule store cannot open a temporary
-            // unrestricted contact window on cold start.
-            runCatching { scheduleStore.reconcileWithConfig(configStateStore) }
-                .onFailure { Log.w("MdmApplication", "schedule reconciliation", it) }
-            if (scheduleStore.state.value is ScheduleLoadState.Scheduled && !deviceIdStore.isLoaded) {
-                runCatching { deviceIdStore.current() }
-                    .onFailure { Log.w("MdmApplication", "identity load for schedule", it) }
-            }
-            // Unique `mdm-checkin-start` work with KEEP (never REPLACE, never retry-backed-off) so active
-            // enrollment workers are never cancelled, offline restarts coalesce to 1, and stale retry backoff
-            // on `mdm-checkin-now` never delays startup contact.
-            runCatching { CheckInWorker.scheduleAfterStartupReconcile(this@MdmApplication) }
-                .onFailure { Log.w("MdmApplication", "start check-in schedule", it) }
-            runCatching { WakeKeepAlive.schedule(this@MdmApplication) }
-                .onFailure { Log.w("MdmApplication", "wake alarm schedule", it) }
+            runStartupReconcile(handledBeforeReconcile)
         }
         // A kiosk still waiting for the setup wizard (a killed process, a reboot): off the main thread.
         scope.launch { runCatching { userSetup.resume() }.onFailure { Log.w("MdmApplication", "setup wait", it) } }
@@ -94,5 +80,26 @@ class MdmApplication : Application(), Configuration.Provider {
             runCatching { EnrollmentHideDevice.homeRecovery(this@MdmApplication).check() }
                 .onFailure { Log.w("MdmApplication", "launcher recovery", it) }
         }
+    }
+
+    @VisibleForTesting
+    internal suspend fun runStartupReconcile(handledBeforeReconcile: Long) {
+        // Reconcile schedule copies against delivered/saved config history BEFORE queuing the startup
+        // check-in or arming WakeKeepAlive, so an empty schedule store cannot open a temporary
+        // unrestricted contact window on cold start.
+        runCatching { scheduleStore.reconcileWithConfig(configStateStore) }
+            .onFailure { Log.w("MdmApplication", "schedule reconciliation", it) }
+        if (scheduleStore.state.value is ScheduleLoadState.Scheduled && !deviceIdStore.isLoaded) {
+            runCatching { deviceIdStore.current() }
+                .onFailure { Log.w("MdmApplication", "identity load for schedule", it) }
+        }
+        // Unique `mdm-checkin-start` work with KEEP (never REPLACE, never retry-backed-off) so active
+        // enrollment workers are never cancelled, offline restarts coalesce to 1, and stale retry backoff
+        // on `mdm-checkin-now` never delays startup contact. Passing `handledBeforeReconcile` suppresses
+        // duplicate root enqueue when a waiting `START_NAME` worker already handled this process's startup.
+        runCatching { CheckInWorker.scheduleAfterStartupReconcile(this@MdmApplication, handledBeforeReconcile) }
+            .onFailure { Log.w("MdmApplication", "start check-in schedule", it) }
+        runCatching { WakeKeepAlive.schedule(this@MdmApplication) }
+            .onFailure { Log.w("MdmApplication", "wake alarm schedule", it) }
     }
 }

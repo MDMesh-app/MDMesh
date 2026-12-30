@@ -16,10 +16,15 @@ import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.mdmesh.core.schedule.CheckInScheduleStore
+import com.mdmesh.core.store.InMemoryConfigStateStore
+import com.mdmesh.proto.ConfigApplyPayload
+import com.mdmesh.proto.ConfigCheckInSchedule
+import com.mdmesh.proto.DailyTimeWindow
 import kotlinx.coroutines.asCoroutineDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -28,6 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.io.IOException
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -304,9 +310,9 @@ class CheckInWorkerStartupHandoffTest {
      */
     private fun setUpInterruptedParentAndSuccessor(
         wm: WorkManager,
-        scheduleStore: CheckInScheduleStore,
         timeoutReturned: CountDownLatch,
         holdBeforeCommit: CountDownLatch,
+        reconcile: () -> Unit,
     ): Pair<UUID, UUID> {
         val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
         CheckInWorker.scheduleAfterStartupReconcile(context)
@@ -316,7 +322,7 @@ class CheckInWorkerStartupHandoffTest {
         assertEquals(WorkInfo.State.RUNNING, wm.getWorkInfoById(parentId).get()?.state)
         assertTrue(CheckInWorker.timedOutLoadingWithoutCheckIn.get())
 
-        scheduleStore.clear()
+        reconcile()
         CheckInWorker.scheduleAfterStartupReconcile(context)
         assertFalse(CheckInWorker.timedOutLoadingWithoutCheckIn.get())
         val successorId = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get()
@@ -383,8 +389,8 @@ class CheckInWorkerStartupHandoffTest {
             )
             val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
             val (parentId, successorId) = setUpInterruptedParentAndSuccessor(
-                wm, scheduleStore, timeoutReturned, holdBeforeCommit,
-            )
+                wm, timeoutReturned, holdBeforeCommit,
+            ) { scheduleStore.clear() }
 
             // Restore connectivity: parent runs POST #1 (outputs KEY_STARTUP_HANDLED=true), successor short-circuits!
             driver.setAllConstraintsMet(parentId)
@@ -425,8 +431,8 @@ class CheckInWorkerStartupHandoffTest {
             )
             val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
             val (parentId, successorId) = setUpInterruptedParentAndSuccessor(
-                wm, scheduleStore, timeoutReturned, holdBeforeCommit,
-            )
+                wm, timeoutReturned, holdBeforeCommit,
+            ) { scheduleStore.clear() }
 
             // Server is returning 503 on connectivity restore: parent fails once, hands off to NOW_NAME,
             // and outputs KEY_STARTUP_HANDLED=true so successor does NOT fire an immediate duplicate POST.
@@ -475,4 +481,109 @@ class CheckInWorkerStartupHandoffTest {
         awaitMainUntil { wm.getWorkInfoById(initial.id).get()?.state == WorkInfo.State.SUCCEEDED }
         assertEquals(1, api.checkInRequests.size)
     }
+
+    @Test fun `fresh boot replaces pending handled successor when schedule opens and coalesces offline restarts`() {
+        CheckInWorker.startupLoadingWaitMs = 50L
+        val api = FakeMdmApi()
+        val weekday = ConfigCheckInSchedule(
+            window = DailyTimeWindow(days = listOf(1, 2, 3, 4, 5), startMinute = 480, endMinute = 960),
+        )
+        var now = Instant.parse("2026-03-02T20:00:00Z") // closed window on Boot A
+        val scheduleStore = CheckInScheduleStore.inMemory(autoLoad = false)
+        val coordinator = buildScheduledCoordinator(
+            api, FakeIdentity("srv-1", "sek-1"), scheduleStore, 1_000L, clock = { now },
+        )
+        val timeoutReturned = CountDownLatch(1)
+        val holdBeforeCommit = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val wm = initPreserveWorkManager(
+                context, pool, pool, holdingFirstStartFactory(coordinator, timeoutReturned, holdBeforeCommit),
+            )
+            val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+            val (parentId, successorId) = setUpInterruptedParentAndSuccessor(
+                wm, timeoutReturned, holdBeforeCommit,
+            ) { scheduleStore.set(weekday) }
+            driver.setAllConstraintsMet(parentId)
+            awaitMainUntil { wm.getWorkInfoById(parentId).get()?.state == WorkInfo.State.SUCCEEDED }
+            awaitMainUntil { wm.getWorkInfoById(successorId).get()?.state == WorkInfo.State.ENQUEUED }
+            assertEquals(0, api.checkInRequests.size)
+
+            now = Instant.parse("2026-03-03T10:00:00Z") // Boot B: open window, replace handled stub before it runs
+            CheckInWorker.timedOutLoadingWithoutCheckIn.set(false)
+            CheckInWorker.startupReconcileSeq.set(0L)
+            repeat(13) { CheckInWorker.scheduleAfterStartupReconcile(context) }
+
+            val pending = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get().filter { !it.state.isFinished }
+            assertEquals("dead stub replaced and 12 offline calls coalesce to 1", 1, pending.size)
+            assertNotEquals("fresh boot must replace handled stub", successorId, pending.single().id)
+            driver.setAllConstraintsMet(pending.single().id)
+            awaitMainUntil { wm.getWorkInfoById(pending.single().id).get()?.state == WorkInfo.State.SUCCEEDED }
+            assertEquals("fresh boot in open window must send strictly 1 POST", 1, api.checkInRequests.size)
+        } finally {
+            holdBeforeCommit.countDown(); scheduleStore.clear(); shutdownPreserveWorkManager(context, pool)
+        }
+    }
+
+    private fun runDelayedReconcileOnChangedRace(serverFails: Boolean) {
+        val api = FakeMdmApi().apply { if (serverFails) checkInThrows = IOException("HTTP 503") }
+        val openSchedule = ConfigCheckInSchedule(
+            window = DailyTimeWindow(days = listOf(1, 2, 3, 4, 5), startMinute = 480, endMinute = 960),
+        )
+        val configStore = InMemoryConfigStateStore().apply {
+            delivered = ConfigApplyPayload(revision = "rev-1", checkInSchedule = openSchedule)
+        }
+        val onChangedEntered = CountDownLatch(1)
+        val releaseOnChanged = CountDownLatch(1)
+        val scheduleStore = CheckInScheduleStore.inMemory(
+            configStateStore = configStore,
+            onChanged = { onChangedEntered.countDown(); releaseOnChanged.await(5, TimeUnit.SECONDS) },
+            autoLoad = false,
+            awaitInitialReconcile = true,
+        )
+        val coordinator = buildScheduledCoordinator(
+            api, FakeIdentity("srv-1", "sek-1"), scheduleStore, 1_000L,
+            clock = { Instant.parse("2026-03-02T10:00:00Z") },
+        )
+        val pool = Executors.newFixedThreadPool(3)
+        try {
+            val wm = initPreserveWorkManager(context, pool, pool, object : WorkerFactory() {
+                override fun createWorker(c: Context, n: String, p: WorkerParameters): ListenableWorker =
+                    CheckInWorker(c, p, coordinator)
+            })
+            val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+            val handledBefore = CheckInWorker.startupHandledSeq.get()
+
+            CheckInWorker.scheduleAfterStartupReconcile(context)
+            val startId = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get().single().id
+            driver.setAllConstraintsMet(startId)
+            awaitMainUntil { wm.getWorkInfoById(startId).get()?.state == WorkInfo.State.RUNNING }
+            Thread.sleep(30)
+
+            val reconcileDone = CountDownLatch(1)
+            pool.execute {
+                scheduleStore.reconcileWithConfig(configStore)
+                CheckInWorker.scheduleAfterStartupReconcile(context, handledBefore)
+                reconcileDone.countDown()
+            }
+            assertTrue(onChangedEntered.await(2, TimeUnit.SECONDS))
+            awaitMainUntil { wm.getWorkInfoById(startId).get()?.state == WorkInfo.State.SUCCEEDED }
+            releaseOnChanged.countDown()
+            assertTrue(reconcileDone.await(2, TimeUnit.SECONDS))
+            repeat(3) { Shadows.shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(10) }
+
+            assertEquals("must send strictly 1 POST, never a duplicate second root", 1, api.checkInRequests.size)
+            assertEquals(0, wm.getWorkInfosByTag(CheckInWorker.START_NAME).get().count { !it.state.isFinished })
+            val pendingNow = wm.getWorkInfosForUniqueWork(CheckInWorker.NOW_NAME).get().count { !it.state.isFinished }
+            assertEquals(if (serverFails) 1 else 0, pendingNow)
+        } finally {
+            releaseOnChanged.countDown(); shutdownPreserveWorkManager(context, pool)
+        }
+    }
+
+    @Test fun `delayed reconciliation onChanged after waiting START_NAME HTTP 200 sends one POST`() =
+        runDelayedReconcileOnChangedRace(serverFails = false)
+
+    @Test fun `delayed reconciliation onChanged after waiting START_NAME HTTP 503 sends one POST`() =
+        runDelayedReconcileOnChangedRace(serverFails = true)
 }

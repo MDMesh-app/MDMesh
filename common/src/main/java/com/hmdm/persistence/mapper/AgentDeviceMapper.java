@@ -31,6 +31,21 @@ public interface AgentDeviceMapper {
     @Select({"SELECT 1 FROM devices WHERE number = #{deviceNumber} FOR KEY SHARE"})
     Integer lockDeviceKeyShare(@Param("deviceNumber") String deviceNumber);
 
+    /** Locks the device's row in SHARE mode so enqueues and delivery claims serialize against check-in state
+     *  activation and device reassignment (which take FOR NO KEY UPDATE on {@code devices}). @return 1, or null */
+    @Select({"SELECT 1 FROM devices WHERE number = #{deviceNumber} FOR SHARE"})
+    Integer lockDeviceShare(@Param("deviceNumber") String deviceNumber);
+
+    /** Locks the device's row in FOR NO KEY UPDATE mode so check-in capability/state updates and schedule activation
+     *  serialize against concurrent command enqueues (FOR SHARE). @return 1, or null when the device is gone */
+    @Select({"SELECT 1 FROM devices WHERE number = #{deviceNumber} FOR NO KEY UPDATE"})
+    Integer lockDeviceNoKeyUpdate(@Param("deviceNumber") String deviceNumber);
+
+    /** Locks the device's row in SHARE mode and loads its current assignment fields for delivery-time revalidation. */
+    @Select({"SELECT id, number, configurationId, customerId, wipedAt, hardwareid AS hardwareId " +
+            "FROM devices WHERE number = #{deviceNumber} FOR SHARE"})
+    com.hmdm.persistence.domain.Device lockDeviceShareAndLoad(@Param("deviceNumber") String deviceNumber);
+
     @Select({"SELECT agentSecretHash FROM devices WHERE number = #{deviceNumber}"})
     String getDeviceSecretHash(@Param("deviceNumber") String deviceNumber);
 

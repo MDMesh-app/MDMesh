@@ -21,7 +21,6 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -101,6 +100,19 @@ public class ConfigReconciler {
             cfg.setManagedAppPermissions(unsecureDAO.getManagedAppPermissions(cfg.getId()));
             return new Snapshot(cfg, unsecureDAO.getPlainConfigurationAppsOptimized(cfg.getId()));
         });
+    }
+
+    /**
+     * Builds the capability-filtered document directly on the caller's existing transaction (no {@code inOneSnapshot}
+     * {@code SET TRANSACTION ISOLATION LEVEL}, which PostgreSQL forbids after locking queries have already run).
+     */
+    private DesiredConfig currentDocumentDirect(Device device, Set<String> deviceTokens) {
+        Configuration cfg = configurationOf(device);
+        if (cfg == null) return null;
+        cfg.setManagedAppPermissions(unsecureDAO.getManagedAppPermissions(cfg.getId()));
+        List<Application> apps = unsecureDAO.getPlainConfigurationAppsOptimized(cfg.getId());
+        DesiredConfig full = DesiredConfigBuilder.build(cfg, apps, extensionPoints.contributors(cfg.getCustomerId()));
+        return forAgent(full, deviceTokens);
     }
 
     private Configuration configurationOf(Device device) {
@@ -410,43 +422,37 @@ public class ConfigReconciler {
         if (!AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CAPABILITY, deviceTokens)) {
             return null;
         }
-        String number = device.getNumber();
-        DesiredConfig doc;
-        try {
-            doc = currentDocument(device, deviceTokens);
-        } catch (DeviceGoneException e) {
-            throw e;
-        } catch (Exception e) {
-            Integer cfgId = device.getConfigurationId();
-            if (shouldWarn(cfgId == null ? Integer.valueOf(-1) : cfgId, now)) {
-                logger.warn("config.apply delivery held for {} (configuration {}): build failed", number, cfgId, e);
-            } else {
-                logger.debug("config.apply delivery held for {} (configuration {}): build failed", number, cfgId, e);
+        return commandDAO.claimFreshConfigApply(device, stored, now, (freshDevice, locked) -> {
+            String number = freshDevice.getNumber();
+            DesiredConfig doc;
+            try {
+                doc = currentDocumentDirect(freshDevice, deviceTokens);
+            } catch (DeviceGoneException e) {
+                throw e;
+            } catch (Exception e) {
+                Integer cfgId = freshDevice.getConfigurationId();
+                if (shouldWarn(cfgId == null ? Integer.valueOf(-1) : cfgId, now)) {
+                    logger.warn("config.apply delivery held for {} (configuration {}): build failed", number, cfgId, e);
+                } else {
+                    logger.debug("config.apply delivery held for {} (configuration {}): build failed", number, cfgId, e);
+                }
+                return AgentCommandDAO.FreshConfigDecision.hold();
             }
-            return null;
-        }
-        if (doc == null) {
-            if (commandDAO.retirePending(number, stored.getId(), now, ConfigReconcileDecision.NO_CONFIG_DETAIL)) {
+            if (doc == null) {
                 logger.info("pending config.apply {} for {} retired: device has no configuration",
-                        stored.getId(), number);
+                        locked.getId(), number);
+                return AgentCommandDAO.FreshConfigDecision.retire(ConfigReconcileDecision.NO_CONFIG_DETAIL);
             }
-            return null;
-        }
-        boolean agentChanged = ConfigReconcileDecision.agentChanged(agentVersion, configAgentVersion);
-        if (doc.getRevision().equals(appliedRevision) && !agentChanged) {
-            if (commandDAO.retirePending(number, stored.getId(), now, ConfigReconcileDecision.REDUNDANT_DETAIL)) {
+            boolean agentChanged = ConfigReconcileDecision.agentChanged(agentVersion, configAgentVersion);
+            if (doc.getRevision().equals(appliedRevision) && !agentChanged) {
                 logger.info("pending config.apply {} for {} retired: already matches current revision {}",
-                        stored.getId(), number, doc.getRevision());
+                        locked.getId(), number, doc.getRevision());
+                return AgentCommandDAO.FreshConfigDecision.retire(ConfigReconcileDecision.REDUNDANT_DETAIL);
             }
-            return null;
-        }
-        String freshPayload = DesiredConfigBuilder.toPayloadJson(doc);
-        String effectiveAgentVersion = agentVersion != null ? agentVersion : stored.getAgentVersion();
-        if (freshPayload.equals(stored.getPayload())
-                && Objects.equals(effectiveAgentVersion, stored.getAgentVersion())) {
-            return commandDAO.claimForDelivery(stored, now);
-        }
-        return commandDAO.claimConfigApplyForDelivery(stored, freshPayload, effectiveAgentVersion, now);
+            String freshPayload = DesiredConfigBuilder.toPayloadJson(doc);
+            String effectiveAgentVersion = agentVersion != null ? agentVersion : locked.getAgentVersion();
+            return AgentCommandDAO.FreshConfigDecision.claim(freshPayload, effectiveAgentVersion);
+        });
     }
 
     /**

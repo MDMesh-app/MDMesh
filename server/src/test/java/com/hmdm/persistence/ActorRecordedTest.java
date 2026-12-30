@@ -42,11 +42,12 @@ public class ActorRecordedTest {
     public void aQueueRequestBodyCannotSayWhoSentIt() throws Exception {
         AgentCommand body = new ObjectMapper().readValue("{\"type\":\"device.lock\",\"origin\":\"server\","
                 + "\"createdBy\":1,\"createdByLogin\":\"x\",\"createdAs\":\"y\",\"rolloutId\":42,"
-                + "\"pendingExpiresAt\":9999999999999}", AgentCommand.class);
+                + "\"pendingExpiresAt\":9999999999999,\"configManaged\":true}", AgentCommand.class);
         assertEquals("device.lock", body.getType());
         assertEquals(new Actor(null, null, null, null), body.actor());
         assertNull(body.getRolloutId());
         assertNull(body.getPendingExpiresAt());
+        assertTrue(!body.isConfigManaged());
     }
 
     @Test
@@ -62,7 +63,9 @@ public class ActorRecordedTest {
     public void rolloutDaoRecordsWhoIsActingOverWhatTheCallerSet() {
         // AppReconciler queues installs here directly, without RolloutRequeuer: a check-in has no context
         SecurityContext.release();
-        FakeMapper<RolloutMapper> mapper = new FakeMapper<>(RolloutMapper.class).answer("insertIfNotInFlight", a -> 1);
+        FakeMapper<RolloutMapper> mapper = new FakeMapper<>(RolloutMapper.class)
+                .answer("lockDeviceCustomerShare", a -> 1)
+                .answer("insertIfNotInFlight", a -> 1);
         AgentCommand cmd = forged(new AgentCommand());
         assertTrue(new RolloutDAO(mapper.mapper).insertIfNotInFlight(cmd));
         assertEquals(new Actor("server", null, null, null), cmd.actor());

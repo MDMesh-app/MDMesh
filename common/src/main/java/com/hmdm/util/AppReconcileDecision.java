@@ -175,11 +175,13 @@ public final class AppReconcileDecision {
             }
             if ("done".equals(e.status) && (versionCode <= 0 || e.versionCode >= versionCode)) return State.INSTALLED;
             if (versionCode > 0 && e.versionCode != versionCode) continue;
-            // Open (in-flight) rows are checked BEFORE age filtering so a scheduled pending install waiting >24 h
-            // (up to 7 d) still reads as IN_FLIGHT rather than aging out by createdAt.
-            if (latest == null && inFlight(e.status)) return State.IN_FLIGHT;
+            // Bounded open rows (pending, delivered — covered by pendingExpiresAt and the 6 h delivered TTL) are
+            // checked BEFORE age filtering so a scheduled pending install waiting >24 h (up to 7 d) still reads as
+            // IN_FLIGHT. Accepted rows are not covered by lazy expiry and must still age under ATTEMPT_WINDOW_MS.
+            if (latest == null && openBounded(e.status)) return State.IN_FLIGHT;
             Long activityAt = attemptActivityTime(e);
             if (activityAt != null && now - activityAt > ATTEMPT_WINDOW_MS) continue;
+            if (latest == null && "accepted".equals(e.status)) return State.IN_FLIGHT;
             if (latest == null) {
                 latest = e;
             }
@@ -202,9 +204,9 @@ public final class AppReconcileDecision {
         return e.createdAt;
     }
 
-    /** Still on its way or running: pending, delivered, or accepted by the agent. */
-    static boolean inFlight(String status) {
-        return "pending".equals(status) || "delivered".equals(status) || "accepted".equals(status);
+    /** Open rows bounded by server-side lazy expiry (pendingExpiresAt / 6 h delivered TTL). */
+    static boolean openBounded(String status) {
+        return "pending".equals(status) || "delivered".equals(status);
     }
 
     /** The wait after {@code attempts} failed attempts: 15 min after the first, 1 h after the second. */

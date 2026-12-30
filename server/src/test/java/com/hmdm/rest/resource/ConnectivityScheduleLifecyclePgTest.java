@@ -61,6 +61,7 @@ import org.junit.ClassRule;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.Clock;
 import java.time.Instant;
@@ -74,6 +75,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -161,7 +168,12 @@ public class ConnectivityScheduleLifecyclePgTest {
                 Fakes.extensionPoints(Collections.<ConfigurationExtensionValidator>emptySet(),
                         Collections.singleton(flaky)));
         ApkHashResolver hashes = new ApkHashResolver("/nonexistent", "https://mdm.example.test") {
-            @Override public String sha256Hex(String url) throws IOException { return HEX; }
+            @Override public String sha256Hex(String url) throws IOException {
+                if (url == null || !url.startsWith("https://mdm.example.test/")) {
+                    return super.sha256Hex(url);
+                }
+                return HEX;
+            }
         };
         AgentWakeHub wakeHub = new AgentWakeHub(commandDAO);
         ConfigAppInstaller installer = new ConfigAppInstaller(unsecureDAO, commandDAO, wakeHub, hashes);
@@ -300,6 +312,11 @@ public class ConnectivityScheduleLifecyclePgTest {
 
     private AgentCommand insertPendingCommand(String deviceNumber, String type, String payload,
                                               String reqCap, long createdAt) {
+        return insertPendingCommand(deviceNumber, type, payload, reqCap, createdAt, false);
+    }
+
+    private AgentCommand insertPendingCommand(String deviceNumber, String type, String payload,
+                                              String reqCap, long createdAt, boolean configManaged) {
         AgentCommand cmd = new AgentCommand();
         cmd.setDeviceNumber(deviceNumber);
         cmd.setType(type);
@@ -307,6 +324,7 @@ public class ConnectivityScheduleLifecyclePgTest {
         cmd.setRequiresCapability(reqCap);
         cmd.setStatus("pending");
         cmd.setCreatedAt(createdAt);
+        cmd.setConfigManaged(configManaged);
         commandDAO.insert(cmd);
         return cmd;
     }
@@ -720,12 +738,18 @@ public class ConnectivityScheduleLifecyclePgTest {
             failConfigBuild.set(false);
         }
 
-        // --- Unassigned device (configurationId == null) retires pending config.apply ---
-        Device unassigned = unsecureDAO.getDeviceByNumber(devHold);
-        unassigned.setConfigurationId(null);
+        // --- Unassigned / missing configuration retires pending config.apply ---
+        ConfigReconciler noConfigReconciler = new ConfigReconciler(
+                new UnsecureDAO(null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                        "/tmp", 0, "x") {
+                    @Override public Configuration getConfigurationById(Integer id) { return null; }
+                },
+                commandDAO,
+                Fakes.noExtensionPoints());
         nowMs.addAndGet(MIN);
-        assertNull(configReconciler.claimFreshForDelivery(
-                unassigned, AgentCapabilityTokens.flatten(CAPS_FULL), revA, "0.7.1", "0.7.1", heldCmd, nowMs.get()));
+        assertNull(noConfigReconciler.claimFreshForDelivery(
+                unsecureDAO.getDeviceByNumber(devHold), AgentCapabilityTokens.flatten(CAPS_FULL),
+                revA, "0.7.1", "0.7.1", heldCmd, nowMs.get()));
         AgentCommand retiredUnassign = commandDAO.findByDeviceAndId(devHold, heldCmd.getId());
         assertEquals("expired", retiredUnassign.getStatus());
         assertEquals(ConfigReconcileDecision.NO_CONFIG_DETAIL, retiredUnassign.getDetail());
@@ -839,7 +863,7 @@ public class ConnectivityScheduleLifecyclePgTest {
     }
 
     // ---------------------------------------------------------------------------------------------------------
-    // 6. Managed install claim revalidation & version replacement while preserving manual installs (S7)
+    // 6. Managed install claim revalidation & 4-row provenance matrix (S7, P2 #8)
     // ---------------------------------------------------------------------------------------------------------
 
     @Test
@@ -849,26 +873,52 @@ public class ConnectivityScheduleLifecyclePgTest {
         int configId = DB.configuration(customerId, "app-reval-cfg");
         addConfigApp(customerId, configId, "com.managed.drop", 10, "https://mdm.example.test/drop.apk");
         addConfigApp(customerId, configId, "com.managed.upgrade", 10, "https://mdm.example.test/upg10.apk");
-        String dev = createDevice(customerId, configId, CAPS_FULL);
 
-        // Confirm schedule and insert two pending server-managed installs + one manual install.
-        checkin(dev, CAPS_FULL, "{\"quietInSec\":3600,\"quietForSec\":43200}", null);
-        // Mark the initial check-in's delivered installs failed so we can set up fresh pending rows directly, or use a new device:
-        String dev2 = createDevice(customerId, configId, CAPS_FULL);
         // Confirm schedule in closed window so reconciler does not deliver yet.
+        String dev2 = createDevice(customerId, configId, CAPS_FULL);
         checkin(dev2, CAPS_FULL, "{\"quietInSec\":0,\"quietForSec\":36000}", null);
-        // Queue server-managed pending installs (origin = 'server', rolloutId = null) and a manual install (origin = 'user').
+
+        // Active rollout for the tagged-rollout row of the 4-row provenance matrix.
+        AgentRollout rollout = new AgentRollout();
+        rollout.setCustomerId(customerId);
+        rollout.setTargetVersion("0.9.0");
+        rollout.setPackageName("com.rollout.tagged");
+        rollout.setApkUrl("https://mdm.example.test/rollout.apk");
+        rollout.setApkSha256(HEX);
+        rollout.setApkVersionCode(900);
+        rollout.setStage("fleet");
+        rollout.setCreatedAt(nowMs.get());
+        rollout.setUpdatedAt(nowMs.get());
+        rolloutDAO.insertRollout(rollout);
+
+        // 4-row provenance matrix:
+        // 1) Explicit configManaged = true (removed app + upgraded app) -> subject to retirement & replacement
         SecurityContext.release();
         AgentCommand managedDrop = insertPendingCommand(dev2, "app.install",
-                "{\"packageName\":\"com.managed.drop\",\"versionCode\":10,\"url\":\"https://mdm.example.test/drop.apk\",\"sha256\":\"" + HEX + "\"}",
-                "app.silentInstall", nowMs.get());
+                "{\"url\":\"https://mdm.example.test/drop.apk\",\"packageName\":\"com.managed.drop\",\"versionCode\":10,\"sha256\":\"" + HEX + "\"}",
+                "app.silentInstall", nowMs.get(), true);
         AgentCommand managedOldVer = insertPendingCommand(dev2, "app.install",
-                "{\"packageName\":\"com.managed.upgrade\",\"versionCode\":10,\"url\":\"https://mdm.example.test/upg10.apk\",\"sha256\":\"" + HEX + "\"}",
-                "app.silentInstall", nowMs.get());
+                "{\"url\":\"https://mdm.example.test/upg10.apk\",\"packageName\":\"com.managed.upgrade\",\"versionCode\":10,\"sha256\":\"" + HEX + "\"}",
+                "app.silentInstall", nowMs.get(), true);
+        // 2) Untagged historical server row (origin = 'server', rolloutId = null, configManaged = false) -> PRESERVED!
+        AgentCommand legacyServerRow = insertPendingCommand(dev2, "app.install",
+                "{\"url\":\"https://mdm.example.test/legacy.apk\",\"packageName\":\"com.legacy.server\",\"versionCode\":5,\"sha256\":\"" + HEX + "\"}",
+                "app.silentInstall", nowMs.get(), false);
+        // 3) Tagged rollout install (origin = 'server', rolloutId != null, configManaged = false) -> PRESERVED!
+        AgentCommand rolloutCmd = new AgentCommand();
+        rolloutCmd.setDeviceNumber(dev2);
+        rolloutCmd.setType("app.install");
+        rolloutCmd.setPayload("{\"url\":\"https://mdm.example.test/rollout.apk\",\"packageName\":\"com.rollout.tagged\",\"versionCode\":900,\"sha256\":\"" + HEX + "\"}");
+        rolloutCmd.setRequiresCapability("app.silentInstall");
+        rolloutCmd.setStatus("pending");
+        rolloutCmd.setCreatedAt(nowMs.get());
+        rolloutCmd.setRolloutId(rollout.getId());
+        assertTrue(rolloutDAO.insertIfNotInFlight(rolloutCmd));
+        // 4) Manual user install (origin = 'user', rolloutId = null, configManaged = false) -> PRESERVED!
         loginAdmin(customerId, userId);
         AgentCommand manualCmd = insertPendingCommand(dev2, "app.install",
-                "{\"packageName\":\"com.manual.keep\",\"versionCode\":1,\"url\":\"https://mdm.example.test/keep.apk\",\"sha256\":\"" + HEX + "\"}",
-                "app.silentInstall", nowMs.get());
+                "{\"url\":\"https://mdm.example.test/keep.apk\",\"packageName\":\"com.manual.keep\",\"versionCode\":1,\"sha256\":\"" + HEX + "\"}",
+                "app.silentInstall", nowMs.get(), false);
         SecurityContext.release();
 
         // While device sleeps: remove com.managed.drop from configuration, and replace com.managed.upgrade v10 -> v11.
@@ -877,9 +927,11 @@ public class ConnectivityScheduleLifecyclePgTest {
         addAppVersionToConfig(configId, "com.managed.upgrade", 11, "https://mdm.example.test/upg11.apk");
 
         // Open-window check-in:
-        // - managedDrop (removed) is retired as STALE_MANAGED_INSTALL_DETAIL and NEVER delivered
-        // - managedOldVer (v10) is retired, freeing the unique slot so v11 is queued & delivered on this same check-in
-        // - manualCmd (origin = 'user') is delivered untouched!
+        // - managedDrop (configManaged=true, removed) -> retired as STALE_MANAGED_INSTALL_DETAIL, NEVER delivered
+        // - managedOldVer (configManaged=true, v10) -> retired, freeing slot so v11 is queued & delivered
+        // - legacyServerRow (origin='server', rolloutId=null, configManaged=false) -> PRESERVED & delivered
+        // - rolloutCmd (rolloutId!=null) -> PRESERVED & delivered
+        // - manualCmd (origin='user') -> PRESERVED & delivered
         nowMs.addAndGet(3 * DAY);
         AgentCheckInResponse resp = checkin(dev2, CAPS_FULL,
                 "{\"quietInSec\":3600,\"quietForSec\":43200}", null);
@@ -899,14 +951,15 @@ public class ConnectivityScheduleLifecyclePgTest {
                 deliveredVersions.put(p.get("packageName").asText(), p.path("versionCode").asInt(0));
             }
         }
-        assertFalse("removed config app must never be delivered", deliveredVersions.containsKey("com.managed.drop"));
-        assertEquals("replaced config app delivers v11", Integer.valueOf(11), deliveredVersions.get("com.managed.upgrade"));
-        AgentCommand manualRow = commandDAO.findByDeviceAndId(dev2, manualCmd.getId());
-        assertEquals("manual install stays independent and is delivered (row status=" + manualRow.getStatus()
-                        + ", detail=" + manualRow.getDetail() + ", origin=" + manualRow.getOrigin()
-                        + ", pendingExpiresAt=" + manualRow.getPendingExpiresAt() + ", now=" + nowMs.get()
-                        + ", delivered=" + deliveredVersions + ")",
+        assertFalse("removed config-managed app must never be delivered", deliveredVersions.containsKey("com.managed.drop"));
+        assertEquals("replaced config-managed app delivers v11", Integer.valueOf(11), deliveredVersions.get("com.managed.upgrade"));
+        assertEquals("untagged historical server row must be preserved and delivered",
+                Integer.valueOf(5), deliveredVersions.get("com.legacy.server"));
+        assertEquals("tagged rollout install must be preserved and delivered",
+                Integer.valueOf(900), deliveredVersions.get("com.rollout.tagged"));
+        assertEquals("manual install must be preserved and delivered",
                 Integer.valueOf(1), deliveredVersions.get("com.manual.keep"));
+        assertEquals("delivered", commandDAO.findByDeviceAndId(dev2, legacyServerRow.getId()).getStatus());
         assertEquals("delivered", commandDAO.findByDeviceAndId(dev2, manualCmd.getId()).getStatus());
     }
 
@@ -988,5 +1041,574 @@ public class ConnectivityScheduleLifecyclePgTest {
         Device direct = DB.get(DeviceMapper.class).getDeviceByNumber(dev);
         assertNull(direct.getQuietFrom());
         assertNull(direct.getQuietUntil());
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 8. Regression #1 (P1): Concurrent Retry apply racing claimFreshForDelivery never delivers withdrawn schedule B
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void concurrentRetryApplyCannotDeliverWithdrawnSchedule() throws Exception {
+        int customerId = DB.customer();
+        int userId = createAdminUser(customerId);
+        int configId = DB.configuration(customerId, "race-retry-cfg");
+        String dev = createDevice(customerId, configId, CAPS_FULL);
+        Device device = unsecureDAO.getDeviceByNumber(dev);
+        String revA = agentRevision(device, CAPS_FULL);
+        checkin(dev, CAPS_FULL, "{\"agentVersion\":\"0.7.1\",\"appliedConfigRevision\":\"" + revA + "\"}", null);
+
+        String schedB = "{\"window\":{\"days\":[1,2,3,4,5],\"startMinute\":435,\"endMinute\":945}}";
+        String schedC = "{\"window\":{\"days\":[1,2,3,4,5,6],\"startMinute\":480,\"endMinute\":1020}}";
+
+        // Case 1 (A -> B -> C): pending row holds stale C payload before lock, while a racing stale Retry apply
+        // overwrites it with withdrawn B right before check-in's claim transaction acquires FOR NO KEY UPDATE.
+        setConfigSchedule(customerId, userId, configId, schedB);
+        String payloadB = DesiredConfigBuilder.toPayloadJson(
+                configReconciler.currentDocument(unsecureDAO.getDeviceByNumber(dev)));
+        assertEquals(ConfigReconciler.Retry.QUEUED,
+                configReconciler.retryNow(unsecureDAO.getDeviceByNumber(dev), nowMs.get()));
+        AgentCommand pending1 = commandDAO.listPending(dev).get(0);
+
+        setConfigSchedule(customerId, userId, configId, schedC);
+        String revC = agentRevision(unsecureDAO.getDeviceByNumber(dev), CAPS_FULL);
+        String payloadC = DesiredConfigBuilder.toPayloadJson(
+                configReconciler.currentDocument(unsecureDAO.getDeviceByNumber(dev)));
+        // Pre-write C so stored.getPayload() matches freshPayload before lock (the old buggy fast path!).
+        commandDAO.refreshPendingConfig(dev, payloadC, "0.7.1");
+        AgentCommand staleRead1 = commandDAO.listPending(dev).get(0);
+        assertEquals(payloadC, staleRead1.getPayload());
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try (Connection holder = DB.connect()) {
+            holder.setAutoCommit(false);
+            // Concurrent stale Retry apply writes withdrawn B onto the pending row and holds the row lock.
+            try (PreparedStatement ps = holder.prepareStatement(
+                    "UPDATE agentCommand SET payload = ? WHERE id = ?")) {
+                ps.setString(1, payloadB);
+                ps.setInt(2, pending1.getId());
+                assertEquals(1, ps.executeUpdate());
+            }
+
+            Future<AgentCommand> claimFuture = pool.submit(() -> configReconciler.claimFreshForDelivery(
+                    unsecureDAO.getDeviceByNumber(dev), AgentCapabilityTokens.flatten(CAPS_FULL),
+                    revA, "0.7.1", "0.7.1", staleRead1, nowMs.get() + MIN));
+            // Give claim thread time to block on FOR NO KEY UPDATE of pending1.
+            Thread.sleep(150L);
+            assertFalse("claimFreshForDelivery must serialize on the row lock", claimFuture.isDone());
+            holder.commit();
+
+            AgentCommand claimed = claimFuture.get(10, TimeUnit.SECONDS);
+            assertNotNull("must claim refreshed C", claimed);
+            assertEquals("must deliver current C, NEVER withdrawn schedule B",
+                    revC, ConfigReconcileDecision.revisionOf(claimed));
+            assertEquals(revC, ConfigReconcileDecision.revisionOf(commandDAO.findByDeviceAndId(dev, pending1.getId())));
+        } finally {
+            pool.shutdownNow();
+        }
+
+        // Case 2 (A -> B -> A): concurrent stale Retry apply writes withdrawn B while config was reverted back to A.
+        String dev2 = createDevice(customerId, configId, CAPS_FULL);
+        setConfigSchedule(customerId, userId, configId, null);
+        checkin(dev2, CAPS_FULL, "{\"agentVersion\":\"0.7.1\",\"appliedConfigRevision\":\"" + revA + "\"}", null);
+        setConfigSchedule(customerId, userId, configId, schedB);
+        assertEquals(ConfigReconciler.Retry.QUEUED,
+                configReconciler.retryNow(unsecureDAO.getDeviceByNumber(dev2), nowMs.get()));
+        AgentCommand pending2 = commandDAO.listPending(dev2).get(0);
+        setConfigSchedule(customerId, userId, configId, null);
+
+        ExecutorService pool2 = Executors.newFixedThreadPool(2);
+        try (Connection holder = DB.connect()) {
+            holder.setAutoCommit(false);
+            try (PreparedStatement ps = holder.prepareStatement(
+                    "UPDATE agentCommand SET payload = ? WHERE id = ?")) {
+                ps.setString(1, payloadB);
+                ps.setInt(2, pending2.getId());
+                assertEquals(1, ps.executeUpdate());
+            }
+            Future<AgentCommand> claimFuture = pool2.submit(() -> configReconciler.claimFreshForDelivery(
+                    unsecureDAO.getDeviceByNumber(dev2), AgentCapabilityTokens.flatten(CAPS_FULL),
+                    revA, "0.7.1", "0.7.1", pending2, nowMs.get() + MIN));
+            Thread.sleep(150L);
+            assertFalse(claimFuture.isDone());
+            holder.commit();
+
+            assertNull("withdrawn B must be retired, never delivered", claimFuture.get(10, TimeUnit.SECONDS));
+            AgentCommand after = commandDAO.findByDeviceAndId(dev2, pending2.getId());
+            assertEquals("expired", after.getStatus());
+            assertEquals(ConfigReconcileDecision.REDUNDANT_DETAIL, after.getDetail());
+        } finally {
+            pool2.shutdownNow();
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 9. Regression #2 (P1): Reverse-ID concurrent expireStale vs activation extension never deadlocks
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void concurrentExpireStaleAndActivationExtensionNeverDeadlocksOnReverseIds() throws Exception {
+        int customerId = DB.customer();
+        int configId = DB.configuration(customerId, "deadlock-cfg");
+        Set<String> tokens = AgentCapabilityTokens.flatten(CAPS_FULL);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 15; round++) {
+                String dev = createDevice(customerId, configId, CAPS_FULL);
+                long t0 = nowMs.get();
+                // Insert rows in reverse expiry / heap order (lower ID updated so heap tuple sits after higher ID).
+                AgentCommand c1 = insertPendingCommand(dev, "device.lock", "{\"r\":1}", "device.lock", t0 - 30 * MIN);
+                AgentCommand c2 = insertPendingCommand(dev, "device.lock", "{\"r\":2}", "device.lock", t0 - 30 * MIN);
+                AgentCommand c3 = insertPendingCommand(dev, "device.lock", "{\"r\":3}", "device.lock", t0 - 30 * MIN);
+                // Force reverse physical heap order on c1/c2 and set explicit boundary deadlines so both queries scan overlapping rows.
+                DB.sql("UPDATE agentCommand SET detail = 'bump' WHERE id = " + c1.getId());
+                if (round % 2 == 0) {
+                    DB.sql("UPDATE agentCommand SET pendingExpiresAt = " + (t0 - 1L) + " WHERE id = " + c2.getId());
+                } else {
+                    DB.sql("UPDATE agentCommand SET pendingExpiresAt = " + (t0 - 1L) + " WHERE id = " + c1.getId());
+                }
+
+                // Deterministic lock-order proof on round 0: hold c3 locked while both expireStale and activation run.
+                if (round == 0) {
+                    try (Connection holder = DB.connect()) {
+                        holder.setAutoCommit(false);
+                        try (PreparedStatement ps = holder.prepareStatement(
+                                "SELECT id FROM agentCommand WHERE id = ? FOR NO KEY UPDATE")) {
+                            ps.setInt(1, c3.getId());
+                            ps.executeQuery().close();
+                        }
+                        Future<?> fExpire = pool.submit(() -> commandDAO.expireStale(dev,
+                                AgentCommandDAO.DEFAULT_PENDING_TTL_MS, AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS,
+                                tokens, t0 + 40 * MIN));
+                        Future<?> fExtend = pool.submit(() -> commandDAO.extendPendingForScheduleActivation(dev, t0));
+                        Thread.sleep(150L);
+                        holder.commit();
+                        fExpire.get(10, TimeUnit.SECONDS);
+                        fExtend.get(10, TimeUnit.SECONDS);
+                    }
+                    continue;
+                }
+
+                CyclicBarrier barrier = new CyclicBarrier(2);
+                Future<?> fExpire = pool.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    commandDAO.expireStale(dev, AgentCommandDAO.DEFAULT_PENDING_TTL_MS,
+                            AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS, tokens, t0 + 40 * MIN);
+                    return null;
+                });
+                Future<?> fExtend = pool.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    commandDAO.extendPendingForScheduleActivation(dev, t0);
+                    return null;
+                });
+                fExpire.get(10, TimeUnit.SECONDS);
+                fExtend.get(10, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 10. Regression #3 (P1): Enqueue racing activation retains 7d deadline & extension failure rolls back cleanly
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void enqueueRacingActivationRetainsSevenDayDeadlineAndExtensionFailureRecovers() throws Exception {
+        int customerId = DB.customer();
+        int configId = DB.configuration(customerId, "race-act-cfg");
+        String dev = createDevice(customerId, configId, CAPS_FULL);
+        long t0 = nowMs.get();
+
+        // Active rollout for RolloutDAO.insertIfNotInFlight concurrency check.
+        AgentRollout rollout = new AgentRollout();
+        rollout.setCustomerId(customerId);
+        rollout.setTargetVersion("0.9.1");
+        rollout.setPackageName("com.race.rollout");
+        rollout.setApkUrl("https://mdm.example.test/race.apk");
+        rollout.setApkSha256(HEX);
+        rollout.setApkVersionCode(910);
+        rollout.setStage("fleet");
+        rollout.setCreatedAt(t0);
+        rollout.setUpdatedAt(t0);
+        rolloutDAO.insertRollout(rollout);
+
+        // Part A: Pause activation inside its @Transactional devices FOR NO KEY UPDATE boundary; concurrent
+        // AgentCommandDAO.insert and RolloutDAO.insertIfNotInFlight must block on devices FOR SHARE and see the
+        // committed confirmed schedule, getting 7-day deadlines (never 60-min!).
+        CountDownLatch insideActivation = new CountDownLatch(1);
+        CountDownLatch releaseActivation = new CountDownLatch(1);
+        DeviceState activationRow = new DeviceState();
+        activationRow.setDeviceNumber(dev);
+        activationRow.setUpdatedAt(t0);
+
+        ExecutorService pool = Executors.newFixedThreadPool(3);
+        try {
+            Future<AgentCommandDAO.CheckInSnapshotResult> actFuture = pool.submit(() ->
+                    commandDAO.applyCheckInSnapshot(dev, CAPS_FULL, activationRow, t0,
+                            true, false, t0 + 3_600_000L, t0 + 43_200_000L,
+                            AgentCommandDAO.DEFAULT_PENDING_TTL_MS, AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS,
+                            () -> {
+                                insideActivation.countDown();
+                                try {
+                                    assertTrue(releaseActivation.await(10, TimeUnit.SECONDS));
+                                } catch (InterruptedException e) {
+                                    Thread.currentThread().interrupt();
+                                    throw new RuntimeException(e);
+                                }
+                            }));
+
+            assertTrue("activation must reach devices-locked boundary", insideActivation.await(10, TimeUnit.SECONDS));
+
+            Future<AgentCommand> lockFuture = pool.submit(() ->
+                    insertPendingCommand(dev, "device.lock", "{}", "device.lock", t0 + 1_000L));
+            Future<Boolean> rolloutFuture = pool.submit(() -> {
+                AgentCommand rCmd = new AgentCommand();
+                rCmd.setDeviceNumber(dev);
+                rCmd.setType("app.install");
+                rCmd.setPayload("{\"url\":\"https://mdm.example.test/race.apk\",\"packageName\":\"com.race.rollout\",\"versionCode\":910,\"sha256\":\"" + HEX + "\"}");
+                rCmd.setRequiresCapability("app.silentInstall");
+                rCmd.setStatus("pending");
+                rCmd.setCreatedAt(t0 + 1_000L);
+                rCmd.setRolloutId(rollout.getId());
+                return rolloutDAO.insertIfNotInFlight(rCmd);
+            });
+
+            Thread.sleep(150L);
+            assertFalse("AgentCommandDAO.insert must wait on devices FOR SHARE", lockFuture.isDone());
+            assertFalse("RolloutDAO.insertIfNotInFlight must wait on devices FOR SHARE", rolloutFuture.isDone());
+
+            releaseActivation.countDown();
+            assertTrue(actFuture.get(10, TimeUnit.SECONDS).isScheduleActivated());
+            AgentCommand racingLock = lockFuture.get(10, TimeUnit.SECONDS);
+            assertTrue(rolloutFuture.get(10, TimeUnit.SECONDS));
+
+            assertEquals("racing AgentCommandDAO.insert must receive 7d deadline",
+                    Long.valueOf(t0 + 1_000L + 7 * DAY),
+                    commandDAO.findByDeviceAndId(dev, racingLock.getId()).getPendingExpiresAt());
+            AgentCommand racingRollout = commandDAO.listPending(dev).stream()
+                    .filter(c -> "app.install".equals(c.getType())).findFirst().orElseThrow(AssertionError::new);
+            assertEquals("racing RolloutDAO.insertIfNotInFlight must receive 7d deadline",
+                    Long.valueOf(t0 + 1_000L + 7 * DAY), racingRollout.getPendingExpiresAt());
+        } finally {
+            releaseActivation.countDown();
+            pool.shutdownNow();
+        }
+
+        // Part B: Simulated failure during activation extension rolls back device_state activation so the next
+        // scheduled check-in cleanly activates and extends the pending command to 7 days.
+        String devRecover = createDevice(customerId, configId, CAPS_FULL);
+        AgentCommand preLock = insertPendingCommand(devRecover, "device.lock", "{}", "device.lock", t0);
+        assertEquals(Long.valueOf(t0 + 60 * MIN), preLock.getPendingExpiresAt());
+
+        DeviceState failingRow = new DeviceState();
+        failingRow.setDeviceNumber(devRecover);
+        failingRow.setUpdatedAt(t0 + 5 * MIN);
+        try {
+            commandDAO.applyCheckInSnapshot(devRecover, CAPS_FULL, failingRow, t0 + 5 * MIN,
+                    true, true, t0 + 5 * MIN, t0 + 5 * MIN + 36_000_000L,
+                    AgentCommandDAO.DEFAULT_PENDING_TTL_MS, AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS,
+                    () -> { throw new RuntimeException("simulated activation extension failure"); });
+            fail("Expected simulated extension failure");
+        } catch (RuntimeException expected) {
+            assertTrue(expected.getMessage().contains("simulated activation extension failure"));
+        }
+
+        assertNull("failed activation must roll back device_state write", commandDAO.getState(devRecover));
+        assertEquals("pending lock still at 60m after rolled-back activation",
+                Long.valueOf(t0 + 60 * MIN),
+                commandDAO.findByDeviceAndId(devRecover, preLock.getId()).getPendingExpiresAt());
+
+        // Next scheduled check-in recovers cleanly and extends preLock to 7 days!
+        nowMs.set(t0 + 6 * MIN);
+        AgentCheckInResponse recovered = checkin(devRecover, CAPS_FULL,
+                "{\"battery\":85,\"quietInSec\":0,\"quietForSec\":36000}", null);
+        assertNotNull(commandDAO.getState(devRecover).getQuietFrom());
+        assertEquals("next scheduled check-in must recover and extend pending lock to 7d",
+                Long.valueOf(t0 + 7 * DAY),
+                commandDAO.findByDeviceAndId(devRecover, preLock.getId()).getPendingExpiresAt());
+        assertTrue(recovered.getCommands().stream().anyMatch(c -> AgentResource.wireId(preLock).equals(c.getCommandId())));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 11. Regression #4 (P1): Concurrent device reassignment never delivers old config or old-config APK
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void concurrentDeviceReassignmentNeverDeliversOldConfigOrOldConfigApk() throws Exception {
+        int customerId = DB.customer();
+        int userId = createAdminUser(customerId);
+        int cfgA = DB.configuration(customerId, "reassign-cfg-A");
+        int cfgB = DB.configuration(customerId, "reassign-cfg-B");
+        setConfigSchedule(customerId, userId, cfgA,
+                "{\"window\":{\"days\":[1,2,3,4,5],\"startMinute\":420,\"endMinute\":900}}");
+        setConfigSchedule(customerId, userId, cfgB,
+                "{\"window\":{\"days\":[1,2,3,4,5,6],\"startMinute\":540,\"endMinute\":1080}}");
+        addConfigApp(customerId, cfgA, "com.only.cfga", 10, "https://mdm.example.test/cfga.apk");
+        addConfigApp(customerId, cfgB, "com.only.cfgb", 20, "https://mdm.example.test/cfgb.apk");
+
+        // Scenario A: Reassignment held uncommitted while check-in blocks on devices FOR NO KEY UPDATE, then commits.
+        String dev = createDevice(customerId, cfgA, CAPS_FULL);
+        Device probeB = new Device();
+        probeB.setNumber(dev);
+        probeB.setCustomerId(customerId);
+        probeB.setConfigurationId(cfgB);
+        String revB = agentRevision(probeB, CAPS_FULL);
+        String revA = agentRevision(unsecureDAO.getDeviceByNumber(dev), CAPS_FULL);
+        assertFalse(revA.equals(revB));
+
+        // Pre-queue stale cfgA config.apply and cfgA config-managed app.install.
+        AgentCommand staleCfgApply = insertPendingCommand(dev, DesiredConfigBuilder.COMMAND_TYPE,
+                DesiredConfigBuilder.toPayloadJson(configReconciler.currentDocument(unsecureDAO.getDeviceByNumber(dev))),
+                DesiredConfigBuilder.CAPABILITY, nowMs.get());
+        AgentCommand staleCfgApp = insertPendingCommand(dev, "app.install",
+                "{\"url\":\"https://mdm.example.test/cfga.apk\",\"packageName\":\"com.only.cfga\",\"versionCode\":10,\"sha256\":\"" + HEX + "\"}",
+                "app.silentInstall", nowMs.get(), true);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try (Connection reassignTx = DB.connect()) {
+            reassignTx.setAutoCommit(false);
+            try (PreparedStatement ps = reassignTx.prepareStatement(
+                    "UPDATE devices SET configurationId = ? WHERE number = ?")) {
+                ps.setInt(1, cfgB);
+                ps.setString(2, dev);
+                assertEquals(1, ps.executeUpdate());
+            }
+
+            // Check-in loads stale Device (cfgA) before blocking on applyCheckInSnapshot's devices FOR NO KEY UPDATE.
+            Future<AgentCheckInResponse> checkinFuture = pool.submit(() ->
+                    checkin(dev, CAPS_FULL, "{\"agentVersion\":\"0.7.1\"}", null));
+            Thread.sleep(150L);
+            assertFalse("check-in must wait for uncommitted device reassignment", checkinFuture.isDone());
+            reassignTx.commit();
+
+            AgentCheckInResponse resp = checkinFuture.get(10, TimeUnit.SECONDS);
+            com.hmdm.rest.json.agent.AgentCommand deliveredCfg = resp.getCommands().stream()
+                    .filter(c -> DesiredConfigBuilder.COMMAND_TYPE.equals(c.getType()))
+                    .findFirst().orElseThrow(AssertionError::new);
+            assertEquals("must deliver cfgB revision, NEVER old cfgA",
+                    revB, deliveredCfg.getPayload().get("revision").asText());
+
+            Set<String> deliveredPkgs = resp.getCommands().stream()
+                    .filter(c -> "app.install".equals(c.getType()))
+                    .map(c -> c.getPayload().get("packageName").asText())
+                    .collect(Collectors.toSet());
+            assertFalse("old cfgA APK must NEVER be delivered", deliveredPkgs.contains("com.only.cfga"));
+            assertTrue("new cfgB APK must be delivered", deliveredPkgs.contains("com.only.cfgb"));
+            assertEquals("expired", commandDAO.findByDeviceAndId(dev, staleCfgApp.getId()).getStatus());
+            assertEquals(AppReconcileDecision.STALE_MANAGED_INSTALL_DETAIL,
+                    commandDAO.findByDeviceAndId(dev, staleCfgApp.getId()).getDetail());
+            assertEquals("delivered", commandDAO.findByDeviceAndId(dev, staleCfgApply.getId()).getStatus());
+        } finally {
+            pool.shutdownNow();
+        }
+
+        // Scenario B: Reassignment committed right between reconcile/listPending and delivery claim (stale Device arg).
+        String dev2 = createDevice(customerId, cfgA, CAPS_FULL);
+        Device staleDeviceA = unsecureDAO.getDeviceByNumber(dev2);
+        assertEquals(Integer.valueOf(cfgA), staleDeviceA.getConfigurationId());
+        AgentCommand pendingCfgA = insertPendingCommand(dev2, DesiredConfigBuilder.COMMAND_TYPE,
+                DesiredConfigBuilder.toPayloadJson(configReconciler.currentDocument(staleDeviceA)),
+                DesiredConfigBuilder.CAPABILITY, nowMs.get());
+        AgentCommand pendingApkA = insertPendingCommand(dev2, "app.install",
+                "{\"url\":\"https://mdm.example.test/cfga.apk\",\"packageName\":\"com.only.cfga\",\"versionCode\":10,\"sha256\":\"" + HEX + "\"}",
+                "app.silentInstall", nowMs.get(), true);
+
+        // Reassign device in DB while caller still holds staleDeviceA in memory.
+        DB.sql("UPDATE devices SET configurationId = " + cfgB + " WHERE number = '" + dev2 + "'");
+
+        AgentCommand claimedCfg = configReconciler.claimFreshForDelivery(
+                staleDeviceA, AgentCapabilityTokens.flatten(CAPS_FULL), null, "0.7.1", null, pendingCfgA, nowMs.get() + MIN);
+        assertNotNull(claimedCfg);
+        assertEquals("claimFreshForDelivery must reload freshDevice and deliver cfgB",
+                revB, ConfigReconcileDecision.revisionOf(claimedCfg));
+
+        assertNull("claimValidatedManagedInstall must reload freshDevice and retire cfgA APK",
+                appReconciler.claimValidatedManagedInstall(staleDeviceA, pendingApkA, nowMs.get() + MIN));
+        assertEquals("expired", commandDAO.findByDeviceAndId(dev2, pendingApkA.getId()).getStatus());
+        assertEquals(AppReconcileDecision.STALE_MANAGED_INSTALL_DETAIL,
+                commandDAO.findByDeviceAndId(dev2, pendingApkA.getId()).getDetail());
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 12. Regression #5 (P1): Managed install replacement validates versionCode=0->11 AND same-version URL/SHA-256
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void managedInstallReplacementValidatesVersionZeroAndInPlaceUrlHashChanges() throws Exception {
+        int customerId = DB.customer();
+        int configId = DB.configuration(customerId, "replace-apk-cfg");
+        String hashOld = "11".repeat(32);
+        String hashNew = "22".repeat(32);
+
+        // Case (a): versionCode = 0 -> 11
+        int vZeroId = addConfigApp(customerId, configId, "com.replace.zero", 0, "https://cdn.example.net/old.apk");
+        DB.sql("UPDATE applicationVersions SET apkHash = '" + hashOld + "' WHERE id = " + vZeroId);
+
+        // Case (b): versionCode = 17 with in-place URL + SHA-256 change on the SAME applicationVersion row
+        int v17Id = addConfigApp(customerId, configId, "com.replace.v17", 17, "https://cdn.example.net/v17-old.apk");
+        DB.sql("UPDATE applicationVersions SET apkHash = '" + hashOld + "' WHERE id = " + v17Id);
+
+        String dev = createDevice(customerId, configId, CAPS_FULL);
+        // Queue both managed installs while device sleeps in closed window, or insert directly as AppReconciler would:
+        checkin(dev, CAPS_FULL, "{\"quietInSec\":0,\"quietForSec\":36000}", null);
+        // Note: closed window deferred enqueue, so let's queue them as pending configManaged=true installs matching initial config:
+        AgentCommand pendingZero = insertPendingCommand(dev, "app.install",
+                "{\"url\":\"https://cdn.example.net/old.apk\",\"packageName\":\"com.replace.zero\",\"sha256\":\"" + hashOld + "\"}",
+                "app.silentInstall", nowMs.get(), true);
+        AgentCommand pendingV17 = insertPendingCommand(dev, "app.install",
+                "{\"url\":\"https://cdn.example.net/v17-old.apk\",\"packageName\":\"com.replace.v17\",\"versionCode\":17,\"sha256\":\"" + hashOld + "\"}",
+                "app.silentInstall", nowMs.get(), true);
+
+        // Replace versionCode=0 with versionCode=11 (new version row) AND replace v17 URL+SHA-256 in place (same row!).
+        int v11Id = addAppVersionToConfig(configId, "com.replace.zero", 11, "https://cdn.example.net/new11.apk");
+        DB.sql("UPDATE applicationVersions SET apkHash = '" + hashNew + "' WHERE id = " + v11Id);
+        DB.sql("UPDATE applicationVersions SET url = 'https://cdn.example.net/v17-new.apk', apkHash = '" + hashNew
+                + "' WHERE id = " + v17Id);
+
+        // Open-window check-in: BOTH obsolete installs must be retired and BOTH fresh replacements delivered!
+        nowMs.addAndGet(5 * MIN);
+        AgentCheckInResponse resp = checkin(dev, CAPS_FULL, "{\"quietInSec\":3600,\"quietForSec\":43200}", null);
+
+        assertEquals("expired", commandDAO.findByDeviceAndId(dev, pendingZero.getId()).getStatus());
+        assertEquals(AppReconcileDecision.STALE_MANAGED_INSTALL_DETAIL,
+                commandDAO.findByDeviceAndId(dev, pendingZero.getId()).getDetail());
+        assertEquals("expired", commandDAO.findByDeviceAndId(dev, pendingV17.getId()).getStatus());
+        assertEquals(AppReconcileDecision.STALE_MANAGED_INSTALL_DETAIL,
+                commandDAO.findByDeviceAndId(dev, pendingV17.getId()).getDetail());
+
+        Map<String, JsonNode> delivered = new HashMap<>();
+        for (com.hmdm.rest.json.agent.AgentCommand c : resp.getCommands()) {
+            if ("app.install".equals(c.getType())) {
+                delivered.put(c.getPayload().get("packageName").asText(), c.getPayload());
+            }
+        }
+        assertEquals(11, delivered.get("com.replace.zero").get("versionCode").asInt());
+        assertEquals("https://cdn.example.net/new11.apk", delivered.get("com.replace.zero").get("url").asText());
+        assertEquals(hashNew, delivered.get("com.replace.zero").get("sha256").asText());
+
+        assertEquals(17, delivered.get("com.replace.v17").get("versionCode").asInt());
+        assertEquals("https://cdn.example.net/v17-new.apk", delivered.get("com.replace.v17").get("url").asText());
+        assertEquals(hashNew, delivered.get("com.replace.v17").get("sha256").asText());
+
+        // Also test in-place URL/SHA-256 replacement when appsRevision ALREADY equals current!
+        String devSteady = createDevice(customerId, configId, CAPS_FULL);
+        checkin(devSteady, CAPS_FULL, "{\"quietInSec\":0,\"quietForSec\":36000}", null);
+        String steadyRev = AppReconcileDecision.revision(configId, unsecureDAO.getConfigurationInstallVersionIds(configId));
+        commandDAO.updateAppsRevision(devSteady, steadyRev);
+        AgentCommand staleSteadyV17 = insertPendingCommand(devSteady, "app.install",
+                "{\"url\":\"https://cdn.example.net/v17-old.apk\",\"packageName\":\"com.replace.v17\",\"versionCode\":17,\"sha256\":\"" + hashOld + "\"}",
+                "app.silentInstall", nowMs.get(), true);
+        nowMs.addAndGet(MIN);
+        AgentCheckInResponse steadyResp = checkin(devSteady, CAPS_FULL, "{\"quietInSec\":3600,\"quietForSec\":43200}", null);
+        assertEquals("expired", commandDAO.findByDeviceAndId(devSteady, staleSteadyV17.getId()).getStatus());
+        JsonNode steadyDelivered = steadyResp.getCommands().stream()
+                .filter(c -> "app.install".equals(c.getType())
+                        && "com.replace.v17".equals(c.getPayload().get("packageName").asText()))
+                .map(com.hmdm.rest.json.agent.AgentCommand::getPayload)
+                .findFirst().orElseThrow(AssertionError::new);
+        assertEquals("https://cdn.example.net/v17-new.apk", steadyDelivered.get("url").asText());
+        assertEquals(hashNew, steadyDelivered.get("sha256").asText());
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 13. Regression #6 (P2): Older non-capable report preserves 7d retention & genuine downgrade reconfirms activation
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void olderNonCapableReportPreservesRetentionAndGenuineDowngradeReconfirmsActivation() throws Exception {
+        int customerId = DB.customer();
+        int configId = DB.configuration(customerId, "mono-caps-cfg");
+        String dev = createDevice(customerId, configId, CAPS_FULL);
+        long t0 = nowMs.get();
+
+        // Newer scheduled snapshot at t0 + 10s.
+        nowMs.set(t0 + 10_000L);
+        checkin(dev, CAPS_FULL, "{\"battery\":80,\"quietInSec\":3600,\"quietForSec\":43200}", null);
+        Long expectedQuietFrom = t0 + 10_000L + 3_600_000L;
+        assertEquals(expectedQuietFrom, commandDAO.getState(dev).getQuietFrom());
+
+        // Older out-of-order non-capable report at t0 (with state AND without state): must NOT downgrade capabilities
+        // or retention!
+        nowMs.set(t0);
+        checkin(dev, CAPS_NO_SCHEDULE, "{\"battery\":10}", null);
+        assertEquals(expectedQuietFrom, commandDAO.getState(dev).getQuietFrom());
+        assertTrue("older report must not overwrite newer capabilities",
+                AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY,
+                        AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(dev))));
+        checkin(dev, CAPS_NO_SCHEDULE, null, null);
+        assertTrue("older stateless report must not overwrite newer capabilities",
+                AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY,
+                        AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(dev))));
+
+        AgentCommand lockAfterOlder = insertPendingCommand(dev, "device.lock", "{}", "device.lock", t0 + 11_000L);
+        assertEquals("next lock must still receive 7d retention after older non-capable report",
+                Long.valueOf(t0 + 11_000L + 7 * DAY), lockAfterOlder.getPendingExpiresAt());
+
+        // Genuine newer capability downgrade WITHOUT state at t0 + 20s -> drops schedule eligibility to 60m.
+        nowMs.set(t0 + 20_000L);
+        checkin(dev, CAPS_NO_SCHEDULE, null, null);
+        assertFalse(AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY,
+                AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(dev))));
+        assertEquals("stateless downgrade leaves device_state untouched",
+                expectedQuietFrom, commandDAO.getState(dev).getQuietFrom());
+
+        AgentCommand lockWhileDowngraded = insertPendingCommand(dev, "device.lock", "{}", "device.lock", t0 + 21_000L);
+        assertEquals("command queued after genuine capability downgrade gets 60m",
+                Long.valueOf(t0 + 21_000L + 60 * MIN), lockWhileDowngraded.getPendingExpiresAt());
+
+        // Schedule reconfirmation at t0 + 30s must trigger activation extension and extend lockWhileDowngraded to 7d!
+        nowMs.set(t0 + 30_000L);
+        checkin(dev, CAPS_FULL, "{\"battery\":79,\"quietInSec\":0,\"quietForSec\":36000}", null);
+        assertEquals("reconfirmation after genuine downgrade must extend queued command to 7d",
+                Long.valueOf(t0 + 21_000L + 7 * DAY),
+                commandDAO.findByDeviceAndId(dev, lockWhileDowngraded.getId()).getPendingExpiresAt());
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 14. Regression #7 (P2): Activation extension excludes legacy NULL deadlines and exact-cutoff commands
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void activationExtensionExcludesLegacyNullAndExactCutoffRows() throws Exception {
+        int customerId = DB.customer();
+        int configId = DB.configuration(customerId, "ext-cutoff-cfg");
+        String dev = createDevice(customerId, configId, CAPS_FULL);
+        long t0 = nowMs.get();
+
+        // 1) Legacy pre-migration row (pendingExpiresAt IS NULL, live under 60m fallback)
+        AgentCommand legacyNull = insertPendingCommand(dev, "app.install",
+                "{\"url\":\"https://mdm.example.test/leg1.apk\",\"packageName\":\"com.leg.null\",\"sha256\":\"" + HEX + "\"}",
+                "app.silentInstall", t0 - 10 * MIN);
+        DB.sql("UPDATE agentCommand SET pendingExpiresAt = NULL WHERE id = " + legacyNull.getId());
+
+        // 2) Exact-cutoff row (pendingExpiresAt == t0)
+        AgentCommand exactCutoff = insertPendingCommand(dev, "app.install",
+                "{\"url\":\"https://mdm.example.test/leg2.apk\",\"packageName\":\"com.leg.cutoff\",\"sha256\":\"" + HEX + "\"}",
+                "app.silentInstall", t0 - 60 * MIN);
+        assertEquals(Long.valueOf(t0), exactCutoff.getPendingExpiresAt());
+
+        // 3) Live normal row (pendingExpiresAt == t0 + 50m > t0)
+        AgentCommand liveNormal = insertPendingCommand(dev, "app.install",
+                "{\"url\":\"https://mdm.example.test/leg3.apk\",\"packageName\":\"com.leg.live\",\"sha256\":\"" + HEX + "\"}",
+                "app.silentInstall", t0 - 10 * MIN);
+        assertEquals(Long.valueOf(t0 + 50 * MIN), liveNormal.getPendingExpiresAt());
+
+        // Closed-window schedule activation at exact now = t0 (all three app.install rows stay pending).
+        nowMs.set(t0);
+        checkin(dev, CAPS_FULL, "{\"battery\":85,\"quietInSec\":0,\"quietForSec\":36000}", null);
+
+        AgentCommand afterNull = commandDAO.findByDeviceAndId(dev, legacyNull.getId());
+        assertEquals("pending", afterNull.getStatus());
+        assertNull("legacy pendingExpiresAt IS NULL row must NOT be extended", afterNull.getPendingExpiresAt());
+
+        AgentCommand afterCutoff = commandDAO.findByDeviceAndId(dev, exactCutoff.getId());
+        assertEquals("pending", afterCutoff.getStatus());
+        assertEquals("exact-cutoff (pendingExpiresAt == now) row must NOT be extended",
+                Long.valueOf(t0), afterCutoff.getPendingExpiresAt());
+
+        AgentCommand afterLive = commandDAO.findByDeviceAndId(dev, liveNormal.getId());
+        assertEquals("pending", afterLive.getStatus());
+        assertEquals("strictly live (pendingExpiresAt > now) row MUST be extended to createdAt + 7d",
+                Long.valueOf(t0 - 10 * MIN + 7 * DAY), afterLive.getPendingExpiresAt());
     }
 }

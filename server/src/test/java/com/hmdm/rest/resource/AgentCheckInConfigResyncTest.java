@@ -143,12 +143,12 @@ public class AgentCheckInConfigResyncTest {
                     });
         }
 
-        /** The device exists: the kiosk-generation step locks its row first. */
+        /** The device exists: the kiosk-generation and enqueue steps lock its row first. */
         private static com.hmdm.persistence.mapper.AgentDeviceMapper presentDevices() {
             return (com.hmdm.persistence.mapper.AgentDeviceMapper) java.lang.reflect.Proxy.newProxyInstance(
                     com.hmdm.persistence.mapper.AgentDeviceMapper.class.getClassLoader(),
                     new Class[]{com.hmdm.persistence.mapper.AgentDeviceMapper.class}, (p, m, a) -> {
-                        if ("lockDeviceKeyShare".equals(m.getName())) return 1;
+                        if ("lockDeviceKeyShare".equals(m.getName()) || "lockDeviceShare".equals(m.getName())) return 1;
                         throw new AssertionError("unexpected AgentDeviceMapper." + m.getName());
                     });
         }
@@ -194,6 +194,49 @@ public class AgentCheckInConfigResyncTest {
         @Override public void expireStale(String n, long pendingTtl, long deliveredTtl, java.util.Set<String> t) { }
         @Override public void expireStale(String n, long pendingTtl, long deliveredTtl, java.util.Set<String> t, long now) { }
         @Override public int extendPendingForScheduleActivation(String n, long now) { return 0; }
+        @Override public CheckInSnapshotResult applyCheckInSnapshot(String n, String capsJson, DeviceState row,
+                long receivedAt, boolean quietValidCandidate, boolean quietInSecZero,
+                Long quietFromCandidate, Long quietUntilCandidate, long pendingTtlMs, long deliveredTtlMs,
+                Runnable beforeActivationExtension) {
+            if (capsJson != null) updateDeviceCapabilities(n, capsJson);
+            java.util.Set<String> tokens = com.hmdm.util.AgentCapabilityTokens.flatten(capsJson != null ? capsJson : caps);
+            boolean capable = com.hmdm.util.AgentCapabilityTokens.isAllowed(
+                    DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY, tokens);
+            boolean quietAccepted = row != null && capable && quietValidCandidate;
+            if (row != null) {
+                row.setQuietFrom(quietAccepted ? quietFromCandidate : null);
+                row.setQuietUntil(quietAccepted ? quietUntilCandidate : null);
+                upsertState(row);
+            }
+            return new CheckInSnapshotResult(tokens, capable, true, false, quietAccepted && quietInSecZero, false, quietAccepted);
+        }
+        @Override public AgentCommand claimFreshConfigApply(Device fallbackDevice, AgentCommand candidate, long deliveredAt,
+                java.util.function.BiFunction<Device, AgentCommand, FreshConfigDecision> validator) {
+            Runnable hook = beforeClaim;
+            beforeClaim = null;
+            if (hook != null) hook.run();
+            AgentCommand live = commands.get(candidate.getId() - 1);
+            if (!"pending".equals(live.getStatus())) return null;
+            FreshConfigDecision decision = validator.apply(fallbackDevice, copy(live));
+            if (decision == null || decision.action == FreshConfigDecision.Action.HOLD) return null;
+            if (decision.action == FreshConfigDecision.Action.RETIRE) {
+                retirePending(fallbackDevice.getNumber(), live.getId(), deliveredAt, decision.retireDetail);
+                return null;
+            }
+            return claimConfigApplyForDelivery(live, decision.payload, decision.agentVersion, deliveredAt);
+        }
+        @Override public AgentCommand claimManagedInstall(Device fallbackDevice, AgentCommand candidate, long deliveredAt,
+                String staleDetail, java.util.function.BiFunction<Device, AgentCommand, ManagedInstallDeliveryDecision> validator) {
+            AgentCommand live = commands.get(candidate.getId() - 1);
+            if (!"pending".equals(live.getStatus())) return null;
+            ManagedInstallDeliveryDecision decision = validator.apply(fallbackDevice, copy(live));
+            if (decision == ManagedInstallDeliveryDecision.RETIRE) {
+                retirePending(fallbackDevice.getNumber(), live.getId(), deliveredAt, staleDetail);
+                return null;
+            }
+            if (decision != ManagedInstallDeliveryDecision.CLAIM) return null;
+            return claimForDelivery(live.getId(), deliveredAt);
+        }
 
         @Override public void upsertState(DeviceState row) {
             if (state != null) {
@@ -260,6 +303,7 @@ public class AgentCheckInConfigResyncTest {
             k.setDetail(c.getDetail());
             k.setAgentVersion(c.getAgentVersion());
             k.setConfigured(c.isConfigured());
+            k.setConfigManaged(c.isConfigManaged());
             return k;
         }
         /** Runs once, just before the next claim: what another request does between a check-in's read and claim. */

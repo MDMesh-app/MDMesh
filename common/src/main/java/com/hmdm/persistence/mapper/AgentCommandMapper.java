@@ -21,10 +21,10 @@ import java.util.List;
 public interface AgentCommandMapper {
 
     @Insert({"INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt, deliveredAt, " +
-            "completedAt, detail, agentVersion, origin, createdBy, createdByLogin, createdAs, configured, pendingExpiresAt) " +
+            "completedAt, detail, agentVersion, origin, createdBy, createdByLogin, createdAs, configured, pendingExpiresAt, configManaged) " +
             "VALUES (#{deviceNumber}, #{type}, #{payload}, #{requiresCapability}, #{status}, #{createdAt}, #{deliveredAt}, " +
             "#{completedAt}, #{detail}, #{agentVersion}, #{origin}, #{createdBy}, #{createdByLogin}, #{createdAs}, " +
-            "#{configured}, #{pendingExpiresAt})"})
+            "#{configured}, #{pendingExpiresAt}, #{configManaged})"})
     @SelectKey(statement = "SELECT currval('agentcommand_id_seq')", keyColumn = "id", keyProperty = "id",
             before = false, resultType = int.class)
     void insert(AgentCommand command);
@@ -77,6 +77,17 @@ public interface AgentCommandMapper {
             "RETURNING *"})
     @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
     AgentCommand claimForDelivery(@Param("id") Integer id, @Param("deliveredAt") Long deliveredAt);
+
+    /** Locks a specific still-pending {@code config.apply} row in FOR NO KEY UPDATE mode so delivery-time validation,
+     *  refresh/retire, and claim serialize against concurrent {@code Retry apply} updates and competing check-ins. */
+    @Select({"SELECT * FROM agentCommand WHERE id = #{id} AND deviceNumber = #{deviceNumber} " +
+            "AND type = 'config.apply' AND status = 'pending' FOR NO KEY UPDATE"})
+    AgentCommand lockPendingConfigApplyForUpdate(@Param("deviceNumber") String deviceNumber, @Param("id") Integer id);
+
+    /** Locks a specific still-pending {@code app.install} row in FOR NO KEY UPDATE mode for delivery-time revalidation. */
+    @Select({"SELECT * FROM agentCommand WHERE id = #{id} AND deviceNumber = #{deviceNumber} " +
+            "AND type = 'app.install' AND status = 'pending' FOR NO KEY UPDATE"})
+    AgentCommand lockPendingInstallForUpdate(@Param("deviceNumber") String deviceNumber, @Param("id") Integer id);
 
     /**
      * Atomically refresh and claim a pending {@code config.apply} command for delivery so the claimed payload and its
@@ -140,39 +151,51 @@ public interface AgentCommandMapper {
      * DELIVERED ages by delivery time with its own (6 h) leash — the device already holds a delivered command, and
      * expiring it by createdAt was killing slow in-flight installs at the 60-minute mark. A pending one held back
      * because the device's agent doesn't report its requiresCapability (not among {@code tokens}) gets {@code missing}
-     * and that capability as its detail.
+     * and that capability as its detail. Locks candidate rows deterministically in {@code ORDER BY id ASC FOR NO KEY
+     * UPDATE} so concurrent activation extension never deadlocks with expiry, and re-checks the predicates in the
+     * outer UPDATE.
      */
-    @Update({"UPDATE agentCommand SET status = 'expired', completedAt = #{now}, " +
-            "detail = CASE WHEN status = 'pending' AND requiresCapability <> '' AND NOT (requiresCapability = " +
-            "ANY(#{tokens,typeHandler=org.apache.ibatis.type.ArrayTypeHandler})) " +
-            "THEN #{missing} || requiresCapability ELSE detail END " +
+    @Update({"WITH locked AS (" +
+            "SELECT id FROM agentCommand " +
             "WHERE deviceNumber = #{deviceNumber} AND (" +
             "(status = 'pending' AND COALESCE(pendingExpiresAt, createdAt + #{pendingTtlMs}) < #{now}) OR " +
-            "(status = 'delivered' AND deliveredAt IS NOT NULL AND deliveredAt < #{deliveredCutoff}))"})
+            "(status = 'delivered' AND deliveredAt IS NOT NULL AND deliveredAt < #{deliveredCutoff})) " +
+            "ORDER BY id ASC FOR NO KEY UPDATE) " +
+            "UPDATE agentCommand SET status = 'expired', completedAt = #{now}, " +
+            "detail = CASE WHEN agentCommand.status = 'pending' AND agentCommand.requiresCapability <> '' " +
+            "AND NOT (agentCommand.requiresCapability = " +
+            "ANY(#{tokens,typeHandler=org.apache.ibatis.type.ArrayTypeHandler})) " +
+            "THEN #{missing} || agentCommand.requiresCapability ELSE agentCommand.detail END " +
+            "FROM locked WHERE agentCommand.id = locked.id AND (" +
+            "(agentCommand.status = 'pending' AND COALESCE(agentCommand.pendingExpiresAt, agentCommand.createdAt + #{pendingTtlMs}) < #{now}) OR " +
+            "(agentCommand.status = 'delivered' AND agentCommand.deliveredAt IS NOT NULL AND agentCommand.deliveredAt < #{deliveredCutoff}))"})
     void expireStale(@Param("deviceNumber") String deviceNumber, @Param("pendingTtlMs") long pendingTtlMs,
                      @Param("deliveredCutoff") long deliveredCutoff, @Param("now") long now,
                      @Param("tokens") String[] tokens, @Param("missing") String missing);
 
     /**
      * One-time schedule activation extension: extends still-live eligible pending commands once to
-     * {@code createdAt + scheduledPendingTtlMs}. Never revives already-expired rows, never shortens an existing
-     * deadline, and never extends short-lived commands ({@code device.reboot}, {@code device.ring},
-     * {@code device.ringStop}, {@code device.alert}). Locks rows in deterministic {@code id} order.
+     * {@code createdAt + scheduledPendingTtlMs}. Strictly requires {@code pendingExpiresAt IS NOT NULL} (so legacy
+     * pre-migration NULL rows keep their ordinary 60-minute expiry) and {@code pendingExpiresAt > now} (excluding
+     * already-expired and exact-cutoff rows). Never shortens an existing deadline, never extends short-lived commands
+     * ({@code device.reboot}, {@code device.ring}, {@code device.ringStop}, {@code device.alert}), and locks rows in
+     * deterministic {@code ORDER BY id ASC FOR NO KEY UPDATE} order.
      */
     @Update({"WITH target AS (" +
             "SELECT id FROM agentCommand " +
             "WHERE deviceNumber = #{deviceNumber} AND status = 'pending' AND createdAt IS NOT NULL " +
+            "AND pendingExpiresAt IS NOT NULL " +
             "AND type NOT IN ('device.reboot','device.ring','device.ringStop','device.alert') " +
-            "AND COALESCE(pendingExpiresAt, createdAt + #{defaultPendingTtlMs}) >= #{now} " +
-            "AND COALESCE(pendingExpiresAt, createdAt + #{defaultPendingTtlMs}) < createdAt + #{scheduledPendingTtlMs} " +
-            "ORDER BY id FOR NO KEY UPDATE) " +
+            "AND pendingExpiresAt > #{now} " +
+            "AND pendingExpiresAt < createdAt + #{scheduledPendingTtlMs} " +
+            "ORDER BY id ASC FOR NO KEY UPDATE) " +
             "UPDATE agentCommand " +
-            "SET pendingExpiresAt = GREATEST(" +
-            "COALESCE(agentCommand.pendingExpiresAt, agentCommand.createdAt + #{defaultPendingTtlMs}), " +
-            "agentCommand.createdAt + #{scheduledPendingTtlMs}) " +
-            "FROM target WHERE agentCommand.id = target.id AND agentCommand.status = 'pending'"})
+            "SET pendingExpiresAt = GREATEST(agentCommand.pendingExpiresAt, agentCommand.createdAt + #{scheduledPendingTtlMs}) " +
+            "FROM target WHERE agentCommand.id = target.id AND agentCommand.status = 'pending' " +
+            "AND agentCommand.pendingExpiresAt IS NOT NULL " +
+            "AND agentCommand.pendingExpiresAt > #{now} " +
+            "AND agentCommand.pendingExpiresAt < agentCommand.createdAt + #{scheduledPendingTtlMs}"})
     int extendPendingForScheduleActivation(@Param("deviceNumber") String deviceNumber, @Param("now") long now,
-                                           @Param("defaultPendingTtlMs") long defaultPendingTtlMs,
                                            @Param("scheduledPendingTtlMs") long scheduledPendingTtlMs);
 
     /**

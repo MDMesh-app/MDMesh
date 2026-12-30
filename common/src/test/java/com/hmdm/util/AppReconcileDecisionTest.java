@@ -160,6 +160,11 @@ public class AppReconcileDecisionTest {
         assertEquals(GAVE_UP, decide(4, history(install("com.a", 4, "failed", NOW - 3 * MIN, NOW - 2 * MIN),
                 install("com.a", 4, "accepted", NOW - 90 * MIN, null),
                 install("com.a", 4, "delivered", NOW - 190 * MIN, null))));
+        // Regression #9: an abandoned 8-day-old accepted install is NOT covered by lazy expiry and must age out under
+        // ATTEMPT_WINDOW_MS instead of suppressing retries as IN_FLIGHT forever.
+        long eightDaysAgo = NOW - 8L * 24L * 60L * MIN;
+        assertEquals(QUEUE, decide(4, history(at(install("com.a", 4, "accepted", eightDaysAgo, null), eightDaysAgo))));
+        assertEquals(QUEUE, decide(4, history(at(install("com.a", 4, "accepted", eightDaysAgo, eightDaysAgo + MIN), eightDaysAgo))));
     }
     @Test public void failures_from_long_ago_dont_count_when_the_app_is_added_again() {
         long old = NOW - AppReconcileDecision.ATTEMPT_WINDOW_MS - 60 * MIN;

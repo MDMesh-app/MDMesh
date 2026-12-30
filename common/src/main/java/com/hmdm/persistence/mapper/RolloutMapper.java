@@ -70,6 +70,11 @@ public interface RolloutMapper {
     @Select({"SELECT customerId FROM devices WHERE number = #{deviceNumber} FOR KEY SHARE"})
     Integer lockDeviceCustomerKeyShare(@Param("deviceNumber") String deviceNumber);
 
+    /** Locks the device row in SHARE mode so rollout and configuration-app enqueues serialize against concurrent
+     *  schedule activation ({@code devices FOR NO KEY UPDATE}), and returns its customerId, or null if absent. */
+    @Select({"SELECT customerId FROM devices WHERE number = #{deviceNumber} FOR SHARE"})
+    Integer lockDeviceCustomerShare(@Param("deviceNumber") String deviceNumber);
+
     /** Locks all listed devices still belonging to {@code customerId} in one deterministic {@code ORDER BY number}
      *  statement (FOR KEY SHARE) so batch rollout completion acquires every {@code devices} lock upfront before
      *  updating any {@code agentCommand} row. */
@@ -119,9 +124,10 @@ public interface RolloutMapper {
      *  (agentCommand_one_open_app_install) then makes the second wait for the first and insert nothing.
      *  @return rows inserted, 0 or 1. */
     @Insert({"INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt, " +
-            "origin, createdBy, createdByLogin, createdAs, rolloutId, pendingExpiresAt) " +
+            "origin, createdBy, createdByLogin, createdAs, rolloutId, pendingExpiresAt, configManaged) " +
             "SELECT #{deviceNumber}, #{type}, #{payload}, #{requiresCapability}, #{status}, #{createdAt}, " +
-            "#{origin}, #{createdBy}, #{createdByLogin}, #{createdAs}, #{rolloutId,jdbcType=INTEGER}, #{pendingExpiresAt} " +
+            "#{origin}, #{createdBy}, #{createdByLogin}, #{createdAs}, #{rolloutId,jdbcType=INTEGER}, " +
+            "#{pendingExpiresAt}, #{configManaged} " +
             "WHERE (#{rolloutId,jdbcType=INTEGER} IS NULL OR EXISTS (" +
             "SELECT 1 FROM agentRollout r JOIN devices d ON d.number = #{deviceNumber} " +
             "WHERE r.id = #{rolloutId,jdbcType=INTEGER} AND r.stage IN ('canary','fleet') " +

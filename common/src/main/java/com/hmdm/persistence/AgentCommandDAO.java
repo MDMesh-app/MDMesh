@@ -7,6 +7,7 @@ package com.hmdm.persistence;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.hmdm.persistence.domain.AgentCommand;
+import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.domain.DeviceEvent;
 import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.persistence.domain.DeviceSyncRow;
@@ -23,6 +24,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiFunction;
 import org.mybatis.guice.transactional.Transactional;
 
 /**
@@ -49,11 +51,83 @@ public class AgentCommandDAO {
         this.eventMapper = eventMapper;
     }
 
-    /** Records who is acting ({@link Actor#current}) and fixes {@code pendingExpiresAt} on {@code command}.
+    /** Outcome of {@link #applyCheckInSnapshot}: effective capability tokens and validated schedule state. */
+    public static final class CheckInSnapshotResult {
+        private final Set<String> deviceTokens;
+        private final boolean scheduleCapable;
+        private final boolean applied;
+        private final boolean olderReport;
+        private final boolean closedWindowCheckIn;
+        private final boolean scheduleActivated;
+        private final boolean quietAccepted;
+
+        public CheckInSnapshotResult(Set<String> deviceTokens, boolean scheduleCapable, boolean applied,
+                                     boolean olderReport, boolean closedWindowCheckIn, boolean scheduleActivated,
+                                     boolean quietAccepted) {
+            this.deviceTokens = deviceTokens == null ? Collections.emptySet() : deviceTokens;
+            this.scheduleCapable = scheduleCapable;
+            this.applied = applied;
+            this.olderReport = olderReport;
+            this.closedWindowCheckIn = closedWindowCheckIn;
+            this.scheduleActivated = scheduleActivated;
+            this.quietAccepted = quietAccepted;
+        }
+
+        public Set<String> getDeviceTokens() { return deviceTokens; }
+        public boolean isScheduleCapable() { return scheduleCapable; }
+        public boolean isApplied() { return applied; }
+        public boolean isOlderReport() { return olderReport; }
+        public boolean isClosedWindowCheckIn() { return closedWindowCheckIn; }
+        public boolean isScheduleActivated() { return scheduleActivated; }
+        public boolean isQuietAccepted() { return quietAccepted; }
+    }
+
+    /** Decision returned by a locked {@code config.apply} delivery-time validator. */
+    public static final class FreshConfigDecision {
+        public enum Action { CLAIM, RETIRE, HOLD }
+        public final Action action;
+        public final String payload;
+        public final String agentVersion;
+        public final String retireDetail;
+
+        private FreshConfigDecision(Action action, String payload, String agentVersion, String retireDetail) {
+            this.action = action;
+            this.payload = payload;
+            this.agentVersion = agentVersion;
+            this.retireDetail = retireDetail;
+        }
+
+        public static FreshConfigDecision claim(String payload, String agentVersion) {
+            return new FreshConfigDecision(Action.CLAIM, payload, agentVersion, null);
+        }
+
+        public static FreshConfigDecision retire(String detail) {
+            return new FreshConfigDecision(Action.RETIRE, null, null, detail);
+        }
+
+        public static FreshConfigDecision hold() {
+            return new FreshConfigDecision(Action.HOLD, null, null, null);
+        }
+    }
+
+    /** Decision returned by a locked managed {@code app.install} delivery-time validator. */
+    public enum ManagedInstallDeliveryDecision {
+        CLAIM,
+        RETIRE,
+        HOLD
+    }
+
+    /** Records who is acting ({@link Actor#current}), locks {@code devices} (FOR SHARE) to serialize against
+     *  concurrent schedule activation, and fixes {@code pendingExpiresAt} on {@code command}.
      *  @throws DeviceGoneException the device was deleted meanwhile (as for every history write here) */
     @Transactional
     public void insert(AgentCommand command) {
         command.recordActor(Actor.current());
+        if (deviceMapper != null && command.getDeviceNumber() != null) {
+            if (deviceMapper.lockDeviceShare(command.getDeviceNumber()) == null) {
+                throw new DeviceGoneException(command.getDeviceNumber(), null);
+            }
+        }
         assignPendingExpiresAt(command);
         DeviceGoneException.guard(command.getDeviceNumber(), () -> mapper.insert(command));
     }
@@ -74,11 +148,7 @@ public class AgentCommandDAO {
             return false;
         }
         DeviceState state = getState(deviceNumber);
-        if (state == null || state.getQuietFrom() == null || state.getQuietUntil() == null) {
-            return false;
-        }
-        return hasConfirmedSchedule(state.getQuietFrom(), state.getQuietUntil(),
-                getDeviceCapabilities(deviceNumber));
+        return hasConfirmedSchedule(state, getDeviceCapabilities(deviceNumber));
     }
 
     /** The reason an open app.install ends with when a newer install of the same app replaces it. */
@@ -106,14 +176,14 @@ public class AgentCommandDAO {
 
     /** {@link #insertNewestInstall}'s writes, in one transaction so an insert that fails leaves the open install as
      *  it was. Callers use insertNewestInstall, which reads the refusal. Any active rollout for the device's customer
-     *  is locked first (FOR SHARE OF agentRollout), then the device's row (FOR KEY SHARE, as the insert's foreign key
-     *  check would), then the open install's: this matches the global {@code customers -> agentRollout -> devices ->
-     *  agentCommand} lock order so neither device/customer deletion nor atomic rollout completion can deadlock or
-     *  interleave. */
+     *  is locked first (FOR SHARE OF agentRollout), then the device's row (FOR SHARE, matching {@link #insert} with no
+     *  lock upgrade), then the open install's: this matches the global {@code customers -> agentRollout -> devices ->
+     *  agentCommand} lock order so neither device/customer deletion, atomic rollout completion, nor concurrent schedule
+     *  activation can deadlock or interleave. */
     @Transactional
     public void replaceOpenInstall(AgentCommand command) {
         mapper.lockActiveRolloutForDeviceShare(command.getDeviceNumber());
-        if (deviceMapper.lockDeviceKeyShare(command.getDeviceNumber()) == null) {
+        if (deviceMapper.lockDeviceShare(command.getDeviceNumber()) == null) {
             throw new DeviceGoneException(command.getDeviceNumber(), null);
         }
         mapper.supersedeOpenInstall(command.getDeviceNumber(), command.getPayload(), command.getCreatedAt(),
@@ -130,7 +200,7 @@ public class AgentCommandDAO {
 
     /** True if the device has any pending command: the same rows as {@link #listPending}, but only checks existence. */
     public boolean hasPending(String deviceNumber) {
-        return mapper.hasPending(deviceNumber);
+        return mapper != null && mapper.hasPending(deviceNumber);
     }
 
     /**
@@ -188,8 +258,240 @@ public class AgentCommandDAO {
     }
 
     /**
+     * Atomically applies a check-in's capabilities + {@code device_state} snapshot and, on a monotonic transition into
+     * confirmed schedule activation, expires stale rows and extends live eligible pending commands once to 7 days — all
+     * inside one transaction holding {@code devices FOR NO KEY UPDATE}.
+     *
+     * <p>Preserves the global lock order ({@code devices -> device_state / agentCommand (ORDER BY id ASC)}):
+     * <ul>
+     *   <li>Serializes against concurrent command enqueues ({@code devices FOR SHARE}), so a racing enqueue never sees
+     *       unscheduled state and slips past activation extension.</li>
+     *   <li>Rolls back capability and state writes if activation extension fails, so the next scheduled check-in
+     *       recovers cleanly.</li>
+     *   <li>Ties both capability updates and {@code device_state} upserts to the same monotonic {@code updatedAt}
+     *       guard so an older non-capable report can never downgrade schedule retention while a newer snapshot stands,
+     *       while a genuine newer capability downgrade (even without a {@code state} block) clears confirmed-schedule
+     *       eligibility so a later reconfirmation triggers activation extension.</li>
+     * </ul>
+     */
+    @Transactional
+    public CheckInSnapshotResult applyCheckInSnapshot(String deviceNumber, String capsJson, DeviceState stateRow,
+                                                      long receivedAt, boolean quietValidCandidate,
+                                                      boolean quietInSecZero, Long quietFromCandidate,
+                                                      Long quietUntilCandidate, long pendingTtlMs,
+                                                      long deliveredTtlMs) {
+        return applyCheckInSnapshot(deviceNumber, capsJson, stateRow, receivedAt, quietValidCandidate,
+                quietInSecZero, quietFromCandidate, quietUntilCandidate, pendingTtlMs, deliveredTtlMs, null);
+    }
+
+    @Transactional
+    public CheckInSnapshotResult applyCheckInSnapshot(String deviceNumber, String capsJson, DeviceState stateRow,
+                                                      long receivedAt, boolean quietValidCandidate,
+                                                      boolean quietInSecZero, Long quietFromCandidate,
+                                                      Long quietUntilCandidate, long pendingTtlMs,
+                                                      long deliveredTtlMs, Runnable beforeActivationExtension) {
+        if (deviceMapper == null || stateMapper == null || mapper == null) {
+            return applyCheckInSnapshotFallback(deviceNumber, capsJson, stateRow, receivedAt, quietValidCandidate,
+                    quietInSecZero, quietFromCandidate, quietUntilCandidate, pendingTtlMs, deliveredTtlMs,
+                    beforeActivationExtension);
+        }
+        if (deviceMapper.lockDeviceNoKeyUpdate(deviceNumber) == null) {
+            throw new DeviceGoneException(deviceNumber, null);
+        }
+        DeviceState priorState = stateMapper.findByDeviceNumber(deviceNumber);
+        boolean newerOrEqual = priorState == null || priorState.getUpdatedAt() == null
+                || receivedAt >= priorState.getUpdatedAt();
+        String priorCaps = (priorState == null && capsJson != null)
+                ? null : deviceMapper.getDeviceCapabilities(deviceNumber);
+        boolean priorConfirmed = hasConfirmedSchedule(priorState, priorCaps);
+
+        String effectiveCaps = (capsJson != null && newerOrEqual) ? capsJson : priorCaps;
+        if (capsJson != null && newerOrEqual) {
+            deviceMapper.updateDeviceCapabilities(deviceNumber, capsJson);
+        }
+        Set<String> effectiveTokens = AgentCapabilityTokens.flatten(effectiveCaps);
+        boolean scheduleCapable = AgentCapabilityTokens.isAllowed(
+                DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY, effectiveTokens);
+
+        boolean quietAccepted = newerOrEqual && stateRow != null && scheduleCapable && quietValidCandidate;
+        if (newerOrEqual && stateRow != null) {
+            stateRow.setQuietFrom(quietAccepted ? quietFromCandidate : null);
+            stateRow.setQuietUntil(quietAccepted ? quietUntilCandidate : null);
+            DeviceGoneException.guard(deviceNumber, () -> stateMapper.upsert(stateRow));
+        }
+
+        boolean newConfirmed;
+        if (!newerOrEqual) {
+            newConfirmed = priorConfirmed;
+        } else if (stateRow != null) {
+            newConfirmed = hasConfirmedSchedule(stateRow.getQuietFrom(), stateRow.getQuietUntil(), effectiveCaps);
+        } else {
+            newConfirmed = hasConfirmedSchedule(priorState, effectiveCaps);
+        }
+
+        boolean scheduleActivated = newerOrEqual && !priorConfirmed && newConfirmed;
+        if (scheduleActivated) {
+            mapper.expireStale(deviceNumber, pendingTtlMs, receivedAt - deliveredTtlMs, receivedAt,
+                    effectiveTokens.toArray(new String[0]), MISSING_CAPABILITY_DETAIL);
+            if (beforeActivationExtension != null) {
+                beforeActivationExtension.run();
+            }
+            mapper.extendPendingForScheduleActivation(deviceNumber, receivedAt, SCHEDULED_PENDING_TTL_MS);
+        }
+
+        boolean closedWindowCheckIn = quietAccepted && quietInSecZero;
+        return new CheckInSnapshotResult(effectiveTokens, scheduleCapable, newerOrEqual, !newerOrEqual,
+                closedWindowCheckIn, scheduleActivated, quietAccepted);
+    }
+
+    private CheckInSnapshotResult applyCheckInSnapshotFallback(String deviceNumber, String capsJson,
+                                                               DeviceState stateRow, long receivedAt,
+                                                               boolean quietValidCandidate, boolean quietInSecZero,
+                                                               Long quietFromCandidate, Long quietUntilCandidate,
+                                                               long pendingTtlMs, long deliveredTtlMs,
+                                                               Runnable beforeActivationExtension) {
+        DeviceState priorState = getState(deviceNumber);
+        boolean newerOrEqual = priorState == null || priorState.getUpdatedAt() == null
+                || receivedAt >= priorState.getUpdatedAt();
+        String priorCaps = (priorState == null && capsJson != null) ? null : getDeviceCapabilities(deviceNumber);
+        boolean priorConfirmed = hasConfirmedSchedule(priorState, priorCaps);
+
+        String effectiveCaps = (capsJson != null && newerOrEqual) ? capsJson : priorCaps;
+        if (capsJson != null && newerOrEqual) {
+            updateDeviceCapabilities(deviceNumber, capsJson);
+        }
+        Set<String> effectiveTokens = AgentCapabilityTokens.flatten(effectiveCaps);
+        boolean scheduleCapable = AgentCapabilityTokens.isAllowed(
+                DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY, effectiveTokens);
+
+        boolean quietAccepted = newerOrEqual && stateRow != null && scheduleCapable && quietValidCandidate;
+        if (newerOrEqual && stateRow != null) {
+            stateRow.setQuietFrom(quietAccepted ? quietFromCandidate : null);
+            stateRow.setQuietUntil(quietAccepted ? quietUntilCandidate : null);
+            upsertState(stateRow);
+        }
+
+        boolean newConfirmed;
+        if (!newerOrEqual) {
+            newConfirmed = priorConfirmed;
+        } else if (stateRow != null) {
+            newConfirmed = hasConfirmedSchedule(stateRow.getQuietFrom(), stateRow.getQuietUntil(), effectiveCaps);
+        } else {
+            newConfirmed = hasConfirmedSchedule(priorState, effectiveCaps);
+        }
+
+        boolean scheduleActivated = newerOrEqual && !priorConfirmed && newConfirmed;
+        if (scheduleActivated) {
+            expireStale(deviceNumber, pendingTtlMs, deliveredTtlMs, effectiveTokens, receivedAt);
+            if (beforeActivationExtension != null) {
+                beforeActivationExtension.run();
+            }
+            extendPendingForScheduleActivation(deviceNumber, receivedAt);
+        }
+
+        boolean closedWindowCheckIn = quietAccepted && quietInSecZero;
+        return new CheckInSnapshotResult(effectiveTokens, scheduleCapable, newerOrEqual, !newerOrEqual,
+                closedWindowCheckIn, scheduleActivated, quietAccepted);
+    }
+
+    /**
+     * Delivery-time validation + atomic claim/retirement for a pending {@code config.apply} command inside one
+     * transaction holding {@code devices FOR SHARE} (reloading the current device assignment) then
+     * {@code agentCommand FOR NO KEY UPDATE}. Eliminates any window between validation and claim for a concurrent
+     * {@code Retry apply} or device reassignment to deliver a stale or withdrawn configuration.
+     */
+    @Transactional
+    public AgentCommand claimFreshConfigApply(Device fallbackDevice, AgentCommand candidate, long deliveredAt,
+                                              BiFunction<Device, AgentCommand, FreshConfigDecision> validator) {
+        if (mapper == null || deviceMapper == null) {
+            FreshConfigDecision decision = validator.apply(fallbackDevice, candidate);
+            if (decision == null || decision.action == FreshConfigDecision.Action.HOLD) {
+                return null;
+            }
+            if (decision.action == FreshConfigDecision.Action.RETIRE) {
+                retirePending(fallbackDevice.getNumber(), candidate.getId(), deliveredAt, decision.retireDetail);
+                return null;
+            }
+            return claimConfigApplyForDelivery(candidate, decision.payload, decision.agentVersion, deliveredAt);
+        }
+        String deviceNumber = candidate.getDeviceNumber();
+        Device freshDevice = deviceMapper.lockDeviceShareAndLoad(deviceNumber);
+        if (freshDevice == null) {
+            throw new DeviceGoneException(deviceNumber, null);
+        }
+        AgentCommand locked = mapper.lockPendingConfigApplyForUpdate(deviceNumber, candidate.getId());
+        if (locked == null) {
+            return null;
+        }
+        Long expiresAt = effectivePendingExpiresAt(locked);
+        if (expiresAt != null && expiresAt < deliveredAt) {
+            return null;
+        }
+        FreshConfigDecision decision = validator.apply(freshDevice, locked);
+        if (decision == null || decision.action == FreshConfigDecision.Action.HOLD) {
+            return null;
+        }
+        if (decision.action == FreshConfigDecision.Action.RETIRE) {
+            mapper.retirePending(deviceNumber, locked.getId(), deliveredAt, decision.retireDetail);
+            return null;
+        }
+        AgentCommand claimed = mapper.claimConfigApplyForDelivery(
+                locked.getId(), deviceNumber, decision.payload, decision.agentVersion, deliveredAt);
+        if (claimed != null) {
+            DeviceGoneException.guard(deviceNumber,
+                    () -> stateMapper.advanceKioskGeneration(deviceNumber, deliveredAt, locked.getId()));
+        }
+        return claimed;
+    }
+
+    /**
+     * Delivery-time validation + atomic claim/retirement for a pending configuration-managed {@code app.install} command
+     * inside one transaction holding {@code devices FOR SHARE} (reloading the current device assignment) then
+     * {@code agentCommand FOR NO KEY UPDATE}. Ensures neither a concurrent device reassignment nor a replaced/removed
+     * APK can ever be delivered.
+     */
+    @Transactional
+    public AgentCommand claimManagedInstall(Device fallbackDevice, AgentCommand candidate, long deliveredAt,
+                                            String staleDetail,
+                                            BiFunction<Device, AgentCommand, ManagedInstallDeliveryDecision> validator) {
+        if (mapper == null || deviceMapper == null) {
+            ManagedInstallDeliveryDecision decision = validator.apply(fallbackDevice, candidate);
+            if (decision == ManagedInstallDeliveryDecision.RETIRE) {
+                retirePending(fallbackDevice.getNumber(), candidate.getId(), deliveredAt, staleDetail);
+                return null;
+            }
+            if (decision != ManagedInstallDeliveryDecision.CLAIM) {
+                return null;
+            }
+            return claimForDelivery(candidate, deliveredAt);
+        }
+        String deviceNumber = candidate.getDeviceNumber();
+        Device freshDevice = deviceMapper.lockDeviceShareAndLoad(deviceNumber);
+        if (freshDevice == null) {
+            throw new DeviceGoneException(deviceNumber, null);
+        }
+        AgentCommand locked = mapper.lockPendingInstallForUpdate(deviceNumber, candidate.getId());
+        if (locked == null) {
+            return null;
+        }
+        Long expiresAt = effectivePendingExpiresAt(locked);
+        if (expiresAt != null && expiresAt < deliveredAt) {
+            return null;
+        }
+        ManagedInstallDeliveryDecision decision = validator.apply(freshDevice, locked);
+        if (decision == ManagedInstallDeliveryDecision.RETIRE) {
+            mapper.retirePending(deviceNumber, locked.getId(), deliveredAt, staleDetail);
+            return null;
+        }
+        if (decision != ManagedInstallDeliveryDecision.CLAIM) {
+            return null;
+        }
+        return mapper.claimForDelivery(locked.getId(), deliveredAt);
+    }
+
+    /**
      * Atomically refresh and claim a pending {@code config.apply} command for delivery, advancing kiosk ordering only
-     * once claimed. Locks {@code devices} (FOR KEY SHARE) before {@code agentCommand}, preserving the global lock order.
+     * once claimed. Locks {@code devices} (FOR SHARE) before {@code agentCommand}, preserving the global lock order.
      */
     @Transactional
     public AgentCommand claimConfigApplyForDelivery(AgentCommand command, String payload, String agentVersion,
@@ -199,7 +501,7 @@ public class AgentCommandDAO {
             command.setAgentVersion(agentVersion);
             return claimForDelivery(command, deliveredAt);
         }
-        if (deviceMapper.lockDeviceKeyShare(command.getDeviceNumber()) == null) {
+        if (deviceMapper.lockDeviceShare(command.getDeviceNumber()) == null) {
             throw new DeviceGoneException(command.getDeviceNumber(), null);
         }
         AgentCommand claimed = mapper.claimConfigApplyForDelivery(
@@ -252,14 +554,14 @@ public class AgentCommandDAO {
 
     /**
      * One-time schedule activation extension: extends still-live eligible pending commands once to
-     * {@code createdAt + SCHEDULED_PENDING_TTL_MS} without reviving expired rows or extending short-lived types.
+     * {@code createdAt + SCHEDULED_PENDING_TTL_MS} without reviving expired rows, extending legacy NULL rows,
+     * extending exact-cutoff rows, or extending short-lived types.
      */
     public int extendPendingForScheduleActivation(String deviceNumber, long now) {
         if (mapper == null) {
             return 0;
         }
-        return mapper.extendPendingForScheduleActivation(
-                deviceNumber, now, DEFAULT_PENDING_TTL_MS, SCHEDULED_PENDING_TTL_MS);
+        return mapper.extendPendingForScheduleActivation(deviceNumber, now, SCHEDULED_PENDING_TTL_MS);
     }
 
     /** Default lazy expiry for undelivered pending commands (60 min). */
@@ -284,6 +586,14 @@ public class AgentCommandDAO {
             return SCHEDULED_PENDING_TTL_MS;
         }
         return DEFAULT_PENDING_TTL_MS;
+    }
+
+    /**
+     * True when {@code state} carries a valid schedule window ({@code quietFrom} and {@code quietUntil} with
+     * {@code quietUntil > quietFrom}) and {@code capabilitiesJson} advertises {@code device.connectivitySchedule}.
+     */
+    public static boolean hasConfirmedSchedule(DeviceState state, String capabilitiesJson) {
+        return state != null && hasConfirmedSchedule(state.getQuietFrom(), state.getQuietUntil(), capabilitiesJson);
     }
 
     /**
@@ -333,12 +643,15 @@ public class AgentCommandDAO {
 
     /** Upsert the latest device-state snapshot. */
     public void upsertState(DeviceState state) {
+        if (stateMapper == null) {
+            return;
+        }
         DeviceGoneException.guard(state.getDeviceNumber(), () -> stateMapper.upsert(state));
     }
 
     /** Current device-state snapshot, or null if none reported yet. */
     public DeviceState getState(String deviceNumber) {
-        return stateMapper.findByDeviceNumber(deviceNumber);
+        return stateMapper == null ? null : stateMapper.findByDeviceNumber(deviceNumber);
     }
 
     /** Baseline the agent version for config resync (see ConfigReconciler). */
@@ -409,11 +722,14 @@ public class AgentCommandDAO {
     }
 
     public void updateDeviceCapabilities(String deviceNumber, String capabilitiesJson) {
+        if (deviceMapper == null) {
+            return;
+        }
         deviceMapper.updateDeviceCapabilities(deviceNumber, capabilitiesJson);
     }
 
     public String getDeviceCapabilities(String deviceNumber) {
-        return deviceMapper.getDeviceCapabilities(deviceNumber);
+        return deviceMapper == null ? null : deviceMapper.getDeviceCapabilities(deviceNumber);
     }
 
     public void updateHardwareId(String deviceNumber, String hardwareId) {

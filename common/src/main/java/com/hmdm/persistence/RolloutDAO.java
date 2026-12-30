@@ -179,11 +179,11 @@ public class RolloutDAO {
 
     /** Queues {@code cmd} unless the same command, or an install of the same app, is already in flight for the
      *  device ({@link com.hmdm.persistence.mapper.RolloutMapper#insertIfNotInFlight}), recording who is acting
-     *  ({@link Actor#current}). When {@code cmd.getRolloutId()} is set, locks {@code agentRollout} (FOR SHARE) then
-     *  {@code devices} (FOR KEY SHARE) — matching the global {@code agentRollout -> devices -> agentCommand} lock
-     *  order — so a concurrent {@link #cancelActive} or terminal {@link #moveStage} serializes with this insert, and
-     *  a device number deleted and reused under another customer is rejected rather than receiving a cross-tenant
-     *  command. @return true when queued.
+     *  ({@link Actor#current}). Locks {@code devices} (FOR SHARE) — after {@code agentRollout} (FOR SHARE) when
+     *  {@code cmd.getRolloutId()} is set, strictly matching the global {@code agentRollout -> devices -> agentCommand}
+     *  lock order — so concurrent rollout cancellation/completion AND concurrent schedule activation serialize cleanly
+     *  with this insert, and a device number deleted and reused under another customer is rejected rather than
+     *  receiving a cross-tenant command. @return true when queued.
      *  @throws DeviceGoneException the device was deleted meanwhile */
     @Transactional
     public boolean insertIfNotInFlight(AgentCommand cmd) {
@@ -193,12 +193,16 @@ public class RolloutDAO {
             if (rolloutCustomerId == null) {
                 return false;
             }
-            Integer deviceCustomerId = mapper.lockDeviceCustomerKeyShare(cmd.getDeviceNumber());
+            Integer deviceCustomerId = mapper.lockDeviceCustomerShare(cmd.getDeviceNumber());
             if (deviceCustomerId == null) {
                 throw new DeviceGoneException(cmd.getDeviceNumber(), null);
             }
             if (!rolloutCustomerId.equals(deviceCustomerId)) {
                 return false;
+            }
+        } else if (cmd.getDeviceNumber() != null) {
+            if (mapper.lockDeviceCustomerShare(cmd.getDeviceNumber()) == null) {
+                throw new DeviceGoneException(cmd.getDeviceNumber(), null);
             }
         }
         assignPendingExpiresAt(cmd);

@@ -4,20 +4,23 @@ import androidx.work.ExistingWorkPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CheckInWorkerTest {
 
-    /** WorkManager's unique-work rules: KEEP leaves a pending work alone, REPLACE swaps in a new one. */
+    /** WorkManager's unique-work rules: KEEP leaves a pending work alone, REPLACE/APPEND adds a new one. */
     private class FakeQueue : CheckInWorker.Companion.CheckInQueue {
         val pending = linkedMapOf<String, Int>()
+        val startupPolicies = mutableListOf<ExistingWorkPolicy>()
         private var nextId = 100
         override fun enqueue(name: String, policy: ExistingWorkPolicy) {
             if (policy == ExistingWorkPolicy.KEEP && name in pending) return
             pending[name] = ++nextId
         }
-        override fun enqueueStartup(name: String) = enqueue(name, ExistingWorkPolicy.KEEP)
+        override fun enqueueStartup(policy: ExistingWorkPolicy) {
+            startupPolicies += policy
+            enqueue(CheckInWorker.START_NAME, policy)
+        }
         override fun enqueueRetryHandoff(delaySeconds: Long) = enqueue(CheckInWorker.NOW_NAME, ExistingWorkPolicy.KEEP)
         override fun cancel(name: String) {
             pending.remove(name)
@@ -58,7 +61,7 @@ class CheckInWorkerTest {
 
     @Test
     fun `post-reconciliation startup uses KEEP on start work without cancelling now or prior start work`() {
-        CheckInWorker.timedOutStartupWorkName.set(null)
+        CheckInWorker.timedOutLoadingWithoutCheckIn.set(false)
         // Neither existing mdm-checkin-now nor an unfinished mdm-checkin-start work is cancelled or replaced.
         val queue = FakeQueue().apply {
             pending[CheckInWorker.NOW_NAME] = 1
@@ -67,27 +70,24 @@ class CheckInWorkerTest {
         CheckInWorker.scheduleAfterStartupReconcile(queue)
         assertEquals("mdm-checkin-now must stay untouched", 1, queue.pending[CheckInWorker.NOW_NAME])
         assertEquals("existing mdm-checkin-start must be kept", 2, queue.pending[CheckInWorker.START_NAME])
+        assertEquals(listOf(ExistingWorkPolicy.KEEP), queue.startupPolicies)
 
-        // Repeated calls coalesce to a single mdm-checkin-start work.
+        // Repeated calls coalesce to a single mdm-checkin-start work under KEEP.
         val freshQueue = FakeQueue()
         repeat(12) { CheckInWorker.scheduleAfterStartupReconcile(freshQueue) }
         assertEquals(listOf(CheckInWorker.START_NAME), freshQueue.pending.keys.toList())
         assertEquals(101, freshQueue.pending[CheckInWorker.START_NAME])
 
-        // When START_NAME timed out while Loading, reconcile routes once to START_RECOVERY_NAME;
-        // if START_RECOVERY_NAME timed out on a later boot, reconcile alternates back to START_NAME.
-        CheckInWorker.timedOutStartupWorkName.set(CheckInWorker.START_NAME)
+        // When a prior startup worker timed out while Loading, reconcile uses APPEND_OR_REPLACE once on START_NAME,
+        // then returns to KEEP with zero second unique work name.
+        CheckInWorker.timedOutLoadingWithoutCheckIn.set(true)
         CheckInWorker.scheduleAfterStartupReconcile(freshQueue)
-        assertEquals(
-            listOf(CheckInWorker.START_NAME, CheckInWorker.START_RECOVERY_NAME),
-            freshQueue.pending.keys.toList(),
-        )
-        assertNull("recovery handoff consumed once", CheckInWorker.timedOutStartupWorkName.get())
+        assertEquals(listOf(CheckInWorker.START_NAME), freshQueue.pending.keys.toList())
+        assertEquals(ExistingWorkPolicy.APPEND_OR_REPLACE, freshQueue.startupPolicies.last())
+        assertFalse("recovery flag consumed once", CheckInWorker.timedOutLoadingWithoutCheckIn.get())
 
-        val recoveryQueue = FakeQueue()
-        CheckInWorker.timedOutStartupWorkName.set(CheckInWorker.START_RECOVERY_NAME)
-        CheckInWorker.scheduleAfterStartupReconcile(recoveryQueue)
-        assertEquals(listOf(CheckInWorker.START_NAME), recoveryQueue.pending.keys.toList())
-        assertNull(CheckInWorker.timedOutStartupWorkName.get())
+        CheckInWorker.scheduleAfterStartupReconcile(freshQueue)
+        assertEquals(ExistingWorkPolicy.KEEP, freshQueue.startupPolicies.last())
+        assertEquals(listOf(CheckInWorker.START_NAME), freshQueue.pending.keys.toList())
     }
 }

@@ -19,8 +19,8 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Periodic check-in driven by WorkManager so it survives reboots/process death and
@@ -50,15 +50,14 @@ class CheckInWorker @AssistedInject constructor(
     }
 
     private suspend fun runStartupWork(): Result {
-        val workName = inputData.getString(KEY_STARTUP_WORK_NAME) ?: START_NAME
-        timedOutStartupWorkName.compareAndSet(workName, null)
+        timedOutLoadingWithoutCheckIn.set(false)
         while (true) {
             val seenSeq = startupReconcileSeq.get()
             if (coordinator.runStartup(startupLoadingWaitMs)) return Result.success()
             // Timed out while Loading: Dekker handoff with scheduleAfterStartupReconcile().
-            timedOutStartupWorkName.set(workName)
+            timedOutLoadingWithoutCheckIn.set(true)
             val reconciled = startupReconcileSeq.get() != seenSeq || !coordinator.isScheduleLoading()
-            if (!reconciled || !timedOutStartupWorkName.compareAndSet(workName, null)) {
+            if (!reconciled || !timedOutLoadingWithoutCheckIn.compareAndSet(true, false)) {
                 return Result.success()
             }
         }
@@ -98,9 +97,7 @@ class CheckInWorker @AssistedInject constructor(
         private const val UNIQUE_NAME = "mdm-checkin"
         internal const val NOW_NAME = "$UNIQUE_NAME-now"
         internal const val START_NAME = "$UNIQUE_NAME-start"
-        internal const val START_RECOVERY_NAME = "$UNIQUE_NAME-start-recovery"
         internal const val KEY_IS_STARTUP = "mdm_is_startup"
-        internal const val KEY_STARTUP_WORK_NAME = "mdm_startup_work_name"
         internal const val STARTUP_RETRY_HANDOFF_DELAY_SECONDS = 30L
         internal const val STARTUP_LOADING_WAIT_MS = 5_000L
         private const val INTERVAL_MINUTES = 15L
@@ -109,7 +106,7 @@ class CheckInWorker @AssistedInject constructor(
         internal var startupLoadingWaitMs: Long = STARTUP_LOADING_WAIT_MS
 
         internal val startupReconcileSeq = AtomicLong(0L)
-        internal val timedOutStartupWorkName = AtomicReference<String?>(null)
+        internal val timedOutLoadingWithoutCheckIn = AtomicBoolean(false)
 
         /** Server envelope messages (passed through [EnrollmentException]) that mean "never retry". */
         private val TERMINAL_ENROLL_MARKERS =
@@ -138,7 +135,7 @@ class CheckInWorker @AssistedInject constructor(
         /** Unique one-shot check-ins by name: a seam over WorkManager, so the policies can be tested. */
         internal interface CheckInQueue {
             fun enqueue(name: String, policy: ExistingWorkPolicy)
-            fun enqueueStartup(name: String = START_NAME)
+            fun enqueueStartup(policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP)
             fun enqueueRetryHandoff(delaySeconds: Long)
             fun cancel(name: String)
         }
@@ -148,11 +145,11 @@ class CheckInWorker @AssistedInject constructor(
                 workManager.enqueueUniqueWork(name, policy, immediateRequest())
             }
 
-            override fun enqueueStartup(name: String) {
+            override fun enqueueStartup(policy: ExistingWorkPolicy) {
                 workManager.enqueueUniqueWork(
-                    name,
-                    ExistingWorkPolicy.KEEP,
-                    immediateRequest(isStartup = true, startupWorkName = name),
+                    START_NAME,
+                    policy,
+                    immediateRequest(isStartup = true),
                 )
             }
 
@@ -204,9 +201,12 @@ class CheckInWorker @AssistedInject constructor(
 
         internal fun scheduleAfterStartupReconcile(queue: CheckInQueue) {
             startupReconcileSeq.incrementAndGet()
-            val timedOutName = timedOutStartupWorkName.getAndSet(null)
-            val target = if (timedOutName == START_NAME) START_RECOVERY_NAME else START_NAME
-            queue.enqueueStartup(target)
+            val policy = if (timedOutLoadingWithoutCheckIn.getAndSet(false)) {
+                ExistingWorkPolicy.APPEND_OR_REPLACE
+            } else {
+                ExistingWorkPolicy.KEEP
+            }
+            queue.enqueueStartup(policy)
         }
 
         /** Run a single check-in as soon as the network allows — used right after
@@ -254,7 +254,6 @@ class CheckInWorker @AssistedInject constructor(
         /** One-time check-in waiting for a network; shared by [scheduleNow], startup, and [scheduleAfterCurrent]. */
         private fun immediateRequest(
             isStartup: Boolean = false,
-            startupWorkName: String = START_NAME,
             initialDelaySeconds: Long = 0L,
         ) = OneTimeWorkRequestBuilder<CheckInWorker>()
             .setConstraints(
@@ -264,7 +263,7 @@ class CheckInWorker @AssistedInject constructor(
             )
             .apply {
                 if (isStartup) {
-                    setInputData(workDataOf(KEY_IS_STARTUP to true, KEY_STARTUP_WORK_NAME to startupWorkName))
+                    setInputData(workDataOf(KEY_IS_STARTUP to true))
                     addTag(START_NAME)
                 }
                 if (initialDelaySeconds > 0L) {

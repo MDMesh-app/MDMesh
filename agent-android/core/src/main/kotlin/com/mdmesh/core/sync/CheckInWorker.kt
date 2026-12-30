@@ -20,6 +20,8 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ExecutionException
@@ -44,17 +46,23 @@ class CheckInWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         val isStartup = inputData.getBoolean(KEY_IS_STARTUP, false)
-        return runCatching {
-            if (isStartup) {
-                runStartupWork()
-            } else {
+        if (!isStartup) {
+            return runCatching {
                 coordinator.runOnce()
                 Result.success()
-            }
-        }.fold(
-            onSuccess = { it },
-            onFailure = { t -> handleFailure(t, isStartup) },
-        )
+            }.fold(
+                onSuccess = { it },
+                onFailure = { t -> handleFailure(t, isStartup = false) },
+            )
+        }
+        return StartupWorkLocks.withLock(id) {
+            runCatching {
+                runStartupWork()
+            }.fold(
+                onSuccess = { it },
+                onFailure = { t -> handleFailure(t, isStartup = true) },
+            )
+        }
     }
 
     private suspend fun runStartupWork(): Result {
@@ -411,6 +419,37 @@ internal object HandledStartupWorkStore {
                 .commit()
         }
     }
+}
+
+/**
+ * Ref-counted per-UUID suspending [Mutex] serializing concurrent executions of the same `START_NAME`
+ * work ID (for example, when `STOP_REASON_CONSTRAINT_CONNECTIVITY` resets a work ID to `ENQUEUED` and
+ * rapid reconnect starts execution #2 while execution #1 is still finishing its `NonCancellable` retry
+ * handoff and handled-ID publication).
+ */
+internal object StartupWorkLocks {
+    private class Entry(val mutex: Mutex = Mutex(), var refs: Int = 0)
+
+    private val guard = Any()
+    private val entries = HashMap<UUID, Entry>()
+
+    suspend fun <T> withLock(workId: UUID, block: suspend () -> T): T {
+        val entry = synchronized(guard) {
+            entries.getOrPut(workId) { Entry() }.also { it.refs++ }
+        }
+        return try {
+            entry.mutex.withLock { block() }
+        } finally {
+            synchronized(guard) {
+                entry.refs--
+                if (entry.refs == 0 && entries[workId] === entry) {
+                    entries.remove(workId)
+                }
+            }
+        }
+    }
+
+    internal fun activeCountForTest(): Int = synchronized(guard) { entries.size }
 }
 
 private suspend fun <T> ListenableFuture<T>.awaitResult(): T {

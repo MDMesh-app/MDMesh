@@ -563,4 +563,139 @@ class CheckInWorkerStartupHandoffTest {
             shutdownPreserveWorkManager(context, workerExec, taskExec)
         }
     }
+
+    private fun start503AndQueueConnectivityStop(
+        wm: WorkManager,
+        api: FakeMdmApi,
+        taskExec: ExecutorService,
+        onTaskPaused: () -> Unit = {},
+    ): UUID {
+        val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+        val gate = CompletableDeferred<Unit>()
+        api.checkInGate = gate
+        CheckInWorker.scheduleAfterStartupReconcile(context)
+        val startId = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get().single().id
+        driver.setAllConstraintsMet(startId)
+        awaitMainUntil { api.checkInRequests.size == 1 }
+
+        val taskHeld = CountDownLatch(1)
+        val releaseTaskExec = CountDownLatch(1)
+        taskExec.execute { taskHeld.countDown(); releaseTaskExec.await(5, TimeUnit.SECONDS) }
+        assertTrue(taskHeld.await(2, TimeUnit.SECONDS))
+        try {
+            onTaskPaused()
+            driver.stopRunningWorkWithReason(startId, WorkInfo.STOP_REASON_CONSTRAINT_CONNECTIVITY)
+            gate.complete(Unit)
+            repeat(3) { Shadows.shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(20) }
+        } finally {
+            releaseTaskExec.countDown()
+        }
+        return startId
+    }
+
+    @Test fun `rapid reconnect after HTTP 503 while publication is delayed sends one POST`() {
+        val api = FakeMdmApi().apply { checkInThrows = IOException("HTTP 503") }
+        val coordinator = buildEnrollmentCoordinator(
+            api, FakeIdentity("srv-1", "sek-1"), CheckInScheduleStore.inMemory(), 1_000L,
+        )
+        val workerExec = Executors.newFixedThreadPool(3)
+        val taskExec = Executors.newSingleThreadExecutor()
+        val lockExec = Executors.newSingleThreadExecutor()
+        val releaseQueueLock = CountDownLatch(1)
+        try {
+            val wm = initPreserveWorkManager(context, workerExec, taskExec, object : WorkerFactory() {
+                override fun createWorker(c: Context, n: String, p: WorkerParameters): ListenableWorker =
+                    CheckInWorker(c, p, coordinator)
+            })
+            val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+            val handledBefore = CheckInWorker.startupHandledSeq.get()
+            val startId = start503AndQueueConnectivityStop(wm, api, taskExec) {
+                val lockHeld = CountDownLatch(1)
+                lockExec.execute {
+                    synchronized(CheckInWorker.startupQueueLock) {
+                        lockHeld.countDown()
+                        releaseQueueLock.await(5, TimeUnit.SECONDS)
+                    }
+                }
+                assertTrue(lockHeld.await(2, TimeUnit.SECONDS))
+            }
+
+            awaitMainUntil {
+                wm.getWorkInfoById(startId).get()?.state == WorkInfo.State.ENQUEUED &&
+                    wm.getWorkInfosForUniqueWork(CheckInWorker.NOW_NAME).get().count { !it.state.isFinished } == 1
+            }
+            repeat(3) { Shadows.shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(15) }
+            assertEquals("publication must still be delayed", handledBefore, CheckInWorker.startupHandledSeq.get())
+
+            // Rapid reconnect launches execution #2 of the exact same UUID before publication completes.
+            api.checkInGate = null
+            driver.setAllConstraintsMet(startId)
+            awaitMainUntil { wm.getWorkInfoById(startId).get()?.state == WorkInfo.State.RUNNING }
+            repeat(4) { Shadows.shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(20) }
+            assertEquals("execution #2 must wait on StartupWorkLocks, not POST", 1, api.checkInRequests.size)
+
+            releaseQueueLock.countDown()
+            awaitMainUntil { wm.getWorkInfoById(startId).get()?.state == WorkInfo.State.SUCCEEDED }
+            val handledOutput = wm.getWorkInfoById(startId).get()
+                ?.outputData?.getBoolean(CheckInWorker.KEY_STARTUP_HANDLED, false)
+            assertEquals(true, handledOutput)
+            assertEquals("rapid reconnect after HTTP 503 must send strictly 1 POST", 1, api.checkInRequests.size)
+            assertEquals(handledBefore + 1, CheckInWorker.startupHandledSeq.get())
+            assertEquals(1, wm.getWorkInfosForUniqueWork(CheckInWorker.NOW_NAME).get().count { !it.state.isFinished })
+            awaitMainUntil { StartupWorkLocks.activeCountForTest() == 0 }
+            assertEquals(0, StartupWorkLocks.activeCountForTest())
+        } finally {
+            releaseQueueLock.countDown()
+            shutdownPreserveWorkManager(context, workerExec, taskExec, lockExec)
+        }
+    }
+
+    @Test fun `rapid reconnect after HTTP 503 retry DB insert failure preserves retry eligibility`() {
+        val api = FakeMdmApi().apply { checkInThrows = IOException("HTTP 503") }
+        val coordinator = buildEnrollmentCoordinator(
+            api, FakeIdentity("srv-1", "sek-1"), CheckInScheduleStore.inMemory(), 1_000L,
+        )
+        val workerExec = Executors.newFixedThreadPool(3)
+        val taskExec = Executors.newSingleThreadExecutor()
+        val wm = initPreserveWorkManager(context, workerExec, taskExec, object : WorkerFactory() {
+            override fun createWorker(c: Context, n: String, p: WorkerParameters): ListenableWorker =
+                CheckInWorker(c, p, coordinator)
+        })
+        val db = (wm as WorkManagerImpl).workDatabase.openHelper.writableDatabase
+        val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+        val handledBefore = CheckInWorker.startupHandledSeq.get()
+        try {
+            db.execSQL(
+                "CREATE TRIGGER fail_now_retry_rapid BEFORE INSERT ON WorkName " +
+                    "WHEN NEW.name = '${CheckInWorker.NOW_NAME}' " +
+                    "BEGIN SELECT RAISE(ABORT, 'injected rapid retry db failure'); END;",
+            )
+            val startId = start503AndQueueConnectivityStop(wm, api, taskExec)
+
+            awaitMainUntil {
+                wm.getWorkInfoById(startId).get()?.state == WorkInfo.State.ENQUEUED &&
+                    StartupWorkLocks.activeCountForTest() == 0
+            }
+            assertFalse(HandledStartupWorkStore.isHandled(context, startId))
+            assertEquals(handledBefore, CheckInWorker.startupHandledSeq.get())
+            assertEquals(0, wm.getWorkInfosForUniqueWork(CheckInWorker.NOW_NAME).get().count { !it.state.isFinished })
+
+            // Drop DB fault and recover server, then reconnect immediately: execution #2 must retry and succeed.
+            db.execSQL("DROP TRIGGER IF EXISTS fail_now_retry_rapid")
+            api.checkInThrows = null
+            api.checkInGate = null
+            repeat(3) { Shadows.shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(15) }
+            driver.setAllConstraintsMet(startId)
+            awaitMainUntil { wm.getWorkInfoById(startId).get()?.state == WorkInfo.State.SUCCEEDED }
+
+            assertEquals("must send initial 503 + recovery 200 POST", 2, api.checkInRequests.size)
+            assertTrue(HandledStartupWorkStore.isHandled(context, startId))
+            assertEquals(handledBefore + 1, CheckInWorker.startupHandledSeq.get())
+            awaitMainUntil { StartupWorkLocks.activeCountForTest() == 0 }
+            assertEquals(0, StartupWorkLocks.activeCountForTest())
+        } finally {
+            runCatching { db.execSQL("DROP TRIGGER IF EXISTS fail_now_retry_rapid") }
+            shutdownPreserveWorkManager(context, workerExec, taskExec)
+        }
+    }
 }

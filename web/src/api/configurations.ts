@@ -33,32 +33,32 @@ export const configReachMessages = defineMessages<{
   saved: {
     id: 'configuration.saved.reach',
     defaultMessage:
-      '{name}: devices with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes.',
+      '{name}: devices with a live connection get the changes within seconds; others apply them at their next check-in (usually within 10 minutes, or at the next open window or safety check-in if in quiet hours).',
   },
   appAdded: {
     id: 'apps.deploy.added',
     defaultMessage:
-      '{name}: devices with a live connection get it within seconds, the others at their next check-in, usually within 10 minutes.',
+      '{name}: devices with a live connection get it within seconds; others install it at their next check-in (usually within 10 minutes, or when their connectivity window opens if in quiet hours).',
   },
   appWillReach: {
     id: 'apps.deploy.configuration.help',
     defaultMessage:
-      'Devices on it with a live connection install the app within seconds, the others at their next check-in, usually within 10 minutes.',
+      'Devices on it with a live connection install the app within seconds; others install it at their next check-in (usually within 10 minutes, or when their connectivity window opens if in quiet hours).',
   },
   editorReach: {
     id: 'configuration.editor.reach',
     defaultMessage:
-      'Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes.',
+      'Devices using this configuration with a live connection get the changes within seconds; others apply them at their next check-in (usually within 10 minutes, or at the next open window or safety check-in if in quiet hours).',
   },
   editorReachExcept: {
     id: 'configuration.editor.reachExcept',
     defaultMessage:
-      'Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes, except {count, plural, one {# device that has an agent} other {# devices that have agents}} too old for configuration sync.',
+      'Devices using this configuration with a live connection get the changes within seconds; others apply them at their next check-in (usually within 10 minutes, or at the next open window or safety check-in if in quiet hours), except {count, plural, one {# device that has an agent} other {# devices that have agents}} too old for configuration sync.',
   },
   listSubtitle: {
     id: 'configurations.subtitle',
     defaultMessage:
-      'The apps, kiosk rules and restrictions a device follows. Devices with a live connection pick up a change within seconds, the others usually within 10 minutes.',
+      'The apps, kiosk rules and restrictions a device follows. Devices with a live connection pick up a change within seconds; others at their next check-in (usually within 10 minutes, or when their connectivity window opens if in quiet hours).',
   },
 });
 

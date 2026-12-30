@@ -25,6 +25,7 @@ import {
   IconUsers,
 } from './icons';
 import { RelativeTime } from './RelativeTime';
+import { STATUS_META } from './Status';
 import { useTheme } from './theme';
 import { useExit } from './useExit';
 import './CommandPalette.css';
@@ -198,6 +199,7 @@ interface PaletteItem {
   recency?: number;
   mono?: boolean;
   tone?: 'online' | 'outsideSchedule' | 'offline' | 'wiped';
+  statusLabel?: string;
   icon?: ReactNode;
   keywords: string;
   run: () => void;
@@ -450,6 +452,8 @@ function CommandPaletteDialog({
         d.androidVersion ? intl.formatMessage(paletteMessages.androidVersion, { version: d.androidVersion }) : null,
         d.agentVersion ? intl.formatMessage(paletteMessages.agentVersion, { version: d.agentVersion }) : null,
       ].filter(Boolean);
+      const statusMeta = STATUS_META[presence];
+      const statusLabel = statusMeta.message ? intl.formatMessage(statusMeta.message) : statusMeta.label;
       items.push({
         id: `dev:${d.id}`,
         group: 'devices',
@@ -460,7 +464,8 @@ function CommandPaletteDialog({
         recency: tone === 'offline' && d.lastUpdate ? d.lastUpdate : undefined,
         mono: !named,
         tone,
-        keywords: `${d.number} ${d.description ?? ''} ${d.serial ?? ''} ${d.imei ?? ''} ${d.publicIp ?? ''} ${d.agentVersion ?? ''} ${d.kioskMode ? 'kiosk' : ''} ${cfgName ?? ''} device`,
+        statusLabel,
+        keywords: `${d.number} ${d.description ?? ''} ${d.serial ?? ''} ${d.imei ?? ''} ${d.publicIp ?? ''} ${d.agentVersion ?? ''} ${d.kioskMode ? 'kiosk' : ''} ${cfgName ?? ''} ${statusLabel} device`,
         run: go(paths.device(d.number)),
       });
     }
@@ -795,6 +800,9 @@ function CommandPaletteDialog({
                         <span className="v2-cmd__primary">
                           <span className={cx('v2-cmd__label', item.mono && 'v2-mono')}>{item.label}</span>
                           {item.subCode ? <span className="v2-cmd__code">{item.subCode}</span> : null}
+                          {item.statusLabel ? (
+                            <span className="v2-visually-hidden">, {item.statusLabel}</span>
+                          ) : null}
                         </span>
                         {item.pill ? <span className="v2-cmd__pill">{item.pill}</span> : null}
                         {item.meta ? (

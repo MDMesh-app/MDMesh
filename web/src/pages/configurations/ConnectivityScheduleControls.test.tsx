@@ -199,4 +199,69 @@ describe('ConfigEditorPage connectivity schedule integration', () => {
     expect(puts[0].policies).toEqual({});
     await settled();
   });
+
+  it('surfaces a malformed stored schedule (policies.checkInSchedule: 42) with alert, Invalid nav badge, and one-click Clear/Replace recovery', async () => {
+    const { puts } = openEditor({
+      id: 7,
+      name: 'Warehouse',
+      policies: {
+        checkInSchedule: 42 as unknown as Record<string, unknown>,
+      },
+    });
+
+    const netHeading = await screen.findByRole('heading', { name: 'Network', level: 2 });
+    await settled();
+    const netSection = within(netHeading.closest('section')!);
+
+    // Malformed alert renders, Active badge stays hidden, and Network nav shows Invalid.
+    const malformedAlert = netSection.getByTestId('connectivity-schedule-malformed');
+    expect(within(malformedAlert).getByRole('alert').textContent).toContain('malformed');
+    expect(netSection.queryByText('Active')).toBeNull();
+    const nav = screen.getByRole('navigation', { name: 'Sections' });
+    expect(within(nav).getByText('Invalid')).toBeTruthy();
+
+    // Unrelated edit (renaming configuration) is blocked until malformed schedule is cleared or replaced.
+    const nameInput = screen.getByRole('textbox', { name: /^Name$/i });
+    fireEvent.change(nameInput, { target: { value: 'Warehouse West' } });
+    fireEvent.click(within(screen.getByRole('region', { name: 'Unsaved changes' })).getByRole('button', { name: 'Save and apply' }));
+    await settled();
+    expect(puts).toHaveLength(0);
+
+    // One-click Clear schedule removes the malformed key, hides the alert, and unlocks Save with policies: {}.
+    fireEvent.click(within(malformedAlert).getByRole('button', { name: 'Clear schedule' }));
+    expect(netSection.queryByTestId('connectivity-schedule-malformed')).toBeNull();
+    fireEvent.click(within(screen.getByRole('region', { name: 'Unsaved changes' })).getByRole('button', { name: 'Save and apply' }));
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].name).toBe('Warehouse West');
+    expect(Object.prototype.hasOwnProperty.call(puts[0], 'policies')).toBe(true);
+    expect(puts[0].policies).toEqual({});
+    await settled();
+  });
+
+  it('replaces a malformed stored schedule with the default schedule in one click and saves valid canonical output', async () => {
+    const { puts } = openEditor({
+      id: 7,
+      name: 'Warehouse',
+      policies: {
+        checkInSchedule: { window: 123 } as unknown as Record<string, unknown>,
+      },
+    });
+
+    const netHeading = await screen.findByRole('heading', { name: 'Network', level: 2 });
+    await settled();
+    const netSection = within(netHeading.closest('section')!);
+    const malformedAlert = netSection.getByTestId('connectivity-schedule-malformed');
+    fireEvent.click(within(malformedAlert).getByRole('button', { name: 'Replace with default schedule' }));
+
+    expect(netSection.queryByTestId('connectivity-schedule-malformed')).toBeNull();
+    expect(netSection.getByText('Active')).toBeTruthy();
+
+    fireEvent.click(within(screen.getByRole('region', { name: 'Unsaved changes' })).getByRole('button', { name: 'Save and apply' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect((puts[0].policies as Record<string, unknown>).checkInSchedule).toEqual({
+      window: { days: [1, 2, 3, 4, 5], startMinute: 435, endMinute: 945 },
+    });
+    await settled();
+  });
 });

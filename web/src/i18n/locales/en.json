@@ -419,7 +419,7 @@
     "defaultMessage": "Updated v{version} of {name}."
   },
   "apps.deploy.added": {
-    "defaultMessage": "{name}: devices with a live connection get it within seconds, the others at their next check-in, usually within 10 minutes."
+    "defaultMessage": "{name}: devices with a live connection get it within seconds; others install it at their next check-in (usually within 10 minutes, or when their connectivity window opens if in quiet hours)."
   },
   "apps.deploy.blocked.configuration": {
     "defaultMessage": "Pick a configuration."
@@ -428,7 +428,7 @@
     "defaultMessage": "Pick at least one device."
   },
   "apps.deploy.configuration.help": {
-    "defaultMessage": "Devices on it with a live connection install the app within seconds, the others at their next check-in, usually within 10 minutes."
+    "defaultMessage": "Devices on it with a live connection install the app within seconds; others install it at their next check-in (usually within 10 minutes, or when their connectivity window opens if in quiet hours)."
   },
   "apps.deploy.installOnce": {
     "defaultMessage": "Install once"
@@ -1109,6 +1109,12 @@
   "configEditor.schedule.legend.quiet": {
     "defaultMessage": "Quiet hours"
   },
+  "configEditor.schedule.malformedAlert": {
+    "defaultMessage": "The stored connectivity schedule is malformed and blocks saving this configuration. Clear it or replace it with the default schedule."
+  },
+  "configEditor.schedule.malformedReadOnly": {
+    "defaultMessage": "The stored connectivity schedule is malformed."
+  },
   "configEditor.schedule.navInvalid": {
     "defaultMessage": "Invalid"
   },
@@ -1120,6 +1126,9 @@
   },
   "configEditor.schedule.overnight": {
     "defaultMessage": "Overnight (crosses midnight)"
+  },
+  "configEditor.schedule.replaceDefault": {
+    "defaultMessage": "Replace with default schedule"
   },
   "configEditor.schedule.saveBarEnrolledCount": {
     "defaultMessage": "Connectivity schedule changes on {count, plural, one {# device} other {# devices}} at the next check-in."
@@ -1652,13 +1661,13 @@
     "defaultMessage": "Live device preview"
   },
   "configuration.editor.reach": {
-    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
+    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds; others apply them at their next check-in (usually within 10 minutes, or at the next open window or safety check-in if in quiet hours)."
   },
   "configuration.editor.reachExcept": {
-    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes, except {count, plural, one {# device that has an agent} other {# devices that have agents}} too old for configuration sync."
+    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds; others apply them at their next check-in (usually within 10 minutes, or at the next open window or safety check-in if in quiet hours), except {count, plural, one {# device that has an agent} other {# devices that have agents}} too old for configuration sync."
   },
   "configuration.saved.reach": {
-    "defaultMessage": "{name}: devices with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
+    "defaultMessage": "{name}: devices with a live connection get the changes within seconds; others apply them at their next check-in (usually within 10 minutes, or at the next open window or safety check-in if in quiet hours)."
   },
   "configurations.delete.codes": {
     "defaultMessage": "{codes, plural, one {# enrollment code} other {# enrollment codes}} for this configuration still {codes, plural, one {works} other {work}}, until {until}."
@@ -1703,7 +1712,7 @@
     "defaultMessage": "Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end."
   },
   "configurations.subtitle": {
-    "defaultMessage": "The apps, kiosk rules and restrictions a device follows. Devices with a live connection pick up a change within seconds, the others usually within 10 minutes."
+    "defaultMessage": "The apps, kiosk rules and restrictions a device follows. Devices with a live connection pick up a change within seconds; others at their next check-in (usually within 10 minutes, or when their connectivity window opens if in quiet hours)."
   },
   "connection.down": {
     "defaultMessage": "Can’t reach the server."
@@ -1834,8 +1843,20 @@
     "defaultMessage": "{failed, plural, one {# app wasn’t queued} other {# apps weren’t queued}}: the device’s Activity tab or the server log says why.",
     "description": "Install configuration apps: apps that got no install command (no SHA-256, or a server error)"
   },
+  "device.configApps.queuedGrace": {
+    "defaultMessage": "Waiting for check-in: the connectivity window just opened and app installs will start once the device connects."
+  },
+  "device.configApps.queuedQuiet": {
+    "defaultMessage": "Outside connectivity schedule: app installs wait until the window opens around {time} (quiet-hours safety check-ins skip app installs)."
+  },
   "device.configApps.someNotQueued": {
     "defaultMessage": "Some configuration apps weren’t queued"
+  },
+  "device.connection.appInstallQuiet": {
+    "defaultMessage": "It is outside its connectivity schedule. App installs wait until its window opens around {time} (quiet-hours safety check-ins skip app installs)."
+  },
+  "device.connection.commandExpiresQuiet": {
+    "defaultMessage": "It is outside its connectivity schedule. This command expires after 60 minutes, before the window opens around {time}, unless the device runs a safety check-in first."
   },
   "device.connection.commandNext": {
     "defaultMessage": "It gets the command at its next check-in."
@@ -2270,6 +2291,9 @@
   },
   "devices.bulk.picker.returnKioskDesc": {
     "defaultMessage": "Puts each device back into the kiosk its configuration defines."
+  },
+  "devices.bulk.quietGraceSelected": {
+    "defaultMessage": "{count, plural, one {# of {total} selected devices is} other {# of {total} selected devices are}} waiting for check-in after their connectivity window opened."
   },
   "devices.bulk.quietInstallSelected": {
     "defaultMessage": "{count, plural, one {# of {total} selected devices is} other {# of {total} selected devices are}} outside their connectivity schedule. APK downloads and installs wait until their connectivity window opens."
@@ -2810,6 +2834,9 @@
   "overview.attention.found": {
     "defaultMessage": "{count, plural, one {{shown} online needs attention} other {{shown} online need attention}}"
   },
+  "overview.attention.noIssuesLoadedTitle": {
+    "defaultMessage": "No issues in loaded devices"
+  },
   "overview.attention.noIssuesTitle": {
     "defaultMessage": "No issues found"
   },
@@ -2914,11 +2941,29 @@
   "overview.server.updatesUnavailable": {
     "defaultMessage": "Supervisor status unavailable"
   },
+  "overview.subtitle.allOnlineCappedChecking": {
+    "defaultMessage": "All {shown} loaded devices are online ({total} enrolled). Checking configuration sync"
+  },
+  "overview.subtitle.allOnlineCappedComplete": {
+    "defaultMessage": "All {shown} loaded devices are online and in sync ({total} enrolled)."
+  },
+  "overview.subtitle.allOnlineCappedFailed": {
+    "defaultMessage": "All {shown} loaded devices are online ({total} enrolled). Configuration sync could not be checked."
+  },
+  "overview.subtitle.allOnlineCappedLate": {
+    "defaultMessage": "All {shown} loaded devices are online ({total} enrolled)."
+  },
+  "overview.subtitle.allOnlineCappedPartly": {
+    "defaultMessage": "All {shown} loaded devices are online ({total} enrolled). Configuration sync was only partly checked."
+  },
   "overview.subtitle.allOutsideSchedule": {
     "defaultMessage": "{count, plural, one {# device is outside its connectivity schedule.} other {All # devices are outside their connectivity schedule.}}"
   },
   "overview.subtitle.allOutsideScheduleCapped": {
     "defaultMessage": "All {count} loaded devices are outside their connectivity schedule (of {total} enrolled)."
+  },
+  "overview.subtitle.cappedSuffix": {
+    "defaultMessage": "among the first {loaded} of {total} enrolled"
   },
   "overview.subtitle.mixedOnlineAndQuiet": {
     "defaultMessage": "{online} online and in sync, {quiet} outside schedule."

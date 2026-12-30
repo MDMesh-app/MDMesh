@@ -270,13 +270,28 @@ const retryMessages = defineMessages({
   },
 });
 
-const configAppsMessages = defineMessages<{ someNotQueued: NoMessageValues; notQueued: { failed: number } }>({
+const configAppsMessages = defineMessages<{
+  someNotQueued: NoMessageValues;
+  notQueued: { failed: number };
+  queuedQuiet: { time: string };
+  queuedGrace: NoMessageValues;
+}>({
   someNotQueued: { id: 'device.configApps.someNotQueued', defaultMessage: 'Some configuration apps weren’t queued' },
   notQueued: {
     id: 'device.configApps.notQueued',
     defaultMessage:
       '{failed, plural, one {# app wasn’t queued} other {# apps weren’t queued}}: the device’s Activity tab or the server log says why.',
     description: 'Install configuration apps: apps that got no install command (no SHA-256, or a server error)',
+  },
+  queuedQuiet: {
+    id: 'device.configApps.queuedQuiet',
+    defaultMessage:
+      'Outside connectivity schedule: app installs wait until the window opens around {time} (quiet-hours safety check-ins skip app installs).',
+  },
+  queuedGrace: {
+    id: 'device.configApps.queuedGrace',
+    defaultMessage:
+      'Waiting for check-in: the connectivity window just opened and app installs will start once the device connects.',
   },
 });
 
@@ -716,13 +731,42 @@ export function DeviceDetailPage() {
     try {
       const res = await syncConfigApps(number);
       const queued = `${res.queued} install command${res.queued === 1 ? '' : 's'} queued.`;
+      const freshNow = Date.now();
+      const effectiveQuietNow = effectiveQuietWindow(device, ds, dsLoaded);
+      const delay =
+        res.queued > 0 && device
+          ? scheduleDelayFor(
+              {
+                lastUpdate: Math.max(validTime(device.lastUpdate) ?? 0, validTime(ds?.updatedAt) ?? 0) || undefined,
+                quietFrom: effectiveQuietNow?.quietFrom,
+                quietUntil: effectiveQuietNow?.quietUntil,
+              },
+              'app.install',
+              freshNow,
+            )
+          : null;
+      const scheduleNote =
+        delay?.kind === 'quiet'
+          ? intl.formatMessage(configAppsMessages.queuedQuiet, {
+              time: formatQuietOpeningTime(intl, delay.quietUntil, freshNow),
+            })
+          : delay?.kind === 'openingGrace'
+            ? intl.formatMessage(configAppsMessages.queuedGrace)
+            : '';
       if (res.failed) {
+        const failedText = intl.formatMessage(configAppsMessages.notQueued, { failed: res.failed });
         toast.push(
           'warn',
           intl.formatMessage(configAppsMessages.someNotQueued),
-          `${queued} ${intl.formatMessage(configAppsMessages.notQueued, { failed: res.failed })}`,
+          scheduleNote ? `${queued} ${failedText} ${scheduleNote}` : `${queued} ${failedText}`,
         );
-      } else toast.push('ok', 'Install configuration apps queued', queued);
+      } else {
+        toast.push(
+          scheduleNote ? 'warn' : 'ok',
+          'Install configuration apps queued',
+          scheduleNote ? `${queued} ${scheduleNote}` : queued,
+        );
+      }
       refresh();
     } catch (e) {
       toast.push('err', 'Install configuration apps failed', commandErrorText(e));
@@ -743,13 +787,22 @@ export function DeviceDetailPage() {
     ): Promise<boolean> => {
       if (!number) return false;
       try {
-        const res = await queueCommand(number, request());
+        const req = request();
+        const res = await queueCommand(number, req);
         const cmdId = (res?.id as number | string | undefined) ?? '';
         if (res?.missingCapability) toast.push('warn', `${label} queued`, capabilityWaitText(intl));
         else toast.push('ok', `${label} queued`, cmdId ? `Command ${cmdId}` : '');
         onQueued?.(res?.id);
         const nudge = await forceSync(number).catch(() => undefined); // nudge the device
-        if (nudge?.connected === false) toast.push('warn', ...notConnected(intl, number, 'command', nudge.powerMode, nudge));
+        if (nudge?.connected === false) {
+          toast.push(
+            'warn',
+            ...notConnected(intl, number, 'command', nudge.powerMode, nudge, Date.now(), {
+              type: req.type,
+              expiresAt: res?.expiresAt,
+            }),
+          );
+        }
         refresh();
         return true;
       } catch (e) {
@@ -814,9 +867,9 @@ export function DeviceDetailPage() {
           }
         : null,
       t.request.type,
-      now,
+      Date.now(),
     );
-    if (requiresActionDialog(t) || (delay?.kind === 'quiet' && delay.expiresBeforeOpening)) {
+    if (requiresActionDialog(t) || delay !== null) {
       setDialogSeq((n) => n + 1);
       setDialog(t);
       return;

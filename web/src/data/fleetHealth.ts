@@ -101,6 +101,38 @@ export type ScheduleDelayInfo =
   | { kind: 'quiet'; quietUntil: number; expiresBeforeOpening: boolean }
   | { kind: 'openingGrace' };
 
+/** Monotonic severity rank for schedule warnings so open dialogs can detect worsening across a boundary. */
+export function scheduleDelaySeverity(delay: ScheduleDelayInfo | null): number {
+  if (!delay) return 0;
+  if (delay.kind === 'openingGrace') return 1;
+  return delay.expiresBeforeOpening ? 3 : 2;
+}
+
+const MAX_BOUNDARY_WAIT_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Returns the earliest upcoming quiet-schedule transition timestamp (`quietFrom`, `quietUntil`, or end of opening
+ * grace `quietUntil + ONLINE_WINDOW_MS`) strictly after `now` and within 24 hours, or `null` if none applies.
+ */
+export function nextScheduleBoundaryMs(
+  items: QuietWindow | null | undefined | ReadonlyArray<QuietWindow | null | undefined>,
+  now: number = Date.now(),
+): number | null {
+  const list = Array.isArray(items) ? items : [items];
+  const cutoff = now + MAX_BOUNDARY_WAIT_MS;
+  let soonest: number | null = null;
+  for (const item of list) {
+    const b = validQuietBounds(item);
+    if (!b) continue;
+    for (const ts of [b.from, b.until, b.until + ONLINE_WINDOW_MS]) {
+      if (ts > now && ts <= cutoff && (soonest === null || ts < soonest)) {
+        soonest = ts;
+      }
+    }
+  }
+  return soonest;
+}
+
 /**
  * Computes delivery-delay warning info for a device and optional command type:
  * - Quiet hours (`quietFrom <= now < quietUntil`): names the upcoming opening time and flags 60-minute ephemeral

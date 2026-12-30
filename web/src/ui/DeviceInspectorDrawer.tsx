@@ -650,7 +650,13 @@ export function DeviceInspectorDrawer({
       }
       const nudge = await forceSync(targetNumber).catch(() => undefined);
       if (nudge?.connected === false) {
-        toast.push('warn', ...notConnected(intl, targetNumber, 'command', nudge.powerMode, nudge));
+        toast.push(
+          'warn',
+          ...notConnected(intl, targetNumber, 'command', nudge.powerMode, nudge, Date.now(), {
+            type: req.type,
+            expiresAt: queued?.expiresAt,
+          }),
+        );
       }
       if (activeDeviceIdRef.current === targetId) {
         if (typeof nudge?.connected === 'boolean') {
@@ -927,8 +933,8 @@ export function DeviceInspectorDrawer({
                   pendingLabel={intl.formatMessage(inspectorMessages.ringing)}
                   disabled={busyAction !== null && busyAction !== 'ring'}
                   onClick={() => {
-                    const d = scheduleDelayFor(effectiveDevice, DRAWER_TEMPLATE.ring.request.type, clock);
-                    if (d?.kind === 'quiet' && d.expiresBeforeOpening) setConfirmAction('ring');
+                    const d = scheduleDelayFor(effectiveDevice, DRAWER_TEMPLATE.ring.request.type, Date.now());
+                    if (d !== null) setConfirmAction('ring');
                     else void runQueuedAction('ring');
                   }}
                 >
@@ -954,8 +960,8 @@ export function DeviceInspectorDrawer({
                     pendingLabel={intl.formatMessage(inspectorMessages.stopping)}
                     disabled={busyAction !== null && busyAction !== 'ring-stop'}
                     onClick={() => {
-                      const d = scheduleDelayFor(effectiveDevice, DRAWER_TEMPLATE['ring-stop'].request.type, clock);
-                      if (d?.kind === 'quiet' && d.expiresBeforeOpening) setConfirmAction('ring-stop');
+                      const d = scheduleDelayFor(effectiveDevice, DRAWER_TEMPLATE['ring-stop'].request.type, Date.now());
+                      if (d !== null) setConfirmAction('ring-stop');
                       else void runQueuedAction('ring-stop');
                     }}
                   >

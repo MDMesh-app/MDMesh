@@ -5,6 +5,7 @@
 import { defineMessages, type NoMessageValues } from 'react-intl';
 import type { Application } from '../../api/applications';
 import { ACTION_TEMPLATES, requiresActionDialog, type CommandTemplateExt } from '../../api/commands';
+import { scheduleDelayFor } from '../../data/fleetHealth';
 import type { DeviceView } from '../../api/devices';
 import {
   IconDownload,
@@ -88,7 +89,7 @@ function command(
     item: (device, helpers) => {
       if (!template) return null;
       const needsDialog = requiresActionDialog(template);
-      const openDialog = needsDialog ? DEVICES.get(helpers)?.action : undefined;
+      const openDialog = DEVICES.get(helpers)?.action;
       if (needsDialog && !openDialog) return null;
       return {
         key: id,
@@ -96,7 +97,8 @@ function command(
         icon,
         disabled: device.wipedAt != null,
         onSelect: () => {
-          if (openDialog) openDialog(device, template);
+          const scheduleDelayed = scheduleDelayFor(device, template.request.type, Date.now()) !== null;
+          if ((needsDialog || scheduleDelayed) && openDialog) openDialog(device, template);
           else void helpers.sendCommand([device], { label, request: template.request });
         },
       };

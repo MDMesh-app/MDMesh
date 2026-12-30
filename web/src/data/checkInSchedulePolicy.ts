@@ -125,6 +125,44 @@ export function isValidCheckInSchedulePolicy(value: unknown): value is CheckInSc
   return validateCheckInSchedulePolicy(value).ok;
 }
 
+/** True when `policies.checkInSchedule` is explicitly stored (neither absent nor null). */
+export function hasStoredCheckInSchedule(raw: unknown): boolean {
+  return raw !== null && raw !== undefined;
+}
+
+/**
+ * True when a stored `policies.checkInSchedule` value is structurally malformed (e.g. a primitive like `42`,
+ * an array, unknown wrapper keys, missing/non-object `window`, or uneditable field types/ranges) rather than
+ * a valid or user-editable draft. Used by the editor to surface an explicit alert and Clear/Replace recovery.
+ */
+export function isMalformedCheckInSchedule(raw: unknown): boolean {
+  if (!hasStoredCheckInSchedule(raw)) return false;
+  if (typeof raw !== 'object' || Array.isArray(raw)) return true;
+  const obj = raw as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    if (key !== 'window') return true;
+  }
+  const win = obj.window;
+  if (win == null || typeof win !== 'object' || Array.isArray(win)) return true;
+  const w = win as Record<string, unknown>;
+  for (const key of Object.keys(w)) {
+    if (key !== 'days' && key !== 'startMinute' && key !== 'endMinute') return true;
+  }
+  if (!Array.isArray(w.days)) return true;
+  const seenDays = new Set<number>();
+  for (const d of w.days) {
+    if (typeof d !== 'number' || !Number.isInteger(d) || d < 1 || d > 7 || seenDays.has(d)) return true;
+    seenDays.add(d);
+  }
+  if (typeof w.startMinute !== 'number' || !Number.isInteger(w.startMinute) || w.startMinute < MIN_MINUTE || w.startMinute > MAX_MINUTE) {
+    return true;
+  }
+  if (typeof w.endMinute !== 'number' || !Number.isInteger(w.endMinute) || w.endMinute < MIN_MINUTE || w.endMinute > MAX_MINUTE) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Validates an optional `policies.checkInSchedule` value (`null`/`undefined` = no schedule).
  */

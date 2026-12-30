@@ -229,8 +229,8 @@ describe('configuration sections: changes', () => {
     await waitFor(() => expect(toastText()).toContain('Configuration saved'));
     // When its devices get the change (AgentConfigUpdatedListener's wake, the agent's 10-minute heartbeat).
     expect(toastText()).toContain(
-      'Warehouse: devices with a live connection get the changes within seconds, the others at their next check-in, '
-        + 'usually within 10 minutes.',
+      'Warehouse: devices with a live connection get the changes within seconds; others apply them at their next check-in '
+        + '(usually within 10 minutes, or at the next open window or safety check-in if in quiet hours).',
     );
   });
 

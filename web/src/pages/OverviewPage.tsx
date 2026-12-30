@@ -79,17 +79,24 @@ const messages = defineMessages<{
   moreFound: { count: number; shown: string };
   allOnline: NoMessageValues;
   allClearTitle: NoMessageValues;
+  noIssuesLoadedTitle: NoMessageValues;
   outsideScheduleLegend: NoMessageValues;
   outsideScheduleTitle: NoMessageValues;
   noIssuesTitle: NoMessageValues;
   allOutsideSchedule: { count: number };
   allOutsideScheduleCapped: { count: number; total: number };
+  allOnlineCappedComplete: { shown: number; total: number };
+  allOnlineCappedLate: { shown: number; total: number };
+  allOnlineCappedChecking: { shown: number; total: number };
+  allOnlineCappedFailed: { shown: number; total: number };
+  allOnlineCappedPartly: { shown: number; total: number };
   mixedOnlineAndQuiet: { online: number; quiet: number };
   mixedOnlineAndQuietChecking: { online: number; quiet: number };
   mixedOnlineAndQuietFailed: { online: number; quiet: number };
   mixedOnlineAndQuietPartly: { online: number; quiet: number };
   mixedOnlineAndQuietCapped: { online: number; quiet: number; total: number };
   subtitleOutsideScheduleSuffix: { count: number };
+  subtitleCappedSuffix: { loaded: number; total: number };
   show: NoMessageValues;
   checking: NoMessageValues;
   allInSync: NoMessageValues;
@@ -116,6 +123,10 @@ const messages = defineMessages<{
   moreFound: { id: 'overview.attention.found', defaultMessage: '{count, plural, one {{shown} online needs attention} other {{shown} online need attention}}' },
   allOnline: { id: 'overview.attention.allOnline', defaultMessage: 'Every device is online.' },
   allClearTitle: { id: 'overview.attention.allClearTitle', defaultMessage: 'All clear' },
+  noIssuesLoadedTitle: {
+    id: 'overview.attention.noIssuesLoadedTitle',
+    defaultMessage: 'No issues in loaded devices',
+  },
   outsideScheduleLegend: { id: 'overview.fleet.outsideSchedule', defaultMessage: 'Outside schedule' },
   outsideScheduleTitle: { id: 'overview.attention.outsideScheduleTitle', defaultMessage: 'Outside schedule' },
   noIssuesTitle: { id: 'overview.attention.noIssuesTitle', defaultMessage: 'No issues found' },
@@ -126,6 +137,26 @@ const messages = defineMessages<{
   allOutsideScheduleCapped: {
     id: 'overview.subtitle.allOutsideScheduleCapped',
     defaultMessage: 'All {count} loaded devices are outside their connectivity schedule (of {total} enrolled).',
+  },
+  allOnlineCappedComplete: {
+    id: 'overview.subtitle.allOnlineCappedComplete',
+    defaultMessage: 'All {shown} loaded devices are online and in sync ({total} enrolled).',
+  },
+  allOnlineCappedLate: {
+    id: 'overview.subtitle.allOnlineCappedLate',
+    defaultMessage: 'All {shown} loaded devices are online ({total} enrolled).',
+  },
+  allOnlineCappedChecking: {
+    id: 'overview.subtitle.allOnlineCappedChecking',
+    defaultMessage: 'All {shown} loaded devices are online ({total} enrolled). Checking configuration sync',
+  },
+  allOnlineCappedFailed: {
+    id: 'overview.subtitle.allOnlineCappedFailed',
+    defaultMessage: 'All {shown} loaded devices are online ({total} enrolled). Configuration sync could not be checked.',
+  },
+  allOnlineCappedPartly: {
+    id: 'overview.subtitle.allOnlineCappedPartly',
+    defaultMessage: 'All {shown} loaded devices are online ({total} enrolled). Configuration sync was only partly checked.',
   },
   mixedOnlineAndQuiet: {
     id: 'overview.subtitle.mixedOnlineAndQuiet',
@@ -150,6 +181,10 @@ const messages = defineMessages<{
   subtitleOutsideScheduleSuffix: {
     id: 'overview.subtitle.outsideScheduleSuffix',
     defaultMessage: ', and {count} outside schedule',
+  },
+  subtitleCappedSuffix: {
+    id: 'overview.subtitle.cappedSuffix',
+    defaultMessage: ' among the first {loaded} of {total} enrolled',
   },
   show: { id: 'overview.attention.show', defaultMessage: 'Show' },
   checking: { id: 'overview.byConfiguration.checking', defaultMessage: 'Checking sync' },
@@ -501,6 +536,18 @@ function Subtitle({ data, counts, syncCheck, now }: { data: OverviewData; counts
       }
       return <>{intl.formatMessage(messages.mixedOnlineAndQuietPartly, { online: onlineTotal, quiet: counts.outsideSchedule })}</>;
     }
+    if (capped) {
+      if (syncCheck === 'complete') {
+        return <>{intl.formatMessage(messages.allOnlineCappedComplete, { shown, total })}</>;
+      }
+      if (syncCheck === 'pending') {
+        return <>{intl.formatMessage(messages.allOnlineCappedChecking, { shown, total })}</>;
+      }
+      if (syncCheck === 'failed') {
+        return <>{intl.formatMessage(messages.allOnlineCappedFailed, { shown, total })}</>;
+      }
+      return <>{intl.formatMessage(messages.allOnlineCappedPartly, { shown, total })}</>;
+    }
     if (syncCheck === 'complete') return <>Every device is online and in sync.</>;
     if (syncCheck === 'pending') return <>Every device is online. Checking configuration sync</>;
     if (syncCheck === 'failed') return <>Every device is online. Configuration sync could not be checked.</>;
@@ -514,7 +561,8 @@ function Subtitle({ data, counts, syncCheck, now }: { data: OverviewData; counts
   }
   if (counts.attention === 0 && syncCheck === 'partial') return <>{intl.formatMessage(messages.offlinePartly, { count: counts.offline })}</>;
 
-  const lead = counts.online * 2 > shown ? 'Most of the fleet is healthy. ' : '';
+  const lead = !capped && counts.online * 2 > shown ? 'Most of the fleet is healthy. ' : '';
+  const cappedSuffix = capped ? intl.formatMessage(messages.subtitleCappedSuffix, { loaded: devices.length, total }) : null;
   if (counts.attention === 0) {
     return (
       <>
@@ -523,7 +571,7 @@ function Subtitle({ data, counts, syncCheck, now }: { data: OverviewData; counts
         {counts.outsideSchedule > 0
           ? intl.formatMessage(messages.subtitleOutsideScheduleSuffix, { count: counts.outsideSchedule })
           : null}
-        .
+        {cappedSuffix}.
       </>
     );
   }
@@ -543,7 +591,7 @@ function Subtitle({ data, counts, syncCheck, now }: { data: OverviewData; counts
       {counts.outsideSchedule > 0
         ? intl.formatMessage(messages.subtitleOutsideScheduleSuffix, { count: counts.outsideSchedule })
         : null}
-      .
+      {cappedSuffix}.
     </>
   );
 }
@@ -753,8 +801,8 @@ function NeedsAttention({
       body = (
         <EmptyState
           bare
-          icon={clear ? <IconCheck /> : undefined}
-          title={intl.formatMessage(clear ? messages.allClearTitle : messages.noIssuesTitle)}
+          icon={clear && !capped ? <IconCheck /> : undefined}
+          title={intl.formatMessage(capped ? messages.noIssuesLoadedTitle : clear ? messages.allClearTitle : messages.noIssuesTitle)}
         >
           {capped
             ? intl.formatMessage(messages.mixedOnlineAndQuietCapped, {
@@ -769,6 +817,20 @@ function NeedsAttention({
                 : syncCheck === 'failed'
                   ? intl.formatMessage(messages.mixedOnlineAndQuietFailed, { online: onlineCount, quiet: outsideScheduleCount })
                   : intl.formatMessage(messages.mixedOnlineAndQuietPartly, { online: onlineCount, quiet: outsideScheduleCount })}
+        </EmptyState>
+      );
+    } else if (capped) {
+      body = (
+        <EmptyState bare title={intl.formatMessage(messages.noIssuesLoadedTitle)}>
+          {clear
+            ? intl.formatMessage(messages.allOnlineCappedComplete, { shown: loadedCount, total: totalCount })
+            : late
+              ? intl.formatMessage(messages.allOnlineCappedLate, { shown: loadedCount, total: totalCount })
+              : syncCheck === 'pending'
+                ? intl.formatMessage(messages.allOnlineCappedChecking, { shown: loadedCount, total: totalCount })
+                : syncCheck === 'failed'
+                  ? intl.formatMessage(messages.allOnlineCappedFailed, { shown: loadedCount, total: totalCount })
+                  : intl.formatMessage(messages.allOnlineCappedPartly, { shown: loadedCount, total: totalCount })}
         </EmptyState>
       );
     } else {

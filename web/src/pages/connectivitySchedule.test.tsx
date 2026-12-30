@@ -1,17 +1,26 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { createIntl, createIntlCache } from 'react-intl';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { configReachMessages } from '../api/configurations';
 import type { DeviceView } from '../api/devices';
 import { AppRoutes } from '../App';
+import { notConnected } from '../data/presence';
 import { renderInConsole, ROLES, settled, stubApi } from '../test/console';
 import { render } from '../test/render';
 import { ActionDialog } from '../ui/ActionDialog';
 import { RunActionModal } from '../ui/BulkModals';
+import { CommandPaletteProvider, useCommandPalette } from '../ui/CommandPalette';
 import { DeployModal } from '../ui/DeployModal';
 import { ToastProvider } from '../ui/toast';
 import { ConfigPanel, TEMPLATE } from './DeviceDetailControl';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -352,5 +361,419 @@ describe('BulkModals and DeployModal schedule delay warnings', () => {
     fireEvent.click(within(qRow).getByRole('checkbox'));
     expect(screen.getByText(/1 selected device is outside their connectivity schedule/)).toBeTruthy();
     expect(screen.getByText(/APK downloads and installs wait until their connectivity window opens/)).toBeTruthy();
+  });
+});
+
+describe('Round 1 review regressions (closing boundaries, Ring/syncApps, capped Overview, forced-colors, reach copy)', () => {
+  it('blocks WIPE dispatch and displays schedule warning when quietFrom passes before Confirm click, then allows explicit second Confirm', () => {
+    vi.useFakeTimers();
+    const t0 = Date.UTC(2026, 11, 27, 15, 44, 57, 500);
+    vi.setSystemTime(t0);
+    const quietFrom = t0 + 2500;
+    const quietUntil = quietFrom + 5 * HOUR;
+    const onSend = vi.fn();
+
+    render(
+      <ActionDialog
+        open
+        template={TEMPLATE.wipe}
+        device={{ number: 'WH-7', description: 'Dock', lastUpdate: t0 - 60_000, quietFrom, quietUntil }}
+        busy={false}
+        onCancel={() => undefined}
+        onSend={onSend}
+      />,
+    );
+
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog.textContent).not.toContain('Outside connectivity schedule');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'WIPE' } });
+
+    // System clock crosses quietFrom before Confirm click (simulating click right after closing).
+    vi.setSystemTime(quietFrom + 500);
+    const confirmBtn = within(dialog).getByRole('button', { name: 'Factory reset' });
+    fireEvent.click(confirmBtn);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(dialog.textContent).toContain('Outside connectivity schedule');
+
+    // Explicit second Confirm after seeing the rendered warning dispatches.
+    fireEvent.click(confirmBtn);
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('updates ActionDialog warning banner live via boundary timer when quietFrom arrives while open', () => {
+    vi.useFakeTimers();
+    const t0 = Date.UTC(2026, 11, 27, 15, 44, 57, 500);
+    vi.setSystemTime(t0);
+    const quietFrom = t0 + 2500;
+    const quietUntil = quietFrom + 5 * HOUR;
+
+    render(
+      <ActionDialog
+        open
+        template={TEMPLATE.wipe}
+        device={{ number: 'WH-7', lastUpdate: t0 - 60_000, quietFrom, quietUntil }}
+        busy={false}
+        onCancel={() => undefined}
+        onSend={() => undefined}
+      />,
+    );
+
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog.textContent).not.toContain('Outside connectivity schedule');
+
+    act(() => {
+      vi.advanceTimersByTime(2600);
+    });
+    expect(dialog.textContent).toContain('Outside connectivity schedule');
+  });
+
+  it('blocks bulk Lock submit when a selected device enters quiet hours while BulkModals is open, then sends on re-confirm', async () => {
+    vi.useFakeTimers();
+    const t0 = Date.UTC(2026, 11, 27, 15, 44, 57, 500);
+    vi.setSystemTime(t0);
+    const quietFrom = t0 + 2500;
+    const quietUntil = quietFrom + 5 * HOUR;
+    const bulkPosts: unknown[] = [];
+    stubApi((url, init) => {
+      if (url.includes('/bulk/commands') && init?.method === 'POST') {
+        bulkPosts.push(JSON.parse(String(init.body)));
+        return { queued: 2, skipped: [] };
+      }
+      return null;
+    });
+
+    render(
+      <ToastProvider>
+        <RunActionModal
+          deviceIds={[1, 2]}
+          devices={[
+            { id: 1, configurationId: 3, lastUpdate: t0 - 60_000, quietFrom, quietUntil },
+            { id: 2, configurationId: 3, lastUpdate: t0 - 60_000 },
+          ]}
+          onClose={() => undefined}
+          onDone={() => undefined}
+        />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^Lock\b/ }));
+    const lockDlg = screen.getByRole('dialog', { name: 'Lock device?' });
+    expect(lockDlg.textContent).not.toContain('outside their connectivity schedule');
+
+    // Cross quietFrom without waiting for timer, then click confirm -> blocked and warning appears.
+    vi.setSystemTime(quietFrom + 500);
+    const sendBtn = within(lockDlg).getByRole('button', { name: 'Lock 2 devices' });
+    fireEvent.click(sendBtn);
+    expect(bulkPosts).toHaveLength(0);
+    expect(lockDlg.textContent).toContain('1 of 2 selected devices is outside their connectivity schedule');
+
+    // Second click after seeing the warning dispatches.
+    vi.useRealTimers();
+    fireEvent.click(sendBtn);
+    await waitFor(() => expect(bulkPosts).toHaveLength(1));
+    await settled();
+  });
+
+  it('opens review dialog immediately when Ring is clicked 700ms after quietFrom without waiting for the 30s clock poll', async () => {
+    const t0 = Date.now();
+    // Device loads 500ms BEFORE quietFrom; page renders while open, then clock crosses quietFrom + 700ms.
+    const quietFrom = t0 + 500;
+    const quietUntil = quietFrom + 5 * HOUR;
+    const dev: DeviceView = {
+      id: 24,
+      number: 'RING-EDGE',
+      description: 'Boundary scanner',
+      configurationId: 3,
+      lastUpdate: t0 - 2 * MIN,
+      quietFrom,
+      quietUntil,
+    };
+    const posted: unknown[] = [];
+    stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/devices/search') return { devices: { items: [dev], totalItemsCount: 1 }, configurations: { 3: { id: 3, name: 'Warehouse' } } };
+      if (p === '/devices/number/RING-EDGE') return dev;
+      if (p === '/configurations/3') return { id: 3, name: 'Warehouse' };
+      if (p.endsWith('/state')) return { screenOn: true, locked: false, kioskActive: false, wsConnected: true, quietFrom, quietUntil };
+      if (p.endsWith('/commands') && init?.method === 'POST') {
+        posted.push(JSON.parse(String(init.body)));
+        return { id: 101, type: 'device.ring', status: 'pending' };
+      }
+      if (p.endsWith('/events') || p.endsWith('/locations') || p.endsWith('/commands')) return [];
+      return null;
+    });
+
+    renderInConsole(<AppRoutes />, { path: '/devices/RING-EDGE', user: ROLES.admin });
+    const ringBtn = await screen.findByRole('button', { name: 'Ring' }, LOAD);
+    await settled();
+
+    // Advance Date.now() to 700ms past quietFrom without waiting for the 30s useNow poll.
+    vi.spyOn(Date, 'now').mockReturnValue(quietFrom + 700);
+    fireEvent.click(ringBtn);
+    const dlg = await screen.findByRole('dialog', { name: 'Ring' }, LOAD);
+    expect(dlg.textContent).toContain('expires after 60 minutes');
+    expect(posted).toHaveLength(0);
+    await settled();
+  });
+
+  it('opens review dialog on Ring 30m before opening AND right after quietFrom without waiting 30s; 5h-away Ring toast never promises pickup at opening', async () => {
+    const baseNow = Date.now();
+    // Case A: quiet window opens in 30 minutes (< 60 min). Ring must STILL open review dialog!
+    const quietFromA = baseNow - 10 * MIN;
+    const quietUntilA = baseNow + 30 * MIN;
+    const devA: DeviceView = {
+      id: 21,
+      number: 'RING-30',
+      description: 'Dock 30',
+      configurationId: 3,
+      lastUpdate: quietFromA - 5 * MIN,
+      quietFrom: quietFromA,
+      quietUntil: quietUntilA,
+    };
+    const postedA: string[] = [];
+    stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/devices/search') return { devices: { items: [devA], totalItemsCount: 1 }, configurations: { 3: { id: 3, name: 'Warehouse' } } };
+      if (p === '/devices/number/RING-30') return devA;
+      if (p === '/configurations/3') return { id: 3, name: 'Warehouse' };
+      if (p.endsWith('/state')) return { screenOn: false, locked: true, kioskActive: false, wsConnected: false, quietFrom: quietFromA, quietUntil: quietUntilA };
+      if (p.endsWith('/commands') && init?.method === 'POST') {
+        postedA.push(String(init.body));
+        return { id: 99, type: 'device.ring', status: 'pending', expiresAt: Date.now() + 60 * MIN };
+      }
+      if (p.endsWith('/events') || p.endsWith('/locations') || p.endsWith('/commands')) return [];
+      return null;
+    });
+
+    const { unmount } = renderInConsole(<AppRoutes />, { path: '/devices/RING-30', user: ROLES.admin });
+    const ringBtn = await screen.findByRole('button', { name: 'Ring' }, LOAD);
+    await settled();
+    fireEvent.click(ringBtn);
+    const dlg = await screen.findByRole('dialog', { name: 'Ring' }, LOAD);
+    expect(dlg.textContent).toContain('Outside connectivity schedule');
+    expect(postedA).toHaveLength(0);
+    unmount();
+
+    // Case B: quiet window opens in 5 hours (> 60 min). Confirming Ring must NOT promise pickup at opening.
+    const quietFromB = baseNow - 5 * MIN;
+    const quietUntilB = baseNow + 5 * HOUR;
+    const devB: DeviceView = {
+      id: 22,
+      number: 'RING-5H',
+      description: 'Dock 5H',
+      configurationId: 3,
+      lastUpdate: quietFromB - 5 * MIN,
+      quietFrom: quietFromB,
+      quietUntil: quietUntilB,
+    };
+    stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/devices/search') return { devices: { items: [devB], totalItemsCount: 1 }, configurations: { 3: { id: 3, name: 'Warehouse' } } };
+      if (p === '/devices/number/RING-5H') return devB;
+      if (p === '/configurations/3') return { id: 3, name: 'Warehouse' };
+      if (p.endsWith('/state')) return { screenOn: false, locked: true, kioskActive: false, wsConnected: false, quietFrom: quietFromB, quietUntil: quietUntilB };
+      if (p.endsWith('/commands') && init?.method === 'POST') {
+        return { id: 100, type: 'device.ring', status: 'pending', expiresAt: baseNow + 60 * MIN };
+      }
+      if (p.endsWith('/sync') && init?.method === 'POST') {
+        return { connected: false, powerMode: 'alwaysOn', quietFrom: quietFromB, quietUntil: quietUntilB };
+      }
+      if (p.endsWith('/events') || p.endsWith('/locations') || p.endsWith('/commands')) return [];
+      return null;
+    });
+
+    renderInConsole(<AppRoutes />, { path: '/devices/RING-5H', user: ROLES.admin });
+    const ringBtnB = await screen.findByRole('button', { name: 'Ring' }, LOAD);
+    await settled();
+    fireEvent.click(ringBtnB);
+    const dlgB = await screen.findByRole('dialog', { name: 'Ring' }, LOAD);
+    expect(dlgB.textContent).toContain('expires after 60 minutes');
+    fireEvent.click(within(dlgB).getByRole('button', { name: 'Send' }));
+    const toastRegion = await screen.findByText(/expires after 60 minutes, before the window opens/i, {}, LOAD);
+    expect(toastRegion.textContent).not.toContain('It will pick up the command when its window opens');
+    await settled();
+  });
+
+  it('gives schedule-aware delayed feedback when Install configuration apps (/syncApps) runs on a quiet device', async () => {
+    const now = Date.now();
+    const quietFrom = now - 10 * MIN;
+    const quietUntil = now + 4 * HOUR;
+    const dev: DeviceView = {
+      id: 23,
+      number: 'APPS-Q',
+      description: 'Quiet kiosk',
+      configurationId: 3,
+      lastUpdate: quietFrom - 5 * MIN,
+      quietFrom,
+      quietUntil,
+    };
+    stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest/private', '');
+      if (p === '/devices/search') return { devices: { items: [dev], totalItemsCount: 1 }, configurations: { 3: { id: 3, name: 'Warehouse' } } };
+      if (p === '/devices/number/APPS-Q') return dev;
+      if (p === '/configurations/3') return { id: 3, name: 'Warehouse' };
+      if (p.endsWith('/state')) return { screenOn: false, locked: true, kioskActive: false, wsConnected: false, quietFrom, quietUntil };
+      if (p.endsWith('/syncApps') && init?.method === 'POST') return { queued: 2, failed: 0 };
+      if (p.endsWith('/events') || p.endsWith('/locations') || p.endsWith('/commands')) return [];
+      return null;
+    });
+
+    renderInConsole(<AppRoutes />, { path: '/devices/APPS-Q', user: ROLES.admin });
+    const installBtn = await screen.findByRole('button', { name: /Install configuration apps/i }, LOAD);
+    await settled();
+    fireEvent.click(installBtn);
+    expect(
+      await screen.findByText(/app installs wait until the window opens.*safety check-ins skip app installs/i, {}, LOAD),
+    ).toBeTruthy();
+    await settled();
+  });
+
+  it('qualifies capped 2,500-device Overview copy (all 1,000 online AND 998/1/1 mixed) and renders uncounted track bar', async () => {
+    const now = Date.now();
+    const quietFrom = now - 10 * MIN;
+    const quietUntil = now + 4 * HOUR;
+
+    // Case 1: 1,000 loaded (all online) out of 2,500 enrolled (0 quiet)
+    const allOnlineItems: DeviceView[] = Array.from({ length: 10 }, (_, i) => ({
+      id: i + 1,
+      number: `ON-${i + 1}`,
+      configurationId: 3,
+      lastUpdate: now - 2 * MIN,
+    }));
+    stubApi((path) => {
+      if (path.includes('/devices/search')) {
+        return { devices: { items: allOnlineItems, totalItemsCount: 2500 }, configurations: { 3: { id: 3, name: 'Fleet' } } };
+      }
+      if (path.includes('/syncSummary')) {
+        return [{ configurationId: 3, total: 2500, inSync: 2500, outOfSync: 0, unsupported: 0, neverSeen: 0 }];
+      }
+      return null;
+    });
+
+    const first = renderInConsole(<AppRoutes />, { path: '/', user: ROLES.admin });
+    const main1 = within(await screen.findByRole('main'));
+    await waitFor(() => expect(main1.getAllByText(/All 10 loaded devices are online and in sync \(2500 enrolled\)/).length).toBeGreaterThanOrEqual(1), LOAD);
+    await settled();
+    const text1 = screen.getByRole('main').textContent ?? '';
+    expect(text1).not.toContain('Every device is online');
+    expect(text1).not.toContain('All clear');
+    expect(text1).not.toContain('Most of the fleet is healthy');
+    // FleetSummary stacked bar renders an uncounted track segment for the unloaded devices.
+    const trackSeg1 = document.querySelector<HTMLElement>('.v2-stack__seg.v2-bar--track');
+    expect(trackSeg1).toBeTruthy();
+    expect(parseFloat(trackSeg1?.style.flexGrow || '0')).toBe(2490);
+    first.unmount();
+
+    // Case 2: mixed loaded (8 online, 1 quiet, 1 offline) out of 2,500 enrolled
+    const mixedItems: DeviceView[] = [
+      ...Array.from({ length: 8 }, (_, i) => ({
+        id: i + 1,
+        number: `ON-${i + 1}`,
+        configurationId: 3,
+        lastUpdate: now - 2 * MIN,
+      })),
+      { id: 9, number: 'Q-1', configurationId: 3, lastUpdate: quietFrom - 5 * MIN, quietFrom, quietUntil },
+      { id: 10, number: 'OFF-1', configurationId: 3, lastUpdate: now - 5 * HOUR },
+    ];
+    stubApi((path) => {
+      if (path.includes('/devices/search')) {
+        return { devices: { items: mixedItems, totalItemsCount: 2500 }, configurations: { 3: { id: 3, name: 'Fleet' } } };
+      }
+      if (path.includes('/syncSummary')) {
+        return [{ configurationId: 3, total: 2500, inSync: 2500, outOfSync: 0, unsupported: 0, neverSeen: 0 }];
+      }
+      return null;
+    });
+
+    renderInConsole(<AppRoutes />, { path: '/', user: ROLES.admin });
+    const main2 = within(await screen.findByRole('main'));
+    await waitFor(() => expect(main2.getByText(/among the first 10 of 2500 enrolled/)).toBeTruthy(), LOAD);
+    await settled();
+    const text2 = screen.getByRole('main').textContent ?? '';
+    expect(text2).not.toContain('Most of the fleet is healthy');
+    const trackSeg2 = document.querySelector<HTMLElement>('.v2-stack__seg.v2-bar--track');
+    expect(parseFloat(trackSeg2?.style.flexGrow || '0')).toBe(2490);
+  });
+
+  it('exposes accessible presence labels in CommandPalette options and forced-colors safe CSS rules', async () => {
+    const now = Date.now();
+    const quietFrom = now - 10 * MIN;
+    const quietUntil = now + 4 * HOUR;
+    stubApi((path) => {
+      if (path.includes('/devices/search')) {
+        return {
+          devices: {
+            items: [
+              { id: 1, number: 'WH-1', description: 'Tablet WH-1', lastUpdate: quietFrom - 5 * MIN, quietFrom, quietUntil },
+              { id: 2, number: 'WH-2', description: 'Tablet WH-2', lastUpdate: now - 4 * HOUR },
+              { id: 3, number: 'WH-3', description: 'Tablet WH-3', lastUpdate: now - 2 * MIN },
+            ],
+            totalItemsCount: 3,
+          },
+        };
+      }
+      if (path.includes('/configurations/search') || path.includes('/applications/search')) return [];
+      return null;
+    });
+
+    function Trigger() {
+      const { openPalette } = useCommandPalette();
+      return (
+        <button type="button" onClick={openPalette}>
+          Open deck
+        </button>
+      );
+    }
+
+    renderInConsole(
+      <CommandPaletteProvider>
+        <Trigger />
+      </CommandPaletteProvider>,
+      { path: '/', user: ROLES.admin },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open deck' }));
+    const listbox = await screen.findByRole('listbox', { name: 'Results' }, LOAD);
+    await waitFor(() => expect(within(listbox).getByRole('option', { name: /Tablet WH-1.*Outside schedule/i })).toBeTruthy(), LOAD);
+    expect(within(listbox).getByRole('option', { name: /Tablet WH-2.*Offline/i })).toBeTruthy();
+    expect(within(listbox).getByRole('option', { name: /Tablet WH-3.*Online/i })).toBeTruthy();
+
+    // Verify forced-colors CSS rules exist and avoid linear-gradient for half-dot
+    const cmdCss = readFileSync(resolve(import.meta.dirname, '../ui/CommandPalette.css'), 'utf8');
+    const segCss = readFileSync(resolve(import.meta.dirname, '../ui/Segmented.css'), 'utf8');
+    const navCss = readFileSync(resolve(import.meta.dirname, '../ui/SectionNav.css'), 'utf8');
+    const inpCss = readFileSync(resolve(import.meta.dirname, '../ui/Input.css'), 'utf8');
+    expect(cmdCss).not.toContain('linear-gradient');
+    expect(cmdCss).toContain('@media (forced-colors: active)');
+    expect(segCss).toMatch(/\.v2-seg__opt\.is-selected:focus-visible/);
+    expect(navCss).toMatch(/\.v2-secnav__item\.is-current:focus-visible/);
+    expect(inpCss).toMatch(/\.v2-input:focus-visible/);
+    await settled();
+  });
+
+  it('qualifies configReachMessages and notConnected for quiet-hours delivery and 60-minute expiry', () => {
+    const intl = createIntl({ locale: 'en', messages: {} }, createIntlCache());
+    const savedText = intl.formatMessage(configReachMessages.saved, { name: 'Warehouse' });
+    expect(savedText).toContain('quiet hours');
+    expect(savedText).toContain('safety check-in');
+
+    const appAddedText = intl.formatMessage(configReachMessages.appAdded, { name: 'Warehouse' });
+    expect(appAddedText).toContain('connectivity window opens');
+    expect(appAddedText).not.toContain('safety check-in');
+
+    const now = Date.UTC(2026, 11, 27, 16, 0, 0);
+    const quiet = { quietFrom: now - 10 * MIN, quietUntil: now + 5 * HOUR };
+    const [, ringBody] = notConnected(intl, 'WH-1', 'command', 'alwaysOn', quiet, now, {
+      type: 'device.ring',
+      expiresAt: now + 60 * MIN,
+    });
+    expect(ringBody).toContain('expires after 60 minutes');
+    expect(ringBody).not.toContain('will pick up the command when its window opens');
+
+    const [, lockBody] = notConnected(intl, 'WH-1', 'command', 'alwaysOn', quiet, now, {
+      type: 'device.lock',
+      expiresAt: now + 7 * 24 * HOUR,
+    });
+    expect(lockBody).toContain('will pick up the command when its window opens');
   });
 });

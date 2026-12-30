@@ -258,6 +258,16 @@
   gap: var(--space-2);
 }
 
+.v2 .v2-sched-malformed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.v2 .v2-sched-malformed__text {
+  margin: 0;
+}
+
 @media (forced-colors: active) {
   .v2 .v2-sched-day {
     forced-color-adjust: none;

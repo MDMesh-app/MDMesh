@@ -90,9 +90,10 @@ export function FleetSummary({
 }: FleetSummaryProps) {
   const known = total !== null && !loading;
   const pct = (n: number) => (known && total > 0 ? `${Math.round((n / total) * 100)}%` : '');
-  // What the counts leave out (not known, or not checked) stays an empty stretch of the bar, never a healthy one.
+  // What the counts leave out (not known, not checked, or unloaded above the 1,000-device cap) stays an empty
+  // stretch of the bar, never a healthy one.
   const rest = (total ?? 0) - legend.reduce((n, l) => n + (l.count ?? 0), 0);
-  const uncounted = legend.some((l) => l.count === null || l.atLeast) ? Math.max(rest, 0) : 0;
+  const uncounted = Math.max(rest, 0);
   const text = (l: FleetLegendItem) => (known && l.count !== null ? `${l.count}${l.atLeast ? '+' : ''}` : '—');
   const label = legend.map((l) => `${text(l)} ${typeof l.label === 'string' ? l.label.toLowerCase() : ''}`.trim()).join(', ');
   return (

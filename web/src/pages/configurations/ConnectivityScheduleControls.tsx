@@ -4,6 +4,8 @@ import {
   CHECK_IN_SCHEDULE_ERRORS,
   checkInScheduleDurationMinutes,
   DEFAULT_CHECK_IN_SCHEDULE,
+  hasStoredCheckInSchedule,
+  isMalformedCheckInSchedule,
   isOvernightWindow,
   MINUTES_PER_DAY,
   scheduleTimelineSegments,
@@ -24,6 +26,9 @@ type PlainKey =
   | 'enableMore'
   | 'offNote'
   | 'clearButton'
+  | 'replaceDefaultButton'
+  | 'malformedAlert'
+  | 'malformedReadOnly'
   | 'daysLabel'
   | 'daysHelp'
   | 'dayMonShort'
@@ -80,6 +85,19 @@ const messages = defineMessages<
     defaultMessage: 'No quiet hours configured. Devices stay reachable on their normal connectivity mode.',
   },
   clearButton: { id: 'configEditor.schedule.clear', defaultMessage: 'Clear schedule' },
+  replaceDefaultButton: {
+    id: 'configEditor.schedule.replaceDefault',
+    defaultMessage: 'Replace with default schedule',
+  },
+  malformedAlert: {
+    id: 'configEditor.schedule.malformedAlert',
+    defaultMessage:
+      'The stored connectivity schedule is malformed and blocks saving this configuration. Clear it or replace it with the default schedule.',
+  },
+  malformedReadOnly: {
+    id: 'configEditor.schedule.malformedReadOnly',
+    defaultMessage: 'The stored connectivity schedule is malformed.',
+  },
   daysLabel: { id: 'configEditor.schedule.days.label', defaultMessage: 'Allowed days' },
   daysHelp: {
     id: 'configEditor.schedule.days.help',
@@ -217,7 +235,9 @@ export function ConnectivityScheduleControls({
   const autoIds = useId();
   const ids = idPrefix ?? autoIds;
 
-  const enabled = value != null;
+  const hasStored = hasStoredCheckInSchedule(rawValue);
+  const malformed = isMalformedCheckInSchedule(rawValue);
+  const enabled = value != null && !malformed;
   const validation = validateCheckInScheduleOptional(rawValue);
   const isValid = validation.valid;
   const errorText = enabled && !readOnly && !isValid ? validationErrorText(intl, validation.errorKey) : null;
@@ -322,7 +342,7 @@ export function ConnectivityScheduleControls({
               disabled={readOnly}
               onChange={setEnabled}
             />
-            {enabled && !readOnly ? (
+            {(enabled || hasStored) && !readOnly ? (
               <Button size="sm" variant="ghost" onClick={() => setEnabled(false)}>
                 {intl.formatMessage(messages.clearButton)}
               </Button>
@@ -330,6 +350,28 @@ export function ConnectivityScheduleControls({
           </div>
         )}
       </FieldRow>
+
+      {malformed ? (
+        <div className="v2-sched-body" data-testid="connectivity-schedule-malformed">
+          <Callout tone="alert" role="alert" icon={<IconWarning size={16} />}>
+            <div className="v2-sched-malformed">
+              <p className="v2-sched-malformed__text">
+                {intl.formatMessage(readOnly ? messages.malformedReadOnly : messages.malformedAlert)}
+              </p>
+              {!readOnly ? (
+                <div className="v2-sched-actions">
+                  <Button size="sm" onClick={() => setEnabled(false)}>
+                    {intl.formatMessage(messages.clearButton)}
+                  </Button>
+                  <Button size="sm" variant="primary" onClick={() => setEnabled(true)}>
+                    {intl.formatMessage(messages.replaceDefaultButton)}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          </Callout>
+        </div>
+      ) : null}
 
       {enabled ? (
         <div className="v2-sched-body" data-testid="connectivity-schedule-editor">

@@ -154,7 +154,8 @@ the server. Each setting's help text in the console explains the details.
 In Battery-saver, the agent's default, a device connects only while its screen is on or it's charging. The rest of the
 time Sync now and new commands wait for its next check-in, usually within 10 minutes, and Sync now says so.
 
-Set Always-on here for devices that must take commands at once.
+Set Always-on here for devices that must take commands at once. When a [Connectivity schedule](#connectivity-schedule)
+is active, Always-on stays open during the scheduled window and closes during quiet hours.
 
 ### Connectivity schedule
 
@@ -168,7 +169,7 @@ To configure a schedule:
 3. Set **Window opens** and **Window closes** in the device's local time zone. Overnight windows that cross midnight
    (for example, `22:00` to `06:00`) are supported. The active window must stay open for at least 1 hour and quiet for
    at least 1 hour.
-4. Select **Save**. Devices apply the schedule at their next check-in.
+4. Select **Save and apply**. Devices apply the schedule at their next check-in.
 
 To remove a schedule, select **Clear schedule** and save. Devices return to their normal **Connectivity** mode on
 their next check-in.
@@ -190,8 +191,9 @@ Operational caveats:
 
 - If a fleet boots together during quiet hours, devices still run their post-boot safety check-in at once and create a
   check-in burst.
-- Agents older than 0.7.1 report `checkInSchedule` as **Not supported**. They still apply every other section of the
-  configuration normally.
+- When an agent is older than 0.7.1 and does not advertise connectivity-schedule support, the server withholds the
+  unsupported section. After the agent applies the remaining configuration revision, the console shows **Some
+  configuration sections not applied** and names **Connectivity schedule**.
 
 ## Enrollment
 

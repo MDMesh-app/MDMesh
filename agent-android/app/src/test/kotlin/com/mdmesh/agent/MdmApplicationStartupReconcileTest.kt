@@ -266,6 +266,7 @@ class MdmApplicationStartupReconcileTest {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(10)
         }
+        if (!condition()) throw AssertionError("Condition not met within ${timeoutMs}ms")
     }
 
     @Test

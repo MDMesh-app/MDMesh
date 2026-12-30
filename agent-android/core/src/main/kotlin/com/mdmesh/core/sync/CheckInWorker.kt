@@ -6,6 +6,7 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -44,23 +45,33 @@ class CheckInWorker @AssistedInject constructor(
     private val coordinator: CheckInCoordinator,
 ) : CoroutineWorker(appContext, params) {
 
-    override suspend fun doWork(): Result {
-        val isStartup = inputData.getBoolean(KEY_IS_STARTUP, false)
-        if (!isStartup) {
-            return runCatching {
-                coordinator.runOnce()
+    override suspend fun doWork(): Result =
+        if (!inputData.getBoolean(KEY_IS_STARTUP, false)) {
+            runRegularWork()
+        } else {
+            StartupWorkLocks.withLock(id) {
+                runCatching {
+                    runStartupWork()
+                }.fold(
+                    onSuccess = { it },
+                    onFailure = { t -> handleFailure(t, isStartup = true) },
+                )
+            }
+        }
+
+    private suspend fun runRegularWork(): Result {
+        val retryAfterSuccessSeq = inputData.getLong(KEY_RETRY_AFTER_SUCCESS_SEQ, NO_RETRY_SUCCESS_SEQ)
+        val superseded = retryAfterSuccessSeq != NO_RETRY_SUCCESS_SEQ &&
+            HandledStartupWorkStore.currentCheckInSuccessSeq(applicationContext) > retryAfterSuccessSeq
+        return if (superseded) {
+            Result.success()
+        } else {
+            runCatching {
+                coordinator.runOnce { HandledStartupWorkStore.recordCheckInSuccess(applicationContext) }
                 Result.success()
             }.fold(
                 onSuccess = { it },
                 onFailure = { t -> handleFailure(t, isStartup = false) },
-            )
-        }
-        return StartupWorkLocks.withLock(id) {
-            runCatching {
-                runStartupWork()
-            }.fold(
-                onSuccess = { it },
-                onFailure = { t -> handleFailure(t, isStartup = true) },
             )
         }
     }
@@ -79,11 +90,20 @@ class CheckInWorker @AssistedInject constructor(
                 HandledStartupWorkStore.markHandled(applicationContext, id)
             }
         }
+        val onCheckInSucceeded = {
+            HandledStartupWorkStore.recordCheckInSuccess(applicationContext)
+            Unit
+        }
         var handled = false
         var done = false
         while (!done) {
             val seenSeq = startupReconcileSeq.get()
-            if (coordinator.runStartup(startupLoadingWaitMs, onHandled = markHandledOnce)) {
+            val completed = coordinator.runStartup(
+                loadingWaitMs = startupLoadingWaitMs,
+                onCheckInSucceeded = onCheckInSucceeded,
+                onHandled = markHandledOnce,
+            )
+            if (completed) {
                 markHandledOnce()
                 handled = true
                 done = true
@@ -115,13 +135,15 @@ class CheckInWorker @AssistedInject constructor(
             }
             isStartup -> {
                 // Never let START_NAME enter WorkManager retry backoff on normal transient failures:
-                // durably hand off retry to NOW_NAME (KEEP, 30s delay) BEFORE marking this startup
-                // work ID handled. Run both inside NonCancellable so STOP_REASON_CONSTRAINT_CONNECTIVITY
-                // cannot abort awaiting the submitted NOW_NAME insert or skip marking handled once durable.
+                // durably hand off retry to NOW_NAME (KEEP unless NOW_NAME is RUNNING, 30s delay) BEFORE
+                // marking this startup work ID handled. Run both inside NonCancellable so
+                // STOP_REASON_CONSTRAINT_CONNECTIVITY cannot abort awaiting the submitted NOW_NAME insert
+                // or skip marking handled once durable.
+                val seqAtFailure = HandledStartupWorkStore.currentCheckInSuccessSeq(applicationContext)
                 val handedOff = withContext(NonCancellable) {
                     val ok = runCatching {
                         WorkManagerQueue(applicationContext)
-                            .enqueueRetryHandoff(STARTUP_RETRY_HANDOFF_DELAY_SECONDS)
+                            .enqueueRetryHandoff(STARTUP_RETRY_HANDOFF_DELAY_SECONDS, seqAtFailure)
                     }.onFailure { err ->
                         Log.w(TAG, "startup retry hand-off failed", err)
                     }.isSuccess
@@ -147,6 +169,8 @@ class CheckInWorker @AssistedInject constructor(
         internal const val START_NAME = "$UNIQUE_NAME-start"
         internal const val KEY_IS_STARTUP = "mdm_is_startup"
         internal const val KEY_STARTUP_HANDLED = "mdm_startup_handled"
+        internal const val KEY_RETRY_AFTER_SUCCESS_SEQ = "mdm_retry_after_success_seq"
+        internal const val NO_RETRY_SUCCESS_SEQ = -1L
         internal const val STARTUP_RETRY_HANDOFF_DELAY_SECONDS = 30L
         internal const val STARTUP_LOADING_WAIT_MS = 5_000L
         private const val INTERVAL_MINUTES = 15L
@@ -156,6 +180,7 @@ class CheckInWorker @AssistedInject constructor(
 
         internal val startupReconcileSeq = AtomicLong(0L)
         internal val startupHandledSeq = AtomicLong(0L)
+        internal val checkInSuccessSeq = AtomicLong(0L)
         val currentStartupHandledSeq: Long get() = startupHandledSeq.get()
         internal val timedOutLoadingWithoutCheckIn = AtomicBoolean(false)
         @Volatile
@@ -193,7 +218,10 @@ class CheckInWorker @AssistedInject constructor(
                 policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP,
                 handledBeforeReconcile: Long? = null,
             )
-            suspend fun enqueueRetryHandoff(delaySeconds: Long)
+            suspend fun enqueueRetryHandoff(
+                delaySeconds: Long,
+                retryAfterSuccessSeq: Long = NO_RETRY_SUCCESS_SEQ,
+            )
             fun cancel(name: String)
         }
 
@@ -246,16 +274,25 @@ class CheckInWorker @AssistedInject constructor(
                 }
             }
 
-            override suspend fun enqueueRetryHandoff(delaySeconds: Long) {
+            override suspend fun enqueueRetryHandoff(delaySeconds: Long, retryAfterSuccessSeq: Long) {
                 val infos = workManager.getWorkInfosForUniqueWork(NOW_NAME).awaitResult()
+                HandledStartupWorkStore.onAfterRetryHandoffQueryForTest?.invoke()
                 val hasQueuedFollowUp = infos.any {
                     it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED
                 }
                 if (hasQueuedFollowUp) return
+                val policy = if (infos.any { it.state == WorkInfo.State.RUNNING }) {
+                    ExistingWorkPolicy.APPEND_OR_REPLACE
+                } else {
+                    ExistingWorkPolicy.KEEP
+                }
                 workManager.enqueueUniqueWork(
                     NOW_NAME,
-                    ExistingWorkPolicy.APPEND_OR_REPLACE,
-                    immediateRequest(initialDelaySeconds = delaySeconds),
+                    policy,
+                    immediateRequest(
+                        initialDelaySeconds = delaySeconds,
+                        retryAfterSuccessSeq = retryAfterSuccessSeq,
+                    ),
                 ).result.awaitResult()
             }
 
@@ -365,22 +402,28 @@ class CheckInWorker @AssistedInject constructor(
         private fun immediateRequest(
             isStartup: Boolean = false,
             initialDelaySeconds: Long = 0L,
-        ) = OneTimeWorkRequestBuilder<CheckInWorker>()
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build(),
-            )
-            .apply {
-                if (isStartup) {
-                    setInputData(workDataOf(KEY_IS_STARTUP to true))
-                    addTag(START_NAME)
+            retryAfterSuccessSeq: Long = NO_RETRY_SUCCESS_SEQ,
+        ): androidx.work.OneTimeWorkRequest {
+            val builder = OneTimeWorkRequestBuilder<CheckInWorker>()
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build(),
+                )
+            if (isStartup || retryAfterSuccessSeq != NO_RETRY_SUCCESS_SEQ) {
+                val data = Data.Builder()
+                if (isStartup) data.putBoolean(KEY_IS_STARTUP, true)
+                if (retryAfterSuccessSeq != NO_RETRY_SUCCESS_SEQ) {
+                    data.putLong(KEY_RETRY_AFTER_SUCCESS_SEQ, retryAfterSuccessSeq)
                 }
-                if (initialDelaySeconds > 0L) {
-                    setInitialDelay(initialDelaySeconds, TimeUnit.SECONDS)
-                }
+                builder.setInputData(data.build())
             }
-            .build()
+            if (isStartup) builder.addTag(START_NAME)
+            if (initialDelaySeconds > 0L) {
+                builder.setInitialDelay(initialDelaySeconds, TimeUnit.SECONDS)
+            }
+            return builder.build()
+        }
     }
 }
 
@@ -393,9 +436,14 @@ class CheckInWorker @AssistedInject constructor(
 internal object HandledStartupWorkStore {
     internal const val PREFS_NAME = "mdm_checkin_startup_prefs"
     private const val KEY_LAST_HANDLED_ID = "last_handled_startup_work_id"
+    private const val KEY_CHECK_IN_SUCCESS_SEQ = "check_in_success_seq"
+    private val successSeqLock = Any()
 
     @Volatile
     internal var onBeforePersistForTest: (() -> Unit)? = null
+
+    @Volatile
+    internal var onAfterRetryHandoffQueryForTest: (() -> Unit)? = null
 
     fun markHandled(context: Context, workId: UUID) {
         synchronized(CheckInWorker.startupQueueLock) {
@@ -424,9 +472,40 @@ internal object HandledStartupWorkStore {
                     .getString(KEY_LAST_HANDLED_ID, null) == workId.toString()
             }.getOrDefault(false)
 
+    fun currentCheckInSuccessSeq(context: Context): Long {
+        val inMemory = CheckInWorker.checkInSuccessSeq.get()
+        val persisted = runCatching {
+            (context.applicationContext ?: context)
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getLong(KEY_CHECK_IN_SUCCESS_SEQ, 0L)
+        }.getOrDefault(0L)
+        return maxOf(inMemory, persisted)
+    }
+
+    fun recordCheckInSuccess(context: Context? = null): Long {
+        val next = synchronized(successSeqLock) {
+            val base = if (context != null) currentCheckInSuccessSeq(context) else CheckInWorker.checkInSuccessSeq.get()
+            val updated = base + 1L
+            CheckInWorker.checkInSuccessSeq.set(updated)
+            updated
+        }
+        if (context != null) {
+            runCatching {
+                (context.applicationContext ?: context)
+                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putLong(KEY_CHECK_IN_SUCCESS_SEQ, maxOf(next, CheckInWorker.checkInSuccessSeq.get()))
+                    .commit()
+            }
+        }
+        return next
+    }
+
     fun clearForTest(context: Context) {
         onBeforePersistForTest = null
+        onAfterRetryHandoffQueryForTest = null
         CheckInWorker.lastHandledStartupWorkId = null
+        CheckInWorker.checkInSuccessSeq.set(0L)
         runCatching {
             (context.applicationContext ?: context)
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

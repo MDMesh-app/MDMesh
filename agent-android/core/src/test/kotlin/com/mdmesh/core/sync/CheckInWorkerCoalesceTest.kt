@@ -437,9 +437,10 @@ internal fun buildScheduledCoordinator(
     lastOkAtMs: Long? = null,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     clock: () -> Instant = { Instant.parse("2026-03-02T20:00:00Z") },
+    eventSink: EventSink? = null,
 ): CheckInCoordinator {
     val caps = FakeCapabilitySource()
-    val events = object : EventSink {
+    val events = eventSink ?: object : EventSink {
         override fun record(type: String, detail: String?) = Unit
         override fun drain(max: Int): List<TelemetryEventDto> = emptyList()
         override fun restore(events: List<TelemetryEventDto>) = Unit
@@ -485,6 +486,7 @@ internal fun awaitMainUntil(timeoutMs: Long = 5_000L, condition: () -> Boolean) 
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         Thread.sleep(10)
     }
+    if (!condition()) throw AssertionError("Condition not met within ${timeoutMs}ms")
 }
 
 internal fun initRealCheckInWorkManager(context: Context, coordinator: CheckInCoordinator): WorkManager {

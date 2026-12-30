@@ -112,8 +112,10 @@ class CheckInCoordinator @Inject constructor(
     private val current = mutableListOf<CompletableDeferred<Boolean>>()
     private val handOff = mutableListOf<CompletableDeferred<Boolean>>()
 
-    suspend fun runOnce(): Unit = withContext(ioDispatcher) {
-        mutex.withLock { holderCycles() }
+    suspend fun runOnce(
+        onCheckInSucceeded: () -> Unit = { HandledStartupWorkStore.recordCheckInSuccess() },
+    ): Unit = withContext(ioDispatcher) {
+        mutex.withLock { holderCycles(onCheckInSucceeded = onCheckInSucceeded) }
     }
 
     /** True when the connectivity schedule is still in [com.mdmesh.core.schedule.ScheduleLoadState.Loading]. */
@@ -130,11 +132,16 @@ class CheckInCoordinator @Inject constructor(
      */
     internal suspend fun runStartup(
         loadingWaitMs: Long = CheckInWorker.startupLoadingWaitMs,
+        onCheckInSucceeded: () -> Unit = { HandledStartupWorkStore.recordCheckInSuccess() },
         onHandled: () -> Unit = {},
     ): Boolean {
+        val onHttp200 = {
+            onCheckInSucceeded()
+            onHandled()
+        }
         val deferredWhileLoading = withContext(ioDispatcher) {
             mutex.withLock {
-                holderCycles(onCheckInSucceeded = onHandled)
+                holderCycles(onCheckInSucceeded = onHttp200)
                 if (!lastCycleSkippedWhileLoading) onHandled()
                 lastCycleSkippedWhileLoading
             }
@@ -144,7 +151,7 @@ class CheckInCoordinator @Inject constructor(
             scheduleGate.awaitLoaded(loadingWaitMs) || !scheduleGate.isLoading() -> {
                 withContext(ioDispatcher) {
                     mutex.withLock {
-                        holderCycles(onCheckInSucceeded = onHandled)
+                        holderCycles(onCheckInSucceeded = onHttp200)
                         onHandled()
                     }
                 }
@@ -168,7 +175,7 @@ class CheckInCoordinator @Inject constructor(
         while (outcome == null) {
             if (mutex.tryLock()) {
                 try {
-                    holderCycles()
+                    holderCycles { HandledStartupWorkStore.recordCheckInSuccess() }
                 } finally {
                     mutex.unlock()
                 }
@@ -470,16 +477,17 @@ class CheckInCoordinator @Inject constructor(
         val data = prepared?.let { drainAndSendCheckIn(it) } ?: return false
         val deviceId = prepared.deviceId
 
-        // Settle drained results/events IMMEDIATELY upon receiving the HTTP response inside NonCancellable,
-        // BEFORE any fallible post-response housekeeping (syncStatus, safetyStore, installIntegrity, dispatch)
-        // so downstream exceptions or cancellation can never leave PendingResults.inFlight out of sync.
+        // Publish HTTP 200 success and settle drained results/events IMMEDIATELY upon receiving the HTTP
+        // response inside NonCancellable, BEFORE any fallible post-response housekeeping (syncStatus,
+        // safetyStore, installIntegrity, dispatch) so downstream exceptions or cancellation can never
+        // leave PendingResults.inFlight out of sync or lose the handled/success publication.
         withContext(NonCancellable) {
+            onCheckInSucceeded()
             pending.delivered(data.resultsAccepted)
             eventSink.delivered(data.eventsAccepted)
             // A server that says how many events it took (protocol 1.12) takes up to the whole buffer; one that
             // doesn't (an older one, or after a rollback) keeps only the first 100.
             eventBatch = if (data.eventsAccepted != null) EventLog.CAP else EventLog.OLD_SERVER_EVENTS
-            onCheckInSucceeded()
         }
         // The server answered: recorded now, not after the commands (an app.install can download for minutes).
         syncStatus.recordSuccess()

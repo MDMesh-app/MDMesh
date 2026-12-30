@@ -694,11 +694,11 @@ public class AgentResource {
             }
             if (AppReconciler.isManagedConfigInstall(stored) && appReconciler.supportsManagedDelivery()) {
                 // Delivery-time revalidation atomically coupled with claim (locks devices FOR SHARE + agentCommand
-                // FOR NO KEY UPDATE; verifies full desired artifact identity against the current device assignment).
+                // FOR NO KEY UPDATE; verifies full desired artifact identity against the current device assignment,
+                // atomically replacing and claiming when a still-required app's artifact changed).
                 AgentCommand claimed = appReconciler.claimValidatedManagedInstall(device, stored, now);
                 if (claimed != null) {
-                    stored.setPayload(claimed.getPayload());
-                    commands.add(toWire(stored));
+                    commands.add(toWire(claimed));
                 }
                 continue;
             }

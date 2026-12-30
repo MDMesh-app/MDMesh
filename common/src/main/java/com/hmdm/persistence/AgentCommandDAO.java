@@ -111,10 +111,35 @@ public class AgentCommandDAO {
     }
 
     /** Decision returned by a locked managed {@code app.install} delivery-time validator. */
-    public enum ManagedInstallDeliveryDecision {
-        CLAIM,
-        RETIRE,
-        HOLD
+    public static final class ManagedInstallDeliveryDecision {
+        public enum Action { CLAIM, RETIRE, HOLD, REPLACE_AND_CLAIM }
+
+        public final Action action;
+        public final AgentCommand replacement;
+
+        private ManagedInstallDeliveryDecision(Action action, AgentCommand replacement) {
+            this.action = action;
+            this.replacement = replacement;
+        }
+
+        public static ManagedInstallDeliveryDecision claim() {
+            return new ManagedInstallDeliveryDecision(Action.CLAIM, null);
+        }
+
+        public static ManagedInstallDeliveryDecision retire() {
+            return new ManagedInstallDeliveryDecision(Action.RETIRE, null);
+        }
+
+        public static ManagedInstallDeliveryDecision hold() {
+            return new ManagedInstallDeliveryDecision(Action.HOLD, null);
+        }
+
+        public static ManagedInstallDeliveryDecision replaceAndClaim(AgentCommand replacement) {
+            if (replacement == null) {
+                throw new IllegalArgumentException("replacement required for REPLACE_AND_CLAIM");
+            }
+            return new ManagedInstallDeliveryDecision(Action.REPLACE_AND_CLAIM, replacement);
+        }
     }
 
     /** Records who is acting ({@link Actor#current}), locks {@code devices} (FOR SHARE) to serialize against
@@ -352,9 +377,10 @@ public class AgentCommandDAO {
                 ? null : deviceMapper.getDeviceCapabilities(deviceNumber);
         boolean priorConfirmed = hasConfirmedSchedule(priorState, priorCaps, priorRevokedAt);
 
-        boolean stateNewerOrEqual = priorStateTs == null || receivedAt >= priorStateTs;
-        Long capWatermark = maxNullable(priorCapsTs, priorStateTs);
+        boolean stateFreshAgainstState = priorStateTs == null || receivedAt >= priorStateTs;
+        Long capWatermark = maxNullable(maxNullable(priorCapsTs, priorStateTs), priorRevokedAt);
         boolean capsNewerOrEqual = capWatermark == null || receivedAt >= capWatermark;
+        boolean strictlyAfterRevocation = priorRevokedAt == null || receivedAt > priorRevokedAt;
 
         boolean capsAccepted = capsJson != null && capsNewerOrEqual;
         String effectiveCaps = capsAccepted ? capsJson : priorCaps;
@@ -362,7 +388,9 @@ public class AgentCommandDAO {
         boolean scheduleCapable = AgentCapabilityTokens.isAllowed(
                 DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY, effectiveTokens);
 
-        boolean stateApplied = stateRow != null && stateNewerOrEqual;
+        // Pre-revocation / same-ms-as-revocation or pre-watermark delayed stateful reports must never overwrite
+        // device_state with stale schedule state, clear scheduleRevokedAt, or trigger activation.
+        boolean stateApplied = stateRow != null && stateFreshAgainstState && capsNewerOrEqual && strictlyAfterRevocation;
         boolean quietAccepted = stateApplied && scheduleCapable && quietValidCandidate;
 
         Long newRevokedAt;
@@ -403,7 +431,7 @@ public class AgentCommandDAO {
         }
 
         boolean applied = stateRow != null ? stateApplied : capsAccepted;
-        boolean olderReport = stateRow != null ? !stateNewerOrEqual : (capsJson != null && !capsNewerOrEqual);
+        boolean olderReport = stateRow != null ? !stateApplied : (capsJson != null && !capsNewerOrEqual);
         boolean closedWindowCheckIn = quietAccepted && quietInSecZero;
         return new CheckInSnapshotResult(effectiveTokens, scheduleCapable, applied, olderReport,
                 closedWindowCheckIn, scheduleActivated, quietAccepted);
@@ -519,12 +547,20 @@ public class AgentCommandDAO {
                                             BiFunction<Device, AgentCommand, ManagedInstallDeliveryDecision> validator) {
         if (mapper == null || deviceMapper == null) {
             ManagedInstallDeliveryDecision decision = validator.apply(fallbackDevice, candidate);
-            if (decision == ManagedInstallDeliveryDecision.RETIRE) {
+            if (decision == null || decision.action == ManagedInstallDeliveryDecision.Action.HOLD) {
+                return null;
+            }
+            if (decision.action == ManagedInstallDeliveryDecision.Action.RETIRE) {
                 retirePending(fallbackDevice.getNumber(), candidate.getId(), deliveredAt, staleDetail);
                 return null;
             }
-            if (decision != ManagedInstallDeliveryDecision.CLAIM) {
-                return null;
+            if (decision.action == ManagedInstallDeliveryDecision.Action.REPLACE_AND_CLAIM) {
+                if (!retirePending(fallbackDevice.getNumber(), candidate.getId(), deliveredAt, staleDetail)) {
+                    return null;
+                }
+                insert(decision.replacement);
+                return "pending".equals(decision.replacement.getStatus())
+                        ? claimForDelivery(decision.replacement, deliveredAt) : null;
             }
             return claimForDelivery(candidate, deliveredAt);
         }
@@ -535,7 +571,7 @@ public class AgentCommandDAO {
             throw new DeviceGoneException(deviceNumber, null);
         }
         AgentCommand locked = mapper.lockPendingInstallForUpdate(deviceNumber, candidate.getId());
-        if (locked == null) {
+        if (locked == null || !locked.isConfigManaged() || locked.getRolloutId() != null) {
             return null;
         }
         Long expiresAt = effectivePendingExpiresAt(locked);
@@ -543,12 +579,31 @@ public class AgentCommandDAO {
             return null;
         }
         ManagedInstallDeliveryDecision decision = validator.apply(freshDevice, locked);
-        if (decision == ManagedInstallDeliveryDecision.RETIRE) {
+        if (decision == null || decision.action == ManagedInstallDeliveryDecision.Action.HOLD) {
+            return null;
+        }
+        if (decision.action == ManagedInstallDeliveryDecision.Action.RETIRE) {
             mapper.retirePending(deviceNumber, locked.getId(), deliveredAt, staleDetail);
             return null;
         }
-        if (decision != ManagedInstallDeliveryDecision.CLAIM) {
-            return null;
+        if (decision.action == ManagedInstallDeliveryDecision.Action.REPLACE_AND_CLAIM) {
+            if (mapper.retirePending(deviceNumber, locked.getId(), deliveredAt, staleDetail) != 1) {
+                return null;
+            }
+            AgentCommand replacement = decision.replacement;
+            replacement.recordActor(Actor.current());
+            if (!"pending".equals(replacement.getStatus())) {
+                DeviceGoneException.guard(deviceNumber, () -> mapper.insert(replacement));
+                return null;
+            }
+            if (!"app.install".equals(replacement.getType()) || replacement.getRolloutId() != null) {
+                throw new IllegalArgumentException(
+                        "config-managed install requires type=app.install and rolloutId=null");
+            }
+            assignPendingExpiresAt(replacement);
+            replacement.setDeliveredAt(deliveredAt);
+            return DeviceGoneException.guard(deviceNumber,
+                    () -> mapper.insertAndClaimConfigManagedInstallIfNotInFlight(replacement));
         }
         return mapper.claimForDelivery(locked.getId(), deliveredAt);
     }
@@ -661,12 +716,12 @@ public class AgentCommandDAO {
     }
 
     /**
-     * True when {@code state} carries a valid schedule window confirmed at or after any prior schedule-capability
-     * revocation ({@code scheduleRevokedAt}) and {@code capabilitiesJson} advertises {@code device.connectivitySchedule}.
+     * True when {@code state} carries a valid schedule window, schedule retention has not been revoked
+     * ({@code scheduleRevokedAt == null}), and {@code capabilitiesJson} advertises {@code device.connectivitySchedule}.
      */
     public static boolean hasConfirmedSchedule(DeviceState state, String capabilitiesJson, Long scheduleRevokedAt) {
         return state != null && hasConfirmedSchedule(state.getQuietFrom(), state.getQuietUntil(),
-                capabilitiesJson, state.getUpdatedAt(), scheduleRevokedAt);
+                capabilitiesJson, scheduleRevokedAt);
     }
 
     /**
@@ -674,23 +729,31 @@ public class AgentCommandDAO {
      * {@code quietUntil > quietFrom}) and its agent advertises {@code device.connectivitySchedule}.
      */
     public static boolean hasConfirmedSchedule(Long quietFrom, Long quietUntil, String capabilitiesJson) {
-        return hasConfirmedSchedule(quietFrom, quietUntil, capabilitiesJson, null, null);
+        return hasConfirmedSchedule(quietFrom, quietUntil, capabilitiesJson, (Long) null);
     }
 
     /**
-     * True when the device has reported a valid schedule window at or after any prior schedule-capability revocation
-     * ({@code scheduleRevokedAt}) and its agent advertises {@code device.connectivitySchedule}.
+     * True when schedule retention is not revoked ({@code scheduleRevokedAt == null}), the device has reported a valid
+     * schedule window ({@code quietFrom} and {@code quietUntil} with {@code quietUntil > quietFrom}), and its agent
+     * advertises {@code device.connectivitySchedule}. {@code scheduleRevokedAt != null} is unconditionally
+     * authoritative regardless of timestamp equality with {@code device_state.updatedAt}.
      */
     public static boolean hasConfirmedSchedule(Long quietFrom, Long quietUntil, String capabilitiesJson,
-                                               Long stateUpdatedAt, Long scheduleRevokedAt) {
-        if (quietFrom == null || quietUntil == null || quietUntil <= quietFrom) {
+                                               Long scheduleRevokedAt) {
+        if (scheduleRevokedAt != null) {
             return false;
         }
-        if (scheduleRevokedAt != null && (stateUpdatedAt == null || stateUpdatedAt < scheduleRevokedAt)) {
+        if (quietFrom == null || quietUntil == null || quietUntil <= quietFrom) {
             return false;
         }
         Set<String> tokens = AgentCapabilityTokens.flatten(capabilitiesJson);
         return AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY, tokens);
+    }
+
+    /** Compatibility overload: {@code scheduleRevokedAt != null} is unconditionally authoritative. */
+    public static boolean hasConfirmedSchedule(Long quietFrom, Long quietUntil, String capabilitiesJson,
+                                               Long stateUpdatedAt, Long scheduleRevokedAt) {
+        return hasConfirmedSchedule(quietFrom, quietUntil, capabilitiesJson, scheduleRevokedAt);
     }
 
     /** Effective pending expiry deadline (epoch ms) for a command row, falling back to {@code createdAt + 60 min}. */

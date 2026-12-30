@@ -87,6 +87,7 @@ public class ActorRecordedTest {
         String[] statements = {
                 Fakes.sqlOf(AgentCommandMapper.class, "insert"),
                 Fakes.sqlOf(AgentCommandMapper.class, "insertConfigManagedInstallIfNotInFlight"),
+                Fakes.sqlOf(AgentCommandMapper.class, "insertAndClaimConfigManagedInstallIfNotInFlight"),
                 Fakes.sqlOf(RolloutMapper.class, "insertIfNotInFlight"),
                 Fakes.sqlOf(RolloutMapper.class, "insertConfigManagedInstallIfNotInFlight"),
                 Fakes.sqlOf(AgentEnrollmentTokenMapper.class, "insert"),
@@ -122,6 +123,10 @@ public class ActorRecordedTest {
         String managedCmdInsert = Fakes.sqlOf(AgentCommandMapper.class, "insertConfigManagedInstallIfNotInFlight");
         assertTrue("config-managed command insert must hardcode TRUE",
                 managedCmdInsert.replaceAll("\\s+", " ").contains("NULL, #{pendingExpiresAt}, TRUE "));
+
+        String managedCmdInsertClaim = Fakes.sqlOf(AgentCommandMapper.class, "insertAndClaimConfigManagedInstallIfNotInFlight");
+        assertTrue("config-managed command insert-and-claim must hardcode TRUE",
+                managedCmdInsertClaim.replaceAll("\\s+", " ").contains("NULL, #{pendingExpiresAt}, TRUE "));
     }
 
     @Test
@@ -147,6 +152,7 @@ public class ActorRecordedTest {
                     String src = new String(java.nio.file.Files.readAllBytes(p),
                             java.nio.charset.StandardCharsets.UTF_8);
                     if (src.contains("insertConfigManagedInstallIfNotInFlight")
+                            || src.contains("insertAndClaimConfigManagedInstallIfNotInFlight")
                             || src.contains("replacePendingConfigManagedInstall")) {
                         callers.add(name);
                     }

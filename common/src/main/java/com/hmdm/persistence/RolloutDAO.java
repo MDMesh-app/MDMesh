@@ -244,7 +244,7 @@ public class RolloutDAO {
             if (row != null) {
                 scheduled = AgentCommandDAO.hasConfirmedSchedule(
                         row.getQuietFrom(), row.getQuietUntil(), row.getCapabilitiesJson(),
-                        row.getStateUpdatedAt(), row.getScheduleRevokedAt());
+                        row.getScheduleRevokedAt());
             }
         }
         cmd.setPendingExpiresAt(cmd.getCreatedAt() + AgentCommandDAO.pendingTtlMillis(cmd.getType(), scheduled));

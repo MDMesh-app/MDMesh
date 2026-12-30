@@ -46,6 +46,27 @@ public interface AgentCommandMapper {
     int insertConfigManagedInstallIfNotInFlight(AgentCommand command);
 
     /**
+     * Atomically inserts and claims a replacement configuration-reconciler {@code app.install} command as
+     * {@code delivered} with hardcoded {@code configManaged = TRUE} and {@code rolloutId = NULL}, deduplicated by the
+     * one-open-install index. Used exclusively inside {@code AgentCommandDAO.claimManagedInstall} when delivery-time
+     * revalidation detects a changed artifact on a still-required managed app.
+     */
+    @Select(affectData = true, value = {
+            "INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt, deliveredAt, " +
+            "origin, createdBy, createdByLogin, createdAs, rolloutId, pendingExpiresAt, configManaged) " +
+            "SELECT #{deviceNumber}, 'app.install', #{payload}, #{requiresCapability}, 'delivered', " +
+            "#{createdAt}, #{deliveredAt}, #{origin}, #{createdBy}, #{createdByLogin}, #{createdAs}, " +
+            "NULL, #{pendingExpiresAt}, TRUE " +
+            "WHERE #{type} = 'app.install' AND #{status} = 'pending' AND #{deliveredAt} IS NOT NULL " +
+            "AND NOT EXISTS (SELECT 1 FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = 'app.install' " +
+            "AND payload = #{payload} AND status IN ('pending','delivered')) " +
+            "ON CONFLICT (deviceNumber, mdmesh_install_package(payload)) " +
+            "WHERE type = 'app.install' AND status IN ('pending','delivered') DO NOTHING " +
+            "RETURNING *"})
+    @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+    AgentCommand insertAndClaimConfigManagedInstallIfNotInFlight(AgentCommand command);
+
+    /**
      * Sets the current transaction to read-write {@code REPEATABLE READ} so multi-table configuration/permission/app
      * reads and the coupled claim execute against one consistent atomic MVCC snapshot without altering the pooled
      * connection's default isolation level. Must run before the first query in the transaction.

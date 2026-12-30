@@ -461,10 +461,15 @@ public class ConfigReconciler {
                     return AgentCommandDAO.FreshConfigDecision.claim(freshPayload, effectiveAgentVersion);
                 });
             } catch (RuntimeException e) {
-                if (SqlErrors.isSqlState(e, SqlErrors.SERIALIZATION_FAILURE) && attempt < MAX_SERIALIZATION_RETRIES) {
-                    logger.debug("config.apply {} claim for {} hit serialization failure (attempt {}/{}), retrying",
-                            stored.getId(), device.getNumber(), attempt, MAX_SERIALIZATION_RETRIES);
-                    continue;
+                if (SqlErrors.isSqlState(e, SqlErrors.SERIALIZATION_FAILURE)) {
+                    if (attempt < MAX_SERIALIZATION_RETRIES) {
+                        logger.debug("config.apply {} claim for {} hit serialization failure (attempt {}/{}), retrying",
+                                stored.getId(), device.getNumber(), attempt, MAX_SERIALIZATION_RETRIES);
+                        continue;
+                    }
+                    logger.warn("config.apply {} claim for {} held back after {} serialization retries",
+                            stored.getId(), device.getNumber(), MAX_SERIALIZATION_RETRIES, e);
+                    return null;
                 }
                 throw e;
             }

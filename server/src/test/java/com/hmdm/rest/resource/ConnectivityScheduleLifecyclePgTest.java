@@ -123,6 +123,7 @@ public class ConnectivityScheduleLifecyclePgTest {
     private AtomicLong nowMs;
     private AtomicBoolean failConfigBuild;
     private AtomicBoolean failHashLookup;
+    private java.util.concurrent.atomic.AtomicInteger failHashLookupCount;
     private UnsecureDAO unsecureDAO;
     private AgentCommandDAO commandDAO;
     private AgentCommandMapper commandMapper;
@@ -149,6 +150,7 @@ public class ConnectivityScheduleLifecyclePgTest {
         nowMs = new AtomicLong(1_760_000_000_000L);
         failConfigBuild = new AtomicBoolean(false);
         failHashLookup = new AtomicBoolean(false);
+        failHashLookupCount = new java.util.concurrent.atomic.AtomicInteger(0);
         unsecureDAO = DB.get(UnsecureDAO.class);
         commandDAO = DB.get(AgentCommandDAO.class);
         commandMapper = DB.get(AgentCommandMapper.class);
@@ -172,7 +174,7 @@ public class ConnectivityScheduleLifecyclePgTest {
                         Collections.singleton(flaky)));
         ApkHashResolver hashes = new ApkHashResolver("/nonexistent", "https://mdm.example.test") {
             @Override public String sha256Hex(String url) throws IOException {
-                if (failHashLookup.get()) {
+                if (failHashLookup.get() || failHashLookupCount.getAndUpdate(v -> v > 0 ? v - 1 : 0) > 0) {
                     throw new com.hmdm.util.InstallIntegrity.LookupFailedException(
                             "simulated transient lookup failure", new IOException("transient"));
                 }
@@ -2187,5 +2189,385 @@ public class ConnectivityScheduleLifecyclePgTest {
                 return rs.getInt(1);
             }
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 23. Round 3 Regression #1 (P1): Single transient LookupFailedException during reconcile() only must not lose app
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void singleTransientLookupFailureDuringReconcileReplacesAndDeliversAtClaim() throws Exception {
+        int customerId = DB.customer();
+        int configId = DB.configuration(customerId, "single-transient-cfg");
+        String hashOld = "44".repeat(32);
+        int v19Id = addConfigApp(customerId, configId, "com.single.v19", 19, "https://cdn.example.net/v19-old.apk");
+        DB.sql("UPDATE applicationVersions SET apkHash = '" + hashOld + "' WHERE id = " + v19Id);
+
+        String dev = createDevice(customerId, configId, CAPS_FULL);
+        checkin(dev, CAPS_FULL, "{\"quietInSec\":0,\"quietForSec\":36000}", null);
+        String steadyRev = AppReconcileDecision.revision(configId,
+                unsecureDAO.getConfigurationInstallVersionIds(configId));
+        commandDAO.updateAppsRevision(dev, steadyRev);
+
+        AgentCommand oldPending = insertPendingCommand(dev, "app.install",
+                "{\"url\":\"https://cdn.example.net/v19-old.apk\",\"packageName\":\"com.single.v19\",\"versionCode\":19,\"sha256\":\"" + hashOld + "\"}",
+                "app.silentInstall", nowMs.get(), true);
+
+        // In-place edit on the same version row (appsRevision stays equal to steadyRev).
+        DB.sql("UPDATE applicationVersions SET url = 'https://mdm.example.test/v19-new.apk', apkHash = NULL WHERE id = " + v19Id);
+
+        // Inject LookupFailedException ONLY ONCE (reconcile() fails and holds; claim-time lookup in the SAME check-in succeeds!).
+        failHashLookupCount.set(1);
+        nowMs.addAndGet(MIN);
+        AgentCheckInResponse resp = checkin(dev, CAPS_FULL, "{\"quietInSec\":3600,\"quietForSec\":43200}", null);
+
+        // Old row must be retired (never delivered), and fresh replacement must be atomically inserted & delivered!
+        AgentCommand oldRow = commandDAO.findByDeviceAndId(dev, oldPending.getId());
+        assertEquals("expired", oldRow.getStatus());
+        assertEquals(AppReconcileDecision.STALE_MANAGED_INSTALL_DETAIL, oldRow.getDetail());
+
+        com.hmdm.rest.json.agent.AgentCommand deliveredWire = resp.getCommands().stream()
+                .filter(c -> "app.install".equals(c.getType())
+                        && "com.single.v19".equals(c.getPayload().get("packageName").asText()))
+                .findFirst().orElseThrow(AssertionError::new);
+        assertEquals("https://mdm.example.test/v19-new.apk", deliveredWire.getPayload().get("url").asText());
+        assertEquals(HEX, deliveredWire.getPayload().get("sha256").asText());
+        assertFalse("delivered wire commandId must be the new replacement row, not the retired row",
+                deliveredWire.getCommandId().startsWith(oldPending.getId() + "-"));
+
+        int replacementId = Integer.parseInt(deliveredWire.getCommandId().split("-")[0]);
+        AgentCommand replacementRow = commandDAO.findByDeviceAndId(dev, replacementId);
+        assertNotNull(replacementRow);
+        assertEquals("delivered", replacementRow.getStatus());
+        assertTrue("replacement row must preserve configManaged=true", replacementRow.isConfigManaged());
+        assertNull(replacementRow.getRolloutId());
+        assertEquals("scheduled replacement must carry 7-day pendingExpiresAt",
+                Long.valueOf(replacementRow.getCreatedAt() + 7 * DAY), replacementRow.getPendingExpiresAt());
+
+        // Reporting done for the delivered wire commandId completes the replacement row cleanly.
+        nowMs.addAndGet(MIN);
+        AgentCommandResult doneRes = new AgentCommandResult();
+        doneRes.setCommandId(deliveredWire.getCommandId());
+        doneRes.setStatus("done");
+        checkin(dev, CAPS_FULL, "{\"quietInSec\":3600,\"quietForSec\":43200}", Collections.singletonList(doneRes));
+        assertEquals("done", commandDAO.findByDeviceAndId(dev, replacementId).getStatus());
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 24. Round 3 Regression #2 (P1): Exhausting 40001 serialization retries holds contended command & preserves lock
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void exhaustedSerializationRetriesPreservePreviouslyClaimedLockForConfigAndManagedInstall() throws Exception {
+        int customerId = DB.customer();
+        int configId = DB.configuration(customerId, "serial-retry-cfg");
+        String hashApp = "55".repeat(32);
+        int v1Id = addConfigApp(customerId, configId, "com.serial.app", 1, "https://cdn.example.net/serial.apk");
+        DB.sql("UPDATE applicationVersions SET apkHash = '" + hashApp + "' WHERE id = " + v1Id);
+
+        String dev = createDevice(customerId, configId, CAPS_FULL);
+        Device d = unsecureDAO.getDeviceByNumber(dev);
+        // Seed device_state so updateAppsRevision persists steadyRev before the contention test.
+        checkin(dev, CAPS_FULL, "{\"battery\":90,\"quietInSec\":0,\"quietForSec\":36000}", null);
+        String steadyRev = AppReconcileDecision.revision(configId,
+                unsecureDAO.getConfigurationInstallVersionIds(configId));
+        commandDAO.updateAppsRevision(dev, steadyRev);
+        // Clear any initial config.apply queued by the seed check-in so Case (a) controls the exact pending queue.
+        commandDAO.retirePendingOfType(dev, DesiredConfigBuilder.COMMAND_TYPE, nowMs.get(), "test-seed");
+        for (AgentCommand c : commandDAO.listHistory(dev, 0, 50)) {
+            if ("delivered".equals(c.getStatus()) || "pending".equals(c.getStatus())) {
+                commandDAO.markResultWithTime(dev, c.getId(), "done", null, nowMs.get());
+            }
+        }
+        nowMs.addAndGet(MIN);
+
+        java.util.concurrent.atomic.AtomicInteger configClaimAttempts = new java.util.concurrent.atomic.AtomicInteger(0);
+        java.util.concurrent.atomic.AtomicInteger installClaimAttempts = new java.util.concurrent.atomic.AtomicInteger(0);
+
+        AgentCommandDAO contendingDao = new AgentCommandDAO(null, null, null, null) {
+            @Override public AgentCommand claimFreshConfigApply(Device fallbackDevice, AgentCommand candidate,
+                                                                long deliveredAt,
+                                                                java.util.function.BiFunction<Device, AgentCommand, FreshConfigDecision> validator) {
+                int attempt = configClaimAttempts.incrementAndGet();
+                triggerRealPgSerializationFailure(candidate.getId(), "cfg-attempt-" + attempt);
+                return null;
+            }
+
+            @Override public AgentCommand claimManagedInstall(Device fallbackDevice, AgentCommand candidate,
+                                                              long deliveredAt, String staleDetail,
+                                                              java.util.function.BiFunction<Device, AgentCommand, ManagedInstallDeliveryDecision> validator) {
+                int attempt = installClaimAttempts.incrementAndGet();
+                triggerRealPgSerializationFailure(candidate.getId(), "inst-attempt-" + attempt);
+                return null;
+            }
+        };
+
+        ConfigReconciler contendingConfigReconciler = new ConfigReconciler(
+                unsecureDAO, contendingDao,
+                Fakes.extensionPoints(Collections.<ConfigurationExtensionValidator>emptySet(),
+                        Collections.<DesiredConfigContributor>emptySet()));
+        ApkHashResolver hashes = new ApkHashResolver("/nonexistent", "https://mdm.example.test");
+        AgentWakeHub wakeHub = new AgentWakeHub(commandDAO);
+        ConfigAppInstaller installer = new ConfigAppInstaller(unsecureDAO, commandDAO, wakeHub, hashes);
+        AppReconciler contendingAppReconciler = new AppReconciler(unsecureDAO, contendingDao, rolloutDAO, installer);
+        AgentResource contendingResource = new AgentResource(
+                unsecureDAO,
+                null,
+                commandDAO,
+                contendingConfigReconciler,
+                contendingAppReconciler,
+                rolloutRequeuer,
+                new InstallHashes(hashes, unsecureDAO),
+                new KioskLockoutAlert(null, null, null),
+                null,
+                mutableClock(nowMs));
+
+        // Case (a): device.lock queued ahead of config.apply; all 5 retries hit real PG 40001.
+        AgentCommand lockA = insertPendingCommand(dev, "device.lock", "{}", "device.lock", nowMs.get());
+        AgentCommand cfgCmd = insertPendingCommand(dev, DesiredConfigBuilder.COMMAND_TYPE,
+                "{\"revision\":\"" + "1".repeat(64) + "\"}", DesiredConfigBuilder.CAPABILITY, nowMs.get() + 1);
+        AgentCheckInRequest reqA = new AgentCheckInRequest();
+        reqA.setDeviceId(dev);
+        reqA.setProtocolVersion(com.hmdm.rest.json.agent.AgentProtocol.VERSION);
+        reqA.setCapabilities(new AgentCapabilities(JSON.readTree(CAPS_FULL)));
+        Response rawA = contendingResource.checkin(AUTH, null, reqA);
+        assertEquals(Response.ResponseStatus.OK, rawA.getStatus());
+        AgentCheckInResponse respA = (AgentCheckInResponse) rawA.getData();
+        assertEquals("all 5 serialization retries must have run on config.apply", 5, configClaimAttempts.get());
+        assertTrue("previously claimed device.lock MUST be returned in HTTP 200 response",
+                respA.getCommands().stream().anyMatch(c -> "device.lock".equals(c.getType())
+                        && c.getCommandId().startsWith(lockA.getId() + "-")));
+        assertTrue("contended config.apply must be held back",
+                respA.getCommands().stream().noneMatch(c -> DesiredConfigBuilder.COMMAND_TYPE.equals(c.getType())));
+        assertEquals("delivered", commandDAO.findByDeviceAndId(dev, lockA.getId()).getStatus());
+        assertEquals("contended config.apply must remain pending for the next check-in",
+                "pending", commandDAO.findByDeviceAndId(dev, cfgCmd.getId()).getStatus());
+        commandDAO.markResultWithTime(dev, lockA.getId(), "done", null, nowMs.get() + 500);
+
+        // Next healthy check-in delivers the held config.apply cleanly!
+        nowMs.addAndGet(MIN);
+        AgentCheckInResponse healthyA = checkin(dev, CAPS_FULL, null, null);
+        assertTrue("held config.apply must be delivered on next healthy check-in",
+                healthyA.getCommands().stream().anyMatch(c -> DesiredConfigBuilder.COMMAND_TYPE.equals(c.getType())));
+        commandDAO.markResultWithTime(dev, cfgCmd.getId(), "done", null, nowMs.get() + 500);
+
+        // Case (b): device.lock queued ahead of managed app.install; all 5 retries hit real PG 40001.
+        nowMs.addAndGet(MIN);
+        AgentCommand lockB = insertPendingCommand(dev, "device.lock", "{}", "device.lock", nowMs.get());
+        AgentCommand installCmd = insertPendingCommand(dev, "app.install",
+                "{\"url\":\"https://cdn.example.net/serial.apk\",\"packageName\":\"com.serial.app\",\"versionCode\":1,\"sha256\":\"" + hashApp + "\"}",
+                "app.silentInstall", nowMs.get() + 1, true);
+        AgentCheckInRequest reqB = new AgentCheckInRequest();
+        reqB.setDeviceId(dev);
+        reqB.setProtocolVersion(com.hmdm.rest.json.agent.AgentProtocol.VERSION);
+        reqB.setCapabilities(new AgentCapabilities(JSON.readTree(CAPS_FULL)));
+        Response rawB = contendingResource.checkin(AUTH, null, reqB);
+        assertEquals(Response.ResponseStatus.OK, rawB.getStatus());
+        AgentCheckInResponse respB = (AgentCheckInResponse) rawB.getData();
+        assertEquals("all 5 serialization retries must have run on managed app.install", 5, installClaimAttempts.get());
+        assertTrue("previously claimed device.lock MUST be returned in HTTP 200 response",
+                respB.getCommands().stream().anyMatch(c -> "device.lock".equals(c.getType())
+                        && c.getCommandId().startsWith(lockB.getId() + "-")));
+        assertTrue("contended managed app.install must be held back",
+                respB.getCommands().stream().noneMatch(c -> "app.install".equals(c.getType())));
+        assertEquals("delivered", commandDAO.findByDeviceAndId(dev, lockB.getId()).getStatus());
+        assertEquals("contended managed app.install must remain pending for the next check-in",
+                "pending", commandDAO.findByDeviceAndId(dev, installCmd.getId()).getStatus());
+
+        // Next healthy check-in delivers the held managed app.install cleanly!
+        nowMs.addAndGet(MIN);
+        AgentCheckInResponse healthyB = checkin(dev, CAPS_FULL, null, null);
+        assertTrue("held managed app.install must be delivered on next healthy check-in",
+                healthyB.getCommands().stream().anyMatch(c -> "app.install".equals(c.getType())
+                        && c.getCommandId().startsWith(installCmd.getId() + "-")));
+    }
+
+    /** Produces a genuine PostgreSQL 18.7 SQLSTATE 40001 serialization failure wrapped as MyBatis PersistenceException. */
+    private void triggerRealPgSerializationFailure(int commandId, String tag) {
+        try (Connection c1 = DB.connect();
+             Connection c2 = DB.connect()) {
+            c1.setAutoCommit(false);
+            c1.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+            try (PreparedStatement ps = c1.prepareStatement("SELECT id FROM agentCommand WHERE id = ?")) {
+                ps.setInt(1, commandId);
+                try (java.sql.ResultSet rs = ps.executeQuery()) {
+                    assertTrue(rs.next());
+                }
+            }
+            try (PreparedStatement ps2 = c2.prepareStatement("UPDATE agentCommand SET detail = ? WHERE id = ?")) {
+                ps2.setString(1, tag);
+                ps2.setInt(2, commandId);
+                assertEquals(1, ps2.executeUpdate());
+            }
+            try (PreparedStatement ps1 = c1.prepareStatement("UPDATE agentCommand SET status = 'delivered' WHERE id = ?")) {
+                ps1.setInt(1, commandId);
+                ps1.executeUpdate();
+                fail("expected real PostgreSQL 40001 serialization failure");
+            } catch (java.sql.SQLException sqle) {
+                assertEquals(com.hmdm.persistence.SqlErrors.SERIALIZATION_FAILURE, sqle.getSQLState());
+                c1.rollback();
+                throw new org.apache.ibatis.exceptions.PersistenceException("simulated serialization conflict", sqle);
+            }
+        } catch (org.apache.ibatis.exceptions.PersistenceException pe) {
+            throw pe;
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 25. Round 3 Regression #3 (P2): Delayed stateful report cannot undo a newer schedule revocation
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void delayedStatefulReportCannotUndoNewerScheduleRevocation() throws Exception {
+        int customerId = DB.customer();
+        int configId = DB.configuration(customerId, "delayed-revoke-cfg");
+        String capsSched = "{\"device\":[\"configApply\",\"connectivitySchedule\"]}";
+        String capsNoSched = "{\"device\":[\"configApply\"]}";
+        String dev = createDevice(customerId, configId, capsSched);
+        long t0 = nowMs.get();
+
+        // +100ms: confirmed scheduled state.
+        nowMs.set(t0 + 100L);
+        checkin(dev, capsSched, "{\"battery\":95,\"quietInSec\":3600,\"quietForSec\":43200}", null);
+        assertNull(DB.get(com.hmdm.persistence.mapper.AgentDeviceMapper.class).getScheduleRevokedAt(dev));
+
+        // +300ms: stateless capability downgrade -> scheduleRevokedAt = t0 + 300.
+        nowMs.set(t0 + 300L);
+        checkin(dev, capsNoSched, null, null);
+        assertEquals(Long.valueOf(t0 + 300L),
+                DB.get(com.hmdm.persistence.mapper.AgentDeviceMapper.class).getScheduleRevokedAt(dev));
+
+        // +400ms: stateless capability restoration -> scheduleRevokedAt stays t0 + 300.
+        nowMs.set(t0 + 400L);
+        checkin(dev, capsSched, null, null);
+        assertEquals(Long.valueOf(t0 + 300L),
+                DB.get(com.hmdm.persistence.mapper.AgentDeviceMapper.class).getScheduleRevokedAt(dev));
+
+        // Queue a pending lock while revoked -> 1h deadline.
+        AgentCommand pendingLock = insertPendingCommand(dev, "device.lock", "{}", "device.lock", t0 + 410L);
+        assertEquals(Long.valueOf(t0 + 410L + 60 * MIN), pendingLock.getPendingExpiresAt());
+
+        // +200ms: delayed stateful schedule confirmation (between +100ms state and +300ms revocation)!
+        nowMs.set(t0 + 200L);
+        checkin(dev, capsSched, "{\"battery\":50,\"quietInSec\":1800,\"quietForSec\":36000}", null);
+
+        // Must NOT clear scheduleRevokedAt, must NOT overwrite device_state, must NOT extend pendingLock,
+        // and BOTH AgentCommandDAO and RolloutDAO must still issue 1h deadlines!
+        assertEquals("delayed pre-revocation report must not clear scheduleRevokedAt",
+                Long.valueOf(t0 + 300L),
+                DB.get(com.hmdm.persistence.mapper.AgentDeviceMapper.class).getScheduleRevokedAt(dev));
+        DeviceState stateAfterDelay = commandDAO.getState(dev);
+        assertEquals("delayed report must not overwrite newer device_state", Integer.valueOf(95), stateAfterDelay.getBattery());
+        assertEquals("delayed report must not extend pending lock",
+                Long.valueOf(t0 + 410L + 60 * MIN),
+                commandDAO.findByDeviceAndId(dev, pendingLock.getId()).getPendingExpiresAt());
+
+        AgentCommand cmdAfterDelay = insertPendingCommand(dev, "device.passcodeReset", "{}", "device.passcodeReset", t0 + 420L);
+        assertEquals("AgentCommandDAO must still issue 1h deadline",
+                Long.valueOf(t0 + 420L + 60 * MIN), cmdAfterDelay.getPendingExpiresAt());
+
+        AgentCommand rolloutAfterDelay = new AgentCommand();
+        rolloutAfterDelay.setDeviceNumber(dev);
+        rolloutAfterDelay.setType("app.install");
+        rolloutAfterDelay.setPayload("{\"url\":\"https://mdm.example.test/r1.apk\",\"packageName\":\"com.delay.r1\",\"versionCode\":1,\"sha256\":\"" + HEX + "\"}");
+        rolloutAfterDelay.setRequiresCapability("app.silentInstall");
+        rolloutAfterDelay.setStatus("pending");
+        rolloutAfterDelay.setCreatedAt(t0 + 425L);
+        assertTrue(rolloutDAO.insertIfNotInFlight(rolloutAfterDelay));
+        assertEquals("RolloutDAO must still issue 1h deadline",
+                Long.valueOf(t0 + 425L + 60 * MIN), rolloutAfterDelay.getPendingExpiresAt());
+
+        // +500ms: fresh stateful schedule confirmation -> clears scheduleRevokedAt, extends pendingLock to 7d,
+        // and restores 7d retention in BOTH AgentCommandDAO and RolloutDAO!
+        nowMs.set(t0 + 500L);
+        checkin(dev, capsSched, "{\"battery\":88,\"quietInSec\":3600,\"quietForSec\":43200}", null);
+        assertNull("fresh stateful confirm must clear scheduleRevokedAt",
+                DB.get(com.hmdm.persistence.mapper.AgentDeviceMapper.class).getScheduleRevokedAt(dev));
+        assertEquals("fresh stateful confirm must extend pendingLock to 7d",
+                Long.valueOf(t0 + 410L + 7 * DAY),
+                commandDAO.findByDeviceAndId(dev, pendingLock.getId()).getPendingExpiresAt());
+
+        AgentCommand cmdAfterConfirm = insertPendingCommand(dev, "device.wipe", "{}", "device.wipe", t0 + 510L);
+        assertEquals(Long.valueOf(t0 + 510L + 7 * DAY), cmdAfterConfirm.getPendingExpiresAt());
+
+        AgentCommand rolloutAfterConfirm = new AgentCommand();
+        rolloutAfterConfirm.setDeviceNumber(dev);
+        rolloutAfterConfirm.setType("app.install");
+        rolloutAfterConfirm.setPayload("{\"url\":\"https://mdm.example.test/r2.apk\",\"packageName\":\"com.delay.r2\",\"versionCode\":1,\"sha256\":\"" + HEX + "\"}");
+        rolloutAfterConfirm.setRequiresCapability("app.silentInstall");
+        rolloutAfterConfirm.setStatus("pending");
+        rolloutAfterConfirm.setCreatedAt(t0 + 515L);
+        assertTrue(rolloutDAO.insertIfNotInFlight(rolloutAfterConfirm));
+        assertEquals(Long.valueOf(t0 + 515L + 7 * DAY), rolloutAfterConfirm.getPendingExpiresAt());
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // 26. Round 3 Regression #4 (P2): Same-millisecond confirmed schedule + stateless downgrade stays revoked
+    // ---------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void sameMillisecondDowngradeStaysAuthoritativelyRevokedAndAllowsSubsequentActivation() throws Exception {
+        int customerId = DB.customer();
+        int configId = DB.configuration(customerId, "same-ms-revoke-cfg");
+        String capsSched = "{\"device\":[\"configApply\",\"connectivitySchedule\"]}";
+        String capsNoSched = "{\"device\":[\"configApply\"]}";
+        String dev = createDevice(customerId, configId, capsSched);
+        long t100 = nowMs.get() + 100L;
+
+        // t=100: confirmed scheduled state.
+        nowMs.set(t100);
+        checkin(dev, capsSched, "{\"battery\":91,\"quietInSec\":3600,\"quietForSec\":43200}", null);
+        assertNull(DB.get(com.hmdm.persistence.mapper.AgentDeviceMapper.class).getScheduleRevokedAt(dev));
+
+        // t=100 (SAME millisecond!): stateless capability downgrade -> scheduleRevokedAt == state.updatedAt == t100.
+        checkin(dev, capsNoSched, null, null);
+        assertEquals(Long.valueOf(t100),
+                DB.get(com.hmdm.persistence.mapper.AgentDeviceMapper.class).getScheduleRevokedAt(dev));
+        assertEquals(Long.valueOf(t100), commandDAO.getState(dev).getUpdatedAt());
+
+        // Stateless capability restoration at t=100 (and again at t=150) MUST still produce 1h deadlines in BOTH DAOs!
+        checkin(dev, capsSched, null, null);
+        nowMs.set(t100 + 50L);
+        checkin(dev, capsSched, null, null);
+        assertEquals(Long.valueOf(t100),
+                DB.get(com.hmdm.persistence.mapper.AgentDeviceMapper.class).getScheduleRevokedAt(dev));
+
+        AgentCommand lock1h = insertPendingCommand(dev, "device.lock", "{}", "device.lock", t100 + 60L);
+        assertEquals("same-ms revocation must force 1h deadline in AgentCommandDAO",
+                Long.valueOf(t100 + 60L + 60 * MIN), lock1h.getPendingExpiresAt());
+
+        AgentCommand rollout1h = new AgentCommand();
+        rollout1h.setDeviceNumber(dev);
+        rollout1h.setType("app.install");
+        rollout1h.setPayload("{\"url\":\"https://mdm.example.test/sm1.apk\",\"packageName\":\"com.samems.r1\",\"versionCode\":1,\"sha256\":\"" + HEX + "\"}");
+        rollout1h.setRequiresCapability("app.silentInstall");
+        rollout1h.setStatus("pending");
+        rollout1h.setCreatedAt(t100 + 65L);
+        assertTrue(rolloutDAO.insertIfNotInFlight(rollout1h));
+        assertEquals("same-ms revocation must force 1h deadline in RolloutDAO",
+                Long.valueOf(t100 + 65L + 60 * MIN), rollout1h.getPendingExpiresAt());
+
+        // Same-ms delayed stateful confirm at t=100 must NOT clear revocation or extend lock1h!
+        nowMs.set(t100);
+        checkin(dev, capsSched, "{\"battery\":44,\"quietInSec\":1800,\"quietForSec\":36000}", null);
+        assertEquals(Long.valueOf(t100),
+                DB.get(com.hmdm.persistence.mapper.AgentDeviceMapper.class).getScheduleRevokedAt(dev));
+        assertEquals(Long.valueOf(t100 + 60L + 60 * MIN),
+                commandDAO.findByDeviceAndId(dev, lock1h.getId()).getPendingExpiresAt());
+
+        // Subsequent fresh scheduled confirmation at t=200 (> t100 and >= capsUpdatedAt) clears revocation AND
+        // extends lock1h (and rollout1h) to 7 days!
+        nowMs.set(t100 + 100L);
+        checkin(dev, capsSched, "{\"battery\":89,\"quietInSec\":3600,\"quietForSec\":43200}", null);
+        assertNull("fresh confirmation after same-ms revocation must clear scheduleRevokedAt",
+                DB.get(com.hmdm.persistence.mapper.AgentDeviceMapper.class).getScheduleRevokedAt(dev));
+        assertEquals("fresh confirmation must recognize priorConfirmed=false and extend lock1h to 7d",
+                Long.valueOf(t100 + 60L + 7 * DAY),
+                commandDAO.findByDeviceAndId(dev, lock1h.getId()).getPendingExpiresAt());
+
+        AgentCommand postActivate = insertPendingCommand(dev, "device.wipe", "{}", "device.wipe", t100 + 110L);
+        assertEquals(Long.valueOf(t100 + 110L + 7 * DAY), postActivate.getPendingExpiresAt());
     }
 }

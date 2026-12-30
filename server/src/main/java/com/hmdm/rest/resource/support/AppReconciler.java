@@ -105,7 +105,7 @@ public class AppReconciler {
                         AppReconcileDecision.STALE_MANAGED_INSTALL_DETAIL,
                         (freshDevice, locked) -> {
                             if (freshDevice == null || freshDevice.getConfigurationId() == null) {
-                                return AgentCommandDAO.ManagedInstallDeliveryDecision.RETIRE;
+                                return AgentCommandDAO.ManagedInstallDeliveryDecision.retire();
                             }
                             List<Application> desired;
                             try {
@@ -115,22 +115,31 @@ public class AppReconciler {
                             } catch (Exception e) {
                                 logger.warn("Managed app.install {} for {} held back: could not load configuration apps",
                                         locked.getId(), freshDevice.getNumber(), e);
-                                return AgentCommandDAO.ManagedInstallDeliveryDecision.HOLD;
+                                return AgentCommandDAO.ManagedInstallDeliveryDecision.hold();
                             }
                             ManagedInstallInspection inspection = inspectDesiredApp(freshDevice, locked, desired, now);
                             if (inspection.check == ManagedInstallCheck.VALID) {
-                                return AgentCommandDAO.ManagedInstallDeliveryDecision.CLAIM;
+                                return AgentCommandDAO.ManagedInstallDeliveryDecision.claim();
                             }
                             if (inspection.check == ManagedInstallCheck.HOLD) {
-                                return AgentCommandDAO.ManagedInstallDeliveryDecision.HOLD;
+                                return AgentCommandDAO.ManagedInstallDeliveryDecision.hold();
                             }
-                            return AgentCommandDAO.ManagedInstallDeliveryDecision.RETIRE;
+                            if (inspection.replacement != null) {
+                                return AgentCommandDAO.ManagedInstallDeliveryDecision.replaceAndClaim(
+                                        inspection.replacement);
+                            }
+                            return AgentCommandDAO.ManagedInstallDeliveryDecision.retire();
                         });
             } catch (RuntimeException e) {
-                if (SqlErrors.isSqlState(e, SqlErrors.SERIALIZATION_FAILURE) && attempt < MAX_SERIALIZATION_RETRIES) {
-                    logger.debug("Managed app.install {} claim for {} hit serialization failure (attempt {}/{}), retrying",
-                            stored.getId(), device.getNumber(), attempt, MAX_SERIALIZATION_RETRIES);
-                    continue;
+                if (SqlErrors.isSqlState(e, SqlErrors.SERIALIZATION_FAILURE)) {
+                    if (attempt < MAX_SERIALIZATION_RETRIES) {
+                        logger.debug("Managed app.install {} claim for {} hit serialization failure (attempt {}/{}), retrying",
+                                stored.getId(), device.getNumber(), attempt, MAX_SERIALIZATION_RETRIES);
+                        continue;
+                    }
+                    logger.warn("Managed app.install {} claim for {} held back after {} serialization retries",
+                            stored.getId(), device.getNumber(), MAX_SERIALIZATION_RETRIES, e);
+                    return null;
                 }
                 throw e;
             }

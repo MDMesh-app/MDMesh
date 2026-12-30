@@ -233,11 +233,17 @@ public class AgentCheckInConfigResyncTest {
             AgentCommand live = commands.get(candidate.getId() - 1);
             if (!"pending".equals(live.getStatus())) return null;
             ManagedInstallDeliveryDecision decision = validator.apply(fallbackDevice, copy(live));
-            if (decision == ManagedInstallDeliveryDecision.RETIRE) {
+            if (decision == null || decision.action == ManagedInstallDeliveryDecision.Action.HOLD) return null;
+            if (decision.action == ManagedInstallDeliveryDecision.Action.RETIRE) {
                 retirePending(fallbackDevice.getNumber(), live.getId(), deliveredAt, staleDetail);
                 return null;
             }
-            if (decision != ManagedInstallDeliveryDecision.CLAIM) return null;
+            if (decision.action == ManagedInstallDeliveryDecision.Action.REPLACE_AND_CLAIM) {
+                retirePending(fallbackDevice.getNumber(), live.getId(), deliveredAt, staleDetail);
+                insert(decision.replacement);
+                return "pending".equals(decision.replacement.getStatus())
+                        ? claimForDelivery(decision.replacement.getId(), deliveredAt) : null;
+            }
             return claimForDelivery(live.getId(), deliveredAt);
         }
 

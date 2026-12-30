@@ -53,6 +53,15 @@ public interface AgentCommandMapper {
     @Select({"SELECT id FROM agentRollout WHERE id = #{id} AND stage IN ('canary','fleet') FOR SHARE"})
     Integer lockActiveRolloutShare(@Param("id") int id);
 
+    /** Locks the customer's active rollout row (if any) in SHARE mode before locking {@code devices} and superseding
+     *  an open {@code app.install}, strictly obeying the {@code customers -> agentRollout -> devices -> agentCommand}
+     *  lock order. {@code FOR SHARE OF r} locks only {@code agentRollout}, not {@code devices}, so a manual install
+     *  queued while a rollout is finishing waits for atomic completion + retirement instead of superseding the
+     *  rollout's command before version evidence is recorded. @return the active rollout id, or null if none/gone. */
+    @Select({"SELECT r.id FROM agentRollout r JOIN devices d ON d.customerId = r.customerId " +
+            "WHERE d.number = #{deviceNumber} AND r.stage IN ('canary','fleet') FOR SHARE OF r"})
+    Integer lockActiveRolloutForDeviceShare(@Param("deviceNumber") String deviceNumber);
+
     /**
      * Atomically claim a pending command for delivery. Returns the row as THIS caller claimed it, or null if a
      * concurrent check-in already did — so a command is delivered to exactly one check-in, with the payload it held when

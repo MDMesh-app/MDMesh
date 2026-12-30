@@ -27,14 +27,14 @@ public class RolloutInstallPgTest {
     @Test
     public void onlyTheRolloutsOpenOrLostInstallsOnTheDeviceEndAsDone() throws Exception {
         int customer = DB.customer();
-        int legacyCustomer = DB.customer();
+        int zeroTaggedCustomer = DB.customer();
         int otherCustomer = DB.customer();
         devices(customer, "ri-1", "ri-2", "ri-3", "ri-5", "ri-manual");
-        devices(legacyCustomer, "ri-legacy");
+        devices(zeroTaggedCustomer, "ri-zero-manual");
         devices(otherCustomer, "ri-other-cust");
         int rollout = rollout(customer, "done");
         int otherRollout = rollout(customer, "canary");
-        int legacyRollout = rollout(legacyCustomer, "fleet");
+        int zeroTaggedRollout = rollout(zeroTaggedCustomer, "fleet");
 
         int beforeRollout = install("ri-1", AGENT, "delivered", SINCE - 100, SINCE - 99, null, rollout);
         int replaced = install("ri-1", AGENT, "expired", SINCE + 100, SINCE + 101, null, rollout);
@@ -45,10 +45,9 @@ public class RolloutInstallPgTest {
         int otherRolloutCmd = install("ri-1", AGENT, "pending", SINCE + 230, null, null, otherRollout);
         int otherDevice = install("ri-2", AGENT, "delivered", SINCE + 200, SINCE + 201, null, rollout);
         int otherCustomerCmd = install("ri-other-cust", AGENT, "delivered", SINCE + 200, SINCE + 201, null, null);
-        // Post-migration rollout (has tagged rows) never touches an untagged manual install.
+        // Untagged (rolloutId IS NULL) manual installs are never touched — even when a rollout has zero tagged rows.
         int manualUntagged = install("ri-manual", AGENT, "pending", SINCE + 200, null, null, null);
-        // Pre-migration untagged rollout (0 tagged rows, active) still closes its delivered command.
-        int legacyUntagged = install("ri-legacy", AGENT, "delivered", SINCE + 200, SINCE + 201, null, null);
+        int zeroTaggedManualDelivered = install("ri-zero-manual", AGENT, "delivered", SINCE + 200, SINCE + 201, null, null);
         // The newest on their devices, so only the reason or the missing delivery keeps them.
         int withReason = install("ri-5", AGENT, "expired", SINCE + 100, SINCE + 101, "not received by the device", rollout);
         int undelivered = install("ri-3", AGENT, "expired", SINCE + 200, null, null, rollout);
@@ -56,17 +55,16 @@ public class RolloutInstallPgTest {
         RolloutDAO dao = DB.get(RolloutDAO.class);
         assertEquals(2, dao.completeOpenInstalls(rollout, customer, "ri-1", AGENT, SINCE, 5000, "agent reports version 2"));
         assertEquals(0, dao.completeOpenInstalls(rollout, customer, "ri-manual", AGENT, SINCE, 5000, "agent reports version 2"));
-        assertEquals(1, dao.completeOpenInstalls(legacyRollout, legacyCustomer, "ri-legacy", AGENT, SINCE, 5000, "agent reports version 2"));
+        assertEquals(0, dao.completeOpenInstalls(zeroTaggedRollout, zeroTaggedCustomer, "ri-zero-manual", AGENT, SINCE, 5000, "agent reports version 2"));
         assertEquals(0, dao.completeOpenInstalls(rollout, customer, "ri-3", AGENT, SINCE, 5000, "agent reports version 2"));
         assertEquals(0, dao.completeOpenInstalls(rollout, customer, "ri-5", AGENT, SINCE, 5000, "agent reports version 2"));
         assertEquals(0, dao.completeOpenInstalls(rollout, customer, "ri-other-cust", AGENT, SINCE, 5000, "agent reports version 2"));
-        assertEquals(0, dao.completeOpenInstalls(legacyRollout, legacyCustomer, "ri-other-cust", AGENT, SINCE, 5000, "agent reports version 2"));
+        assertEquals(0, dao.completeOpenInstalls(zeroTaggedRollout, zeroTaggedCustomer, "ri-other-cust", AGENT, SINCE, 5000, "agent reports version 2"));
 
         assertEquals("done|5000|agent reports version 2", row(open));
         assertEquals("done|5000|agent reports version 2", row(queued));
-        assertEquals("done|5000|agent reports version 2", row(legacyUntagged));
         for (int untouched : new int[]{beforeRollout, replaced, failed, otherApp, otherRolloutCmd, otherDevice,
-                otherCustomerCmd, manualUntagged, undelivered}) {
+                otherCustomerCmd, manualUntagged, zeroTaggedManualDelivered, undelivered}) {
             assertEquals("command " + untouched, "-", row(untouched).split("\\|")[1]);   // completedAt not set
         }
         assertEquals("expired|-|not received by the device", row(withReason));

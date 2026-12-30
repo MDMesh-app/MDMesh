@@ -14,7 +14,9 @@ import com.hmdm.security.Actor;
 import com.hmdm.util.RolloutProgress;
 import org.mybatis.guice.transactional.Transactional;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** DAO for staged agent-APK rollouts. Thin wrapper over {@link RolloutMapper}. */
@@ -62,23 +64,42 @@ public class RolloutDAO {
         return mapper.findById(id);
     }
 
-    /** Moves the rollout from {@code from} to {@code done}, runs {@code onStageDone} inside the same transaction to
-     *  record version-confirmed completion for updated devices before retiring remaining pending rows, and then
-     *  atomically retires any still-pending commands owned by the rollout as {@link #ROLLOUT_COMPLETED}. Holding the
-     *  {@code customers} (FOR KEY SHARE) and {@code agentRollout} (FOR NO KEY UPDATE) locks until all three steps
-     *  commit prevents any replacement rollout or manual install from interleaving between completion evidence and
-     *  pending-row retirement, while strictly preserving the {@code customers -> agentRollout -> devices ->
-     *  agentCommand} lock order.
+    /** Moves the rollout from {@code from} to {@code done}, locks all updated devices belonging to {@code customerId}
+     *  upfront in deterministic {@code ORDER BY number} order, records version-confirmed completion for those devices
+     *  before retiring remaining pending rows, and then atomically retires any still-pending commands owned by the
+     *  rollout as {@link #ROLLOUT_COMPLETED}. Holding the {@code customers} (FOR KEY SHARE) and {@code agentRollout}
+     *  (FOR NO KEY UPDATE) locks until all steps commit prevents any replacement rollout or manual install from
+     *  interleaving between completion evidence and pending-row retirement, while strictly preserving the
+     *  {@code customers -> agentRollout -> devices -> agentCommand} lock order with zero lock alternation.
      *  @return false when the rollout was no longer in {@code from} (another request moved or cancelled it first). */
     @Transactional
-    public boolean completeStage(int id, String from, Runnable onStageDone) {
-        mapper.lockRolloutCustomerKeyShare(id);
-        long now = System.currentTimeMillis();
+    public boolean completeStage(int id, int customerId, String from, String installPayload, long since,
+                                 long now, Map<String, String> updatedDetails) {
+        return completeStage(id, Integer.valueOf(customerId), from, installPayload, since, now, updatedDetails, null);
+    }
+
+    @Transactional
+    boolean completeStage(int id, Integer expectedCustomerId, String from, String installPayload, long since,
+                          long now, Map<String, String> updatedDetails, Runnable afterStageMove) {
+        Integer customerId = mapper.lockRolloutCustomerKeyShare(id);
+        if (expectedCustomerId != null && customerId != null && !expectedCustomerId.equals(customerId)) {
+            return false;
+        }
         if (mapper.moveStage(id, from, "done", now) == 0) {
             return false;
         }
-        if (onStageDone != null) {
-            onStageDone.run();
+        if (afterStageMove != null) {
+            afterStageMove.run();
+        }
+        if (customerId != null && updatedDetails != null && !updatedDetails.isEmpty()) {
+            String[] numbers = updatedDetails.keySet().toArray(new String[0]);
+            List<String> locked = mapper.lockCustomerDevicesKeyShare(customerId, numbers);
+            for (String deviceNumber : locked) {
+                String detail = updatedDetails.get(deviceNumber);
+                if (detail != null) {
+                    mapper.completeOpenInstalls(id, customerId, deviceNumber, installPayload, since, now, detail);
+                }
+            }
         }
         mapper.retirePendingByRollout(id, now, ROLLOUT_COMPLETED);
         return true;
@@ -93,7 +114,7 @@ public class RolloutDAO {
     @Transactional
     public boolean moveStage(int id, String from, String to) {
         if ("done".equals(to)) {
-            return completeStage(id, from, null);
+            return completeStage(id, null, from, null, 0L, System.currentTimeMillis(), Collections.emptyMap(), null);
         }
         String retiredDetail = retiredDetailForStage(to);
         if (retiredDetail != null) {
@@ -188,11 +209,11 @@ public class RolloutDAO {
         return mapper.listInstallsSince(deviceNumber, since);
     }
 
-    /** Ends the device's open {@code app.install} belonging to {@code rolloutId} (or an untagged pre-migration row for
-     *  {@code customerId}) with this {@code payload} created at or after {@code since} as 'done' with {@code detail}
-     *  ({@link RolloutMapper#completeOpenInstalls}). Locks {@code devices} (FOR KEY SHARE) first and verifies
-     *  {@code devices.customerId == customerId} so a delayed completion after device-number deletion and cross-tenant
-     *  reuse never touches another tenant's command. @return how many were ended. */
+    /** Ends the device's open {@code app.install} belonging to {@code rolloutId} with this {@code payload} created at
+     *  or after {@code since} as 'done' with {@code detail} ({@link RolloutMapper#completeOpenInstalls}). Locks
+     *  {@code devices} (FOR KEY SHARE) first and verifies {@code devices.customerId == customerId} so a delayed
+     *  completion after device-number deletion and cross-tenant reuse never touches another tenant's command.
+     *  @return how many were ended. */
     @Transactional
     public int completeOpenInstalls(int rolloutId, int customerId, String deviceNumber, String payload,
                                     long since, long now, String detail) {

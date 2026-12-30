@@ -16,6 +16,10 @@ import com.hmdm.rest.resource.support.RolloutRequeuer;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.testsupport.Fakes;
 import com.hmdm.testsupport.PgDatabase;
+import liquibase.Liquibase;
+import liquibase.database.DatabaseFactory;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.ClassRule;
 import org.junit.Test;
 
@@ -23,7 +27,9 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -849,9 +855,11 @@ public class RolloutStagePgTest {
     @Test
     public void delayedCompletionNeverMarksPostMigrationOrManualUntaggedInstallDone() throws Exception {
         int tenant = DB.customer();
-        devices(tenant, "man-1", "man-zero");
+        int zeroTenant = DB.customer();
+        devices(tenant, "man-1");
+        devices(zeroTenant, "man-zero-active");
         DB.sql("UPDATE devices SET agentCapabilities = '{\"appManagement\":[\"silentInstall\"]}' "
-                + "WHERE customerId = " + tenant);
+                + "WHERE customerId IN (" + tenant + ", " + zeroTenant + ")");
 
         RolloutDAO rolloutDAO = DB.get(RolloutDAO.class);
         RolloutMapper rolloutMapper = DB.get(RolloutMapper.class);
@@ -864,7 +872,7 @@ public class RolloutStagePgTest {
         rolloutDAO.insertCanary(r1.getId(), "man-1");
         assertTrue(requeuer.enqueue(r1, "man-1", 1100L));
         String samePayload = commandDAO.listPending("man-1").get(0).getPayload();
-        assertTrue(rolloutDAO.completeStage(r1.getId(), "canary", null));
+        assertTrue(requeuer.completeStage(r1, "canary", Collections.emptyMap(), 1200L));
 
         AgentCommand manualPending = appInstall("man-1", samePayload, System.currentTimeMillis());
         assertTrue(commandDAO.insertNewestInstall(manualPending));
@@ -875,29 +883,142 @@ public class RolloutStagePgTest {
                 1000L, System.currentTimeMillis(), "agent reports version 1.2.3"));
         assertEquals("pending|-", commandStatusAndDetail(manualPending.getId()));
 
-        // Even after the manual install is delivered, r1 (which has tagged commands) must never touch it.
+        // Even after the manual install is delivered, r1 must never touch it.
         assertNotNull(commandDAO.claimForDelivery(manualPending, System.currentTimeMillis()));
         requeuer.completeInstalls(r1, "man-1", "1.2.3", System.currentTimeMillis());
         assertEquals("delivered|-", commandStatusAndDetail(manualPending.getId()));
 
-        // 2) Even for a rollout with zero tagged commands that moved to done, a manual install queued afterwards
-        //    (whether still pending or already delivered) must not be touched by delayed completion.
-        AgentRollout rZero = insertRollout(rolloutDAO, tenant, "canary", 1000L, "1.2.3", 123);
-        assertTrue(rolloutDAO.completeStage(rZero.getId(), "canary", null));
-        long afterDone = rolloutDAO.findById(rZero.getId()).getUpdatedAt();
+        // 2) Post-migration rollout with ZERO tagged commands (e.g. its enqueue was skipped/refused because a manual
+        //    install was already open) + identical DELIVERED manual install: neither RolloutResource.active() nor
+        //    completeInstalls may ever mark the manual command done!
+        AgentCommand manualDeliveredZero = appInstall("man-zero-active", samePayload, 1050L);
+        assertTrue(commandDAO.insertNewestInstall(manualDeliveredZero));
+        assertNotNull(commandDAO.claimForDelivery(manualDeliveredZero, 1060L));
+        assertNull(manualDeliveredZero.getRolloutId());
 
-        AgentCommand manualAfterZero = appInstall("man-zero", samePayload, afterDone);
-        assertTrue(commandDAO.insertNewestInstall(manualAfterZero));
-        requeuer.completeInstalls(rZero, "man-zero", "1.2.3", afterDone + 10);
-        assertEquals("pending|-", commandStatusAndDetail(manualAfterZero.getId()));
+        AgentRollout rZero = insertRollout(rolloutDAO, zeroTenant, "canary", 1000L, "1.2.3", 123);
+        rolloutDAO.insertCanary(rZero.getId(), "man-zero-active");
+        // Enqueue is skipped by one-open-app-install, leaving rZero with 0 tagged rows.
+        assertFalse(requeuer.enqueue(rZero, "man-zero-active", 1100L));
+        assertEquals(0, DB.scalar("SELECT count(*) FROM agentCommand WHERE rolloutId = " + rZero.getId()));
 
-        assertNotNull(commandDAO.claimForDelivery(manualAfterZero, afterDone + 5));
-        requeuer.completeInstalls(rZero, "man-zero", "1.2.3", afterDone + 10);
-        assertEquals("delivered|-", commandStatusAndDetail(manualAfterZero.getId()));
+        // Device reports target version and RolloutResource.active() auto-completes rZero -> manual stays delivered!
+        int zeroAdminId = DB.user(zeroTenant, PgDatabase.ORG_ADMIN, true);
+        DB.sql("INSERT INTO device_state (deviceNumber, agentVersion, updatedAt) "
+                + "VALUES ('man-zero-active', '1.2.3', 1200)");
+        RolloutResource resource = new RolloutResource(
+                rolloutDAO, DB.get(DeviceDAO.class), requeuer, null, "https://mdm.example.test");
+        SecurityContext.init(Fakes.user(zeroAdminId, zeroTenant, "edit_devices", "devices"));
+        try {
+            Response activeResp = resource.active();
+            assertEquals(Response.ResponseStatus.OK, activeResp.getStatus());
+        } finally {
+            SecurityContext.release();
+        }
+        assertEquals("done", rolloutDAO.findById(rZero.getId()).getStage());
+        assertEquals("delivered|-", commandStatusAndDetail(manualDeliveredZero.getId()));
+        requeuer.completeInstalls(rZero, "man-zero-active", "1.2.3", 1300L);
+        assertEquals("delivered|-", commandStatusAndDetail(manualDeliveredZero.getId()));
     }
 
     @Test
-    public void concurrentReplacementRolloutCannotInterleaveWithCompletionOrSuppressVersionEvidence()
+    public void migrationBackfillsActiveRolloutCommandsAndKeepsLegacyCompletionAfterNewEnqueues() throws Exception {
+        String changeset = "26.12.29-agentCommand-rolloutId";
+        int fromHere = DB.scalar("SELECT count(*) FROM databasechangelog WHERE orderexecuted >= "
+                + "(SELECT orderexecuted FROM databasechangelog WHERE id = '" + changeset + "')");
+        try {
+            try (Connection c = DB.connect()) {
+                new Liquibase("liquibase/db.changelog.xml", new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(c)))
+                        .rollback(fromHere, "common,private");
+            }
+
+            int fleetTenant = DB.customer();
+            int canaryTenant = DB.customer();
+            int doneTenant = DB.customer();
+            devices(fleetTenant, "mig-1", "mig-2", "mig-3", "mig-4", "mig-runafter", "mig-badjson", "mig-before");
+            devices(canaryTenant, "mig-c1", "mig-c2", "mig-c3");
+            devices(doneTenant, "mig-done");
+
+            String apkUrl = "https://mdm.example.test/update/agent.apk?v=500";
+            String sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            String exactPayload = "{\"url\":\"" + apkUrl + "\",\"packageName\":\"com.mdmesh.agent\","
+                    + "\"versionCode\":500,\"sha256\":\"" + sha + "\",\"runAfterInstall\":false}";
+            String nullMetaPayload = "{\"url\":\"" + apkUrl + "\",\"packageName\":\"com.mdmesh.agent\","
+                    + "\"runAfterInstall\":false}";
+            String runAfterTruePayload = "{\"url\":\"" + apkUrl + "\",\"packageName\":\"com.mdmesh.agent\","
+                    + "\"versionCode\":500,\"sha256\":\"" + sha + "\",\"runAfterInstall\":true}";
+
+            int rFleetId = DB.scalar("INSERT INTO agentRollout (customerId, targetVersion, packageName, apkUrl, "
+                    + "apkSha256, apkVersionCode, stage, createdAt, updatedAt) VALUES (" + fleetTenant
+                    + ", '5.0.0', 'com.mdmesh.agent', '" + apkUrl + "', '" + sha + "', 500, 'fleet', 2000, 2000) RETURNING id");
+            int rCanaryId = DB.scalar("INSERT INTO agentRollout (customerId, targetVersion, packageName, apkUrl, "
+                    + "apkSha256, apkVersionCode, stage, createdAt, updatedAt) VALUES (" + canaryTenant
+                    + ", '5.0.0', 'com.mdmesh.agent', '" + apkUrl + "', NULL, NULL, 'canary', 2000, 2000) RETURNING id");
+            DB.sql("INSERT INTO agentRolloutCanary (rolloutId, deviceNumber) VALUES (" + rCanaryId + ", 'mig-c1'), ("
+                    + rCanaryId + ", 'mig-c3')");
+            int rDoneId = DB.scalar("INSERT INTO agentRollout (customerId, targetVersion, packageName, apkUrl, "
+                    + "apkSha256, apkVersionCode, stage, createdAt, updatedAt) VALUES (" + doneTenant
+                    + ", '5.0.0', 'com.mdmesh.agent', '" + apkUrl + "', '" + sha + "', 500, 'done', 2000, 2100) RETURNING id");
+
+            // Seed pre-migration commands (no rolloutId column yet).
+            int cmdLegacy1 = insertPreMigrationInstall("mig-1", exactPayload, "delivered", 2100L, 2110L);
+            int cmdLegacy2 = insertPreMigrationInstall("mig-2", exactPayload, "delivered", 2100L, 2110L);
+            int cmdLegacyPending = insertPreMigrationInstall("mig-4", exactPayload, "pending", 2100L, null);
+            int cmdRunAfterTrue = insertPreMigrationInstall("mig-runafter", runAfterTruePayload, "delivered", 2100L, 2110L);
+            int cmdBadJson = insertPreMigrationInstall("mig-badjson", "not-json{", "delivered", 2100L, 2110L);
+            int cmdBeforeRollout = insertPreMigrationInstall("mig-before", exactPayload, "delivered", 1500L, 1510L);
+            int cmdCanaryMatch = insertPreMigrationInstall("mig-c1", nullMetaPayload, "delivered", 2100L, 2110L);
+            int cmdCanaryNonMember = insertPreMigrationInstall("mig-c2", nullMetaPayload, "delivered", 2100L, 2110L);
+            int cmdCanaryExtraSha = insertPreMigrationInstall("mig-c3", exactPayload, "delivered", 2100L, 2110L);
+            int cmdDoneRollout = insertPreMigrationInstall("mig-done", exactPayload, "delivered", 2100L, 2110L);
+
+            // Reapply migration: backfills active rollout commands cleanly.
+            DB.migrate();
+
+            assertEquals(rFleetId, DB.scalar("SELECT rolloutId FROM agentCommand WHERE id = " + cmdLegacy1));
+            assertEquals(rFleetId, DB.scalar("SELECT rolloutId FROM agentCommand WHERE id = " + cmdLegacy2));
+            assertEquals(rFleetId, DB.scalar("SELECT rolloutId FROM agentCommand WHERE id = " + cmdLegacyPending));
+            assertEquals(rCanaryId, DB.scalar("SELECT rolloutId FROM agentCommand WHERE id = " + cmdCanaryMatch));
+            for (int untagged : new int[]{cmdRunAfterTrue, cmdBadJson, cmdBeforeRollout, cmdCanaryNonMember,
+                    cmdCanaryExtraSha, cmdDoneRollout}) {
+                assertEquals("command " + untagged + " must remain untagged",
+                        1, DB.scalar("SELECT count(*) FROM agentCommand WHERE id = " + untagged + " AND rolloutId IS NULL"));
+            }
+
+            // Now after upgrade: complete 1st legacy command, enqueue a NEW tagged command for a 3rd device,
+            // and verify the 2nd legacy command STILL completes cleanly as done!
+            RolloutDAO rolloutDAO = DB.get(RolloutDAO.class);
+            AgentCommandDAO commandDAO = DB.get(AgentCommandDAO.class);
+            RolloutRequeuer requeuer = new RolloutRequeuer(rolloutDAO);
+            AgentRollout rFleet = rolloutDAO.findById(rFleetId);
+            assertNotNull(rFleet);
+
+            requeuer.completeInstalls(rFleet, "mig-1", "5.0.0", 3000L);
+            assertEquals("done|agent reports version 5.0.0", commandStatusAndDetail(cmdLegacy1));
+
+            assertTrue(requeuer.enqueue(rFleet, "mig-3", 3100L));
+            AgentCommand cmdNew3 = commandDAO.listPending("mig-3").get(0);
+            assertEquals(Integer.valueOf(rFleetId), cmdNew3.getRolloutId());
+
+            requeuer.completeInstalls(rFleet, "mig-2", "5.0.0", 3200L);
+            assertEquals("done|agent reports version 5.0.0", commandStatusAndDetail(cmdLegacy2));
+
+            // Cancelling the migrated rollout retires BOTH the backfilled pending command and the newly queued one,
+            // while leaving the completed legacy installs untouched.
+            assertTrue(rolloutDAO.cancelActive(rFleetId));
+            assertEquals("expired|rollout cancelled", commandStatusAndDetail(cmdLegacyPending));
+            assertEquals("expired|rollout cancelled", commandStatusAndDetail(cmdNew3.getId()));
+            assertEquals("done|agent reports version 5.0.0", commandStatusAndDetail(cmdLegacy1));
+            assertEquals("done|agent reports version 5.0.0", commandStatusAndDetail(cmdLegacy2));
+            assertEquals(rDoneId, DB.scalar("SELECT id FROM agentRollout WHERE id = " + rDoneId));
+        } finally {
+            DB.migrate();
+        }
+    }
+
+    @Test
+    public void concurrentReplacementRolloutAndManualInstallSerializeWithAtomicCompletion()
             throws Exception {
         int tenant = DB.customer();
         devices(tenant, "rep-updated-pending", "rep-lost-cap", "rep-expired");
@@ -916,26 +1037,31 @@ public class RolloutStagePgTest {
         AgentCommand cmdUpdatedPending = commandDAO.listPending("rep-updated-pending").get(0);
         AgentCommand cmdLostCap = commandDAO.listPending("rep-lost-cap").get(0);
         String samePayload = cmdUpdatedPending.getPayload();
+        String manualNewerPayload = installPayload("com.mdmesh.agent", 999);
 
-        // Part A: Pause inside completeStage's callback (after stage='done' is written uncommitted, before
-        // completeInstalls & retirePendingByRollout run) while another connection tries to create a replacement
-        // rollout for the same customer. uq_agentRollout_active blocks the replacement until completeStage commits
-        // atomically with BOTH version evidence and retirement.
+        // Part A: Pause completeStage right after UPDATE agentRollout SET stage='done' and before locking devices /
+        // recording version evidence / retiring pending rows. Simultaneously launch:
+        //  1) a replacement rollout insert (blocked by uq_agentRollout_active until commit), AND
+        //  2) a manual AgentCommandDAO.insertNewestInstall for rep-updated-pending (blocked by FOR SHARE OF agentRollout
+        //     until commit so it cannot supersede r1's pending command before version evidence is recorded!).
         CountDownLatch insideCallback = new CountDownLatch(1);
         CountDownLatch releaseCallback = new CountDownLatch(1);
-        ExecutorService pool = Executors.newFixedThreadPool(2);
+        ExecutorService pool = Executors.newFixedThreadPool(3);
         try {
-            Future<Boolean> completeFuture = pool.submit(() -> rolloutDAO.completeStage(r1.getId(), "canary", () -> {
-                insideCallback.countDown();
-                try {
-                    assertTrue(releaseCallback.await(15, TimeUnit.SECONDS));
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new RuntimeException(e);
-                }
-                requeuer.completeInstalls(r1, "rep-updated-pending", "1.2.3", 1500L);
-            }));
-            assertTrue("completeStage must enter callback", insideCallback.await(15, TimeUnit.SECONDS));
+            Map<String, String> updatedDetails = Collections.singletonMap(
+                    "rep-updated-pending", "agent reports version 1.2.3");
+            Future<Boolean> completeFuture = pool.submit(() -> rolloutDAO.completeStage(
+                    r1.getId(), tenant, "canary", samePayload, 1000L, 1500L, updatedDetails, () -> {
+                        insideCallback.countDown();
+                        try {
+                            assertTrue(releaseCallback.await(15, TimeUnit.SECONDS));
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw new RuntimeException(e);
+                        }
+                    }));
+            assertTrue("completeStage must enter pause point after stage='done'",
+                    insideCallback.await(15, TimeUnit.SECONDS));
 
             Future<AgentRollout> replacementFuture = pool.submit(() ->
                     insertRollout(rolloutDAO, tenant, "canary", 1600L, "1.2.3", 123));
@@ -943,18 +1069,29 @@ public class RolloutStagePgTest {
             assertFalse("replacement rollout insert must wait for atomic completeStage commit",
                     replacementFuture.isDone());
 
+            AgentCommand manualCmd = appInstall("rep-updated-pending", manualNewerPayload, 1650L);
+            Future<Boolean> manualFuture = pool.submit(() -> commandDAO.insertNewestInstall(manualCmd));
+            DB.awaitLockWaits(2, manualFuture);
+            assertFalse("manual insertNewestInstall must wait for atomic completeStage commit",
+                    manualFuture.isDone());
+
             releaseCallback.countDown();
             assertEquals(Boolean.TRUE, completeFuture.get(15, TimeUnit.SECONDS));
+            assertEquals(Boolean.TRUE, manualFuture.get(15, TimeUnit.SECONDS));
 
             AgentRollout r2 = replacementFuture.get(15, TimeUnit.SECONDS);
-            assertTrue(requeuer.enqueue(r2, "rep-updated-pending", 1700L));
-            AgentCommand cmdR2 = commandDAO.listPending("rep-updated-pending").get(0);
-            assertEquals(r2.getId(), cmdR2.getRolloutId());
 
-            // Original rollout recorded version evidence and retired its capability-lost row; replacement stays pending.
+            // Original rollout recorded version evidence (NOT superseded by manualCmd!) and retired its
+            // capability-lost row; the manual command is queued cleanly as pending with rolloutId IS NULL.
             assertEquals("done|agent reports version 1.2.3", commandStatusAndDetail(cmdUpdatedPending.getId()));
             assertEquals("expired|rollout completed", commandStatusAndDetail(cmdLostCap.getId()));
-            assertEquals("pending|-", commandStatusAndDetail(cmdR2.getId()));
+            assertEquals("pending|-", commandStatusAndDetail(manualCmd.getId()));
+            assertNull(manualCmd.getRolloutId());
+
+            // Replacement rollout can enqueue for rep-lost-cap (whose pending row was retired).
+            assertTrue(requeuer.enqueue(r2, "rep-lost-cap", 1700L));
+            AgentCommand cmdR2 = commandDAO.listPending("rep-lost-cap").get(0);
+            assertEquals(r2.getId(), cmdR2.getRolloutId());
 
             // Part B: Even when r2 already queued a newer command with the exact same payload on "rep-expired",
             // r2's row must not suppress version-confirmed completion for r1's own expired-after-delivery attempt.
@@ -1012,8 +1149,7 @@ public class RolloutStagePgTest {
                     + " AND completedAt IS NULL"));
 
             try {
-                rolloutDAO.completeStage(rDone.getId(), "canary", () ->
-                        requeuer.completeInstalls(rDone, "atom-done-updated", "1.2.3", 1500L));
+                requeuer.completeStage(rDone, "canary", Collections.singletonMap("atom-done-updated", "1.2.3"), 1500L);
                 fail("completeStage must fail when retiring remaining pending commands fails");
             } catch (RuntimeException expected) {
                 // rolled back
@@ -1033,8 +1169,8 @@ public class RolloutStagePgTest {
         assertEquals("cancelled", rolloutDAO.findById(rCancel.getId()).getStage());
         assertEquals("expired|rollout cancelled", commandStatusAndDetail(cmdCancel.getId()));
 
-        assertTrue(rolloutDAO.completeStage(rDone.getId(), "canary", () ->
-                requeuer.completeInstalls(rDone, "atom-done-updated", "1.2.3", 1500L)));
+        assertTrue(requeuer.completeStage(rDone, "canary",
+                Collections.singletonMap("atom-done-updated", "1.2.3"), 1500L));
         assertEquals("done", rolloutDAO.findById(rDone.getId()).getStage());
         assertEquals("done|agent reports version 1.2.3", commandStatusAndDetail(cmdDoneUpdated.getId()));
         assertEquals("expired|rollout completed", commandStatusAndDetail(cmdDonePending.getId()));
@@ -1070,12 +1206,23 @@ public class RolloutStagePgTest {
     }
 
     private static int insertUntaggedInstall(String deviceNumber, String payload, long createdAt) throws SQLException {
+        return insertPreMigrationInstall(deviceNumber, payload, "pending", createdAt, null);
+    }
+
+    private static int insertPreMigrationInstall(String deviceNumber, String payload, String status,
+                                                 long createdAt, Long deliveredAt) throws SQLException {
         try (Connection c = DB.connect(); PreparedStatement ps = c.prepareStatement(
-                "INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt) "
-                        + "VALUES (?, 'app.install', ?, 'app.silentInstall', 'pending', ?) RETURNING id")) {
+                "INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt, deliveredAt) "
+                        + "VALUES (?, 'app.install', ?, 'app.silentInstall', ?, ?, ?) RETURNING id")) {
             ps.setString(1, deviceNumber);
             ps.setString(2, payload);
-            ps.setLong(3, createdAt);
+            ps.setString(3, status);
+            ps.setLong(4, createdAt);
+            if (deliveredAt == null) {
+                ps.setNull(5, java.sql.Types.BIGINT);
+            } else {
+                ps.setLong(5, deliveredAt);
+            }
             try (java.sql.ResultSet rs = ps.executeQuery()) {
                 assertTrue(rs.next());
                 return rs.getInt(1);

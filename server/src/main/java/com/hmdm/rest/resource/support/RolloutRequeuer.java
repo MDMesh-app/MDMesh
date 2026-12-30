@@ -14,6 +14,8 @@ import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Queues a rollout's {@code app.install}, and from every check-in queues it again for a device the active rollout
@@ -88,6 +90,21 @@ public class RolloutRequeuer {
             logger.warn("rollout requeue skipped for {}", device == null ? "?" : device.getNumber(), e);
             return false;
         }
+    }
+
+    /** Moves {@code r} from {@code from} to {@code done}, recording version-confirmed completion for
+     *  {@code updatedVersions} (deviceNumber -> reported agent version) and retiring any remaining pending installs in
+     *  one atomic transaction. @return false when another request moved or cancelled {@code r} first. */
+    public boolean completeStage(AgentRollout r, String from, Map<String, String> updatedVersions, long now) {
+        if (r == null || r.getId() == null || r.getCustomerId() == null) return false;
+        Map<String, String> details = new LinkedHashMap<>();
+        if (updatedVersions != null) {
+            for (Map.Entry<String, String> entry : updatedVersions.entrySet()) {
+                details.put(entry.getKey(), "agent reports version " + entry.getValue());
+            }
+        }
+        return rolloutDAO.completeStage(r.getId(), r.getCustomerId(), from, installPayload(r),
+                r.getCreatedAt() == null ? 0L : r.getCreatedAt(), now, details);
     }
 
     /** The device runs the target version or a newer one ({@code reported}): this rollout's app.install still open

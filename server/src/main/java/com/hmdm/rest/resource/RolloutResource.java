@@ -33,7 +33,6 @@ import javax.ws.rs.Produces;
 import javax.ws.rs.QueryParam;
 import javax.ws.rs.core.MediaType;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -362,18 +361,13 @@ public class RolloutResource {
         // Record version-confirmed completion for updated devices and retire any remaining pending installs atomically
         // with the stage -> done transition so neither a replacement rollout nor a manual command can interleave.
         long now = System.currentTimeMillis();
-        List<RolloutDeviceRow> updatedRows = new ArrayList<>();
+        Map<String, String> updatedVersions = new LinkedHashMap<>();
         for (RolloutDeviceRow row : canaryRows) {
             if (RolloutProgress.classify(r.getTargetVersion(), row, false) == RolloutProgress.Status.UPDATED) {
-                updatedRows.add(row);
+                updatedVersions.put(row.getDeviceNumber(), row.getAgentVersion());
             }
         }
-        updatedRows.sort(Comparator.comparing(RolloutDeviceRow::getDeviceNumber));
-        if (!rolloutDAO.completeStage(r.getId(), "canary", () -> {
-            for (RolloutDeviceRow row : updatedRows) {
-                requeuer.completeInstalls(r, row.getDeviceNumber(), row.getAgentVersion(), now);
-            }
-        })) {
+        if (!requeuer.completeStage(r, "canary", updatedVersions, now)) {
             return rolloutDAO.findActiveByCustomer(r.getCustomerId());
         }
         r.setStage("done");

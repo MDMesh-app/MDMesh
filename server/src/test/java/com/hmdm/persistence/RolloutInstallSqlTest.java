@@ -22,17 +22,14 @@ public class RolloutInstallSqlTest {
         String sql = Fakes.sqlOf(RolloutMapper.class, "completeOpenInstalls").replaceAll("\\s+", " ").trim();
         assertEquals("UPDATE agentCommand SET status = 'done', completedAt = #{now}, detail = #{detail} "
                 + "WHERE deviceNumber = #{deviceNumber} AND type = 'app.install' AND payload = #{payload} "
+                + "AND rolloutId = #{rolloutId} "
                 + "AND EXISTS (SELECT 1 FROM agentRollout r JOIN devices d ON d.number = agentCommand.deviceNumber "
-                + "WHERE r.id = #{rolloutId} AND r.customerId = #{customerId} AND d.customerId = r.customerId "
-                + "AND (agentCommand.rolloutId = r.id "
-                + "OR (agentCommand.rolloutId IS NULL AND agentCommand.deliveredAt IS NOT NULL "
-                + "AND NOT EXISTS (SELECT 1 FROM agentCommand tagged WHERE tagged.rolloutId = r.id) "
-                + "AND (r.stage IN ('canary','fleet') OR (r.stage = 'done' AND agentCommand.createdAt < r.updatedAt))))) "
+                + "WHERE r.id = #{rolloutId} AND r.customerId = #{customerId} AND d.customerId = r.customerId) "
                 + "AND (status IN ('pending','delivered') OR (status = 'expired' AND deliveredAt IS NOT NULL "
                 + "AND detail IS NULL AND NOT EXISTS (SELECT 1 FROM agentCommand n "
                 + "WHERE n.deviceNumber = agentCommand.deviceNumber AND n.type = 'app.install' "
                 + "AND n.payload = agentCommand.payload "
-                + "AND n.rolloutId IS NOT DISTINCT FROM agentCommand.rolloutId AND n.id > agentCommand.id))) "
+                + "AND n.rolloutId = agentCommand.rolloutId AND n.id > agentCommand.id))) "
                 + "AND createdAt >= #{since}", sql);
     }
 

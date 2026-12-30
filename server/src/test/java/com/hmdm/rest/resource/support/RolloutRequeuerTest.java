@@ -54,14 +54,12 @@ public class RolloutRequeuerTest {
         @Override public int completeOpenInstalls(int rolloutId, int customerId, String deviceNumber, String payload,
                                                   long since, long now, String detail) {
             calls.add("complete:" + deviceNumber + "@" + since);
-            boolean hasTagged = stored.stream().anyMatch(c -> Integer.valueOf(rolloutId).equals(c.getRolloutId()));
             int n = 0;
             for (AgentCommand c : stored) {
-                boolean owns = Integer.valueOf(rolloutId).equals(c.getRolloutId())
-                        || (!hasTagged && c.getRolloutId() == null && c.getDeliveredAt() != null);
+                boolean owns = Integer.valueOf(rolloutId).equals(c.getRolloutId());
                 boolean newest = stored.stream().noneMatch(o -> o.getDeviceNumber().equals(c.getDeviceNumber())
                         && "app.install".equals(o.getType()) && c.getPayload().equals(o.getPayload())
-                        && java.util.Objects.equals(o.getRolloutId(), c.getRolloutId())
+                        && Integer.valueOf(rolloutId).equals(o.getRolloutId())
                         && o.getId() != null && o.getId() > c.getId());
                 if (deviceNumber.equals(c.getDeviceNumber()) && "app.install".equals(c.getType())
                         && payload.equals(c.getPayload()) && owns && c.getCreatedAt() >= since

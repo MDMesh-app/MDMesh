@@ -70,6 +70,15 @@ public interface RolloutMapper {
     @Select({"SELECT customerId FROM devices WHERE number = #{deviceNumber} FOR KEY SHARE"})
     Integer lockDeviceCustomerKeyShare(@Param("deviceNumber") String deviceNumber);
 
+    /** Locks all listed devices still belonging to {@code customerId} in one deterministic {@code ORDER BY number}
+     *  statement (FOR KEY SHARE) so batch rollout completion acquires every {@code devices} lock upfront before
+     *  updating any {@code agentCommand} row. */
+    @Select({"SELECT number FROM devices WHERE customerId = #{customerId} " +
+            "AND number = ANY(#{deviceNumbers,typeHandler=org.apache.ibatis.type.ArrayTypeHandler}) " +
+            "ORDER BY number FOR KEY SHARE"})
+    List<String> lockCustomerDevicesKeyShare(@Param("customerId") int customerId,
+                                             @Param("deviceNumbers") String[] deviceNumbers);
+
     /** Retires only this rollout's still-pending commands so a cancelled or finished rollout stops offering its APK
      *  and frees the one-open-install slot for a replacement rollout. Locks candidate rows in deterministic {@code id}
      *  order. Delivered/done/failed rows, pre-migration untagged rows ({@code rolloutId IS NULL}) and unrelated installs
@@ -132,27 +141,21 @@ public interface RolloutMapper {
      *  {@link AgentCommandMapper#markResultWithTime}), scoping the newer-attempt exclusion to the same rollout so a
      *  replacement rollout with the same payload cannot suppress evidence for this rollout.
      *
-     *  <p>Requires {@code devices.customerId = agentRollout.customerId = customerId} so a delayed completion after
-     *  device-number deletion and cross-tenant reuse cannot touch another tenant's row. A post-migration rollout
-     *  (which tags its commands with {@code rolloutId}) strictly matches {@code agentCommand.rolloutId = r.id} and
-     *  never touches manual {@code rolloutId IS NULL} commands; legacy untagged ({@code rolloutId IS NULL}) rows are
-     *  only matched for pre-migration rollouts that have no tagged commands, were already delivered, and were created
-     *  while the rollout was active (before {@code done}'s {@code updatedAt}).</p>
+     *  <p>Strictly requires {@code agentCommand.rolloutId = #{rolloutId}} (pre-migration active rollout commands are
+     *  backfilled during Liquibase migration) and {@code devices.customerId = agentRollout.customerId = customerId},
+     *  so neither untagged manual/configuration commands nor cross-tenant reused device numbers are ever touched.</p>
      *
      *  @return rows ended. */
     @Update({"UPDATE agentCommand SET status = 'done', completedAt = #{now}, detail = #{detail} " +
             "WHERE deviceNumber = #{deviceNumber} AND type = 'app.install' AND payload = #{payload} " +
+            "AND rolloutId = #{rolloutId} " +
             "AND EXISTS (SELECT 1 FROM agentRollout r JOIN devices d ON d.number = agentCommand.deviceNumber " +
-            "WHERE r.id = #{rolloutId} AND r.customerId = #{customerId} AND d.customerId = r.customerId " +
-            "AND (agentCommand.rolloutId = r.id " +
-            "OR (agentCommand.rolloutId IS NULL AND agentCommand.deliveredAt IS NOT NULL " +
-            "AND NOT EXISTS (SELECT 1 FROM agentCommand tagged WHERE tagged.rolloutId = r.id) " +
-            "AND (r.stage IN ('canary','fleet') OR (r.stage = 'done' AND agentCommand.createdAt < r.updatedAt))))) " +
+            "WHERE r.id = #{rolloutId} AND r.customerId = #{customerId} AND d.customerId = r.customerId) " +
             "AND (status IN ('pending','delivered') OR (status = 'expired' AND deliveredAt IS NOT NULL " +
             "AND detail IS NULL AND NOT EXISTS (SELECT 1 FROM agentCommand n " +
             "WHERE n.deviceNumber = agentCommand.deviceNumber AND n.type = 'app.install' " +
             "AND n.payload = agentCommand.payload " +
-            "AND n.rolloutId IS NOT DISTINCT FROM agentCommand.rolloutId AND n.id > agentCommand.id))) " +
+            "AND n.rolloutId = agentCommand.rolloutId AND n.id > agentCommand.id))) " +
             "AND createdAt >= #{since}"})
     int completeOpenInstalls(@Param("rolloutId") int rolloutId, @Param("customerId") int customerId,
                              @Param("deviceNumber") String deviceNumber, @Param("payload") String payload,

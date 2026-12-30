@@ -24,10 +24,11 @@ public interface RolloutMapper {
             before = false, resultType = int.class)
     void insertRollout(AgentRollout rollout);
 
-    /** Skips a number no device has any more (deleted since the canary set was read): the row would break its
-     *  foreign key to devices. */
+    /** Skips a number no device of the rollout's customer has any more (deleted or recreated under another customer
+     *  since the canary set was read). */
     @Insert({"INSERT INTO agentRolloutCanary (rolloutId, deviceNumber) SELECT #{rolloutId}, #{deviceNumber} " +
-            "WHERE EXISTS (SELECT 1 FROM devices WHERE number = #{deviceNumber}) ON CONFLICT DO NOTHING"})
+            "WHERE EXISTS (SELECT 1 FROM devices d JOIN agentRollout r ON r.id = #{rolloutId} " +
+            "WHERE d.number = #{deviceNumber} AND d.customerId = r.customerId) ON CONFLICT DO NOTHING"})
     void insertCanary(@Param("rolloutId") int rolloutId, @Param("deviceNumber") String deviceNumber);
 
     @Select({"SELECT * FROM agentRollout WHERE customerId = #{customerId} AND stage IN ('canary','fleet') ORDER BY id DESC LIMIT 1"})
@@ -47,14 +48,23 @@ public interface RolloutMapper {
             "WHERE id = #{id} AND stage IN ('canary','fleet')"})
     int cancelActive(@Param("id") int id, @Param("updatedAt") long updatedAt);
 
-    /** Locks an active rollout row in SHARE mode so concurrent rollout command inserts serialize with
-     *  {@link #cancelActive} without blocking each other. @return the rollout id while active, or null otherwise. */
-    @Select({"SELECT id FROM agentRollout WHERE id = #{id} AND stage IN ('canary','fleet') FOR SHARE"})
-    Integer lockActiveRolloutShare(@Param("id") int id);
+    /** Locks the rollout row in SHARE mode and returns its customerId, or null if absent. */
+    @Select({"SELECT customerId FROM agentRollout WHERE id = #{id} FOR SHARE"})
+    Integer lockRolloutCustomerShare(@Param("id") int id);
 
-    /** Retires only this rollout's still-pending commands so a cancelled rollout stops offering its APK and frees the
-     *  one-open-install slot for a replacement rollout. Delivered/done rows, pre-migration untagged rows
-     *  ({@code rolloutId IS NULL}) and unrelated installs stay untouched. @return rows retired. */
+    /** Locks an active rollout row in SHARE mode so concurrent rollout command inserts serialize with
+     *  {@link #cancelActive} and terminal {@link #moveStage} without blocking each other.
+     *  @return the rollout's customerId while active, or null otherwise. */
+    @Select({"SELECT customerId FROM agentRollout WHERE id = #{id} AND stage IN ('canary','fleet') FOR SHARE"})
+    Integer lockActiveRolloutCustomerShare(@Param("id") int id);
+
+    /** Locks the device row as a foreign key check does (FOR KEY SHARE) and returns its customerId, or null if absent. */
+    @Select({"SELECT customerId FROM devices WHERE number = #{deviceNumber} FOR KEY SHARE"})
+    Integer lockDeviceCustomerKeyShare(@Param("deviceNumber") String deviceNumber);
+
+    /** Retires only this rollout's still-pending commands so a cancelled or finished rollout stops offering its APK
+     *  and frees the one-open-install slot for a replacement rollout. Delivered/done/failed rows, pre-migration
+     *  untagged rows ({@code rolloutId IS NULL}) and unrelated installs stay untouched. @return rows retired. */
     @Update({"UPDATE agentCommand SET status = 'expired', completedAt = #{now}, detail = #{detail} " +
             "WHERE rolloutId = #{rolloutId} AND status = 'pending'"})
     int retirePendingByRollout(@Param("rolloutId") int rolloutId, @Param("now") long now,
@@ -82,16 +92,19 @@ public interface RolloutMapper {
 
     /** Queues {@code cmd} unless the same command, or an app.install of the same app, is already pending or delivered
      *  to the device. When {@code cmd.rolloutId} is set, also requires that rollout to still be active
-     *  ({@code canary}/{@code fleet}), so a cancelled rollout cannot queue new commands. Two at the same instant both
-     *  pass NOT EXISTS (READ COMMITTED): the one-open-install index (agentCommand_one_open_app_install) then makes the
-     *  second wait for the first and insert nothing.
+     *  ({@code canary}/{@code fleet}) and to belong to the same customer as {@code cmd.deviceNumber}, so neither a
+     *  cancelled/finished rollout nor a device number deleted and reused under another tenant can receive a rollout
+     *  command. Two at the same instant both pass NOT EXISTS (READ COMMITTED): the one-open-install index
+     *  (agentCommand_one_open_app_install) then makes the second wait for the first and insert nothing.
      *  @return rows inserted, 0 or 1. */
     @Insert({"INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt, " +
             "origin, createdBy, createdByLogin, createdAs, rolloutId) " +
             "SELECT #{deviceNumber}, #{type}, #{payload}, #{requiresCapability}, #{status}, #{createdAt}, " +
             "#{origin}, #{createdBy}, #{createdByLogin}, #{createdAs}, #{rolloutId,jdbcType=INTEGER} " +
-            "WHERE (#{rolloutId,jdbcType=INTEGER} IS NULL OR EXISTS (SELECT 1 FROM agentRollout " +
-            "WHERE id = #{rolloutId,jdbcType=INTEGER} AND stage IN ('canary','fleet'))) " +
+            "WHERE (#{rolloutId,jdbcType=INTEGER} IS NULL OR EXISTS (" +
+            "SELECT 1 FROM agentRollout r JOIN devices d ON d.number = #{deviceNumber} " +
+            "WHERE r.id = #{rolloutId,jdbcType=INTEGER} AND r.stage IN ('canary','fleet') " +
+            "AND d.customerId = r.customerId)) " +
             "AND NOT EXISTS (SELECT 1 FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = #{type} " +
             "AND payload = #{payload} AND status IN ('pending','delivered')) " +
             "ON CONFLICT (deviceNumber, mdmesh_install_package(payload)) " +

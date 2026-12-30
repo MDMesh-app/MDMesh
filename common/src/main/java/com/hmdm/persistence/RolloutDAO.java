@@ -24,6 +24,9 @@ public class RolloutDAO {
     /** The detail a rollout's undelivered app.install gets when the rollout is cancelled before pickup. */
     public static final String ROLLOUT_CANCELLED = "rollout cancelled";
 
+    /** The detail a rollout's undelivered app.install gets when the rollout finishes before pickup. */
+    public static final String ROLLOUT_COMPLETED = "rollout completed";
+
     private final RolloutMapper mapper;
 
     @Inject
@@ -35,8 +38,19 @@ public class RolloutDAO {
         mapper.insertRollout(rollout);
     }
 
-    /** @throws DeviceGoneException the device was deleted meanwhile (after the statement's EXISTS check) */
+    /** Locks {@code agentRollout} (FOR SHARE) then {@code devices} (FOR KEY SHARE) in the same order as
+     *  {@link #insertIfNotInFlight} and skips numbers deleted or recreated under another customer meanwhile.
+     *  @throws DeviceGoneException the device was deleted meanwhile (after the lock check) */
+    @Transactional
     public void insertCanary(int rolloutId, String deviceNumber) {
+        Integer rolloutCustomerId = mapper.lockRolloutCustomerShare(rolloutId);
+        if (rolloutCustomerId == null) {
+            return;
+        }
+        Integer deviceCustomerId = mapper.lockDeviceCustomerKeyShare(deviceNumber);
+        if (!rolloutCustomerId.equals(deviceCustomerId)) {
+            return;
+        }
         DeviceGoneException.guard(deviceNumber, () -> mapper.insertCanary(rolloutId, deviceNumber));
     }
 
@@ -48,9 +62,32 @@ public class RolloutDAO {
         return mapper.findById(id);
     }
 
-    /** @return false when the rollout was no longer in {@code from} (another request moved it first). */
+    /** Moves the rollout from {@code from} to {@code to}. When entering a terminal stage ({@code done} or
+     *  {@code cancelled}), atomically retires any still-pending commands owned by the rollout in the same transaction
+     *  so none are stranded behind {@link AgentCommandDAO#claimForDelivery}'s active-rollout guard; already-delivered,
+     *  done, failed, untagged and unrelated commands stay untouched.
+     *  @return false when the rollout was no longer in {@code from} (another request moved it first). */
+    @Transactional
     public boolean moveStage(int id, String from, String to) {
-        return mapper.moveStage(id, from, to, System.currentTimeMillis()) > 0;
+        long now = System.currentTimeMillis();
+        if (mapper.moveStage(id, from, to, now) == 0) {
+            return false;
+        }
+        String retiredDetail = retiredDetailForStage(to);
+        if (retiredDetail != null) {
+            mapper.retirePendingByRollout(id, now, retiredDetail);
+        }
+        return true;
+    }
+
+    private static String retiredDetailForStage(String stage) {
+        if ("done".equals(stage)) {
+            return ROLLOUT_COMPLETED;
+        }
+        if ("cancelled".equals(stage)) {
+            return ROLLOUT_CANCELLED;
+        }
+        return null;
     }
 
     /** Cancels the rollout while it is still running and atomically retires its still-pending commands in one
@@ -90,15 +127,27 @@ public class RolloutDAO {
 
     /** Queues {@code cmd} unless the same command, or an install of the same app, is already in flight for the
      *  device ({@link com.hmdm.persistence.mapper.RolloutMapper#insertIfNotInFlight}), recording who is acting
-     *  ({@link Actor#current}). When {@code cmd.getRolloutId()} is set, locks the rollout row in SHARE mode first so
-     *  a concurrent {@link #cancelActive} either waits for this insert (and then retires it) or cancels first (and this
-     *  insert inserts nothing). @return true when queued.
+     *  ({@link Actor#current}). When {@code cmd.getRolloutId()} is set, locks {@code agentRollout} (FOR SHARE) then
+     *  {@code devices} (FOR KEY SHARE) — matching the global {@code agentRollout -> devices -> agentCommand} lock
+     *  order — so a concurrent {@link #cancelActive} or terminal {@link #moveStage} serializes with this insert, and
+     *  a device number deleted and reused under another customer is rejected rather than receiving a cross-tenant
+     *  command. @return true when queued.
      *  @throws DeviceGoneException the device was deleted meanwhile */
     @Transactional
     public boolean insertIfNotInFlight(AgentCommand cmd) {
         cmd.recordActor(Actor.current());
-        if (cmd.getRolloutId() != null && mapper.lockActiveRolloutShare(cmd.getRolloutId()) == null) {
-            return false;
+        if (cmd.getRolloutId() != null) {
+            Integer rolloutCustomerId = mapper.lockActiveRolloutCustomerShare(cmd.getRolloutId());
+            if (rolloutCustomerId == null) {
+                return false;
+            }
+            Integer deviceCustomerId = mapper.lockDeviceCustomerKeyShare(cmd.getDeviceNumber());
+            if (deviceCustomerId == null) {
+                throw new DeviceGoneException(cmd.getDeviceNumber(), null);
+            }
+            if (!rolloutCustomerId.equals(deviceCustomerId)) {
+                return false;
+            }
         }
         return DeviceGoneException.guard(cmd.getDeviceNumber(), () -> mapper.insertIfNotInFlight(cmd)) > 0;
     }

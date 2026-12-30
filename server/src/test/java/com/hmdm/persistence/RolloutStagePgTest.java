@@ -9,7 +9,11 @@ import com.hmdm.persistence.domain.AgentRollout;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.mapper.AgentCommandMapper;
 import com.hmdm.persistence.mapper.RolloutMapper;
+import com.hmdm.rest.json.Response;
+import com.hmdm.rest.resource.RolloutResource;
 import com.hmdm.rest.resource.support.RolloutRequeuer;
+import com.hmdm.security.SecurityContext;
+import com.hmdm.testsupport.Fakes;
 import com.hmdm.testsupport.PgDatabase;
 import org.junit.ClassRule;
 import org.junit.Test;
@@ -20,6 +24,7 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -31,6 +36,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 /**
  * Compare-and-set stage transitions on {@code agentRollout} against real PostgreSQL:
@@ -490,6 +496,228 @@ public class RolloutStagePgTest {
         assertEquals("cancelled", rolloutDAO.findById(rD.getId()).getStage());
         assertEquals("delivered|-", commandStatusAndDetail(cmdDelivered.getId()));
         assertEquals("expired|rollout cancelled", commandStatusAndDetail(cmdStillPending.getId()));
+    }
+
+    @Test
+    public void rolloutEnqueueAndCanaryRejectCrossTenantDeviceNumberReuse() throws Exception {
+        int tenantA = DB.customer();
+        int tenantB = DB.customer();
+        int configB = DB.configuration(tenantB, "rollout-reuse-b");
+        devices(tenantA, "reuse-1", "reuse-gone", "reuse-race");
+        DB.sql("UPDATE devices SET agentCapabilities = '{\"appManagement\":[\"silentInstall\"]}' "
+                + "WHERE number IN ('reuse-1', 'reuse-gone', 'reuse-race')");
+
+        RolloutDAO rolloutDAO = DB.get(RolloutDAO.class);
+        RolloutMapper rolloutMapper = DB.get(RolloutMapper.class);
+        AgentCommandDAO commandDAO = DB.get(AgentCommandDAO.class);
+        RolloutRequeuer requeuer = new RolloutRequeuer(rolloutDAO);
+
+        AgentRollout rA = insertRollout(rolloutDAO, tenantA, "canary", 1000L, "1.2.3", 123);
+
+        // Tenant A selected "reuse-1", then it is deleted and recreated with the same number under tenant B.
+        assertEquals(3, rolloutDAO.listCustomerDevices(tenantA).size());
+        DB.sql("DELETE FROM devices WHERE number = 'reuse-1'");
+        DB.sql("INSERT INTO devices (number, customerId, configurationId, agentCapabilities) "
+                + "VALUES ('reuse-1', " + tenantB + ", " + configB + ", '{\"appManagement\":[\"silentInstall\"]}')");
+
+        // Neither canary insertion nor rollout enqueue (via DAO or direct mapper SQL) may cross into tenant B.
+        rolloutDAO.insertCanary(rA.getId(), "reuse-1");
+        assertFalse("canary membership must reject cross-tenant reused device number",
+                rolloutDAO.isCanary(rA.getId(), "reuse-1"));
+        assertFalse("rollout enqueue must reject cross-tenant reused device number",
+                requeuer.enqueue(rA, "reuse-1", 1200L));
+        AgentCommand directCrossTenant = appInstall("reuse-1", installPayload("com.mdmesh.agent", 123), 1200L);
+        directCrossTenant.setRolloutId(rA.getId());
+        assertEquals("direct mapper insertIfNotInFlight must reject cross-tenant device",
+                0, rolloutMapper.insertIfNotInFlight(directCrossTenant));
+        assertTrue(commandDAO.listPending("reuse-1").isEmpty());
+
+        // Tenant B queues its own rollout command on "reuse-1"; cancelling tenant A's rollout leaves tenant B untouched.
+        AgentRollout rB = insertRollout(rolloutDAO, tenantB, "canary", 1250L, "1.2.3", 123);
+        rolloutDAO.insertCanary(rB.getId(), "reuse-1");
+        assertTrue(rolloutDAO.isCanary(rB.getId(), "reuse-1"));
+        assertTrue(requeuer.enqueue(rB, "reuse-1", 1260L));
+        AgentCommand cmdB = commandDAO.listPending("reuse-1").get(0);
+        assertEquals(rB.getId(), cmdB.getRolloutId());
+
+        assertTrue(rolloutDAO.cancelActive(rA.getId()));
+        assertEquals("pending|-", commandStatusAndDetail(cmdB.getId()));
+
+        // Deleting a device without recreating it still surfaces DeviceGoneException from rollout enqueue.
+        AgentRollout rA2 = insertRollout(rolloutDAO, tenantA, "fleet", 1300L, "1.2.4", 124);
+        DB.sql("DELETE FROM devices WHERE number = 'reuse-gone'");
+        try {
+            requeuer.enqueue(rA2, "reuse-gone", 1310L);
+            fail("deleted device must throw DeviceGoneException");
+        } catch (DeviceGoneException expected) {
+            assertEquals("reuse-gone", expected.deviceNumber);
+        }
+
+        // Enqueue locks devices FOR KEY SHARE after agentRollout FOR SHARE, so a concurrent delete serializes cleanly.
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (Connection tx = DB.connect()) {
+            tx.setAutoCommit(false);
+            try (PreparedStatement del = tx.prepareStatement("DELETE FROM devices WHERE number = 'reuse-race'")) {
+                assertEquals(1, del.executeUpdate());
+            }
+
+            Future<Boolean> blockedEnqueue = pool.submit(() -> requeuer.enqueue(rA2, "reuse-race", 1320L));
+            DB.awaitLockWaits(1, blockedEnqueue);
+            assertFalse("enqueue must wait on uncommitted device delete", blockedEnqueue.isDone());
+
+            tx.commit();
+            try {
+                blockedEnqueue.get(15, TimeUnit.SECONDS);
+                fail("enqueue must fail with DeviceGoneException after device delete commits");
+            } catch (ExecutionException e) {
+                assertTrue(String.valueOf(e.getCause()), e.getCause() instanceof DeviceGoneException);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(0, DB.scalar("SELECT count(*) FROM agentCommand WHERE deviceNumber = 'reuse-race'"));
+    }
+
+    @Test
+    public void completingWholeFleetCanaryRetiresRemainingPendingInstallsAndPreservesDeliveredDoneFailed()
+            throws Exception {
+        int tenant = DB.customer();
+        int adminId = DB.user(tenant, PgDatabase.ORG_ADMIN, true);
+        devices(tenant, "done-updated", "done-lost-cap", "done-delivered", "done-acked", "done-failed");
+        DB.sql("UPDATE devices SET agentCapabilities = '{\"appManagement\":[\"silentInstall\"]}' "
+                + "WHERE customerId = " + tenant);
+
+        RolloutDAO rolloutDAO = DB.get(RolloutDAO.class);
+        AgentCommandDAO commandDAO = DB.get(AgentCommandDAO.class);
+        RolloutRequeuer requeuer = new RolloutRequeuer(rolloutDAO);
+        RolloutResource resource = new RolloutResource(
+                rolloutDAO, DB.get(DeviceDAO.class), requeuer, null, "https://mdm.example.test");
+
+        AgentRollout r1 = insertRollout(rolloutDAO, tenant, "canary", 1000L, "1.2.3", 123);
+        for (String number : new String[]{"done-updated", "done-lost-cap", "done-delivered", "done-acked", "done-failed"}) {
+            rolloutDAO.insertCanary(r1.getId(), number);
+            assertTrue(requeuer.enqueue(r1, number, 1100L));
+        }
+
+        AgentCommand cmdUpdated = commandDAO.listPending("done-updated").get(0);
+        AgentCommand cmdLostCap = commandDAO.listPending("done-lost-cap").get(0);
+        AgentCommand cmdDelivered = commandDAO.listPending("done-delivered").get(0);
+        AgentCommand cmdAcked = commandDAO.listPending("done-acked").get(0);
+        AgentCommand cmdFailed = commandDAO.listPending("done-failed").get(0);
+
+        // Advance each canary device into its pre-completion state.
+        assertNotNull(commandDAO.claimForDelivery(cmdUpdated, 1200L));
+        DB.sql("INSERT INTO device_state (deviceNumber, updatedAt, agentVersion) VALUES ('done-updated', 1250, '1.2.3')");
+
+        assertNotNull(commandDAO.claimForDelivery(cmdDelivered, 1200L));
+        DB.sql("UPDATE devices SET agentCapabilities = '{}' WHERE number = 'done-delivered'");
+
+        assertNotNull(commandDAO.claimForDelivery(cmdAcked, 1200L));
+        commandDAO.markResultWithTime("done-acked", cmdAcked.getId(), "done", "installed", 1250L);
+        DB.sql("INSERT INTO device_state (deviceNumber, updatedAt, agentVersion) VALUES ('done-acked', 1260, '1.2.3')");
+
+        assertNotNull(commandDAO.claimForDelivery(cmdFailed, 1200L));
+        commandDAO.markResultWithTime("done-failed", cmdFailed.getId(), "failed", "checksum", 1250L);
+        DB.sql("UPDATE devices SET agentCapabilities = '{}' WHERE number = 'done-failed'");
+
+        // "done-lost-cap" still has its pending install, then loses install capability before pickup.
+        DB.sql("UPDATE devices SET agentCapabilities = '{}' WHERE number = 'done-lost-cap'");
+
+        // RolloutResource.active() auto-completes the whole-fleet canary to "done".
+        SecurityContext.init(Fakes.user(adminId, tenant, "edit_devices", "devices"));
+        try {
+            Response activeResp = resource.active();
+            assertEquals(Response.ResponseStatus.OK, activeResp.getStatus());
+        } finally {
+            SecurityContext.release();
+        }
+
+        assertEquals("done", rolloutDAO.findById(r1.getId()).getStage());
+        // Undelivered pending command is retired atomically with stage='done'.
+        assertEquals("expired|rollout completed", commandStatusAndDetail(cmdLostCap.getId()));
+        assertEquals(1, DB.scalar("SELECT count(*) FROM agentCommand WHERE id = " + cmdLostCap.getId()
+                + " AND completedAt IS NOT NULL AND deliveredAt IS NULL"));
+        // Updated device's delivered install still gets closed with completion evidence; delivered/done/failed stay intact.
+        assertEquals("done|agent reports version 1.2.3", commandStatusAndDetail(cmdUpdated.getId()));
+        assertEquals("delivered|-", commandStatusAndDetail(cmdDelivered.getId()));
+        assertEquals("done|installed", commandStatusAndDetail(cmdAcked.getId()));
+        assertEquals("failed|checksum", commandStatusAndDetail(cmdFailed.getId()));
+
+        // Once "done-lost-cap" regains install capability, no stranded pending row blocks check-in or replacement rollout.
+        DB.sql("UPDATE devices SET agentCapabilities = '{\"appManagement\":[\"silentInstall\"]}' "
+                + "WHERE number = 'done-lost-cap'");
+        assertFalse("hasPending must be false after rollout completion retires pending command",
+                commandDAO.hasPending("done-lost-cap"));
+        assertTrue(commandDAO.listPending("done-lost-cap").isEmpty());
+        assertFalse(rolloutDAO.listPendingInstallNumbers(tenant, "com.mdmesh.agent").contains("done-lost-cap"));
+
+        AgentRollout r2 = insertRollout(rolloutDAO, tenant, "canary", 2000L, "1.3.0", 130);
+        rolloutDAO.insertCanary(r2.getId(), "done-lost-cap");
+        assertTrue("replacement rollout must enqueue cleanly on device whose prior rollout completed",
+                requeuer.enqueue(r2, "done-lost-cap", 2000L));
+        List<AgentCommand> pendingR2 = commandDAO.listPending("done-lost-cap");
+        assertEquals(1, pendingR2.size());
+        assertEquals(r2.getId(), pendingR2.get(0).getRolloutId());
+        AgentCommand claimedR2 = commandDAO.claimForDelivery(pendingR2.get(0), 2100L);
+        assertNotNull(claimedR2);
+        assertEquals("delivered", claimedR2.getStatus());
+    }
+
+    @Test
+    public void cancelActiveAndMoveStageToDoneRollBackAtomicallyWhenRetireFails() throws Exception {
+        int tenantA = DB.customer();
+        int tenantB = DB.customer();
+        devices(tenantA, "atom-cancel");
+        devices(tenantB, "atom-done");
+
+        RolloutDAO rolloutDAO = DB.get(RolloutDAO.class);
+        AgentCommandDAO commandDAO = DB.get(AgentCommandDAO.class);
+        RolloutRequeuer requeuer = new RolloutRequeuer(rolloutDAO);
+
+        AgentRollout rCancel = insertRollout(rolloutDAO, tenantA, "fleet", 1000L, "1.2.3", 123);
+        AgentRollout rDone = insertRollout(rolloutDAO, tenantB, "canary", 1000L, "1.2.3", 123);
+        assertTrue(requeuer.enqueue(rCancel, "atom-cancel", 1100L));
+        assertTrue(requeuer.enqueue(rDone, "atom-done", 1100L));
+        AgentCommand cmdCancel = commandDAO.listPending("atom-cancel").get(0);
+        AgentCommand cmdDone = commandDAO.listPending("atom-done").get(0);
+
+        // Force retirePendingByRollout to fail on these two rows via a temporary CHECK constraint.
+        DB.sql("ALTER TABLE agentCommand ADD CONSTRAINT chk_test_fail_retire "
+                + "CHECK (id NOT IN (" + cmdCancel.getId() + ", " + cmdDone.getId() + ") OR status <> 'expired')");
+        try {
+            try {
+                rolloutDAO.cancelActive(rCancel.getId());
+                fail("cancelActive must fail when retiring pending commands fails");
+            } catch (RuntimeException expected) {
+                // rolled back
+            }
+            assertStageAndUpdatedAt(DB.get(RolloutMapper.class), rCancel.getId(), "fleet", 1000L);
+            assertEquals("pending|-", commandStatusAndDetail(cmdCancel.getId()));
+            assertEquals(1, DB.scalar("SELECT count(*) FROM agentCommand WHERE id = " + cmdCancel.getId()
+                    + " AND completedAt IS NULL"));
+
+            try {
+                rolloutDAO.moveStage(rDone.getId(), "canary", "done");
+                fail("moveStage to done must fail when retiring pending commands fails");
+            } catch (RuntimeException expected) {
+                // rolled back
+            }
+            assertStageAndUpdatedAt(DB.get(RolloutMapper.class), rDone.getId(), "canary", 1000L);
+            assertEquals("pending|-", commandStatusAndDetail(cmdDone.getId()));
+            assertEquals(1, DB.scalar("SELECT count(*) FROM agentCommand WHERE id = " + cmdDone.getId()
+                    + " AND completedAt IS NULL"));
+        } finally {
+            DB.sql("ALTER TABLE agentCommand DROP CONSTRAINT IF EXISTS chk_test_fail_retire");
+        }
+
+        // Once the fault is removed, both transitions succeed and retire their pending commands cleanly.
+        assertTrue(rolloutDAO.cancelActive(rCancel.getId()));
+        assertEquals("cancelled", rolloutDAO.findById(rCancel.getId()).getStage());
+        assertEquals("expired|rollout cancelled", commandStatusAndDetail(cmdCancel.getId()));
+
+        assertTrue(rolloutDAO.moveStage(rDone.getId(), "canary", "done"));
+        assertEquals("done", rolloutDAO.findById(rDone.getId()).getStage());
+        assertEquals("expired|rollout completed", commandStatusAndDetail(cmdDone.getId()));
     }
 
     private static AgentRollout insertRollout(RolloutDAO dao, int customerId, String stage, long timestamp) {

@@ -287,22 +287,32 @@ class CheckInWorkerStartupHandoffTest {
         }
     }
 
-    private fun runDelayedReconcileOnChangedRace(serverFails: Boolean) {
-        val api = FakeMdmApi().apply { if (serverFails) checkInThrows = IOException("HTTP 503") }
+    private fun openReconcileStores(
+        onChangedEntered: CountDownLatch,
+        releaseOnChanged: CountDownLatch,
+    ): Pair<InMemoryConfigStateStore, CheckInScheduleStore> {
         val openSchedule = ConfigCheckInSchedule(
             window = DailyTimeWindow(days = listOf(1, 2, 3, 4, 5), startMinute = 480, endMinute = 960),
         )
         val configStore = InMemoryConfigStateStore().apply {
             delivered = ConfigApplyPayload(revision = "rev-1", checkInSchedule = openSchedule)
         }
-        val onChangedEntered = CountDownLatch(1)
-        val releaseOnChanged = CountDownLatch(1)
         val scheduleStore = CheckInScheduleStore.inMemory(
             configStateStore = configStore,
             onChanged = { onChangedEntered.countDown(); releaseOnChanged.await(5, TimeUnit.SECONDS) },
             autoLoad = false,
             awaitInitialReconcile = true,
         )
+        return configStore to scheduleStore
+    }
+
+    private fun runDelayedReconcileOnChangedRace(serverFails: Boolean, holdPersist: Boolean = false) {
+        val api = FakeMdmApi().apply { if (serverFails) checkInThrows = IOException("HTTP 503") }
+        val onChangedEntered = CountDownLatch(1)
+        val releaseOnChanged = CountDownLatch(1)
+        val persistEntered = CountDownLatch(1)
+        val releasePersist = CountDownLatch(1)
+        val (configStore, scheduleStore) = openReconcileStores(onChangedEntered, releaseOnChanged)
         val coordinator = buildScheduledCoordinator(
             api, FakeIdentity("srv-1", "sek-1"), scheduleStore, 1_000L,
             clock = { Instant.parse("2026-03-02T10:00:00Z") },
@@ -315,7 +325,11 @@ class CheckInWorkerStartupHandoffTest {
             })
             val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
             val handledBefore = CheckInWorker.startupHandledSeq.get()
-
+            if (holdPersist) {
+                HandledStartupWorkStore.onBeforePersistForTest = {
+                    persistEntered.countDown(); releasePersist.await(5, TimeUnit.SECONDS)
+                }
+            }
             CheckInWorker.scheduleAfterStartupReconcile(context)
             val startId = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get().single().id
             driver.setAllConstraintsMet(startId)
@@ -329,17 +343,29 @@ class CheckInWorkerStartupHandoffTest {
                 reconcileDone.countDown()
             }
             assertTrue(onChangedEntered.await(2, TimeUnit.SECONDS))
+            if (holdPersist) {
+                awaitMainUntil { persistEntered.count == 0L }
+                assertEquals("worker must reach persistence barrier", 0L, persistEntered.count)
+                assertTrue(CheckInWorker.startupHandledSeq.get() > handledBefore)
+                assertEquals(WorkInfo.State.RUNNING, wm.getWorkInfoById(startId).get()?.state)
+                releaseOnChanged.countDown()
+                assertTrue(reconcileDone.await(2, TimeUnit.SECONDS))
+                releasePersist.countDown()
+            }
             awaitMainUntil { wm.getWorkInfoById(startId).get()?.state == WorkInfo.State.SUCCEEDED }
             releaseOnChanged.countDown()
             assertTrue(reconcileDone.await(2, TimeUnit.SECONDS))
             repeat(3) { Shadows.shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(10) }
 
             assertEquals("must send strictly 1 POST, never a duplicate second root", 1, api.checkInRequests.size)
+            assertEquals(listOf(startId), wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get().map { it.id })
             assertEquals(0, wm.getWorkInfosByTag(CheckInWorker.START_NAME).get().count { !it.state.isFinished })
             val pendingNow = wm.getWorkInfosForUniqueWork(CheckInWorker.NOW_NAME).get().count { !it.state.isFinished }
             assertEquals(if (serverFails) 1 else 0, pendingNow)
         } finally {
-            releaseOnChanged.countDown(); shutdownPreserveWorkManager(context, pool)
+            HandledStartupWorkStore.onBeforePersistForTest = null
+            releaseOnChanged.countDown(); releasePersist.countDown()
+            shutdownPreserveWorkManager(context, pool)
         }
     }
 
@@ -467,4 +493,10 @@ class CheckInWorkerStartupHandoffTest {
             shutdownPreserveWorkManager(context, workerExec, taskExec)
         }
     }
+
+    @Test fun `reconcile resuming while handled START_NAME HTTP 200 blocks in persistence sends one POST`() =
+        runDelayedReconcileOnChangedRace(serverFails = false, holdPersist = true)
+
+    @Test fun `reconcile resuming while handled START_NAME HTTP 503 blocks in persistence sends one POST`() =
+        runDelayedReconcileOnChangedRace(serverFails = true, holdPersist = true)
 }

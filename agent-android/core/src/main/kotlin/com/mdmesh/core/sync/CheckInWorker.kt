@@ -63,7 +63,6 @@ class CheckInWorker @AssistedInject constructor(
             val seenSeq = startupReconcileSeq.get()
             if (coordinator.runStartup(startupLoadingWaitMs)) {
                 HandledStartupWorkStore.markHandled(applicationContext, id)
-                startupHandledSeq.incrementAndGet()
                 handled = true
                 done = true
             } else {
@@ -85,22 +84,18 @@ class CheckInWorker @AssistedInject constructor(
         // milliseconds later by the compliance activity) retries with exponential backoff.
         return when {
             isTerminalEnrollmentRejection(t) -> {
-                if (isStartup) {
-                    HandledStartupWorkStore.markHandled(applicationContext, id)
-                    startupHandledSeq.incrementAndGet()
-                }
+                if (isStartup) HandledStartupWorkStore.markHandled(applicationContext, id)
                 Result.failure()
             }
             isStartup -> {
-                HandledStartupWorkStore.markHandled(applicationContext, id)
-                startupHandledSeq.incrementAndGet()
                 // Never let START_NAME enter WorkManager retry backoff: hand off retry to NOW_NAME with KEEP
                 // (short delay so we don't fire an immediate duplicate or disturb an active/backed-off NOW_NAME)
-                // and complete START_NAME cleanly so future startups run immediately with 0ms delay.
+                // before marking this START_NAME work ID handled so the delayed retry is durably queued first.
                 runCatching {
                     WorkManagerQueue(applicationContext)
                         .enqueueRetryHandoff(STARTUP_RETRY_HANDOFF_DELAY_SECONDS)
                 }.onFailure { err -> Log.w(TAG, "startup retry hand-off failed", err) }
+                HandledStartupWorkStore.markHandled(applicationContext, id)
                 Result.success(workDataOf(KEY_STARTUP_HANDLED to true))
             }
             else -> Result.retry()
@@ -133,7 +128,7 @@ class CheckInWorker @AssistedInject constructor(
         internal val timedOutLoadingWithoutCheckIn = AtomicBoolean(false)
         @Volatile
         internal var lastHandledStartupWorkId: UUID? = null
-        private val startupQueueLock = Any()
+        internal val startupQueueLock = Any()
 
         /** Server envelope messages (passed through [EnrollmentException]) that mean "never retry". */
         private val TERMINAL_ENROLL_MARKERS =
@@ -362,8 +357,19 @@ internal object HandledStartupWorkStore {
     internal const val PREFS_NAME = "mdm_checkin_startup_prefs"
     private const val KEY_LAST_HANDLED_ID = "last_handled_startup_work_id"
 
+    @Volatile
+    internal var onBeforePersistForTest: (() -> Unit)? = null
+
     fun markHandled(context: Context, workId: UUID) {
-        CheckInWorker.lastHandledStartupWorkId = workId
+        synchronized(CheckInWorker.startupQueueLock) {
+            CheckInWorker.startupHandledSeq.incrementAndGet()
+            CheckInWorker.lastHandledStartupWorkId = workId
+        }
+        persistHandled(context, workId)
+    }
+
+    private fun persistHandled(context: Context, workId: UUID) {
+        onBeforePersistForTest?.invoke()
         runCatching {
             (context.applicationContext ?: context)
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -382,6 +388,7 @@ internal object HandledStartupWorkStore {
             }.getOrDefault(false)
 
     fun clearForTest(context: Context) {
+        onBeforePersistForTest = null
         CheckInWorker.lastHandledStartupWorkId = null
         runCatching {
             (context.applicationContext ?: context)

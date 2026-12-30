@@ -251,19 +251,32 @@ class ScheduleGate(
             effectiveOpen = false,
             currentEffectiveOpenAtMs = null,
             safetyOverdue = null,
+            acceptedContactSeq = null,
         )
         ScheduleLoadState.Unscheduled -> null
         is ScheduleLoadState.Scheduled -> {
             val eval = ScheduleEvaluator.evaluate(loadState.schedule, deviceId.orEmpty(), clock(), zone())
-            val overdue: Boolean? = when {
-                !deviceId.isNullOrBlank() -> safetyContact.isOverdue(deviceId)
-                identityLoaded -> true
-                else -> null
+            val overdue: Boolean?
+            val contactSeq: Long?
+            when {
+                !deviceId.isNullOrBlank() -> {
+                    overdue = safetyContact.isOverdue(deviceId)
+                    contactSeq = safetyContact.contactSeq()
+                }
+                identityLoaded -> {
+                    overdue = true
+                    contactSeq = safetyContact.contactSeq()
+                }
+                else -> {
+                    overdue = null
+                    contactSeq = null
+                }
             }
             ScheduleSelfHealContext(
                 effectiveOpen = eval.effectiveOpen,
                 currentEffectiveOpenAtMs = eval.currentOpening?.effectiveOpenAt?.toEpochMilli(),
                 safetyOverdue = overdue,
+                acceptedContactSeq = contactSeq,
             )
         }
     }

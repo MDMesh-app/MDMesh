@@ -11,7 +11,6 @@ class CheckInWorkerTest {
     /** WorkManager's unique-work rules: KEEP leaves a pending work alone, REPLACE swaps in a new one. */
     private class FakeQueue : CheckInWorker.Companion.CheckInQueue {
         val pending = linkedMapOf<String, Int>()
-        val running = mutableSetOf<String>()
         private var nextId = 100
         override fun enqueue(name: String, policy: ExistingWorkPolicy) {
             if (policy == ExistingWorkPolicy.KEEP && name in pending) return
@@ -19,9 +18,7 @@ class CheckInWorkerTest {
         }
         override fun cancel(name: String) {
             pending.remove(name)
-            running.remove(name)
         }
-        override fun isRunning(name: String): Boolean = name in running
     }
 
     @Test
@@ -57,25 +54,20 @@ class CheckInWorkerTest {
     }
 
     @Test
-    fun `post-reconciliation startup keeps running enrollment work but replaces queued retry backoff`() {
-        // Actively RUNNING enrollment/check-in worker must NEVER be cancelled mid-POST.
-        val runningQueue = FakeQueue().apply {
-            pending["mdm-checkin-now"] = 1
-            running += "mdm-checkin-now"
-            pending["mdm-checkin-start"] = 2
+    fun `post-reconciliation startup uses dedicated start work without touching now work`() {
+        // An existing mdm-checkin-now worker (enrollment or backoff) is NEVER cancelled or replaced;
+        // startup enqueues dedicated mdm-checkin-start with REPLACE instead.
+        val queue = FakeQueue().apply {
+            pending[CheckInWorker.NOW_NAME] = 1
+            pending[CheckInWorker.START_NAME] = 2
         }
-        CheckInWorker.scheduleAfterStartupReconcile(runningQueue)
-        assertEquals("running enrollment work must not be cancelled", 1, runningQueue.pending["mdm-checkin-now"])
-        assertFalse("legacy start work still cancelled", "mdm-checkin-start" in runningQueue.pending)
+        CheckInWorker.scheduleAfterStartupReconcile(queue)
+        assertEquals("mdm-checkin-now must stay untouched", 1, queue.pending[CheckInWorker.NOW_NAME])
+        assertNotEquals("stale mdm-checkin-start is replaced", 2, queue.pending[CheckInWorker.START_NAME])
 
-        // ENQUEUED work sitting in retry backoff (not RUNNING) MUST be replaced promptly.
-        val backoffQueue = FakeQueue().apply { pending["mdm-checkin-now"] = 1 }
-        CheckInWorker.scheduleAfterStartupReconcile(backoffQueue)
-        assertNotEquals("queued retry backoff work must be replaced", 1, backoffQueue.pending["mdm-checkin-now"])
-
-        // When no work is running yet, post-reconciliation startup enqueues one cleanly.
+        // When no work is queued yet, post-reconciliation startup enqueues mdm-checkin-start cleanly.
         val freshQueue = FakeQueue()
         CheckInWorker.scheduleAfterStartupReconcile(freshQueue)
-        assertEquals(listOf("mdm-checkin-now"), freshQueue.pending.keys.toList())
+        assertEquals(listOf(CheckInWorker.START_NAME), freshQueue.pending.keys.toList())
     }
 }

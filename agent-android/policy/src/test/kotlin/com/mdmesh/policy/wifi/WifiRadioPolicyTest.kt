@@ -558,4 +558,53 @@ class WifiRadioPolicyTest {
         assertFalse(p2.selfHeal(lastCheckInOkMs = 231 * min, schedule = healthyClosed))
         assertEquals(null, state2.safetyOverdueSinceMs)
     }
+
+    @Test fun `advancing acceptedContactSeq after check-in and reboot resets safetyOverdueSinceMs`() {
+        val radio = FakeRadio(on = true, otherNetwork = true); val state = InMemoryWifiRadioOffState()
+        val p = healing(radio, FakeRestrictions(), state)
+        now = 100 * min
+        p.setEnabled(false)
+
+        // Start overdue episode at minute 200 with contactSeq = 1.
+        now = 200 * min
+        val overdueSeq1 = ScheduleSelfHealContext(
+            effectiveOpen = false,
+            currentEffectiveOpenAtMs = null,
+            safetyOverdue = true,
+            acceptedContactSeq = 1L,
+        )
+        assertFalse(p.selfHeal(lastCheckInOkMs = 100 * min, schedule = overdueSeq1))
+        assertEquals(200 * min, state.safetyOverdueSinceMs)
+        assertEquals(1L, state.safetyOverdueContactSeq)
+
+        // Minute 220: still <30m, Wi-Fi stays OFF.
+        now = 220 * min
+        assertFalse(p.selfHeal(lastCheckInOkMs = 100 * min, schedule = overdueSeq1))
+        assertEquals(200 * min, state.safetyOverdueSinceMs)
+
+        // Genuine check-in succeeded (contactSeq -> 2), then device rebooted before next heartbeat.
+        // At minute 230 (new boot, closed), safetyOverdue is true again, but contactSeq advanced to 2:
+        // MUST reset safetyOverdueSinceMs to 230m and keep Wi-Fi OFF!
+        now = 230 * min
+        val overdueSeq2 = ScheduleSelfHealContext(
+            effectiveOpen = false,
+            currentEffectiveOpenAtMs = null,
+            safetyOverdue = true,
+            acceptedContactSeq = 2L,
+        )
+        assertFalse(p.selfHeal(lastCheckInOkMs = 220 * min, schedule = overdueSeq2))
+        assertFalse("Wi-Fi must stay OFF after genuine contact + reboot", radio.on)
+        assertEquals("overdue timer must reset to 230m", 230 * min, state.safetyOverdueSinceMs)
+        assertEquals(2L, state.safetyOverdueContactSeq)
+
+        // Minute 259 (29m after reset): still OFF; minute 260 (30m): heals cleanly!
+        now = 259 * min
+        assertFalse(p.selfHeal(lastCheckInOkMs = 220 * min, schedule = overdueSeq2))
+        assertFalse(radio.on)
+        now = 260 * min
+        assertTrue(p.selfHeal(lastCheckInOkMs = 220 * min, schedule = overdueSeq2))
+        assertTrue(radio.on)
+        assertEquals(null, state.safetyOverdueSinceMs)
+        assertEquals(null, state.safetyOverdueContactSeq)
+    }
 }

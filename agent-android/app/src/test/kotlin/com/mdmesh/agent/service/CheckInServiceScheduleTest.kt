@@ -307,17 +307,23 @@ class CheckInServiceScheduleTest {
 
         val am = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val shadowAm = Shadows.shadowOf(am)
-        // Wait for MdmApplication's async startup reconciliation + initial WakeKeepAlive.schedule()
-        // to settle so it cannot overwrite the test's AlarmManager state mid-assertion.
+        fun findWakeAlarm() = shadowAm.scheduledAlarms.firstOrNull { scheduled ->
+            scheduled.operation?.let { Shadows.shadowOf(it).savedIntent.component?.className } ==
+                KeepAliveReceiver::class.java.name
+        }
+        // Wait specifically for MdmApplication's startup WakeKeepAlive.schedule() (not a WorkManager alarm)
+        // to finish so it cannot overwrite our WakeKeepAlive PendingIntent mid-test.
         val appDeps = EntryPointAccessors.fromApplication(app, WakeKeepAlive.ScheduleAlarmDeps::class.java)
         val startupDeadline = System.currentTimeMillis() + 5_000L
         while (
-            (appDeps.scheduleGate().isLoading() || shadowAm.scheduledAlarms.isEmpty()) &&
+            (appDeps.scheduleGate().isLoading() || findWakeAlarm() == null) &&
             System.currentTimeMillis() < startupDeadline
         ) {
             Thread.sleep(10)
         }
-        shadowAm.scheduledAlarms.clear()
+        // Robolectric's scheduledAlarms returns a copy: cancel the startup WakeKeepAlive alarm via AlarmManager.
+        findWakeAlarm()?.operation?.let(am::cancel)
+        assertEquals("startup WakeKeepAlive alarm must be cleared before test", null, findWakeAlarm())
 
         val elapsedBefore = SystemClock.elapsedRealtime()
         WakeKeepAlive.schedule(app, deps)
@@ -325,7 +331,7 @@ class CheckInServiceScheduleTest {
         // Wait for background identity resolution & automatic re-arm (no manual external re-arm!).
         val deadline = System.currentTimeMillis() + 5_000L
         while (
-            (!coldDeviceIdStore.isLoaded || shadowAm.scheduledAlarms.isEmpty()) &&
+            (!coldDeviceIdStore.isLoaded || findWakeAlarm() == null) &&
             System.currentTimeMillis() < deadline
         ) {
             Thread.sleep(10)
@@ -333,7 +339,7 @@ class CheckInServiceScheduleTest {
         testScope.cancel()
 
         assertTrue("deviceIdStore loaded automatically", coldDeviceIdStore.isLoaded)
-        val alarm = shadowAm.nextScheduledAlarm
+        val alarm = findWakeAlarm()
         assertNotNull("alarm must be armed after identity load", alarm)
         val actualDelayMs = alarm!!.triggerAtTime - elapsedBefore
         assertTrue(

@@ -54,7 +54,7 @@ class CheckInWorker @AssistedInject constructor(
         private const val TAG = "CheckInWorker"
         private const val UNIQUE_NAME = "mdm-checkin"
         internal const val NOW_NAME = "$UNIQUE_NAME-now"
-        private const val LEGACY_START_NAME = "$UNIQUE_NAME-start"
+        internal const val START_NAME = "$UNIQUE_NAME-start"
         private const val INTERVAL_MINUTES = 15L
 
         /** Server envelope messages (passed through [EnrollmentException]) that mean "never retry". */
@@ -85,7 +85,6 @@ class CheckInWorker @AssistedInject constructor(
         internal interface CheckInQueue {
             fun enqueue(name: String, policy: ExistingWorkPolicy)
             fun cancel(name: String)
-            fun isRunning(name: String): Boolean = false
         }
 
         private class WorkManagerQueue(private val workManager: WorkManager) : CheckInQueue {
@@ -96,9 +95,6 @@ class CheckInWorker @AssistedInject constructor(
             override fun cancel(name: String) {
                 workManager.cancelUniqueWork(name)
             }
-
-            override fun isRunning(name: String): Boolean =
-                workManager.getWorkInfosForUniqueWork(name).get().any { it.state == WorkInfo.State.RUNNING }
         }
 
         /**
@@ -117,24 +113,22 @@ class CheckInWorker @AssistedInject constructor(
 
         internal fun scheduleOnProcessStart(queue: CheckInQueue) {
             // Work an earlier build of this branch enqueued under its own name (never released): drop it.
-            queue.cancel(LEGACY_START_NAME)
+            queue.cancel(START_NAME)
             queue.enqueue(NOW_NAME, ExistingWorkPolicy.REPLACE)
         }
 
         /**
          * Prompt startup check-in queued asynchronously after connectivity-schedule reconciliation finishes.
-         * Leaves any already-[WorkInfo.State.RUNNING] check-in/enrollment worker untouched so an active
-         * POST is never cancelled mid-flight, while replacing absent, terminal, or retry-backoff work
-         * ([ExistingWorkPolicy.REPLACE]) so startup contact runs promptly without waiting out stale backoff.
+         * Uses dedicated [START_NAME] unique work with [ExistingWorkPolicy.REPLACE] without touching [NOW_NAME]:
+         * - an active or just-starting [NOW_NAME] enrollment/check-in worker can never be cancelled mid-POST
+         *   (`CheckInCoordinator` serializes concurrent runs safely), and
+         * - an `ENQUEUED` [NOW_NAME] worker sitting in a long retry backoff never delays prompt startup contact.
          */
         fun scheduleAfterStartupReconcile(context: Context) =
             scheduleAfterStartupReconcile(WorkManagerQueue(WorkManager.getInstance(context)))
 
         internal fun scheduleAfterStartupReconcile(queue: CheckInQueue) {
-            queue.cancel(LEGACY_START_NAME)
-            if (!queue.isRunning(NOW_NAME)) {
-                queue.enqueue(NOW_NAME, ExistingWorkPolicy.REPLACE)
-            }
+            queue.enqueue(START_NAME, ExistingWorkPolicy.REPLACE)
         }
 
         /** Run a single check-in as soon as the network allows — used right after

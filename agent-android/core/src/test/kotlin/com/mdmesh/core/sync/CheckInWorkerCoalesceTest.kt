@@ -28,6 +28,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** [CheckInWorker] unique-work rules against real WorkManager. */
 @RunWith(RobolectricTestRunner::class)
@@ -49,14 +50,16 @@ class CheckInWorkerCoalesceTest {
         assertEquals(1, now.size)
     }
 
-    @Test fun `scheduleAfterStartupReconcile replaces queued 2-hour retry backoff promptly`() {
+    @Test fun `scheduleAfterStartupReconcile runs promptly despite 2-hour retry backoff on mdm-checkin-now`() {
+        val runs = AtomicInteger(0)
         val factory = object : WorkerFactory() {
             override fun createWorker(
                 appContext: Context,
                 workerClassName: String,
                 workerParameters: WorkerParameters,
             ): ListenableWorker = object : CoroutineWorker(appContext, workerParameters) {
-                override suspend fun doWork(): Result = Result.retry()
+                override suspend fun doWork(): Result =
+                    if (runs.getAndIncrement() == 0) Result.retry() else Result.success()
             }
         }
         WorkManagerTestInitHelper.initializeTestWorkManager(
@@ -67,12 +70,13 @@ class CheckInWorkerCoalesceTest {
                 .build(),
         )
         val wm = WorkManager.getInstance(context)
+        val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
         val retryReq = OneTimeWorkRequestBuilder<CheckInWorker>()
             .setBackoffCriteria(BackoffPolicy.LINEAR, 2, TimeUnit.HOURS)
             .build()
         wm.enqueueUniqueWork(CheckInWorker.NOW_NAME, ExistingWorkPolicy.REPLACE, retryReq).result.get()
 
-        // First run returns Result.retry() -> ENQUEUED with ~2-hour backoff remaining.
+        // First run on mdm-checkin-now returns Result.retry() -> ENQUEUED with ~2-hour backoff remaining.
         val before = wm.getWorkInfoById(retryReq.id).get()!!
         assertEquals(WorkInfo.State.ENQUEUED, before.state)
         assertTrue(
@@ -80,28 +84,30 @@ class CheckInWorkerCoalesceTest {
             before.nextScheduleTimeMillis - System.currentTimeMillis() > TimeUnit.HOURS.toMillis(1),
         )
 
-        // Post-reconciliation startup MUST replace the stale backoff work with prompt startup contact.
+        // Post-reconciliation startup enqueues dedicated mdm-checkin-start so startup contact runs promptly
+        // without waiting on mdm-checkin-now's 2-hour backoff.
         CheckInWorker.scheduleAfterStartupReconcile(context)
 
-        val oldInfo = wm.getWorkInfoById(retryReq.id).get()
-        assertTrue(
-            "stale retry backoff work must be cancelled or removed",
-            oldInfo == null || oldInfo.state == WorkInfo.State.CANCELLED,
-        )
-        val active = wm.getWorkInfosForUniqueWork(CheckInWorker.NOW_NAME).get()
+        val startWork = wm.getWorkInfosForUniqueWork(CheckInWorker.START_NAME).get()
             .single { it.state == WorkInfo.State.ENQUEUED }
-        assertNotEquals(retryReq.id, active.id)
-        assertEquals(0, active.runAttemptCount)
+        assertNotEquals(retryReq.id, startWork.id)
+        assertEquals(0, startWork.runAttemptCount)
         assertTrue(
-            "replacement startup work must not carry 2-hour backoff",
-            active.nextScheduleTimeMillis - System.currentTimeMillis() <= TimeUnit.SECONDS.toMillis(5),
+            "startup work must not carry 2-hour backoff",
+            startWork.nextScheduleTimeMillis - System.currentTimeMillis() <= TimeUnit.SECONDS.toMillis(5),
         )
+
+        // Once network constraint is met, mdm-checkin-start executes immediately despite mdm-checkin-now backoff!
+        driver.setAllConstraintsMet(startWork.id)
+        assertEquals(WorkInfo.State.SUCCEEDED, wm.getWorkInfoById(startWork.id).get()?.state)
+        assertEquals("startup check-in ran immediately", 2, runs.get())
     }
 
-    @Test fun `scheduleAfterStartupReconcile never cancels an actively RUNNING enrollment worker`() {
+    @Test fun `scheduleAfterStartupReconcile never cancels enrollment transitioning ENQUEUED to RUNNING`() {
         val started = CountDownLatch(1)
         val allowFinish = CountDownLatch(1)
         val credentialsSaved = AtomicBoolean(false)
+        val enrollmentId = AtomicBoolean(false)
         val factory = object : WorkerFactory() {
             override fun createWorker(
                 appContext: Context,
@@ -109,9 +115,11 @@ class CheckInWorkerCoalesceTest {
                 workerParameters: WorkerParameters,
             ): ListenableWorker = object : CoroutineWorker(appContext, workerParameters) {
                 override suspend fun doWork(): Result {
-                    started.countDown()
-                    allowFinish.await(5, TimeUnit.SECONDS)
-                    credentialsSaved.set(true)
+                    if (enrollmentId.compareAndSet(false, true)) {
+                        started.countDown()
+                        allowFinish.await(5, TimeUnit.SECONDS)
+                        credentialsSaved.set(true)
+                    }
                     return Result.success()
                 }
             }
@@ -131,7 +139,11 @@ class CheckInWorkerCoalesceTest {
             val driver = requireNotNull(WorkManagerTestInitHelper.getTestDriver(context))
             CheckInWorker.scheduleNow(context)
             val workId = wm.getWorkInfosForUniqueWork(CheckInWorker.NOW_NAME).get().single().id
+
+            // Race scheduleAfterStartupReconcile right as mdm-checkin-now transitions ENQUEUED -> RUNNING:
+            // because startup uses mdm-checkin-start, mdm-checkin-now can NEVER be cancelled mid-POST.
             driver.setAllConstraintsMet(workId)
+            CheckInWorker.scheduleAfterStartupReconcile(context)
 
             val deadline = System.currentTimeMillis() + 5_000L
             while (
@@ -144,7 +156,7 @@ class CheckInWorkerCoalesceTest {
             assertEquals("enrollment worker must enter RUNNING", 0L, started.count)
             assertEquals(WorkInfo.State.RUNNING, wm.getWorkInfoById(workId).get()?.state)
 
-            // Startup reconcile completes while enrollment worker is mid-POST: MUST NOT cancel it!
+            // Calling scheduleAfterStartupReconcile again while RUNNING also leaves enrollment untouched.
             CheckInWorker.scheduleAfterStartupReconcile(context)
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             assertEquals(

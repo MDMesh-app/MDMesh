@@ -31,6 +31,8 @@ class SafetyContactTracker internal constructor(
         val bootMarker: String?
         val savedElapsedMs: Long?
         var bootDue: Boolean
+        val contactSeq: Long
+            get() = 0L
         fun saveSuccess(deviceId: String, bootMarker: String?, elapsedMs: Long)
     }
 
@@ -40,12 +42,14 @@ class SafetyContactTracker internal constructor(
         override var bootMarker: String? = null
         override var savedElapsedMs: Long? = null
         override var bootDue: Boolean = false
+        override var contactSeq: Long = 0L
 
         override fun saveSuccess(deviceId: String, bootMarker: String?, elapsedMs: Long) {
             this.deviceId = deviceId
             this.bootMarker = bootMarker
             this.savedElapsedMs = elapsedMs
             this.bootDue = false
+            this.contactSeq += 1L
         }
     }
 
@@ -67,7 +71,11 @@ class SafetyContactTracker internal constructor(
                 prefs.edit().putBoolean(KEY_BOOT_DUE, value).commit()
             }
 
+        override val contactSeq: Long
+            get() = prefs.getLong(KEY_CONTACT_SEQ, 0L)
+
         override fun saveSuccess(deviceId: String, bootMarker: String?, elapsedMs: Long) {
+            val nextSeq = contactSeq + 1L
             prefs.edit()
                 .putString(KEY_DEVICE_ID, deviceId)
                 .apply {
@@ -75,6 +83,7 @@ class SafetyContactTracker internal constructor(
                 }
                 .putLong(KEY_ELAPSED_MS, elapsedMs)
                 .putBoolean(KEY_BOOT_DUE, false)
+                .putLong(KEY_CONTACT_SEQ, nextSeq)
                 .commit()
         }
     }
@@ -162,6 +171,10 @@ class SafetyContactTracker internal constructor(
     @Synchronized
     fun failureCount(): Int = consecutiveFailures
 
+    /** Monotonic count of accepted check-in responses persisted by this tracker (immune to rollback & reboot). */
+    @Synchronized
+    fun contactSeq(): Long = store.contactSeq
+
     /** Monotonic elapsed-realtime milliseconds from the same clock seam used for safety tracking. */
     internal fun elapsedNowMs(): Long = elapsedMs()
 
@@ -197,6 +210,7 @@ class SafetyContactTracker internal constructor(
         private const val KEY_BOOT_MARKER = "bootMarker"
         private const val KEY_ELAPSED_MS = "savedElapsedMs"
         private const val KEY_BOOT_DUE = "bootDue"
+        private const val KEY_CONTACT_SEQ = "contactSeq"
 
         /**
          * Resolves a stable boot marker: `Settings.Global.BOOT_COUNT` when `> 0`, falling back to

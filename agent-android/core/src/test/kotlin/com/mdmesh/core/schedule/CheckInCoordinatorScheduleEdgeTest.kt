@@ -18,6 +18,9 @@ import com.mdmesh.core.sync.SyncStatus
 import com.mdmesh.core.telemetry.EventLog
 import com.mdmesh.core.telemetry.EventSink
 import com.mdmesh.core.telemetry.TelemetrySource
+import com.mdmesh.policy.wifi.InMemoryWifiRadioOffState
+import com.mdmesh.policy.wifi.WifiRadio
+import com.mdmesh.policy.wifi.WifiRadioPolicy
 import com.mdmesh.proto.AgentCheckInResponse
 import com.mdmesh.proto.AgentDeviceStateDto
 import com.mdmesh.proto.CommandResult
@@ -81,11 +84,11 @@ class CheckInCoordinatorScheduleEdgeTest {
         api: FakeMdmApi = FakeMdmApi(),
         pending: PendingResults = PendingResults(),
         eventSink: EventSink = SimpleEventSink(),
+        syncStatus: SyncStatus = SyncStatus(InMemoryLastCheckIn().apply { okAtMs = 1_000L }),
         scheduleGate: ScheduleGate,
     ): CheckInCoordinator {
         val identity = FakeIdentity("dev-1", "sek-1")
         val caps = FakeCapabilitySource()
-        val syncStatus = SyncStatus(InMemoryLastCheckIn().apply { okAtMs = 1_000L })
         val enroll = EnrollmentManager(
             api = api,
             identity = identity,
@@ -151,12 +154,14 @@ class CheckInCoordinatorScheduleEdgeTest {
             override var bootMarker: String? = "count:1"
             override var savedElapsedMs: Long? = 1_000L
             override var bootDue: Boolean = false
+            override var contactSeq: Long = 1L
             override fun saveSuccess(deviceId: String, bootMarker: String?, elapsedMs: Long) {
                 if (failSafetySave) error("safety prefs write failed")
                 this.deviceId = deviceId
                 this.bootMarker = bootMarker
                 this.savedElapsedMs = elapsedMs
                 this.bootDue = false
+                this.contactSeq += 1L
             }
         }
         val safety = SafetyContactTracker(flakySafetyStore, { 1L }, { null }, { 2_000L })
@@ -375,4 +380,83 @@ class CheckInCoordinatorScheduleEdgeTest {
         assertEquals(1, api.checkInRequests.size)
         assertEquals(listOf("one"), api.checkInRequests.single().events.map { it.detail })
     }
+
+    @Test
+    fun `successful check-in followed by reboot resets Wi-Fi safety overdue timer instead of healing immediately`() =
+        runTest {
+            val minMs = 60_000L
+            // Base closed time: Monday 2026-03-02 18:00:00Z (window is 08:00–16:00 UTC).
+            val baseEpochMs = Instant.parse("2026-03-02T18:00:00Z").toEpochMilli()
+            var wallMs = baseEpochMs + 100 * minMs
+            var bootNum = 1L
+            var elapsedMs = 25L * 60L * 60L * 1000L // overdue (>24h since last contact at elapsed=0)
+
+            // Initial contact on boot 1 at elapsed=0 (then 25h pass -> safety overdue at minute 200).
+            val initSafetyStore = SafetyContactTracker.InMemoryStore().apply {
+                saveSuccess("dev-1", "count:1", 0L)
+            }
+            val realSafety = SafetyContactTracker(initSafetyStore, { bootNum }, { null }, { elapsedMs })
+            val store = CheckInScheduleStore.inMemory().apply { set(schedule) }
+            val gate = ScheduleGate(store, realSafety, clock = { Instant.ofEpochMilli(wallMs) }, zone = { zone })
+            val syncStatus = SyncStatus(InMemoryLastCheckIn().apply { okAtMs = baseEpochMs })
+            val api = FakeMdmApi()
+            val coord = buildCoordinator(api = api, syncStatus = syncStatus, scheduleGate = gate)
+
+            var wifiOn = true
+            val radio = object : WifiRadio {
+                override fun isEnabled(): Boolean = wifiOn
+                override fun setEnabled(enabled: Boolean): Boolean {
+                    wifiOn = enabled
+                    return true
+                }
+                override fun hasNonWifiInternet(): Boolean = true
+            }
+            val offState = InMemoryWifiRadioOffState()
+            val wifiPolicy = WifiRadioPolicy(
+                radio = radio,
+                restrict = { _, _ -> },
+                sdkInt = 35,
+                state = offState,
+                clock = { wallMs },
+                isDeviceOwner = { true },
+            )
+
+            // 1. Disable Wi-Fi at minute 100.
+            wifiPolicy.setEnabled(false)
+            assertFalse(wifiOn)
+
+            // 2. Start overdue recovery at minute 200 (closed window, safety overdue).
+            wallMs = baseEpochMs + 200 * minMs
+            assertFalse(wifiPolicy.selfHeal(syncStatus.lastSuccessAtMs, gate.selfHealContext("dev-1")))
+            assertEquals(baseEpochMs + 200 * minMs, offState.safetyOverdueSinceMs)
+            assertEquals(1L, offState.safetyOverdueContactSeq)
+
+            // 3. At minute 220: self-heal (20m < 30m, stays OFF), then genuine check-in succeeds!
+            wallMs = baseEpochMs + 220 * minMs
+            assertFalse(wifiPolicy.selfHeal(syncStatus.lastSuccessAtMs, gate.selfHealContext("dev-1")))
+            assertFalse(wifiOn)
+            coord.runOnce()
+            assertEquals("genuine safety check-in succeeded", 1, api.checkInRequests.size)
+            assertEquals(2L, realSafety.contactSeq())
+
+            // 4. Reboot BEFORE next heartbeat/self-heal runs: boot 2, 1 min into new boot, still closed.
+            bootNum = 2L
+            elapsedMs = 60_000L
+            wallMs = baseEpochMs + 230 * minMs
+            assertTrue("post-boot safety contact is overdue", realSafety.isOverdue("dev-1"))
+
+            // 5. Self-heal at minute 230: MUST reset safetyOverdueSinceMs to minute 230 (NOT reuse minute 200)!
+            assertFalse(wifiPolicy.selfHeal(syncStatus.lastSuccessAtMs, gate.selfHealContext("dev-1")))
+            assertFalse("Wi-Fi must stay OFF after genuine check-in 10m before reboot", wifiOn)
+            assertEquals(baseEpochMs + 230 * minMs, offState.safetyOverdueSinceMs)
+            assertEquals(2L, offState.safetyOverdueContactSeq)
+
+            // 6. Still OFF at minute 259 (29m), heals cleanly at minute 260 (30m) if post-boot contact fails.
+            wallMs = baseEpochMs + 259 * minMs
+            assertFalse(wifiPolicy.selfHeal(syncStatus.lastSuccessAtMs, gate.selfHealContext("dev-1")))
+            assertFalse(wifiOn)
+            wallMs = baseEpochMs + 260 * minMs
+            assertTrue(wifiPolicy.selfHeal(syncStatus.lastSuccessAtMs, gate.selfHealContext("dev-1")))
+            assertTrue("Wi-Fi heals cleanly 30m after post-reboot overdue episode started", wifiOn)
+        }
 }

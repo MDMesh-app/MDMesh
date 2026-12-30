@@ -13,6 +13,7 @@ import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.IconSize;
 import com.hmdm.persistence.domain.RequestUpdatesType;
+import com.hmdm.rest.json.agent.AgentCheckInRequest;
 import com.hmdm.rest.json.agent.AgentDeviceState;
 import com.hmdm.rest.json.agent.DesiredCheckInSchedule;
 import com.hmdm.rest.json.agent.DesiredConfig;
@@ -237,18 +238,87 @@ public class ConnectivitySchedulePoliciesTest {
     }
 
     @Test
+    public void strictIntegerParsingRejectsZeroFractionAndExponentLiterals() throws Exception {
+        assertErrorKey("{\"window\":{\"days\":[1.0],\"startMinute\":420,\"endMinute\":480}}",
+                ConnectivitySchedulePolicies.ERROR_WINDOW_INVALID);
+        assertErrorKey("{\"window\":{\"days\":[1e0],\"startMinute\":420,\"endMinute\":480}}",
+                ConnectivitySchedulePolicies.ERROR_WINDOW_INVALID);
+        assertErrorKey("{\"window\":{\"days\":[1],\"startMinute\":420.0,\"endMinute\":480}}",
+                ConnectivitySchedulePolicies.ERROR_WINDOW_INVALID);
+    }
+
+    @Test
     public void agentDeviceStateQuietFieldsOptionalAndRoundTrip() throws Exception {
         AgentDeviceState empty = new AgentDeviceState();
         empty.setAndroidRelease("14");
+        assertFalse(empty.isQuietInSecPresent());
+        assertFalse(empty.isQuietInSecMalformed());
+        assertFalse(empty.isQuietForSecPresent());
+        assertFalse(empty.isQuietForSecMalformed());
         String emptyJson = MAPPER.writeValueAsString(empty);
         assertFalse(emptyJson.contains("quietInSec"));
         assertFalse(emptyJson.contains("quietForSec"));
+        assertFalse(emptyJson.contains("Malformed"));
+        assertFalse(emptyJson.contains("Present"));
 
         AgentDeviceState parsed = MAPPER.readValue(
                 "{\"androidRelease\":\"14\",\"quietInSec\":20700,\"quietForSec\":76530}",
                 AgentDeviceState.class);
         assertEquals(Long.valueOf(20700L), parsed.getQuietInSec());
         assertEquals(Long.valueOf(76530L), parsed.getQuietForSec());
+        assertTrue(parsed.isQuietInSecPresent());
+        assertFalse(parsed.isQuietInSecMalformed());
+        assertTrue(parsed.isQuietForSecPresent());
+        assertFalse(parsed.isQuietForSecMalformed());
+
+        AgentDeviceState explicitNull = MAPPER.readValue(
+                "{\"androidRelease\":\"14\",\"quietInSec\":null,\"quietForSec\":null}",
+                AgentDeviceState.class);
+        assertNull(explicitNull.getQuietInSec());
+        assertNull(explicitNull.getQuietForSec());
+        assertTrue(explicitNull.isQuietInSecPresent());
+        assertFalse(explicitNull.isQuietInSecMalformed());
+        assertTrue(explicitNull.isQuietForSecPresent());
+        assertFalse(explicitNull.isQuietForSecMalformed());
+
+        AgentDeviceState boundary = MAPPER.readValue(
+                "{\"androidRelease\":\"14\",\"quietInSec\":0,\"quietForSec\":691200}",
+                AgentDeviceState.class);
+        assertEquals(Long.valueOf(0L), boundary.getQuietInSec());
+        assertEquals(Long.valueOf(691200L), boundary.getQuietForSec());
+        assertFalse(boundary.isQuietInSecMalformed());
+        assertFalse(boundary.isQuietForSecMalformed());
+    }
+
+    @Test
+    public void agentCheckInRequestQuietFieldsNeverThrowOrCoerceOnMalformedTokens() throws Exception {
+        String[] malformedTokens = new String[] {
+                "true",
+                "false",
+                "9223372036854775808",
+                "1.5",
+                "1.0",
+                "1e0",
+                "\"1\"",
+                "{}",
+                "[]"
+        };
+        for (String token : malformedTokens) {
+            String json = "{\"protocolVersion\":\"1.15\",\"deviceId\":\"dev-1\","
+                    + "\"state\":{\"androidRelease\":\"14\",\"quietInSec\":" + token
+                    + ",\"quietForSec\":" + token + "}}";
+            AgentCheckInRequest req = MAPPER.readValue(json, AgentCheckInRequest.class);
+            assertEquals("token=" + token, "dev-1", req.getDeviceId());
+            AgentDeviceState state = req.getState();
+            assertNotNull("token=" + token, state);
+            assertEquals("token=" + token, "14", state.getAndroidRelease());
+            assertNull("quietInSec must not coerce for " + token, state.getQuietInSec());
+            assertNull("quietForSec must not coerce for " + token, state.getQuietForSec());
+            assertTrue("quietInSecPresent for " + token, state.isQuietInSecPresent());
+            assertTrue("quietInSecMalformed for " + token, state.isQuietInSecMalformed());
+            assertTrue("quietForSecPresent for " + token, state.isQuietForSecPresent());
+            assertTrue("quietForSecMalformed for " + token, state.isQuietForSecMalformed());
+        }
     }
 
     @Test

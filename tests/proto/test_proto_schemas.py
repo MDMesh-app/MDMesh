@@ -1527,7 +1527,21 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
             "root-array",
             "root-string",
         }
+        # Cross-field semantic cases intentionally enforced by runtime validators (Java/Kotlin/Web),
+        # not by JSON Schema structural bounds.
+        sched_semantic_only_invalid_names = {
+            "equal-start-and-end",
+            "duration-59-same-day",
+            "duration-59-overnight",
+            "duration-1381-same-day",
+            "duration-1381-overnight",
+        }
         sched_by_name = {v["name"]: v["input"] for v in sched_vectors["invalid"]}
+        self.assertTrue(sched_schema_invalid_names.isdisjoint(sched_semantic_only_invalid_names))
+        self.assertEqual(
+            sched_schema_invalid_names | sched_semantic_only_invalid_names,
+            set(sched_by_name.keys()),
+        )
         for name in sorted(sched_schema_invalid_names):
             with self.subTest(checkin_schedule_invalid=name):
                 self._assert_invalid(
@@ -1538,6 +1552,97 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
                         "checkInSchedule": sched_by_name[name],
                     },
                     f"checkin-schedule invalid:{name}",
+                )
+        for name in sorted(sched_semantic_only_invalid_names):
+            with self.subTest(checkin_schedule_semantic_only=name):
+                self._validate(
+                    "payloads/config-apply.schema.json",
+                    {
+                        "revision": SAMPLE_REVISION,
+                        "configurationId": 1,
+                        "checkInSchedule": sched_by_name[name],
+                    },
+                )
+
+        # Pin JSON Schema Draft 2020-12 integer numeric-equivalence boundary (1.0/1e0 pass schema,
+        # while Java/Kotlin strict integer parsers reject them and 1.5 fails schema too).
+        for literal_label, raw_json in (
+            ("zero-fraction-float", '{"window":{"days":[1.0],"startMinute":420,"endMinute":480}}'),
+            ("exponent-zero-fraction", '{"window":{"days":[1e0],"startMinute":420,"endMinute":480}}'),
+        ):
+            with self.subTest(schema_integer_equivalence=literal_label):
+                self._validate(
+                    "payloads/config-apply.schema.json",
+                    {
+                        "revision": SAMPLE_REVISION,
+                        "configurationId": 1,
+                        "checkInSchedule": json.loads(raw_json),
+                    },
+                )
+        self._assert_invalid(
+            "payloads/config-apply.schema.json",
+            {
+                "revision": SAMPLE_REVISION,
+                "configurationId": 1,
+                "checkInSchedule": json.loads(
+                    '{"window":{"days":[1.5],"startMinute":420,"endMinute":480}}'
+                ),
+            },
+            "non-integer float day 1.5",
+        )
+
+    def test_checkin_state_quiet_fields_bounds_and_pairing(self) -> None:
+        base_state = {
+            "battery": 88,
+            "charging": True,
+            "locked": False,
+            "kioskActive": False,
+            "androidRelease": "14",
+            "lastBootAt": 1735400000000,
+        }
+
+        def req_with_state(extra: dict[str, Any]) -> dict[str, Any]:
+            req = _sample_checkin_request()
+            req["state"] = {**base_state, **extra}
+            return req
+
+        # Valid combinations: omitted, both null, boundary pairs, normal pair.
+        for label, extra in (
+            ("omitted", {}),
+            ("both-null", {"quietInSec": None, "quietForSec": None}),
+            ("closed-min", {"quietInSec": 0, "quietForSec": 1}),
+            ("open-normal", {"quietInSec": 20700, "quietForSec": 76530}),
+            ("max-bounds", {"quietInSec": 691199, "quietForSec": 691200}),
+        ):
+            with self.subTest(valid_quiet_state=label):
+                self._validate("agent-checkin-request.schema.json", req_with_state(extra))
+
+        # Invalid combinations: partial pairs, half-null pairs, out-of-range, wrong types, non-Long overflow.
+        for label, extra in (
+            ("only-quietInSec", {"quietInSec": 0}),
+            ("only-quietForSec", {"quietForSec": 60}),
+            ("only-quietInSec-null", {"quietInSec": None}),
+            ("only-quietForSec-null", {"quietForSec": None}),
+            ("half-null-quietForSec", {"quietInSec": 0, "quietForSec": None}),
+            ("half-null-quietInSec", {"quietInSec": None, "quietForSec": 60}),
+            ("quietForSec-zero", {"quietInSec": 0, "quietForSec": 0}),
+            ("quietInSec-negative", {"quietInSec": -1, "quietForSec": 60}),
+            ("quietInSec-691200-above-max", {"quietInSec": 691200, "quietForSec": 691200}),
+            ("quietForSec-691201-above-max", {"quietInSec": 0, "quietForSec": 691201}),
+            ("quietInSec-long-overflow", {"quietInSec": 9223372036854775808, "quietForSec": 60}),
+            ("quietForSec-long-overflow", {"quietInSec": 0, "quietForSec": 9223372036854775808}),
+            ("quietInSec-boolean", {"quietInSec": True, "quietForSec": 60}),
+            ("quietForSec-boolean", {"quietInSec": 0, "quietForSec": True}),
+            ("quietInSec-float", {"quietInSec": 1.5, "quietForSec": 60}),
+            ("quietForSec-float", {"quietInSec": 0, "quietForSec": 1.5}),
+            ("quietInSec-string", {"quietInSec": "1", "quietForSec": 60}),
+            ("quietForSec-string", {"quietInSec": 0, "quietForSec": "1"}),
+        ):
+            with self.subTest(invalid_quiet_state=label):
+                self._assert_invalid(
+                    "agent-checkin-request.schema.json",
+                    req_with_state(extra),
+                    f"state quiet pair ({label})",
                 )
 
     def test_checkin_schedule_vectors_jitter_and_timeline_consistency(self) -> None:

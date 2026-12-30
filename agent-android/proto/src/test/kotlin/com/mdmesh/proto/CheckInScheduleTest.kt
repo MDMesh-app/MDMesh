@@ -1,7 +1,6 @@
 package com.mdmesh.proto
 
 import java.io.File
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -33,13 +32,9 @@ class CheckInScheduleTest {
         return Json.parseToJsonElement(File(root, path).readText()).jsonObject
     }
 
-    private fun decodesValid(json: Json, raw: String): Boolean = try {
+    private fun decodesValid(json: Json, raw: String): Boolean {
         val decoded = json.decodeFromString(ConfigCheckInSchedule.serializer(), raw)
-        CheckInScheduleValidator.isValid(decoded)
-    } catch (_: SerializationException) {
-        false
-    } catch (_: IllegalArgumentException) {
-        false
+        return CheckInScheduleValidator.isValid(decoded)
     }
 
     @Test
@@ -70,7 +65,7 @@ class CheckInScheduleTest {
     }
 
     @Test
-    fun `invalid vectors are rejected by strict json and production ProtocolJson`() {
+    fun `invalid vectors are rejected without throwing and never break enclosing ConfigApplyPayload`() {
         val invalid = loadVectors().getValue("invalid").jsonArray
         assertTrue(invalid.isNotEmpty())
         val forwardCompatUnknownKeyCases = setOf("unknown-top-level-key", "unknown-window-key")
@@ -88,7 +83,21 @@ class CheckInScheduleTest {
             } else {
                 assertFalse("$name should be rejected by ProtocolJson", decodesValid(ProtocolJson.json, raw))
             }
+
+            val enclosing = """{"revision":"r1","policies":{"wifi":true},"checkInSchedule":$raw}"""
+            val payload = ProtocolJson.json.decodeFromString(ConfigApplyPayload.serializer(), enclosing)
+            assertEquals("$name keeps unrelated policies intact", mapOf("wifi" to true), payload.policies)
         }
+    }
+
+    @Test
+    fun `strict integer parsing rejects zero-fraction float and exponent literals`() {
+        val floatLiteral = """{"window":{"days":[1.0],"startMinute":420,"endMinute":480}}"""
+        val expLiteral = """{"window":{"days":[1e0],"startMinute":420,"endMinute":480}}"""
+        assertFalse(decodesValid(ProtocolJson.json, floatLiteral))
+        assertFalse(decodesValid(ProtocolJson.json, expLiteral))
+        assertFalse(decodesValid(strictJson, floatLiteral))
+        assertFalse(decodesValid(strictJson, expLiteral))
     }
 
     @Test

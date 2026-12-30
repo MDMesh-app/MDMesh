@@ -21,7 +21,9 @@ object CheckInScheduleValidator {
     fun isValid(schedule: ConfigCheckInSchedule?): Boolean {
         val window = schedule?.window
         val days = window?.days
-        return window != null &&
+        return schedule != null &&
+            !schedule.malformed &&
+            window != null &&
             !days.isNullOrEmpty() &&
             window.isValid() &&
             durationMinutes(window.startMinute, window.endMinute) in MIN_DURATION_MINUTES..MAX_DURATION_MINUTES

@@ -8,6 +8,7 @@ import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.AgentRollout;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.mapper.AgentCommandMapper;
+import com.hmdm.persistence.mapper.CustomerMapper;
 import com.hmdm.persistence.mapper.RolloutMapper;
 import com.hmdm.rest.json.Response;
 import com.hmdm.rest.resource.RolloutResource;
@@ -24,6 +25,7 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -583,7 +585,7 @@ public class RolloutStagePgTest {
             throws Exception {
         int tenant = DB.customer();
         int adminId = DB.user(tenant, PgDatabase.ORG_ADMIN, true);
-        devices(tenant, "done-updated", "done-lost-cap", "done-delivered", "done-acked", "done-failed");
+        devices(tenant, "done-updated", "done-updated-pending", "done-lost-cap", "done-delivered", "done-acked", "done-failed");
         DB.sql("UPDATE devices SET agentCapabilities = '{\"appManagement\":[\"silentInstall\"]}' "
                 + "WHERE customerId = " + tenant);
 
@@ -594,12 +596,13 @@ public class RolloutStagePgTest {
                 rolloutDAO, DB.get(DeviceDAO.class), requeuer, null, "https://mdm.example.test");
 
         AgentRollout r1 = insertRollout(rolloutDAO, tenant, "canary", 1000L, "1.2.3", 123);
-        for (String number : new String[]{"done-updated", "done-lost-cap", "done-delivered", "done-acked", "done-failed"}) {
+        for (String number : new String[]{"done-updated", "done-updated-pending", "done-lost-cap", "done-delivered", "done-acked", "done-failed"}) {
             rolloutDAO.insertCanary(r1.getId(), number);
             assertTrue(requeuer.enqueue(r1, number, 1100L));
         }
 
         AgentCommand cmdUpdated = commandDAO.listPending("done-updated").get(0);
+        AgentCommand cmdUpdatedPending = commandDAO.listPending("done-updated-pending").get(0);
         AgentCommand cmdLostCap = commandDAO.listPending("done-lost-cap").get(0);
         AgentCommand cmdDelivered = commandDAO.listPending("done-delivered").get(0);
         AgentCommand cmdAcked = commandDAO.listPending("done-acked").get(0);
@@ -608,6 +611,9 @@ public class RolloutStagePgTest {
         // Advance each canary device into its pre-completion state.
         assertNotNull(commandDAO.claimForDelivery(cmdUpdated, 1200L));
         DB.sql("INSERT INTO device_state (deviceNumber, updatedAt, agentVersion) VALUES ('done-updated', 1250, '1.2.3')");
+
+        // "done-updated-pending" already reports targetVersion while its rollout command is still pending.
+        DB.sql("INSERT INTO device_state (deviceNumber, updatedAt, agentVersion) VALUES ('done-updated-pending', 1250, '1.2.3')");
 
         assertNotNull(commandDAO.claimForDelivery(cmdDelivered, 1200L));
         DB.sql("UPDATE devices SET agentCapabilities = '{}' WHERE number = 'done-delivered'");
@@ -633,12 +639,14 @@ public class RolloutStagePgTest {
         }
 
         assertEquals("done", rolloutDAO.findById(r1.getId()).getStage());
-        // Undelivered pending command is retired atomically with stage='done'.
+        // Undelivered pending command on the capability-lost device is retired atomically with stage='done'.
         assertEquals("expired|rollout completed", commandStatusAndDetail(cmdLostCap.getId()));
         assertEquals(1, DB.scalar("SELECT count(*) FROM agentCommand WHERE id = " + cmdLostCap.getId()
                 + " AND completedAt IS NOT NULL AND deliveredAt IS NULL"));
-        // Updated device's delivered install still gets closed with completion evidence; delivered/done/failed stay intact.
+        // Both updated devices (delivered AND still-pending) record version-confirmed completion evidence.
         assertEquals("done|agent reports version 1.2.3", commandStatusAndDetail(cmdUpdated.getId()));
+        assertEquals("done|agent reports version 1.2.3", commandStatusAndDetail(cmdUpdatedPending.getId()));
+        // Delivered/done/failed rows on other devices stay intact.
         assertEquals("delivered|-", commandStatusAndDetail(cmdDelivered.getId()));
         assertEquals("done|installed", commandStatusAndDetail(cmdAcked.getId()));
         assertEquals("failed|checksum", commandStatusAndDetail(cmdFailed.getId()));
@@ -661,6 +669,180 @@ public class RolloutStagePgTest {
         AgentCommand claimedR2 = commandDAO.claimForDelivery(pendingR2.get(0), 2100L);
         assertNotNull(claimedR2);
         assertEquals("delivered", claimedR2.getStatus());
+    }
+
+    @Test
+    public void delayedCompletionAfterCrossTenantReuseLeavesNewTenantsInstallUntouched() throws Exception {
+        int tenantA = DB.customer();
+        int tenantB = DB.customer();
+        int configB = DB.configuration(tenantB, "rollout-delayed-b");
+        devices(tenantA, "dc-1", "dc-2", "dc-same-tenant");
+        DB.sql("UPDATE devices SET agentCapabilities = '{\"appManagement\":[\"silentInstall\"]}' "
+                + "WHERE customerId = " + tenantA);
+
+        RolloutDAO rolloutDAO = DB.get(RolloutDAO.class);
+        RolloutMapper rolloutMapper = DB.get(RolloutMapper.class);
+        AgentCommandDAO commandDAO = DB.get(AgentCommandDAO.class);
+        RolloutRequeuer requeuer = new RolloutRequeuer(rolloutDAO);
+
+        AgentRollout rA = insertRollout(rolloutDAO, tenantA, "canary", 1000L, "1.2.3", 123);
+        rolloutDAO.insertCanary(rA.getId(), "dc-1");
+        rolloutDAO.insertCanary(rA.getId(), "dc-2");
+        assertTrue(requeuer.enqueue(rA, "dc-1", 1100L));
+        assertTrue(requeuer.enqueue(rA, "dc-2", 1100L));
+        assertTrue(rolloutDAO.moveStage(rA.getId(), "canary", "done"));
+
+        // Delete "dc-1" and "dc-2" from tenant A and recreate them under tenant B.
+        DB.sql("DELETE FROM devices WHERE number IN ('dc-1', 'dc-2')");
+        DB.sql("INSERT INTO devices (number, customerId, configurationId, agentCapabilities) VALUES "
+                + "('dc-1', " + tenantB + ", " + configB + ", '{\"appManagement\":[\"silentInstall\"]}'), "
+                + "('dc-2', " + tenantB + ", " + configB + ", '{\"appManagement\":[\"silentInstall\"]}')");
+
+        // Tenant B starts a rollout for the exact same APK (identical payload) on "dc-1",
+        // and has an untagged command with the exact same payload on "dc-2".
+        AgentRollout rB = insertRollout(rolloutDAO, tenantB, "canary", 1200L, "1.2.3", 123);
+        rolloutDAO.insertCanary(rB.getId(), "dc-1");
+        assertTrue(requeuer.enqueue(rB, "dc-1", 1250L));
+        AgentCommand cmdB = commandDAO.listPending("dc-1").get(0);
+        int untaggedB = insertUntaggedInstall("dc-2", cmdB.getPayload(), 1250L);
+
+        // Tenant A starts a later rollout rA2 for the same APK on "dc-same-tenant".
+        AgentRollout rA2 = insertRollout(rolloutDAO, tenantA, "canary", 1200L, "1.2.3", 123);
+        rolloutDAO.insertCanary(rA2.getId(), "dc-same-tenant");
+        assertTrue(requeuer.enqueue(rA2, "dc-same-tenant", 1250L));
+        AgentCommand cmdA2 = commandDAO.listPending("dc-same-tenant").get(0);
+
+        // Delayed completion from tenant A's finished rollout rA must not touch tenant B's tagged or untagged
+        // commands, nor tenant A's newer rollout rA2.
+        requeuer.completeInstalls(rA, "dc-1", "1.2.3", 2000L);
+        requeuer.completeInstalls(rA, "dc-2", "1.2.3", 2000L);
+        requeuer.completeInstalls(rA, "dc-same-tenant", "1.2.3", 2000L);
+        assertEquals("direct mapper completeOpenInstalls must also reject cross-tenant device",
+                0, rolloutMapper.completeOpenInstalls(rA.getId(), tenantA, "dc-1", cmdB.getPayload(),
+                        1000L, 2000L, "agent reports version 1.2.3"));
+        assertEquals("direct mapper completeOpenInstalls must reject another rollout's command",
+                0, rolloutMapper.completeOpenInstalls(rA.getId(), tenantA, "dc-same-tenant", cmdA2.getPayload(),
+                        1000L, 2000L, "agent reports version 1.2.3"));
+
+        assertEquals("pending|-", commandStatusAndDetail(cmdB.getId()));
+        assertEquals("pending|-", commandStatusAndDetail(untaggedB));
+        assertEquals("pending|-", commandStatusAndDetail(cmdA2.getId()));
+    }
+
+    @Test
+    public void concurrentCustomerDeleteDoesNotDeadlockWithCancelActiveOrMoveStageToDone() throws Exception {
+        RolloutDAO rolloutDAO = DB.get(RolloutDAO.class);
+        CustomerMapper customerMapper = DB.get(CustomerMapper.class);
+        RolloutRequeuer requeuer = new RolloutRequeuer(rolloutDAO);
+
+        // Test both terminal transitions (cancelActive and moveStage -> done) against concurrent customer deletion
+        // with 3 devices whose commands are inserted in reverse device order (the exact deadlock trigger).
+        for (boolean cancel : new boolean[]{true, false}) {
+            // 1) Deterministic overlap: customer delete holds customers FOR UPDATE + cascades devices/commands
+            //    while terminal rollout transition waits on customers FOR KEY SHARE (never deadlocking).
+            int tenant1 = DB.customer();
+            String prefix1 = (cancel ? "cd-c1-" : "cd-d1-");
+            devices(tenant1, prefix1 + "1", prefix1 + "2", prefix1 + "3");
+            AgentRollout r1 = insertRollout(rolloutDAO, tenant1, cancel ? "fleet" : "canary", 1000L, "1.2.3", 123);
+            assertTrue(requeuer.enqueue(r1, prefix1 + "3", 1100L));
+            assertTrue(requeuer.enqueue(r1, prefix1 + "2", 1100L));
+            assertTrue(requeuer.enqueue(r1, prefix1 + "1", 1100L));
+
+            ExecutorService pool1 = Executors.newSingleThreadExecutor();
+            try (Connection tx = DB.connect()) {
+                tx.setAutoCommit(false);
+                try (PreparedStatement del = tx.prepareStatement("DELETE FROM customers WHERE id = ? AND master = FALSE")) {
+                    del.setInt(1, tenant1);
+                    assertEquals(1, del.executeUpdate());
+                }
+
+                Future<Boolean> blockedTransition = pool1.submit(() -> cancel
+                        ? rolloutDAO.cancelActive(r1.getId())
+                        : rolloutDAO.moveStage(r1.getId(), "canary", "done"));
+                DB.awaitLockWaits(1, blockedTransition);
+                assertFalse("terminal transition must wait on customers row lock", blockedTransition.isDone());
+
+                tx.commit();
+                assertEquals(Boolean.TRUE, blockedTransition.get(15, TimeUnit.SECONDS));
+            } finally {
+                pool1.shutdownNow();
+            }
+            assertEquals(cancel ? "cancelled" : "done", rolloutDAO.findById(r1.getId()).getStage());
+            assertEquals(0, DB.scalar("SELECT count(*) FROM agentCommand WHERE rolloutId = " + r1.getId()));
+
+            // 2) Opposite deterministic overlap: rollout transition locks customers FOR KEY SHARE + agentCommand
+            //    first while customer delete waits on customers FOR UPDATE (never deadlocking).
+            int tenant2 = DB.customer();
+            String prefix2 = (cancel ? "cd-c2-" : "cd-d2-");
+            devices(tenant2, prefix2 + "1", prefix2 + "2", prefix2 + "3");
+            AgentRollout r2 = insertRollout(rolloutDAO, tenant2, cancel ? "fleet" : "canary", 1000L, "1.2.3", 123);
+            assertTrue(requeuer.enqueue(r2, prefix2 + "3", 1100L));
+            assertTrue(requeuer.enqueue(r2, prefix2 + "2", 1100L));
+            assertTrue(requeuer.enqueue(r2, prefix2 + "1", 1100L));
+
+            ExecutorService pool2 = Executors.newSingleThreadExecutor();
+            try (Connection tx = DB.connect()) {
+                tx.setAutoCommit(false);
+                try (PreparedStatement lockCust = tx.prepareStatement(
+                        "SELECT c.id FROM customers c JOIN agentRollout r ON r.customerId = c.id "
+                                + "WHERE r.id = ? FOR KEY SHARE OF c")) {
+                    lockCust.setInt(1, r2.getId());
+                    assertTrue(lockCust.executeQuery().next());
+                }
+                try (PreparedStatement retire = tx.prepareStatement(
+                        "WITH target AS (SELECT id FROM agentCommand WHERE rolloutId = ? AND status = 'pending' "
+                                + "ORDER BY id FOR NO KEY UPDATE) "
+                                + "UPDATE agentCommand SET status = 'expired', completedAt = 2000, detail = 'test' "
+                                + "FROM target WHERE agentCommand.id = target.id")) {
+                    retire.setInt(1, r2.getId());
+                    assertEquals(3, retire.executeUpdate());
+                }
+
+                Future<?> blockedDelete = pool2.submit(() -> customerMapper.delete(tenant2));
+                DB.awaitLockWaits(1, blockedDelete);
+                assertFalse("customer delete must wait on customers FOR KEY SHARE", blockedDelete.isDone());
+
+                tx.commit();
+                blockedDelete.get(15, TimeUnit.SECONDS);
+            } finally {
+                pool2.shutdownNow();
+            }
+            assertEquals(0, DB.scalar("SELECT count(*) FROM customers WHERE id = " + tenant2));
+            assertEquals(0, DB.scalar("SELECT count(*) FROM agentCommand WHERE rolloutId = " + r2.getId()));
+
+            // 3) Uncoordinated barrier race across 6 iterations: neither side may deadlock (SQLState 40P01).
+            for (int iter = 0; iter < 6; iter++) {
+                int tenantR = DB.customer();
+                String prefixR = (cancel ? "cd-cr-" : "cd-dr-") + iter + "-";
+                devices(tenantR, prefixR + "1", prefixR + "2", prefixR + "3");
+                AgentRollout rR = insertRollout(rolloutDAO, tenantR, cancel ? "fleet" : "canary", 1000L, "1.2.3", 123);
+                assertTrue(requeuer.enqueue(rR, prefixR + "3", 1100L));
+                assertTrue(requeuer.enqueue(rR, prefixR + "2", 1100L));
+                assertTrue(requeuer.enqueue(rR, prefixR + "1", 1100L));
+
+                CyclicBarrier barrier = new CyclicBarrier(2);
+                ExecutorService racePool = Executors.newFixedThreadPool(2);
+                try {
+                    Future<Boolean> transitionFuture = racePool.submit(() -> {
+                        barrier.await(10, TimeUnit.SECONDS);
+                        return cancel
+                                ? rolloutDAO.cancelActive(rR.getId())
+                                : rolloutDAO.moveStage(rR.getId(), "canary", "done");
+                    });
+                    Future<Void> deleteFuture = racePool.submit(() -> {
+                        barrier.await(10, TimeUnit.SECONDS);
+                        customerMapper.delete(tenantR);
+                        return null;
+                    });
+                    assertEquals(Boolean.TRUE, transitionFuture.get(15, TimeUnit.SECONDS));
+                    deleteFuture.get(15, TimeUnit.SECONDS);
+                } finally {
+                    racePool.shutdownNow();
+                }
+                assertEquals(0, DB.scalar("SELECT count(*) FROM customers WHERE id = " + tenantR));
+                assertEquals(0, DB.scalar("SELECT count(*) FROM agentCommand WHERE rolloutId = " + rR.getId()));
+            }
+        }
     }
 
     @Test

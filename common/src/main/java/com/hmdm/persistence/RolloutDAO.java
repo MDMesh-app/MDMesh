@@ -63,17 +63,21 @@ public class RolloutDAO {
     }
 
     /** Moves the rollout from {@code from} to {@code to}. When entering a terminal stage ({@code done} or
-     *  {@code cancelled}), atomically retires any still-pending commands owned by the rollout in the same transaction
-     *  so none are stranded behind {@link AgentCommandDAO#claimForDelivery}'s active-rollout guard; already-delivered,
-     *  done, failed, untagged and unrelated commands stay untouched.
+     *  {@code cancelled}), locks the rollout's {@code customers} row (FOR KEY SHARE) first — matching the global
+     *  {@code customers -> agentRollout -> devices -> agentCommand} lock order so bulk retirement never deadlocks with
+     *  {@code DELETE FROM customers} — and atomically retires any still-pending commands owned by the rollout in the
+     *  same transaction. Already-delivered, done, failed, untagged and unrelated commands stay untouched.
      *  @return false when the rollout was no longer in {@code from} (another request moved it first). */
     @Transactional
     public boolean moveStage(int id, String from, String to) {
+        String retiredDetail = retiredDetailForStage(to);
+        if (retiredDetail != null) {
+            mapper.lockRolloutCustomerKeyShare(id);
+        }
         long now = System.currentTimeMillis();
         if (mapper.moveStage(id, from, to, now) == 0) {
             return false;
         }
-        String retiredDetail = retiredDetailForStage(to);
         if (retiredDetail != null) {
             mapper.retirePendingByRollout(id, now, retiredDetail);
         }
@@ -91,11 +95,13 @@ public class RolloutDAO {
     }
 
     /** Cancels the rollout while it is still running and atomically retires its still-pending commands in one
-     *  transaction. Already-delivered installs, pre-migration untagged rows ({@code rolloutId IS NULL}) and unrelated
-     *  manual/configuration installs stay untouched.
+     *  transaction. Locks the rollout's {@code customers} row (FOR KEY SHARE) first so bulk retirement serializes with
+     *  {@code DELETE FROM customers} without deadlocking. Already-delivered installs, pre-migration untagged rows
+     *  ({@code rolloutId IS NULL}) and unrelated manual/configuration installs stay untouched.
      *  @return false when the rollout had already finished or been cancelled. */
     @Transactional
     public boolean cancelActive(int id) {
+        mapper.lockRolloutCustomerKeyShare(id);
         long now = System.currentTimeMillis();
         if (mapper.cancelActive(id, now) == 0) {
             return false;
@@ -157,10 +163,18 @@ public class RolloutDAO {
         return mapper.listInstallsSince(deviceNumber, since);
     }
 
-    /** Ends the device's open {@code app.install} with this {@code payload} created at or after {@code since} as 'done'
-     *  with {@code detail}, and the newest one if it expired after delivery without a reason
-     *  ({@link RolloutMapper#completeOpenInstalls}). @return how many were ended. */
-    public int completeOpenInstalls(String deviceNumber, String payload, long since, long now, String detail) {
-        return mapper.completeOpenInstalls(deviceNumber, payload, since, now, detail);
+    /** Ends the device's open {@code app.install} belonging to {@code rolloutId} (or an untagged pre-migration row for
+     *  {@code customerId}) with this {@code payload} created at or after {@code since} as 'done' with {@code detail}
+     *  ({@link RolloutMapper#completeOpenInstalls}). Locks {@code devices} (FOR KEY SHARE) first and verifies
+     *  {@code devices.customerId == customerId} so a delayed completion after device-number deletion and cross-tenant
+     *  reuse never touches another tenant's command. @return how many were ended. */
+    @Transactional
+    public int completeOpenInstalls(int rolloutId, int customerId, String deviceNumber, String payload,
+                                    long since, long now, String detail) {
+        Integer deviceCustomerId = mapper.lockDeviceCustomerKeyShare(deviceNumber);
+        if (!Integer.valueOf(customerId).equals(deviceCustomerId)) {
+            return 0;
+        }
+        return mapper.completeOpenInstalls(rolloutId, customerId, deviceNumber, payload, since, now, detail);
     }
 }

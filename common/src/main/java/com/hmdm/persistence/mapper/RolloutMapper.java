@@ -48,6 +48,14 @@ public interface RolloutMapper {
             "WHERE id = #{id} AND stage IN ('canary','fleet')"})
     int cancelActive(@Param("id") int id, @Param("updatedAt") long updatedAt);
 
+    /** Locks the rollout's customer row in KEY SHARE mode (without locking {@code agentRollout}) so terminal rollout
+     *  transitions that bulk-retire {@code agentCommand} rows serialize with {@code DELETE FROM customers} on the root
+     *  {@code customers} row instead of locking {@code agentCommand} rows in opposite orders.
+     *  @return the customer id while present, or null if the rollout or customer is already gone. */
+    @Select({"SELECT c.id FROM customers c JOIN agentRollout r ON r.customerId = c.id " +
+            "WHERE r.id = #{id} FOR KEY SHARE OF c"})
+    Integer lockRolloutCustomerKeyShare(@Param("id") int id);
+
     /** Locks the rollout row in SHARE mode and returns its customerId, or null if absent. */
     @Select({"SELECT customerId FROM agentRollout WHERE id = #{id} FOR SHARE"})
     Integer lockRolloutCustomerShare(@Param("id") int id);
@@ -63,10 +71,13 @@ public interface RolloutMapper {
     Integer lockDeviceCustomerKeyShare(@Param("deviceNumber") String deviceNumber);
 
     /** Retires only this rollout's still-pending commands so a cancelled or finished rollout stops offering its APK
-     *  and frees the one-open-install slot for a replacement rollout. Delivered/done/failed rows, pre-migration
-     *  untagged rows ({@code rolloutId IS NULL}) and unrelated installs stay untouched. @return rows retired. */
-    @Update({"UPDATE agentCommand SET status = 'expired', completedAt = #{now}, detail = #{detail} " +
-            "WHERE rolloutId = #{rolloutId} AND status = 'pending'"})
+     *  and frees the one-open-install slot for a replacement rollout. Locks candidate rows in deterministic {@code id}
+     *  order. Delivered/done/failed rows, pre-migration untagged rows ({@code rolloutId IS NULL}) and unrelated installs
+     *  stay untouched. @return rows retired. */
+    @Update({"WITH target AS (SELECT id FROM agentCommand WHERE rolloutId = #{rolloutId} AND status = 'pending' " +
+            "ORDER BY id FOR NO KEY UPDATE) " +
+            "UPDATE agentCommand SET status = 'expired', completedAt = #{now}, detail = #{detail} " +
+            "FROM target WHERE agentCommand.id = target.id AND agentCommand.status = 'pending'"})
     int retirePendingByRollout(@Param("rolloutId") int rolloutId, @Param("now") long now,
                                @Param("detail") String detail);
 
@@ -115,18 +126,29 @@ public interface RolloutMapper {
             "AND createdAt >= #{since} ORDER BY id DESC"})
     List<AgentCommand> listInstallsSince(@Param("deviceNumber") String deviceNumber, @Param("since") long since);
 
-    /** Ends the device's pending or delivered app.install with exactly {@code payload}, created at or after
-     *  {@code since}, as 'done' with {@code detail}. Also the newest such command when it expired after reaching the
-     *  device without a reason (the 6 h expiry: the server's guess, as with
-     *  {@link AgentCommandMapper#markResultWithTime}). Left as they are: one with a result, one that expired undelivered
-     *  or with a reason (not received, superseded), and an expired attempt a later one replaced. @return rows ended. */
+    /** Ends the device's pending or delivered app.install belonging to {@code rolloutId} (or an untagged pre-migration
+     *  row for the same customer) with exactly {@code payload}, created at or after {@code since}, as 'done' with
+     *  {@code detail}. Also ends the newest such command when it expired after reaching the device without a reason
+     *  (the 6 h expiry: the server's guess, as with {@link AgentCommandMapper#markResultWithTime}) or was just retired
+     *  by {@link com.hmdm.persistence.RolloutDAO#moveStage} moving this rollout to {@code done} before the caller
+     *  recorded version-confirmed completion. Requires {@code devices.customerId = agentRollout.customerId = customerId}
+     *  so a delayed completion after device-number deletion and cross-tenant reuse cannot touch another tenant's row.
+     *  Left as they are: another rollout's command, one with a result, one that expired undelivered or with another
+     *  reason (not received, superseded, rollout cancelled), and an expired attempt a later one replaced.
+     *  @return rows ended. */
     @Update({"UPDATE agentCommand SET status = 'done', completedAt = #{now}, detail = #{detail} " +
             "WHERE deviceNumber = #{deviceNumber} AND type = 'app.install' AND payload = #{payload} " +
-            "AND (status IN ('pending','delivered') OR (status = 'expired' AND deliveredAt IS NOT NULL " +
-            "AND detail IS NULL AND NOT EXISTS (SELECT 1 FROM agentCommand n " +
+            "AND (rolloutId = #{rolloutId} OR rolloutId IS NULL) " +
+            "AND EXISTS (SELECT 1 FROM agentRollout r JOIN devices d ON d.number = agentCommand.deviceNumber " +
+            "WHERE r.id = #{rolloutId} AND r.customerId = #{customerId} AND d.customerId = r.customerId) " +
+            "AND (status IN ('pending','delivered') OR (status = 'expired' " +
+            "AND ((deliveredAt IS NOT NULL AND detail IS NULL) " +
+            "OR (rolloutId = #{rolloutId} AND detail = '" + com.hmdm.persistence.RolloutDAO.ROLLOUT_COMPLETED + "')) " +
+            "AND NOT EXISTS (SELECT 1 FROM agentCommand n " +
             "WHERE n.deviceNumber = agentCommand.deviceNumber AND n.type = 'app.install' " +
             "AND n.payload = agentCommand.payload AND n.id > agentCommand.id))) " +
             "AND createdAt >= #{since}"})
-    int completeOpenInstalls(@Param("deviceNumber") String deviceNumber, @Param("payload") String payload,
+    int completeOpenInstalls(@Param("rolloutId") int rolloutId, @Param("customerId") int customerId,
+                             @Param("deviceNumber") String deviceNumber, @Param("payload") String payload,
                              @Param("since") long since, @Param("now") long now, @Param("detail") String detail);
 }

@@ -96,7 +96,8 @@ public class RolloutRequeuer {
      *  expired. One UPDATE that usually matches nothing. Also called when a whole-fleet canary moves to done, since
      *  a check-in after that finds no active rollout. */
     public void completeInstalls(AgentRollout r, String number, String reported, long now) {
-        int ended = rolloutDAO.completeOpenInstalls(number, installPayload(r),
+        if (r == null || r.getId() == null || r.getCustomerId() == null) return;
+        int ended = rolloutDAO.completeOpenInstalls(r.getId(), r.getCustomerId(), number, installPayload(r),
                 r.getCreatedAt() == null ? 0L : r.getCreatedAt(), now, "agent reports version " + reported);
         if (ended > 0) {
             logger.info("Rollout {}: {} reports {}, its app.install ended as done ({})", r.getId(), number,

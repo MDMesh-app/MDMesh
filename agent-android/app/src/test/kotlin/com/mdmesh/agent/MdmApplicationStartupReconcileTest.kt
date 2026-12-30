@@ -82,10 +82,12 @@ class MdmApplicationStartupReconcileTest {
     @Before
     fun setUp() {
         runBlocking { app.startupReconcileJob?.join() }
+        app.getSharedPreferences(STARTUP_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     @After
     fun tearDown() {
+        app.getSharedPreferences(STARTUP_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -277,5 +279,6 @@ class MdmApplicationStartupReconcileTest {
     private companion object {
         const val START_NAME = "mdm-checkin-start"
         const val NOW_NAME = "mdm-checkin-now"
+        const val STARTUP_PREFS = "mdm_checkin_startup_prefs"
     }
 }

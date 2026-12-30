@@ -18,6 +18,7 @@ import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -50,7 +51,9 @@ class CheckInWorker @AssistedInject constructor(
     }
 
     private suspend fun runStartupWork(): Result {
-        if (inputData.getBoolean(KEY_STARTUP_HANDLED, false)) {
+        if (inputData.getBoolean(KEY_STARTUP_HANDLED, false) ||
+            HandledStartupWorkStore.isHandled(applicationContext, id)
+        ) {
             return Result.success(workDataOf(KEY_STARTUP_HANDLED to true))
         }
         timedOutLoadingWithoutCheckIn.set(false)
@@ -59,6 +62,7 @@ class CheckInWorker @AssistedInject constructor(
         while (!done) {
             val seenSeq = startupReconcileSeq.get()
             if (coordinator.runStartup(startupLoadingWaitMs)) {
+                HandledStartupWorkStore.markHandled(applicationContext, id)
                 startupHandledSeq.incrementAndGet()
                 handled = true
                 done = true
@@ -81,16 +85,20 @@ class CheckInWorker @AssistedInject constructor(
         // milliseconds later by the compliance activity) retries with exponential backoff.
         return when {
             isTerminalEnrollmentRejection(t) -> {
-                if (isStartup) startupHandledSeq.incrementAndGet()
+                if (isStartup) {
+                    HandledStartupWorkStore.markHandled(applicationContext, id)
+                    startupHandledSeq.incrementAndGet()
+                }
                 Result.failure()
             }
             isStartup -> {
+                HandledStartupWorkStore.markHandled(applicationContext, id)
                 startupHandledSeq.incrementAndGet()
                 // Never let START_NAME enter WorkManager retry backoff: hand off retry to NOW_NAME with KEEP
                 // (short delay so we don't fire an immediate duplicate or disturb an active/backed-off NOW_NAME)
                 // and complete START_NAME cleanly so future startups run immediately with 0ms delay.
                 runCatching {
-                    WorkManagerQueue(WorkManager.getInstance(applicationContext))
+                    WorkManagerQueue(applicationContext)
                         .enqueueRetryHandoff(STARTUP_RETRY_HANDOFF_DELAY_SECONDS)
                 }.onFailure { err -> Log.w(TAG, "startup retry hand-off failed", err) }
                 Result.success(workDataOf(KEY_STARTUP_HANDLED to true))
@@ -123,6 +131,8 @@ class CheckInWorker @AssistedInject constructor(
         internal val startupHandledSeq = AtomicLong(0L)
         val currentStartupHandledSeq: Long get() = startupHandledSeq.get()
         internal val timedOutLoadingWithoutCheckIn = AtomicBoolean(false)
+        @Volatile
+        internal var lastHandledStartupWorkId: UUID? = null
         private val startupQueueLock = Any()
 
         /** Server envelope messages (passed through [EnrollmentException]) that mean "never retry". */
@@ -160,7 +170,10 @@ class CheckInWorker @AssistedInject constructor(
             fun cancel(name: String)
         }
 
-        private class WorkManagerQueue(private val workManager: WorkManager) : CheckInQueue {
+        private class WorkManagerQueue(context: Context) : CheckInQueue {
+            private val appContext = context.applicationContext ?: context
+            private val workManager = WorkManager.getInstance(appContext)
+
             override fun enqueue(name: String, policy: ExistingWorkPolicy) {
                 workManager.enqueueUniqueWork(name, policy, immediateRequest())
             }
@@ -191,12 +204,13 @@ class CheckInWorker @AssistedInject constructor(
             }
 
             private fun resolveFromInfos(infos: List<WorkInfo>, policy: ExistingWorkPolicy): ExistingWorkPolicy? {
-                val hasHandledSucceeded = infos.any {
-                    it.state == WorkInfo.State.SUCCEEDED && it.outputData.getBoolean(KEY_STARTUP_HANDLED, false)
+                val hasHandledWork = infos.any {
+                    (it.state == WorkInfo.State.SUCCEEDED && it.outputData.getBoolean(KEY_STARTUP_HANDLED, false)) ||
+                        HandledStartupWorkStore.isHandled(appContext, it.id)
                 }
                 val hasUnfinished = infos.any { !it.state.isFinished }
                 return when {
-                    hasHandledSucceeded && hasUnfinished -> ExistingWorkPolicy.REPLACE
+                    hasHandledWork && hasUnfinished -> ExistingWorkPolicy.REPLACE
                     policy == ExistingWorkPolicy.KEEP && hasUnfinished -> null
                     policy != ExistingWorkPolicy.APPEND_OR_REPLACE -> policy
                     infos.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED } -> null
@@ -230,7 +244,7 @@ class CheckInWorker @AssistedInject constructor(
          * process. That reasoning holds only here: never call this from anywhere but `Application.onCreate`.
          */
         fun scheduleOnProcessStart(context: Context) =
-            scheduleOnProcessStart(WorkManagerQueue(WorkManager.getInstance(context)))
+            scheduleOnProcessStart(WorkManagerQueue(context))
 
         internal fun scheduleOnProcessStart(queue: CheckInQueue) {
             // Work an earlier build of this branch enqueued under its own name (never released): drop it.
@@ -252,7 +266,7 @@ class CheckInWorker @AssistedInject constructor(
             context: Context,
             handledBeforeReconcile: Long? = null,
         ) = scheduleAfterStartupReconcile(
-            WorkManagerQueue(WorkManager.getInstance(context)),
+            WorkManagerQueue(context),
             handledBeforeReconcile,
         )
 
@@ -279,7 +293,7 @@ class CheckInWorker @AssistedInject constructor(
          *  starting the foreground service from a background receiver is blocked on Android 12+.
          *  A plain one-time job (no expedited) keeps it safe on minSdk 24 — WorkManager runs it
          *  promptly once the network constraint is met. */
-        fun scheduleNow(context: Context) = scheduleNow(WorkManagerQueue(WorkManager.getInstance(context)))
+        fun scheduleNow(context: Context) = scheduleNow(WorkManagerQueue(context))
 
         internal fun scheduleNow(queue: CheckInQueue) {
             // KEEP, not REPLACE: replacing cancels an in-flight run, which can kill an enroll
@@ -335,5 +349,46 @@ class CheckInWorker @AssistedInject constructor(
                 }
             }
             .build()
+    }
+}
+
+/**
+ * Durable record of the last `START_NAME` work [UUID] that already handled startup (HTTP 200, 5xx hand-off,
+ * closed-window skip, or terminal enrollment rejection). Prevents WorkManager's connectivity-stop reset back
+ * to `ENQUEUED` from re-sending a duplicate POST on reconnect, while letting a fresh boot replace the dead
+ * handled work ID cleanly.
+ */
+internal object HandledStartupWorkStore {
+    internal const val PREFS_NAME = "mdm_checkin_startup_prefs"
+    private const val KEY_LAST_HANDLED_ID = "last_handled_startup_work_id"
+
+    fun markHandled(context: Context, workId: UUID) {
+        CheckInWorker.lastHandledStartupWorkId = workId
+        runCatching {
+            (context.applicationContext ?: context)
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_LAST_HANDLED_ID, workId.toString())
+                .commit()
+        }
+    }
+
+    fun isHandled(context: Context, workId: UUID): Boolean =
+        CheckInWorker.lastHandledStartupWorkId == workId ||
+            runCatching {
+                (context.applicationContext ?: context)
+                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .getString(KEY_LAST_HANDLED_ID, null) == workId.toString()
+            }.getOrDefault(false)
+
+    fun clearForTest(context: Context) {
+        CheckInWorker.lastHandledStartupWorkId = null
+        runCatching {
+            (context.applicationContext ?: context)
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit()
+        }
     }
 }

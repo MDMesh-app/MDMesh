@@ -63,6 +63,7 @@ class CheckInWorkerCoalesceTest {
     fun setUp() {
         CheckInWorker.timedOutLoadingWithoutCheckIn.set(false)
         CheckInWorker.startupLoadingWaitMs = CheckInWorker.STARTUP_LOADING_WAIT_MS
+        HandledStartupWorkStore.clearForTest(context)
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context, Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
         )
@@ -72,6 +73,7 @@ class CheckInWorkerCoalesceTest {
     fun tearDown() {
         CheckInWorker.timedOutLoadingWithoutCheckIn.set(false)
         CheckInWorker.startupLoadingWaitMs = CheckInWorker.STARTUP_LOADING_WAIT_MS
+        HandledStartupWorkStore.clearForTest(context)
         Shadows.shadowOf(Looper.getMainLooper()).idle()
     }
 

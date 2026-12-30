@@ -1,0 +1,1080 @@
+{
+  "$comment": "Shared connectivity schedule (checkInSchedule) vectors, version 1 (protocol 1.15). Tested by server (ConnectivitySchedulePoliciesTest), agent-android (CheckInScheduleTest; ScheduleEvaluator in PR 2), console (checkInSchedulePolicy.test.ts), and tests/proto/test_proto_schemas.py. Canonical wrapper shape: { window: { days: sorted unique ISO weekdays 1..7 (required, non-empty), startMinute: 0..1439, endMinute: 0..1439 (!= startMinute, 60 <= (end - start + 1440) % 1440 <= 1380) } }. Deterministic jitter: unsigned_big_endian(SHA-256(\"$deviceId:$startLocalDate\")) mod 301 (0..300 s). Relative wire pair quietInSec/quietForSec omitted (null) whenever nextEffectiveOpenAt - now > 691200 s (8 days).",
+  "version": 1,
+  "valid": [
+    {
+      "name": "weekday-school-hours",
+      "input": {
+        "window": {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "startMinute": 435,
+          "endMinute": 945
+        }
+      },
+      "expected": {
+        "window": {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "startMinute": 435,
+          "endMinute": 945
+        }
+      }
+    },
+    {
+      "name": "unsorted-days-canonicalized",
+      "input": {
+        "window": {
+          "days": [
+            5,
+            1,
+            3,
+            2,
+            4
+          ],
+          "startMinute": 435,
+          "endMinute": 945
+        }
+      },
+      "expected": {
+        "window": {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "startMinute": 435,
+          "endMinute": 945
+        }
+      }
+    },
+    {
+      "name": "overnight-wrap-weekdays",
+      "input": {
+        "window": {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "startMinute": 1320,
+          "endMinute": 360
+        }
+      },
+      "expected": {
+        "window": {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "startMinute": 1320,
+          "endMinute": 360
+        }
+      }
+    },
+    {
+      "name": "overnight-sunday-only",
+      "input": {
+        "window": {
+          "days": [
+            7
+          ],
+          "startMinute": 1320,
+          "endMinute": 360
+        }
+      },
+      "expected": {
+        "window": {
+          "days": [
+            7
+          ],
+          "startMinute": 1320,
+          "endMinute": 360
+        }
+      }
+    },
+    {
+      "name": "min-duration-60-same-day",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": 420,
+          "endMinute": 480
+        }
+      },
+      "expected": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": 420,
+          "endMinute": 480
+        }
+      }
+    },
+    {
+      "name": "min-duration-60-overnight",
+      "input": {
+        "window": {
+          "days": [
+            6,
+            5
+          ],
+          "startMinute": 1410,
+          "endMinute": 30
+        }
+      },
+      "expected": {
+        "window": {
+          "days": [
+            5,
+            6
+          ],
+          "startMinute": 1410,
+          "endMinute": 30
+        }
+      }
+    },
+    {
+      "name": "max-duration-1380-same-day",
+      "input": {
+        "window": {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "startMinute": 0,
+          "endMinute": 1380
+        }
+      },
+      "expected": {
+        "window": {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "startMinute": 0,
+          "endMinute": 1380
+        }
+      }
+    },
+    {
+      "name": "max-duration-1380-overnight",
+      "input": {
+        "window": {
+          "days": [
+            7,
+            6,
+            5,
+            4,
+            3,
+            2,
+            1
+          ],
+          "startMinute": 60,
+          "endMinute": 0
+        }
+      },
+      "expected": {
+        "window": {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "startMinute": 60,
+          "endMinute": 0
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "missing-window",
+      "input": {}
+    },
+    {
+      "name": "null-window",
+      "input": {
+        "window": null
+      }
+    },
+    {
+      "name": "window-not-object",
+      "input": {
+        "window": "07:15-15:45"
+      }
+    },
+    {
+      "name": "unknown-top-level-key",
+      "input": {
+        "window": {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "startMinute": 435,
+          "endMinute": 945
+        },
+        "intervalMin": 15
+      }
+    },
+    {
+      "name": "unknown-window-key",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": 420,
+          "endMinute": 480,
+          "timezone": "UTC"
+        }
+      }
+    },
+    {
+      "name": "missing-days",
+      "input": {
+        "window": {
+          "startMinute": 435,
+          "endMinute": 945
+        }
+      }
+    },
+    {
+      "name": "null-days",
+      "input": {
+        "window": {
+          "days": null,
+          "startMinute": 435,
+          "endMinute": 945
+        }
+      }
+    },
+    {
+      "name": "empty-days",
+      "input": {
+        "window": {
+          "days": [],
+          "startMinute": 435,
+          "endMinute": 945
+        }
+      }
+    },
+    {
+      "name": "duplicate-days",
+      "input": {
+        "window": {
+          "days": [
+            1,
+            3,
+            1
+          ],
+          "startMinute": 435,
+          "endMinute": 945
+        }
+      }
+    },
+    {
+      "name": "day-zero",
+      "input": {
+        "window": {
+          "days": [
+            0,
+            1
+          ],
+          "startMinute": 435,
+          "endMinute": 945
+        }
+      }
+    },
+    {
+      "name": "day-eight",
+      "input": {
+        "window": {
+          "days": [
+            1,
+            8
+          ],
+          "startMinute": 435,
+          "endMinute": 945
+        }
+      }
+    },
+    {
+      "name": "day-negative",
+      "input": {
+        "window": {
+          "days": [
+            -1
+          ],
+          "startMinute": 435,
+          "endMinute": 945
+        }
+      }
+    },
+    {
+      "name": "equal-start-and-end",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": 480,
+          "endMinute": 480
+        }
+      }
+    },
+    {
+      "name": "duration-59-same-day",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": 420,
+          "endMinute": 479
+        }
+      }
+    },
+    {
+      "name": "duration-59-overnight",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": 1410,
+          "endMinute": 29
+        }
+      }
+    },
+    {
+      "name": "duration-1381-same-day",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": 0,
+          "endMinute": 1381
+        }
+      }
+    },
+    {
+      "name": "duration-1381-overnight",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": 59,
+          "endMinute": 0
+        }
+      }
+    },
+    {
+      "name": "start-negative",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": -1,
+          "endMinute": 480
+        }
+      }
+    },
+    {
+      "name": "start-1440",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": 1440,
+          "endMinute": 480
+        }
+      }
+    },
+    {
+      "name": "end-negative",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": 420,
+          "endMinute": -1
+        }
+      }
+    },
+    {
+      "name": "end-1440",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": 420,
+          "endMinute": 1440
+        }
+      }
+    },
+    {
+      "name": "missing-start-minute",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "endMinute": 480
+        }
+      }
+    },
+    {
+      "name": "missing-end-minute",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": 420
+        }
+      }
+    },
+    {
+      "name": "start-float",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": 420.5,
+          "endMinute": 480
+        }
+      }
+    },
+    {
+      "name": "end-float",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": 420,
+          "endMinute": 480.5
+        }
+      }
+    },
+    {
+      "name": "start-string",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": "420",
+          "endMinute": 480
+        }
+      }
+    },
+    {
+      "name": "end-string",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": 420,
+          "endMinute": "480"
+        }
+      }
+    },
+    {
+      "name": "start-boolean",
+      "input": {
+        "window": {
+          "days": [
+            1
+          ],
+          "startMinute": true,
+          "endMinute": 480
+        }
+      }
+    },
+    {
+      "name": "day-float",
+      "input": {
+        "window": {
+          "days": [
+            1.5
+          ],
+          "startMinute": 420,
+          "endMinute": 480
+        }
+      }
+    },
+    {
+      "name": "day-string",
+      "input": {
+        "window": {
+          "days": [
+            "1"
+          ],
+          "startMinute": 420,
+          "endMinute": 480
+        }
+      }
+    },
+    {
+      "name": "day-boolean",
+      "input": {
+        "window": {
+          "days": [
+            true
+          ],
+          "startMinute": 420,
+          "endMinute": 480
+        }
+      }
+    },
+    {
+      "name": "day-null-element",
+      "input": {
+        "window": {
+          "days": [
+            1,
+            null
+          ],
+          "startMinute": 420,
+          "endMinute": 480
+        }
+      }
+    },
+    {
+      "name": "days-not-array",
+      "input": {
+        "window": {
+          "days": "mon",
+          "startMinute": 420,
+          "endMinute": 480
+        }
+      }
+    },
+    {
+      "name": "root-null",
+      "input": null
+    },
+    {
+      "name": "root-array",
+      "input": []
+    },
+    {
+      "name": "root-string",
+      "input": "07:15-15:45"
+    }
+  ],
+  "jitter": [
+    {
+      "name": "school-weekday-device",
+      "deviceId": "dev-vec-0002",
+      "startLocalDate": "2026-03-02",
+      "seed": "dev-vec-0002:2026-03-02",
+      "sha256Hex": "2e900741b45d5aef29f3553be5ff32c3af6da70e85c849b7a67d98dc0436f468",
+      "jitterSec": 148
+    },
+    {
+      "name": "boundary-jitter-zero",
+      "deviceId": "dev-vec-0025",
+      "startLocalDate": "2026-03-02",
+      "seed": "dev-vec-0025:2026-03-02",
+      "sha256Hex": "5c01cd3d7c07e2c69eaa8758e7a6063f4a3f37272e8bdce3888cc7ff29cc881c",
+      "jitterSec": 0
+    },
+    {
+      "name": "boundary-jitter-max-300",
+      "deviceId": "dev-vec-0098",
+      "startLocalDate": "2026-03-02",
+      "seed": "dev-vec-0098:2026-03-02",
+      "sha256Hex": "02cb2c1e4f74d8a01e895d1076fc3b9d0fe22e6dcf9182d48e38a3993e5baaec",
+      "jitterSec": 300
+    },
+    {
+      "name": "overnight-start-date-monday",
+      "deviceId": "dev-vec-0002",
+      "startLocalDate": "2026-03-02",
+      "seed": "dev-vec-0002:2026-03-02",
+      "sha256Hex": "2e900741b45d5aef29f3553be5ff32c3af6da70e85c849b7a67d98dc0436f468",
+      "jitterSec": 148
+    },
+    {
+      "name": "overnight-next-date-tuesday-differs",
+      "deviceId": "dev-vec-0002",
+      "startLocalDate": "2026-03-03",
+      "seed": "dev-vec-0002:2026-03-03",
+      "sha256Hex": "514d638a13b920aa679db4bbea20c173cd4ccc0a5c3c532405da3d9a9046f05e",
+      "jitterSec": 30
+    },
+    {
+      "name": "dst-spring-forward-shortened-clip",
+      "deviceId": "dev-vec-0001",
+      "startLocalDate": "2026-03-08",
+      "seed": "dev-vec-0001:2026-03-08",
+      "sha256Hex": "d883c2df92883e96c8b00590ef809fa0b26b3ad52dbb11f4dc6a4114d816ab45",
+      "jitterSec": 216
+    },
+    {
+      "name": "dst-spring-forward-shortened-survives",
+      "deviceId": "dev-vec-0002",
+      "startLocalDate": "2026-03-08",
+      "seed": "dev-vec-0002:2026-03-08",
+      "sha256Hex": "dbdbd5316a689c34af65603819d3176067f08d25f6648c32461077c32efc81df",
+      "jitterSec": 68
+    },
+    {
+      "name": "dst-fall-back-denver",
+      "deviceId": "dev-vec-0001",
+      "startLocalDate": "2026-11-01",
+      "seed": "dev-vec-0001:2026-11-01",
+      "sha256Hex": "b4586b4179a72bb4d28a3dc9f52a2ed8eb4a2290e86f43264c60ab1abb1b1965",
+      "jitterSec": 62
+    }
+  ],
+  "timeline": [
+    {
+      "name": "wire-pair-inside-effective-open",
+      "description": "Wire pair (a): inside effective open window (quietInSec > 0, quietForSec > quietInSec).",
+      "window": {
+        "days": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "startMinute": 435,
+        "endMinute": 945
+      },
+      "timeZone": "Africa/Johannesburg",
+      "deviceId": "dev-vec-0002",
+      "now": "2026-03-02T10:00:00+02:00",
+      "nowUtc": "2026-03-02T08:00:00Z",
+      "expected": {
+        "effectiveOpen": true,
+        "startLocalDate": "2026-03-02",
+        "jitterSec": 148,
+        "rawOpenAtUtc": "2026-03-02T05:15:00Z",
+        "effectiveOpenAtUtc": "2026-03-02T05:17:28Z",
+        "closeAtUtc": "2026-03-02T13:45:00Z",
+        "nextEffectiveOpenAtUtc": "2026-03-03T05:15:30Z",
+        "quietInSec": 20700,
+        "quietForSec": 76530
+      }
+    },
+    {
+      "name": "wire-pair-closed-before-opening",
+      "description": "Wire pair (b): closed before opening (quietInSec == 0, quietForSec > 0 until effectiveOpenAt).",
+      "window": {
+        "days": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "startMinute": 435,
+        "endMinute": 945
+      },
+      "timeZone": "Africa/Johannesburg",
+      "deviceId": "dev-vec-0002",
+      "now": "2026-03-02T06:00:00+02:00",
+      "nowUtc": "2026-03-02T04:00:00Z",
+      "expected": {
+        "effectiveOpen": false,
+        "nextStartLocalDate": "2026-03-02",
+        "nextJitterSec": 148,
+        "nextRawOpenAtUtc": "2026-03-02T05:15:00Z",
+        "nextEffectiveOpenAtUtc": "2026-03-02T05:17:28Z",
+        "quietInSec": 0,
+        "quietForSec": 4648
+      }
+    },
+    {
+      "name": "wire-pair-closed-during-opening-jitter",
+      "description": "Wire pair (c): closed after rawOpenAt but before jittered effectiveOpenAt (quietInSec == 0, quietForSec > 0).",
+      "window": {
+        "days": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "startMinute": 435,
+        "endMinute": 945
+      },
+      "timeZone": "Africa/Johannesburg",
+      "deviceId": "dev-vec-0002",
+      "now": "2026-03-02T07:16:14+02:00",
+      "nowUtc": "2026-03-02T05:16:14Z",
+      "expected": {
+        "effectiveOpen": false,
+        "nextStartLocalDate": "2026-03-02",
+        "nextJitterSec": 148,
+        "nextRawOpenAtUtc": "2026-03-02T05:15:00Z",
+        "nextEffectiveOpenAtUtc": "2026-03-02T05:17:28Z",
+        "quietInSec": 0,
+        "quietForSec": 74
+      }
+    },
+    {
+      "name": "wire-pair-next-open-exceeds-8-days-closed",
+      "description": "Wire pair (d): closed when next real opening is > 8 days (> 691200 s) due to DST-skipped Sunday -> quietInSec/quietForSec both null (omitted on wire).",
+      "window": {
+        "days": [
+          7
+        ],
+        "startMinute": 120,
+        "endMinute": 180
+      },
+      "timeZone": "America/Denver",
+      "deviceId": "dev-vec-0001",
+      "now": "2026-03-01T03:30:00-07:00",
+      "nowUtc": "2026-03-01T10:30:00Z",
+      "expected": {
+        "effectiveOpen": false,
+        "nextStartLocalDate": "2026-03-15",
+        "nextJitterSec": 105,
+        "nextRawOpenAtUtc": "2026-03-15T08:00:00Z",
+        "nextEffectiveOpenAtUtc": "2026-03-15T08:01:45Z",
+        "quietInSec": null,
+        "quietForSec": null
+      }
+    },
+    {
+      "name": "wire-pair-next-open-exceeds-8-days-while-open",
+      "description": "Wire pair (d) while open: inside 2026-03-01 opening, next real opening after close is 2026-03-15 (> 691200 s) -> quietInSec/quietForSec both null (omitted on wire).",
+      "window": {
+        "days": [
+          7
+        ],
+        "startMinute": 120,
+        "endMinute": 180
+      },
+      "timeZone": "America/Denver",
+      "deviceId": "dev-vec-0001",
+      "now": "2026-03-01T02:30:00-07:00",
+      "nowUtc": "2026-03-01T09:30:00Z",
+      "expected": {
+        "effectiveOpen": true,
+        "startLocalDate": "2026-03-01",
+        "jitterSec": 120,
+        "rawOpenAtUtc": "2026-03-01T09:00:00Z",
+        "effectiveOpenAtUtc": "2026-03-01T09:02:00Z",
+        "closeAtUtc": "2026-03-01T10:00:00Z",
+        "nextEffectiveOpenAtUtc": "2026-03-15T08:01:45Z",
+        "quietInSec": null,
+        "quietForSec": null
+      }
+    },
+    {
+      "name": "overnight-wrap-before-midnight",
+      "description": "Overnight 22:00..06:00 open before midnight on Monday; startLocalDate is 2026-03-02.",
+      "window": {
+        "days": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "startMinute": 1320,
+        "endMinute": 360
+      },
+      "timeZone": "UTC",
+      "deviceId": "dev-vec-0002",
+      "now": "2026-03-02T23:30:00+00:00",
+      "nowUtc": "2026-03-02T23:30:00Z",
+      "expected": {
+        "effectiveOpen": true,
+        "startLocalDate": "2026-03-02",
+        "jitterSec": 148,
+        "rawOpenAtUtc": "2026-03-02T22:00:00Z",
+        "effectiveOpenAtUtc": "2026-03-02T22:02:28Z",
+        "closeAtUtc": "2026-03-03T06:00:00Z",
+        "nextEffectiveOpenAtUtc": "2026-03-03T22:00:30Z",
+        "quietInSec": 23400,
+        "quietForSec": 81030
+      }
+    },
+    {
+      "name": "overnight-wrap-after-midnight-no-reseed",
+      "description": "Overnight 22:00..06:00 open after midnight on Tuesday; keeps startLocalDate=2026-03-02 and identical jitterSec without reseeding at midnight.",
+      "window": {
+        "days": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "startMinute": 1320,
+        "endMinute": 360
+      },
+      "timeZone": "UTC",
+      "deviceId": "dev-vec-0002",
+      "now": "2026-03-03T00:05:00+00:00",
+      "nowUtc": "2026-03-03T00:05:00Z",
+      "expected": {
+        "effectiveOpen": true,
+        "startLocalDate": "2026-03-02",
+        "jitterSec": 148,
+        "rawOpenAtUtc": "2026-03-02T22:00:00Z",
+        "effectiveOpenAtUtc": "2026-03-02T22:02:28Z",
+        "closeAtUtc": "2026-03-03T06:00:00Z",
+        "nextEffectiveOpenAtUtc": "2026-03-03T22:00:30Z",
+        "quietInSec": 21300,
+        "quietForSec": 78930
+      }
+    },
+    {
+      "name": "overnight-sunday-to-monday-spillover",
+      "description": "Sunday-only overnight 22:00..06:00 remains open Monday morning via Sunday spillover.",
+      "window": {
+        "days": [
+          7
+        ],
+        "startMinute": 1320,
+        "endMinute": 360
+      },
+      "timeZone": "UTC",
+      "deviceId": "dev-vec-0002",
+      "now": "2026-03-09T02:00:00+00:00",
+      "nowUtc": "2026-03-09T02:00:00Z",
+      "expected": {
+        "effectiveOpen": true,
+        "startLocalDate": "2026-03-08",
+        "jitterSec": 68,
+        "rawOpenAtUtc": "2026-03-08T22:00:00Z",
+        "effectiveOpenAtUtc": "2026-03-08T22:01:08Z",
+        "closeAtUtc": "2026-03-09T06:00:00Z",
+        "nextEffectiveOpenAtUtc": "2026-03-15T22:00:19Z",
+        "quietInSec": 14400,
+        "quietForSec": 590419
+      }
+    },
+    {
+      "name": "dst-spring-forward-skipped-window-advances",
+      "description": "America/Denver 2026-03-08 02:00..03:00 completely skipped by spring-forward; advances to 2026-03-15.",
+      "window": {
+        "days": [
+          7
+        ],
+        "startMinute": 120,
+        "endMinute": 180
+      },
+      "timeZone": "America/Denver",
+      "deviceId": "dev-vec-0001",
+      "now": "2026-03-08T01:30:00-07:00",
+      "nowUtc": "2026-03-08T08:30:00Z",
+      "expected": {
+        "effectiveOpen": false,
+        "nextStartLocalDate": "2026-03-15",
+        "nextJitterSec": 105,
+        "nextRawOpenAtUtc": "2026-03-15T08:00:00Z",
+        "nextEffectiveOpenAtUtc": "2026-03-15T08:01:45Z",
+        "quietInSec": 0,
+        "quietForSec": 603105
+      }
+    },
+    {
+      "name": "dst-spring-forward-shortened-window-jitter-skips",
+      "description": "America/Denver 2026-03-08 01:58..03:00 has only 120 real seconds; jitterSec >= 120 skips opening cleanly to 2026-03-15.",
+      "window": {
+        "days": [
+          7
+        ],
+        "startMinute": 118,
+        "endMinute": 180
+      },
+      "timeZone": "America/Denver",
+      "deviceId": "dev-vec-0001",
+      "now": "2026-03-08T01:58:30-07:00",
+      "nowUtc": "2026-03-08T08:58:30Z",
+      "expected": {
+        "effectiveOpen": false,
+        "nextStartLocalDate": "2026-03-15",
+        "nextJitterSec": 105,
+        "nextRawOpenAtUtc": "2026-03-15T07:58:00Z",
+        "nextEffectiveOpenAtUtc": "2026-03-15T07:59:45Z",
+        "quietInSec": 0,
+        "quietForSec": 601275
+      }
+    },
+    {
+      "name": "dst-spring-forward-shortened-window-jitter-fits",
+      "description": "America/Denver 2026-03-08 01:57..03:00 has 180 real seconds; smaller jitterSec still opens before 03:00 MDT close.",
+      "window": {
+        "days": [
+          7
+        ],
+        "startMinute": 117,
+        "endMinute": 180
+      },
+      "timeZone": "America/Denver",
+      "deviceId": "dev-vec-0002",
+      "now": "2026-03-08T01:59:30-07:00",
+      "nowUtc": "2026-03-08T08:59:30Z",
+      "expected": {
+        "effectiveOpen": true,
+        "startLocalDate": "2026-03-08",
+        "jitterSec": 68,
+        "rawOpenAtUtc": "2026-03-08T08:57:00Z",
+        "effectiveOpenAtUtc": "2026-03-08T08:58:08Z",
+        "closeAtUtc": "2026-03-08T09:00:00Z",
+        "nextEffectiveOpenAtUtc": "2026-03-15T07:57:19Z",
+        "quietInSec": 30,
+        "quietForSec": 601069
+      }
+    },
+    {
+      "name": "dst-fall-back-first-pass-mdt",
+      "description": "America/Denver 2026-11-01 01:30..02:30 first pass in MDT (-06:00) closes at fallback boundary 01:00 MST (08:00Z), then reopens at 01:30 MST.",
+      "window": {
+        "days": [
+          7
+        ],
+        "startMinute": 90,
+        "endMinute": 150
+      },
+      "timeZone": "America/Denver",
+      "deviceId": "dev-vec-0001",
+      "now": "2026-11-01T01:45:00-06:00",
+      "nowUtc": "2026-11-01T07:45:00Z",
+      "expected": {
+        "effectiveOpen": true,
+        "startLocalDate": "2026-11-01",
+        "jitterSec": 62,
+        "rawOpenAtUtc": "2026-11-01T07:30:00Z",
+        "effectiveOpenAtUtc": "2026-11-01T07:31:02Z",
+        "closeAtUtc": "2026-11-01T08:00:00Z",
+        "nextEffectiveOpenAtUtc": "2026-11-01T08:31:02Z",
+        "quietInSec": 900,
+        "quietForSec": 2762
+      }
+    },
+    {
+      "name": "dst-fall-back-between-passes-mst",
+      "description": "America/Denver 2026-11-01 01:30..02:30 at 01:15 MST (-07:00) is closed between the MDT and MST passes.",
+      "window": {
+        "days": [
+          7
+        ],
+        "startMinute": 90,
+        "endMinute": 150
+      },
+      "timeZone": "America/Denver",
+      "deviceId": "dev-vec-0001",
+      "now": "2026-11-01T01:15:00-07:00",
+      "nowUtc": "2026-11-01T08:15:00Z",
+      "expected": {
+        "effectiveOpen": false,
+        "nextStartLocalDate": "2026-11-01",
+        "nextJitterSec": 62,
+        "nextRawOpenAtUtc": "2026-11-01T08:30:00Z",
+        "nextEffectiveOpenAtUtc": "2026-11-01T08:31:02Z",
+        "quietInSec": 0,
+        "quietForSec": 962
+      }
+    },
+    {
+      "name": "dst-fall-back-second-pass-mst",
+      "description": "America/Denver 2026-11-01 01:30..02:30 second pass in MST (-07:00) preserves membership until 02:30 MST.",
+      "window": {
+        "days": [
+          7
+        ],
+        "startMinute": 90,
+        "endMinute": 150
+      },
+      "timeZone": "America/Denver",
+      "deviceId": "dev-vec-0001",
+      "now": "2026-11-01T01:45:00-07:00",
+      "nowUtc": "2026-11-01T08:45:00Z",
+      "expected": {
+        "effectiveOpen": true,
+        "startLocalDate": "2026-11-01",
+        "jitterSec": 62,
+        "rawOpenAtUtc": "2026-11-01T08:30:00Z",
+        "effectiveOpenAtUtc": "2026-11-01T08:31:02Z",
+        "closeAtUtc": "2026-11-01T09:30:00Z",
+        "nextEffectiveOpenAtUtc": "2026-11-08T08:34:43Z",
+        "quietInSec": 2700,
+        "quietForSec": 604183
+      }
+    },
+    {
+      "name": "dst-fall-back-continuous-across-fold",
+      "description": "America/Denver 2026-11-01 00:30..02:30 stays one contiguous 3-hour opening across MDT->MST fallback without re-jittering.",
+      "window": {
+        "days": [
+          7
+        ],
+        "startMinute": 30,
+        "endMinute": 150
+      },
+      "timeZone": "America/Denver",
+      "deviceId": "dev-vec-0001",
+      "now": "2026-11-01T01:15:00-07:00",
+      "nowUtc": "2026-11-01T08:15:00Z",
+      "expected": {
+        "effectiveOpen": true,
+        "startLocalDate": "2026-11-01",
+        "jitterSec": 62,
+        "rawOpenAtUtc": "2026-11-01T06:30:00Z",
+        "effectiveOpenAtUtc": "2026-11-01T06:31:02Z",
+        "closeAtUtc": "2026-11-01T09:30:00Z",
+        "nextEffectiveOpenAtUtc": "2026-11-08T07:34:43Z",
+        "quietInSec": 4500,
+        "quietForSec": 602383
+      }
+    }
+  ]
+}

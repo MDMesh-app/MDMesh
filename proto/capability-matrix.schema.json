@@ -56,7 +56,7 @@
         "device": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Device-action keys, e.g. lock, wipe; flattened server-side to device.<key> (registry.md)."
+          "description": "Device-action keys, e.g. lock, wipe, organization, connectivitySchedule; flattened server-side to device.<key> (registry.md)."
         },
         "remoteControl": {
           "type": "object",

@@ -86,6 +86,10 @@ data class AgentDeviceStateDto(
     val powerMode: String? = null,
     /** Revision of the last desired-state document the agent fully applied; null until the first successful config.apply. */
     val appliedConfigRevision: String? = null,
+    /** (1.15) Seconds until scheduled quiet period starts (0 when closed); null when unscheduled or > 8 days. */
+    val quietInSec: Long? = null,
+    /** (1.15) Seconds until next effective scheduled opening (> quietInSec, <= 691200); null when > 8 days. */
+    val quietForSec: Long? = null,
 )
 
 /** `data` payload of the checkin response: capability-gated commands to reconcile. */

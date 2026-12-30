@@ -46,6 +46,8 @@ data class ConfigApplyPayload(
     val passwordPolicy: ConfigPasswordPolicy? = null,
     /** (1.14) Present = enforce global Private DNS mode and optional user lock (API 29+); null = not managed. */
     val privateDns: ConfigPrivateDns? = null,
+    /** (1.15) Present = enforce connectivity check-in schedule window; null = not managed. */
+    val checkInSchedule: ConfigCheckInSchedule? = null,
 )
 
 @Serializable
@@ -158,6 +160,12 @@ data class ConfigPrivateDns(
     val host: String? = null,
     @Serializable(with = StrictBooleanSerializer::class)
     val lock: Boolean? = null,
+)
+
+/** (1.15) Connectivity schedule section (`config.apply.checkInSchedule`). */
+@Serializable
+data class ConfigCheckInSchedule(
+    val window: DailyTimeWindow? = null,
 )
 
 /** JSON-encoded into `CommandResult.detail` (proto/payloads/config-apply-result.schema.json). */

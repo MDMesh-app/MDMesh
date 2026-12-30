@@ -76,7 +76,9 @@ public final class ConfigSections {
             new Section<>(DesiredConfigBuilder.KEY_PASSWORD_POLICY, DesiredConfigBuilder.PASSWORD_POLICY_CAPABILITY,
                     DesiredConfig::getPasswordPolicy, DesiredConfig::setPasswordPolicy),
             new Section<>(DesiredConfigBuilder.KEY_PRIVATE_DNS, DesiredConfigBuilder.PRIVATE_DNS_CAPABILITY,
-                    DesiredConfig::getPrivateDns, DesiredConfig::setPrivateDns)));
+                    DesiredConfig::getPrivateDns, DesiredConfig::setPrivateDns),
+            new Section<>(DesiredConfigBuilder.KEY_CHECK_IN_SCHEDULE, DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY,
+                    DesiredConfig::getCheckInSchedule, DesiredConfig::setCheckInSchedule)));
 
     private ConfigSections() {}
 

@@ -78,6 +78,7 @@ readers disagree, a reader's test fails.
 | `vectors/system-update-policy.json` | server `UpdatePoliciesTest`, agent `SystemUpdateControlTest`, console `systemUpdatePolicy.test.ts` |
 | `vectors/system-settings.json` | server `SystemPoliciesTest`, agent `ConfigCommandTest` and `SystemSettingsControlTest`, console `systemSettingsPolicy.test.ts` |
 | `vectors/private-dns.json` | server `PrivateDnsPoliciesTest`, agent `PrivateDnsControlTest`, console `privateDnsPolicy.test.ts` |
+| `vectors/checkin-schedule.json` | server `ConnectivitySchedulePoliciesTest`, agent `CheckInScheduleTest`, console `checkInSchedulePolicy.test.ts`, `tests/proto/test_proto_schemas.py` |
 
 The console's `configFields.test.ts` also reads `payloads/config-apply.schema.json`. The rules behind
 `kiosk-scrim.json` are in [docs/kiosk-background-scrim.md](../docs/kiosk-background-scrim.md).

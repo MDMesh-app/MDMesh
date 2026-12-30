@@ -29,6 +29,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import SchemaError, ValidationError
@@ -224,6 +225,7 @@ def _sample_capabilities() -> dict[str, Any]:
             "configApply",
             "kioskClearPinLockout",
             "organization",
+            "connectivitySchedule",
         ],
         "remoteControl": {
             "tier": "control",
@@ -240,7 +242,7 @@ def _sample_capabilities() -> dict[str, Any]:
 
 def _sample_command_envelope() -> dict[str, Any]:
     return {
-        "protocolVersion": "1.14",
+        "protocolVersion": "1.15",
         "commandId": "42-1735459200000",
         "type": "config.apply",
         "issuedAt": "2026-12-29T04:00:00Z",
@@ -381,6 +383,13 @@ def _sample_config_apply_full() -> dict[str, Any]:
             "host": "dns.quad9.net",
             "lock": True,
         },
+        "checkInSchedule": {
+            "window": {
+                "days": [1, 2, 3, 4, 5],
+                "startMinute": 435,
+                "endMinute": 945,
+            }
+        },
     }
 
 
@@ -400,6 +409,7 @@ def _sample_config_apply_result() -> dict[str, Any]:
             "system.screenTimeout": "applied",
             "passwordPolicy": "failed: device does not meet complexity",
             "privateDns": "failed",
+            "checkInSchedule": "applied",
         },
     }
 
@@ -430,7 +440,7 @@ def _sample_enroll_request() -> dict[str, Any]:
 def _sample_checkin_request() -> dict[str, Any]:
     config_result_json = json.dumps(_sample_config_apply_result())
     return {
-        "protocolVersion": "1.14",
+        "protocolVersion": "1.15",
         "deviceId": "dev-018f4b2c",
         "hardwareId": "hw-9f86d081884c",
         "capabilities": _sample_capabilities(),
@@ -445,9 +455,11 @@ def _sample_checkin_request() -> dict[str, Any]:
             "kioskActive": True,
             "androidRelease": "14",
             "lastBootAt": 1735400000000,
-            "agentVersion": "0.7.0",
+            "agentVersion": "0.7.1",
             "powerMode": "adaptive",
             "appliedConfigRevision": SAMPLE_REVISION,
+            "quietInSec": 20700,
+            "quietForSec": 76530,
         },
         "telemetry": {
             "identity": {
@@ -561,7 +573,7 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
         self._validate("agent-enroll-request.schema.json", full)
 
         # Explicit protocolVersion (e.g. non-default client or explicit serialization) also validates.
-        self._validate("agent-enroll-request.schema.json", {**full, "protocolVersion": "1.14"})
+        self._validate("agent-enroll-request.schema.json", {**full, "protocolVersion": "1.15"})
 
         minimal = {
             "enrollToken": "tok",
@@ -579,7 +591,7 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
         self._validate(
             "agent-enroll-response.schema.json",
             {
-                "protocolVersion": "1.14",
+                "protocolVersion": "1.15",
                 "deviceId": "dev-018f4b2c",
                 "configurationName": "Default",
                 "deviceSecret": "sec_0123456789abcdef",
@@ -621,7 +633,7 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
                 self._validate(
                     "agent-checkin-request.schema.json",
                     {
-                        "protocolVersion": "1.14",
+                        "protocolVersion": "1.15",
                         "deviceId": "dev-net",
                         "capabilities": _sample_capabilities(),
                         "telemetry": telemetry,
@@ -632,11 +644,11 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
         self._validate(
             "agent-checkin-response.schema.json",
             {
-                "protocolVersion": "1.14",
+                "protocolVersion": "1.15",
                 "commands": [
                     _sample_command_envelope(),
                     {
-                        "protocolVersion": "1.14",
+                        "protocolVersion": "1.15",
                         "commandId": "43-1735459201000",
                         "type": "device.lock",
                         "issuedAt": "2026-12-29T04:00:01Z",
@@ -660,14 +672,14 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
         self._validate("capability-matrix.schema.json", matrix)
 
         # Explicit protocolVersion also validates.
-        self._validate("capability-matrix.schema.json", {**matrix, "protocolVersion": "1.14"})
+        self._validate("capability-matrix.schema.json", {**matrix, "protocolVersion": "1.15"})
 
     def test_valid_command_envelope(self) -> None:
         self._validate("command-envelope.schema.json", _sample_command_envelope())
         self._validate(
             "command-envelope.schema.json",
             {
-                "protocolVersion": "1.14",
+                "protocolVersion": "1.15",
                 "commandId": "99",
                 "type": "config.sync",
                 "issuedAt": "2026-12-29T04:00:00.123456+02:00",
@@ -685,7 +697,7 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
                 # Explicit protocolVersion also validates.
                 self._validate(
                     "command-result.schema.json",
-                    {**sample, "protocolVersion": "1.14"},
+                    {**sample, "protocolVersion": "1.15"},
                 )
 
     def test_valid_config_apply_full_and_contract_fixtures_and_shared_vectors(self) -> None:
@@ -753,6 +765,21 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
                     },
                 )
 
+        # Shared vectors: checkin-schedule.json (canonical expected wire entries).
+        sched_vectors = json.loads(
+            (PROTO_DIR / "vectors" / "checkin-schedule.json").read_text(encoding="utf-8")
+        )
+        for vec in sched_vectors["valid"]:
+            with self.subTest(checkin_schedule_valid=vec["name"]):
+                self._validate(
+                    "payloads/config-apply.schema.json",
+                    {
+                        "revision": SAMPLE_REVISION,
+                        "configurationId": 1,
+                        "checkInSchedule": vec["expected"],
+                    },
+                )
+
     def test_valid_config_apply_result(self) -> None:
         self._validate("payloads/config-apply-result.schema.json", _sample_config_apply_result())
         self._validate(
@@ -808,7 +835,7 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
             ),
             (
                 "agent-enroll-response.schema.json",
-                {"protocolVersion": "1.14"},
+                {"protocolVersion": "1.15"},
                 "missing deviceId",
             ),
             (
@@ -828,7 +855,7 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
             ),
             (
                 "agent-checkin-response.schema.json",
-                {"protocolVersion": "1.14"},
+                {"protocolVersion": "1.15"},
                 "missing commands",
             ),
             (
@@ -847,7 +874,7 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
             ),
             (
                 "command-envelope.schema.json",
-                {"protocolVersion": "1.14", "commandId": "1", "type": "device.lock"},
+                {"protocolVersion": "1.15", "commandId": "1", "type": "device.lock"},
                 "missing issuedAt",
             ),
             (
@@ -936,7 +963,7 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
             ),
             (
                 "agent-enroll-response.schema.json",
-                {"protocolVersion": "1.14", "deviceId": 12345},
+                {"protocolVersion": "1.15", "deviceId": 12345},
                 "deviceId integer instead of string",
             ),
             (
@@ -969,13 +996,45 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
                 "pendingSystemUpdateAt string instead of integer|null",
             ),
             (
+                "agent-checkin-request.schema.json",
+                {
+                    **_sample_checkin_request(),
+                    "state": {**_sample_checkin_request()["state"], "quietInSec": -1},
+                },
+                "negative state.quietInSec",
+            ),
+            (
+                "agent-checkin-request.schema.json",
+                {
+                    **_sample_checkin_request(),
+                    "state": {**_sample_checkin_request()["state"], "quietForSec": -5},
+                },
+                "negative state.quietForSec",
+            ),
+            (
+                "agent-checkin-request.schema.json",
+                {
+                    **_sample_checkin_request(),
+                    "state": {**_sample_checkin_request()["state"], "quietInSec": "0"},
+                },
+                "string state.quietInSec",
+            ),
+            (
+                "agent-checkin-request.schema.json",
+                {
+                    **_sample_checkin_request(),
+                    "state": {**_sample_checkin_request()["state"], "quietForSec": True},
+                },
+                "boolean state.quietForSec",
+            ),
+            (
                 "agent-checkin-response.schema.json",
-                {"protocolVersion": "1.14", "commands": [], "resultsAccepted": -1},
+                {"protocolVersion": "1.15", "commands": [], "resultsAccepted": -1},
                 "negative resultsAccepted",
             ),
             (
                 "agent-checkin-response.schema.json",
-                {"protocolVersion": "1.14", "commands": [], "eventsAccepted": True},
+                {"protocolVersion": "1.15", "commands": [], "eventsAccepted": True},
                 "boolean eventsAccepted instead of integer",
             ),
             (
@@ -1191,7 +1250,7 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
             (
                 "agent-checkin-response.schema.json",
                 {
-                    "protocolVersion": "1.14",
+                    "protocolVersion": "1.15",
                     "commands": [{**_sample_command_envelope(), "issuedAt": "not-a-date"}],
                 },
                 "invalid command-envelope issuedAt via $ref in checkin response",
@@ -1278,6 +1337,37 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
             (
                 "privateDns extra key",
                 {"privateDns": {"mode": "opportunistic", "extra": True}},
+            ),
+            (
+                "checkInSchedule extra key (V1-cut intervalMin)",
+                {
+                    "checkInSchedule": {
+                        "window": {"days": [1, 2, 3, 4, 5], "startMinute": 435, "endMinute": 945},
+                        "intervalMin": 15,
+                    }
+                },
+            ),
+            (
+                "checkInSchedule extra key (V1-cut windowOpenJitterSec)",
+                {
+                    "checkInSchedule": {
+                        "window": {"days": [1, 2, 3, 4, 5], "startMinute": 435, "endMinute": 945},
+                        "windowOpenJitterSec": 60,
+                    }
+                },
+            ),
+            (
+                "checkInSchedule window extra key",
+                {
+                    "checkInSchedule": {
+                        "window": {
+                            "days": [1],
+                            "startMinute": 420,
+                            "endMinute": 480,
+                            "timezone": "UTC",
+                        }
+                    }
+                },
             ),
         ]
         for label, section in cases:
@@ -1400,6 +1490,182 @@ class ProtoJsonSchemaOfflineTests(unittest.TestCase):
                     },
                     f"private-dns invalid:{name}",
                 )
+
+        sched_vectors = json.loads(
+            (PROTO_DIR / "vectors" / "checkin-schedule.json").read_text(encoding="utf-8")
+        )
+        sched_schema_invalid_names = {
+            "missing-window",
+            "null-window",
+            "window-not-object",
+            "unknown-top-level-key",
+            "unknown-window-key",
+            "missing-days",
+            "null-days",
+            "empty-days",
+            "duplicate-days",
+            "day-zero",
+            "day-eight",
+            "day-negative",
+            "start-negative",
+            "start-1440",
+            "end-negative",
+            "end-1440",
+            "missing-start-minute",
+            "missing-end-minute",
+            "start-float",
+            "end-float",
+            "start-string",
+            "end-string",
+            "start-boolean",
+            "day-float",
+            "day-string",
+            "day-boolean",
+            "day-null-element",
+            "days-not-array",
+            "root-null",
+            "root-array",
+            "root-string",
+        }
+        sched_by_name = {v["name"]: v["input"] for v in sched_vectors["invalid"]}
+        for name in sorted(sched_schema_invalid_names):
+            with self.subTest(checkin_schedule_invalid=name):
+                self._assert_invalid(
+                    "payloads/config-apply.schema.json",
+                    {
+                        "revision": SAMPLE_REVISION,
+                        "configurationId": 1,
+                        "checkInSchedule": sched_by_name[name],
+                    },
+                    f"checkin-schedule invalid:{name}",
+                )
+
+    def test_checkin_schedule_vectors_jitter_and_timeline_consistency(self) -> None:
+        vectors = json.loads(
+            (PROTO_DIR / "vectors" / "checkin-schedule.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(vectors["version"], 1)
+        self.assertGreater(len(vectors["jitter"]), 0)
+        self.assertGreater(len(vectors["timeline"]), 0)
+
+        def calc_jitter(device_id: str, start_local_date: str) -> tuple[str, int]:
+            digest = hashlib.sha256(f"{device_id}:{start_local_date}".encode("utf-8")).digest()
+            return digest.hex(), int.from_bytes(digest, "big") % 301
+
+        def win_contains(window: dict[str, Any], iso_day: int, minute_of_day: int) -> bool:
+            start = window["startMinute"]
+            end = window["endMinute"]
+            days = set(window["days"])
+            if start < end:
+                return start <= minute_of_day < end and iso_day in days
+            if minute_of_day >= start:
+                return iso_day in days
+            if minute_of_day < end:
+                prev_day = 7 if iso_day == 1 else iso_day - 1
+                return prev_day in days
+            return False
+
+        for jcase in vectors["jitter"]:
+            with self.subTest(jitter=jcase["name"]):
+                self.assertEqual(jcase["seed"], f"{jcase['deviceId']}:{jcase['startLocalDate']}")
+                sha_hex, jitter_sec = calc_jitter(jcase["deviceId"], jcase["startLocalDate"])
+                self.assertEqual(jcase["sha256Hex"], sha_hex)
+                self.assertEqual(jcase["jitterSec"], jitter_sec)
+                self.assertGreaterEqual(jitter_sec, 0)
+                self.assertLessEqual(jitter_sec, 300)
+
+        for tcase in vectors["timeline"]:
+            with self.subTest(timeline=tcase["name"]):
+                tz = ZoneInfo(tcase["timeZone"])
+                now_epoch = int(datetime.datetime.fromisoformat(tcase["now"]).timestamp())
+                self.assertEqual(
+                    tcase["nowUtc"],
+                    datetime.datetime.fromtimestamp(now_epoch, tz=datetime.timezone.utc).strftime(
+                        "%Y-%m-%dT%H:%M:%SZ"
+                    ),
+                )
+                cur = ((now_epoch - 3 * 86400) // 60) * 60
+                end = now_epoch + 21 * 86400
+                intervals: list[dict[str, Any]] = []
+                in_open = False
+                open_start = 0
+                while cur <= end:
+                    zdt = datetime.datetime.fromtimestamp(cur, tz=datetime.timezone.utc).astimezone(tz)
+                    is_open = win_contains(tcase["window"], zdt.isoweekday(), zdt.hour * 60 + zdt.minute)
+                    if is_open and not in_open:
+                        in_open = True
+                        open_start = cur
+                    elif not is_open and in_open:
+                        in_open = False
+                        start_date = (
+                            datetime.datetime.fromtimestamp(open_start, tz=datetime.timezone.utc)
+                            .astimezone(tz)
+                            .date()
+                            .isoformat()
+                        )
+                        _, jsec = calc_jitter(tcase["deviceId"], start_date)
+                        eff_open = open_start + jsec
+                        if eff_open < cur:
+                            intervals.append(
+                                {
+                                    "rawOpen": open_start,
+                                    "effectiveOpen": eff_open,
+                                    "close": cur,
+                                    "startLocalDate": start_date,
+                                    "jitterSec": jsec,
+                                }
+                            )
+                    cur += 60
+
+                exp = tcase["expected"]
+                current = next(
+                    (iv for iv in intervals if iv["effectiveOpen"] <= now_epoch < iv["close"]),
+                    None,
+                )
+                if exp["effectiveOpen"]:
+                    self.assertIsNotNone(current)
+                    assert current is not None
+                    next_iv = next(iv for iv in intervals if iv["effectiveOpen"] >= current["close"])
+                    self.assertEqual(exp["startLocalDate"], current["startLocalDate"])
+                    self.assertEqual(exp["jitterSec"], current["jitterSec"])
+                    self.assertEqual(
+                        exp["closeAtUtc"],
+                        datetime.datetime.fromtimestamp(
+                            current["close"], tz=datetime.timezone.utc
+                        ).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    )
+                    self.assertEqual(
+                        exp["nextEffectiveOpenAtUtc"],
+                        datetime.datetime.fromtimestamp(
+                            next_iv["effectiveOpen"], tz=datetime.timezone.utc
+                        ).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    )
+                    quiet_in = current["close"] - now_epoch
+                    quiet_for = next_iv["effectiveOpen"] - now_epoch
+                    if quiet_for > 691200:
+                        self.assertIsNone(exp["quietInSec"])
+                        self.assertIsNone(exp["quietForSec"])
+                    else:
+                        self.assertEqual(exp["quietInSec"], quiet_in)
+                        self.assertEqual(exp["quietForSec"], quiet_for)
+                else:
+                    self.assertIsNone(current)
+                    next_iv = next(iv for iv in intervals if iv["effectiveOpen"] > now_epoch)
+                    self.assertEqual(exp["nextStartLocalDate"], next_iv["startLocalDate"])
+                    self.assertEqual(exp["nextJitterSec"], next_iv["jitterSec"])
+                    self.assertEqual(
+                        exp["nextEffectiveOpenAtUtc"],
+                        datetime.datetime.fromtimestamp(
+                            next_iv["effectiveOpen"], tz=datetime.timezone.utc
+                        ).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    )
+                    quiet_for = next_iv["effectiveOpen"] - now_epoch
+                    if quiet_for > 691200:
+                        self.assertIsNone(exp["quietInSec"])
+                        self.assertIsNone(exp["quietForSec"])
+                    else:
+                        self.assertEqual(exp["quietInSec"], 0)
+                        self.assertEqual(exp["quietForSec"], quiet_for)
 
     # --- 5. Mutation proofs: broken $ref, remote $ref, and invalid schema syntax fail closed ---
 

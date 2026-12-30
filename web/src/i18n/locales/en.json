@@ -1256,6 +1256,9 @@
   "configSection.appPermissions": {
     "defaultMessage": "App permissions"
   },
+  "configSection.checkInSchedule": {
+    "defaultMessage": "Connectivity schedule"
+  },
   "configSection.connectivity": {
     "defaultMessage": "Connectivity"
   },

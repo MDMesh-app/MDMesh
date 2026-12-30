@@ -24,12 +24,24 @@ class DeviceIdStore(private val store: DataStore<Preferences>) : DeviceIdentity 
     @Volatile var cachedId: String? = null
         private set
 
+    /** True once the persisted device id has been read from or written to storage at least once. */
+    @Volatile var isLoaded: Boolean = false
+        private set
+
     /** The stored id, then each change; a storage error is retried ([retryOnStorageError]), never thrown. */
     val deviceId: Flow<String?> = store.data
-        .map { prefs -> prefs[KEY_DEVICE_ID].also { cachedId = it } }
+        .map { prefs ->
+            prefs[KEY_DEVICE_ID].also {
+                cachedId = it
+                isLoaded = true
+            }
+        }
         .retryOnStorageError("device id")
 
-    override suspend fun current(): String? = store.data.first()[KEY_DEVICE_ID].also { cachedId = it }
+    override suspend fun current(): String? = store.data.first()[KEY_DEVICE_ID].also {
+        cachedId = it
+        isLoaded = true
+    }
 
     override suspend fun secret(): String? =
         store.data.first()[KEY_DEVICE_SECRET]
@@ -40,6 +52,7 @@ class DeviceIdStore(private val store: DataStore<Preferences>) : DeviceIdentity 
             if (secret != null) it[KEY_DEVICE_SECRET] = secret else it.remove(KEY_DEVICE_SECRET)
         }
         cachedId = id
+        isLoaded = true
     }
 
     suspend fun clear() {
@@ -48,6 +61,7 @@ class DeviceIdStore(private val store: DataStore<Preferences>) : DeviceIdentity 
             it.remove(KEY_DEVICE_SECRET)
         }
         cachedId = null
+        isLoaded = true
     }
 
     private companion object {

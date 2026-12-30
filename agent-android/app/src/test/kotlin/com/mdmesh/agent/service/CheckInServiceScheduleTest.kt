@@ -3,6 +3,7 @@ package com.mdmesh.agent.service
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
 import com.mdmesh.core.schedule.CheckInScheduleStore
 import com.mdmesh.core.schedule.SafetyContactTracker
@@ -18,8 +19,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.TimeZone
 
@@ -152,5 +155,69 @@ class CheckInServiceScheduleTest {
         assertFalse(tracker.isDue("dev-1"))
         BootReceiver().onReceive(app, Intent("android.intent.action.LOCKED_BOOT_COMPLETED"))
         assertTrue("LOCKED_BOOT_COMPLETED must mark boot safety due", tracker.isDue("dev-1"))
+    }
+
+    @Test
+    fun `boundary timer firing before delayed alarm triggers coalesced opening check-in immediately`() {
+        val intent = Intent(app, CheckInService::class.java)
+        val controller = Robolectric.buildService(CheckInService::class.java, intent).create()
+        val service = controller.get()
+        val zone = ZoneId.of("UTC")
+        val jitterSec = ScheduleEvaluator.jitterSeconds("", LocalDate.of(2026, 3, 3))
+        val effectiveOpen = Instant.parse("2026-03-03T08:00:00Z").plusSeconds(jitterSec.toLong())
+
+        // Adaptive power mode, screen off, on battery -> socket stays closed even when window opens.
+        service.powerModeStore.set("adaptive")
+        val powerManager = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+        Shadows.shadowOf(powerManager).setIsInteractive(false)
+
+        var now = effectiveOpen.minusSeconds(2)
+        service.clock = { now }
+        service.zone = { zone }
+        val store = CheckInScheduleStore.inMemory().apply { set(weekdaySchedule) }
+        service.scheduleStore = store
+
+        var openingTriggers = 0
+        service.openingCheckIn = { openingTriggers++ }
+        val scheduledDelays = mutableListOf<Long>()
+        service.alarmScheduler = {
+            val eval = ScheduleEvaluator.evaluate(weekdaySchedule, "", now, zone)
+            val delayMs = eval.nextBoundaryAt?.let { java.time.Duration.between(now, it).toMillis() }
+            scheduledDelays += WakeKeepAlive.nextDelayMs(delayMs, null)
+        }
+
+        // Before boundary: closed, alarm armed for 2s.
+        service.reevaluateScheduleAndWake(rearmAlarm = true)
+        assertFalse(service.socketWanted())
+        assertEquals(0, openingTriggers)
+        assertEquals(2_000L, scheduledDelays.last())
+
+        // Boundary timer reaches jittered opening BEFORE Android delivers the delayed inexact alarm:
+        // alarm shifts to 10-minute floor, socket stays closed (adaptive/screen-off), AND opening check-in fires!
+        now = effectiveOpen
+        service.reevaluateScheduleAndWake(rearmAlarm = true)
+        assertFalse("adaptive screen-off device keeps socket closed", service.socketWanted())
+        assertEquals("alarm replaced with 10m floor", 600_000L, scheduledDelays.last())
+        assertEquals("coalesced opening check-in must fire immediately", 1, openingTriggers)
+
+        // Repeat reevaluation within the same opening must NOT create duplicate check-in storms.
+        now = effectiveOpen.plusSeconds(1)
+        service.reevaluateScheduleAndWake(rearmAlarm = true)
+        assertEquals("duplicate opening trigger must be suppressed", 1, openingTriggers)
+
+        // Next day: if a check-in already succeeded at/after opening (e.g. alarm won the race), do not duplicate.
+        val nextDayJitter = ScheduleEvaluator.jitterSeconds("", LocalDate.of(2026, 3, 4))
+        val nextDayOpen = Instant.parse("2026-03-04T08:00:00Z").plusSeconds(nextDayJitter.toLong())
+        now = nextDayOpen.minusSeconds(2)
+        service.reevaluateScheduleAndWake(rearmAlarm = true)
+        val synced = com.mdmesh.core.sync.SyncStatus(
+            com.mdmesh.core.sync.InMemoryLastCheckIn().apply { okAtMs = nextDayOpen.toEpochMilli() },
+        )
+        service.syncStatus = synced
+        now = nextDayOpen
+        service.reevaluateScheduleAndWake(rearmAlarm = true)
+        assertEquals("already synced since opening: no duplicate trigger", 1, openingTriggers)
+
+        controller.destroy()
     }
 }

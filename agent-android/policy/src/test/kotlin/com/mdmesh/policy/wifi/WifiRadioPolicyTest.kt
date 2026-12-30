@@ -437,4 +437,34 @@ class WifiRadioPolicyTest {
         assertTrue(p.selfHeal(lastCheckInOkMs = 100 * min, schedule = openCtx))
         assertTrue(radio.on)
     }
+
+    @Test fun `safetyOverdue false clears stale safetyOverdueSinceMs so Wi-Fi never heals spuriously overnight`() {
+        val radio = FakeRadio(on = true, otherNetwork = true); val state = InMemoryWifiRadioOffState()
+        val p = healing(radio, FakeRestrictions(), state)
+        now = 100 * min
+        p.setEnabled(false)
+
+        // Simulate a stale safetyOverdueSinceMs persisted earlier (e.g. from an older process or glitch).
+        state.safetyOverdueSinceMs = 105 * min
+
+        // At t=115m, schedule reports closed & safetyOverdue = false (check-in succeeded at t=100m, BEFORE 105m):
+        // selfHeal MUST clear stale safetyOverdueSinceMs!
+        now = 115 * min
+        val healthyClosed = ScheduleSelfHealContext(
+            effectiveOpen = false,
+            currentEffectiveOpenAtMs = null,
+            safetyOverdue = false,
+        )
+        assertFalse(p.selfHeal(lastCheckInOkMs = 100 * min, schedule = healthyClosed))
+        assertEquals(
+            "stale safetyOverdueSinceMs must be cleared when safetyOverdue=false",
+            null,
+            state.safetyOverdueSinceMs,
+        )
+
+        // 30+ minutes later overnight (t=150m): Wi-Fi stays OFF!
+        now = 150 * min
+        assertFalse(p.selfHeal(lastCheckInOkMs = 100 * min, schedule = healthyClosed))
+        assertFalse("Wi-Fi must remain off overnight", radio.on)
+    }
 }

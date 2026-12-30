@@ -359,4 +359,36 @@ class CheckInScheduleStoreTest {
         freshLog.delivered(null)
         assertFalse(freshLog.hasUrgentKioskEvent())
     }
+
+    @Test
+    fun `startup reconciliation fails open to Unscheduled when empty with no config or when dual-corrupt`() {
+        // 1) Empty copies + no schedule in config history -> Loading -> Unscheduled.
+        val emptyConfig = InMemoryConfigStateStore()
+        val emptyStore = CheckInScheduleStore.inMemory(configStateStore = emptyConfig, awaitInitialReconcile = true)
+        assertEquals(ScheduleLoadState.Loading, emptyStore.state.value)
+        assertEquals(ScheduleLoadState.Loading, emptyStore.loadBlocking())
+        emptyStore.reconcileWithConfig(emptyConfig)
+        assertEquals(ScheduleLoadState.Unscheduled, emptyStore.state.value)
+
+        // 2) Dual corruption beyond recovery + config history still carries schedule -> fails open to Unscheduled!
+        val primary = CheckInScheduleStore.InMemoryStorage()
+        val mirror = CheckInScheduleStore.InMemoryStorage()
+        primary.record = CheckInScheduleStore.RawRecord(true, 2L, "scheduled", "{bad", "bad")
+        mirror.record = CheckInScheduleStore.RawRecord(true, 2L, "scheduled", "{bad", "bad")
+        val configWithSchedule = InMemoryConfigStateStore().apply {
+            save(ConfigApplyPayload(revision = "r9", configurationId = 1, checkInSchedule = canonicalWeekday))
+        }
+        val events = RecordingEventSink()
+        val corruptStore = CheckInScheduleStore(
+            primary = primary,
+            mirror = mirror,
+            configStateStore = configWithSchedule,
+            events = events,
+            awaitInitialReconcile = true,
+        )
+        corruptStore.reconcileWithConfig(configWithSchedule)
+        assertEquals(ScheduleLoadState.Unscheduled, corruptStore.state.value)
+        assertTrue(events.recorded.any { it.first == EventType.STORAGE_RECOVERED })
+        assertEquals(ConfigStateStore.STALE_REVISION, configWithSchedule.revision())
+    }
 }

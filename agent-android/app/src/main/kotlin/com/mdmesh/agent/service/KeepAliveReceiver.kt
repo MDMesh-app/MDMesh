@@ -84,9 +84,15 @@ class KeepAliveReceiver : BroadcastReceiver() {
                 tidy = { installManager.sweepLeftoverDownloads(ifDue = true) },
             ) {
                 try {
+                    // Resolve persisted device identity before computing self-heal schedule context so a
+                    // cold-start null cache is never misinterpreted as an overdue safety baseline.
+                    val resolvedId = runCatching { deviceIdStore.current() }.getOrNull() ?: deviceIdStore.cachedId
+                    val identityLoaded = deviceIdStore.isLoaded
                     configApplier.selfHealWifiRadio(
                         lastCheckInOkMs = { syncStatus.lastSuccessAtMs },
-                        scheduleContext = { scheduleGate.selfHealContext(deviceIdStore.cachedId) },
+                        scheduleContext = {
+                            scheduleGate.selfHealContext(resolvedId, identityLoaded = identityLoaded)
+                        },
                     )
                 } catch (e: CancellationException) {
                     throw e

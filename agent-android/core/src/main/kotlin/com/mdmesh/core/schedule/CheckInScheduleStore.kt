@@ -10,8 +10,6 @@ import com.mdmesh.proto.ConfigCheckInSchedule
 import com.mdmesh.proto.EventType
 import com.mdmesh.proto.ProtocolJson
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,7 +49,10 @@ sealed interface ScheduleLoadState {
  *   [EventType.STORAGE_RECOVERED] event, and marks [ConfigStateStore.markStale] so the next check-in resyncs.
  * - [reconcileWithConfig] heals orphaned or half-written state against [ConfigStateStore] on startup.
  */
-@Suppress("TooManyFunctions") // Cohesive mirrored store with load, write, clear, recovery, and reconciliation.
+@Suppress(
+    "LongParameterList", // Internal constructor exposes storage seams, reconciliation flag, and test scope.
+    "TooManyFunctions", // Cohesive mirrored store with load, write, clear, recovery, and reconciliation.
+)
 class CheckInScheduleStore internal constructor(
     private val primary: Storage,
     private val mirror: Storage,
@@ -59,6 +60,7 @@ class CheckInScheduleStore internal constructor(
     private val events: EventSink? = null,
     private val onChanged: () -> Unit = {},
     loadScope: CoroutineScope? = null,
+    private val awaitInitialReconcile: Boolean = false,
 ) {
 
     /** Raw key-value representation of one copy (primary or mirror). */
@@ -148,7 +150,7 @@ class CheckInScheduleStore internal constructor(
         configStateStore: ConfigStateStore,
         events: EventSink,
         onChanged: () -> Unit = {},
-        loadScope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+        loadScope: CoroutineScope? = null,
     ) : this(
         primary = PrefsStorage(context, PRIMARY_PREFS),
         mirror = PrefsStorage(context, MIRROR_PREFS),
@@ -156,11 +158,12 @@ class CheckInScheduleStore internal constructor(
         events = events,
         onChanged = onChanged,
         loadScope = loadScope,
+        awaitInitialReconcile = true,
     )
 
     private val _state = MutableStateFlow<ScheduleLoadState>(ScheduleLoadState.Loading)
 
-    /** Current load state; starts at [ScheduleLoadState.Loading] until prefs load finishes. */
+    /** Current load state; starts at [ScheduleLoadState.Loading] until prefs load/reconciliation finishes. */
     val state: StateFlow<ScheduleLoadState> = _state.asStateFlow()
 
     private val _environmentChanges = MutableSharedFlow<Unit>(
@@ -171,7 +174,10 @@ class CheckInScheduleStore internal constructor(
     /** Emits when external clock/time-zone configuration changes (e.g. `system.timeZone`) require recomputation. */
     val environmentChanges: SharedFlow<Unit> = _environmentChanges.asSharedFlow()
 
-    private var loaded = false
+    private var copiesLoaded = false
+    private var reconciled = !awaitInitialReconcile
+    private var dualCorruptionRecovered = false
+    private var loadedSchedule: ConfigCheckInSchedule? = null
     private var generation: Long = 0L
 
     init {
@@ -186,28 +192,30 @@ class CheckInScheduleStore internal constructor(
         runCatching { onChanged() }
     }
 
-    /** Synchronously loads and verifies both copies if not yet loaded; safe to call repeatedly. */
+    /**
+     * Synchronously loads and verifies both copies if not yet loaded; safe to call repeatedly.
+     * When [awaitInitialReconcile] is enabled and reconciliation has not completed yet (and copies are not
+     * unrecoverably dual-corrupt), stays in [ScheduleLoadState.Loading] until [reconcileWithConfig] finishes.
+     */
     @Synchronized
     fun loadBlocking(): ScheduleLoadState {
-        if (loaded) return _state.value
-        val p = readAndParse(primary)
-        val m = readAndParse(mirror)
-        val resolved = resolveCopies(p, m)
-        generation = resolved.generation
-        loaded = true
-        val nextState = resolved.schedule?.let { ScheduleLoadState.Scheduled(it) } ?: ScheduleLoadState.Unscheduled
+        ensureCopiesLoadedLocked()
+        if (!reconciled) {
+            return ScheduleLoadState.Loading
+        }
+        val nextState = loadedSchedule?.let { ScheduleLoadState.Scheduled(it) } ?: ScheduleLoadState.Unscheduled
         _state.value = nextState
         return nextState
     }
 
-    /** Returns the active canonical schedule, loading synchronously if still [ScheduleLoadState.Loading]. */
+    /** Returns the active canonical schedule, or `null` when unscheduled or still [ScheduleLoadState.Loading]. */
     fun currentScheduleOrNull(): ConfigCheckInSchedule? =
         (loadBlocking() as? ScheduleLoadState.Scheduled)?.schedule
 
     /** Monotonic generation of the current durable state (0 before any write). */
     @Synchronized
     fun currentGeneration(): Long {
-        loadBlocking()
+        ensureCopiesLoadedLocked()
         return generation
     }
 
@@ -217,12 +225,12 @@ class CheckInScheduleStore internal constructor(
      */
     @Synchronized
     fun set(schedule: ConfigCheckInSchedule): Boolean {
-        loadBlocking()
+        ensureCopiesLoadedLocked()
         val canonical = CheckInScheduleValidator.canonicalize(schedule) ?: return false
-        val nextGen = generation + 1L
-        val committed = commitBoth(buildRecord(nextGen, canonical))
+        val committed = commitScheduleLocked(canonical)
         if (committed) {
-            generation = nextGen
+            dualCorruptionRecovered = false
+            reconciled = true
             _state.value = ScheduleLoadState.Scheduled(canonical)
             runCatching { onChanged() }
         }
@@ -235,44 +243,83 @@ class CheckInScheduleStore internal constructor(
      */
     @Synchronized
     fun clear(): Boolean {
-        loadBlocking()
-        val nextGen = generation + 1L
-        val record = buildRecord(nextGen, null)
-        if (!commitBoth(record)) return false
-        generation = nextGen
+        ensureCopiesLoadedLocked()
+        if (!commitClearLocked()) return false
+        dualCorruptionRecovered = false
+        reconciled = true
         _state.value = ScheduleLoadState.Unscheduled
         runCatching { onChanged() }
         return true
     }
 
     /**
-     * Startup reconciliation against delivered/saved config history: heals orphaned schedules (when config
-     * no longer has one) or half-written/recovered-empty state (when delivered/saved config does).
+     * Startup reconciliation against delivered/saved config history: keeps state in [ScheduleLoadState.Loading]
+     * until reconciliation completes, then transitions directly to [ScheduleLoadState.Scheduled] (if recoverable)
+     * or fails open to [ScheduleLoadState.Unscheduled] (when no schedule exists or storage is dual-corrupt).
      */
     @Synchronized
     fun reconcileWithConfig(configStore: ConfigStateStore) {
-        loadBlocking()
-        val doc = configStore.delivered ?: configStore.load()
-        val current = (_state.value as? ScheduleLoadState.Scheduled)?.schedule
-        if (doc == null) {
-            if (current != null) {
-                if (clear()) {
-                    runCatching { configStore.markStale() }
-                }
+        ensureCopiesLoadedLocked()
+        if (!dualCorruptionRecovered) {
+            val docResult = runCatching { configStore.delivered ?: configStore.load() }
+            if (docResult.isFailure) {
+                if (loadedSchedule == null) runCatching { configStore.markStale() }
+            } else {
+                applyReconciliationDocLocked(docResult.getOrNull(), configStore)
             }
-            return
         }
-        val desired = doc.checkInSchedule
-        if (desired == null) {
-            if (current != null) {
-                clear()
+        reconciled = true
+        _state.value = loadedSchedule?.let { ScheduleLoadState.Scheduled(it) } ?: ScheduleLoadState.Unscheduled
+        runCatching { onChanged() }
+    }
+
+    private fun ensureCopiesLoadedLocked() {
+        if (copiesLoaded) return
+        val p = readAndParse(primary)
+        val m = readAndParse(mirror)
+        val resolved = resolveCopies(p, m)
+        generation = resolved.generation
+        loadedSchedule = resolved.schedule
+        dualCorruptionRecovered = resolved.dualCorrupt
+        copiesLoaded = true
+        if (resolved.dualCorrupt) {
+            reconciled = true
+            _state.value = ScheduleLoadState.Unscheduled
+        }
+    }
+
+    private fun applyReconciliationDocLocked(
+        doc: com.mdmesh.proto.ConfigApplyPayload?,
+        configStore: ConfigStateStore,
+    ) {
+        val desired = doc?.checkInSchedule?.let(CheckInScheduleValidator::canonicalize)
+        when {
+            doc == null && loadedSchedule != null -> {
+                if (commitClearLocked()) runCatching { configStore.markStale() }
             }
-            return
+            doc != null && doc.checkInSchedule == null && loadedSchedule != null -> {
+                commitClearLocked()
+            }
+            desired != null && desired != loadedSchedule -> {
+                commitScheduleLocked(desired)
+            }
         }
-        val canonical = CheckInScheduleValidator.canonicalize(desired)
-        if (canonical != null && canonical != current) {
-            set(canonical)
-        }
+    }
+
+    private fun commitScheduleLocked(canonical: ConfigCheckInSchedule): Boolean {
+        val nextGen = generation + 1L
+        if (!commitBoth(buildRecord(nextGen, canonical))) return false
+        generation = nextGen
+        loadedSchedule = canonical
+        return true
+    }
+
+    private fun commitClearLocked(): Boolean {
+        val nextGen = generation + 1L
+        if (!commitBoth(buildRecord(nextGen, null))) return false
+        generation = nextGen
+        loadedSchedule = null
+        return true
     }
 
     private fun commitBoth(record: RawRecord): Boolean {
@@ -288,7 +335,11 @@ class CheckInScheduleStore internal constructor(
         data class Corrupt(val reason: String) : Parsed
     }
 
-    private data class Resolved(val generation: Long, val schedule: ConfigCheckInSchedule?)
+    private data class Resolved(
+        val generation: Long,
+        val schedule: ConfigCheckInSchedule?,
+        val dualCorrupt: Boolean = false,
+    )
 
     @Suppress("CyclomaticComplexMethod") // Explicit exhaustive handling of all (primary, mirror) recovery pairs.
     private fun resolveCopies(p: Parsed, m: Parsed): Resolved = when {
@@ -330,7 +381,7 @@ class CheckInScheduleStore internal constructor(
         runCatching { mirror.write(resetRecord) }
         runCatching { primary.write(resetRecord) }
         recordRecovery("from empty")
-        return Resolved(generation = 1L, schedule = null)
+        return Resolved(generation = 1L, schedule = null, dualCorrupt = true)
     }
 
     private fun recordRecovery(source: String) {
@@ -378,12 +429,13 @@ class CheckInScheduleStore internal constructor(
         private const val STATE_CLEARED = "cleared"
         private const val TAG = "CheckInScheduleStore"
 
-        /** Creates an immediately-loaded in-memory store for unit tests. */
+        /** Creates an in-memory store for unit tests (auto-loaded by default unless [autoLoad] is false). */
         fun inMemory(
             configStateStore: ConfigStateStore? = null,
             events: EventSink? = null,
             onChanged: () -> Unit = {},
             autoLoad: Boolean = true,
+            awaitInitialReconcile: Boolean = false,
         ): CheckInScheduleStore = CheckInScheduleStore(
             primary = InMemoryStorage(),
             mirror = InMemoryStorage(),
@@ -391,7 +443,8 @@ class CheckInScheduleStore internal constructor(
             events = events,
             onChanged = onChanged,
             loadScope = null,
-        ).also { if (autoLoad) it.loadBlocking() }
+            awaitInitialReconcile = awaitInitialReconcile,
+        ).also { if (autoLoad && !awaitInitialReconcile) it.loadBlocking() }
 
         internal fun buildRecord(generation: Long, schedule: ConfigCheckInSchedule?): RawRecord {
             val state = if (schedule != null) STATE_SCHEDULED else STATE_CLEARED

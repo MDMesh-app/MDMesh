@@ -39,10 +39,17 @@ object WakeKeepAlive {
     fun schedule(context: Context) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = pendingIntent(context)
+        val deps = runCatching {
+            EntryPointAccessors.fromApplication(context.applicationContext, ScheduleAlarmDeps::class.java)
+        }.getOrNull()
+        if (deps != null && deps.scheduleGate().isLoading()) {
+            // Avoid arming a premature Unscheduled alarm before startup reconciliation completes;
+            // MdmApplication and CheckInScheduleStore.onChanged arm the alarm immediately on completion.
+            return
+        }
         val (boundaryDelayMs, safetyDelayMs) = runCatching {
-            val deps = EntryPointAccessors.fromApplication(context.applicationContext, ScheduleAlarmDeps::class.java)
-            deps.scheduleGate().nextWakeAlarmDelays(deps.deviceIdStore().cachedId)
-        }.getOrDefault(null to null)
+            deps?.scheduleGate()?.nextWakeAlarmDelays(deps.deviceIdStore().cachedId)
+        }.getOrNull() ?: (null to null)
         // Inexact and allowed while idle: fires in Doze maintenance windows without the exact-alarm permission.
         arm(
             now = SystemClock.elapsedRealtime(),

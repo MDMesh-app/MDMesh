@@ -97,9 +97,12 @@ class SafetyContactTracker internal constructor(
         nextRetryElapsedMs = null
     }
 
-    /** True when a safety contact is currently due for [deviceId]. */
+    /**
+     * True when the safety contact requirement is currently unsatisfied for [deviceId] (used for
+     * Wi-Fi self-heal, policy reporting, and recording failed overdue attempts regardless of backoff).
+     */
     @Synchronized
-    fun isDue(deviceId: String): Boolean {
+    fun isOverdue(deviceId: String): Boolean {
         val savedId = store.deviceId
         val savedElapsed = store.savedElapsedMs
         val currentMarker = resolveBootMarker(bootCount(), bootId())
@@ -111,6 +114,29 @@ class SafetyContactTracker internal constructor(
             (currentMarker != null && store.bootMarker != currentMarker) ||
             nowElapsed < savedElapsed ||
             nowElapsed - savedElapsed >= SAFETY_INTERVAL_MS
+    }
+
+    /** Alias for [isOverdue]: failed safety attempts remain overdue until a server response succeeds. */
+    @Synchronized
+    fun isDue(deviceId: String): Boolean = isOverdue(deviceId)
+
+    /**
+     * True when a safety-only closed-window check-in attempt is eligible to run right now: the safety
+     * contact must be [isOverdue] AND any exponential retry backoff window must have elapsed.
+     */
+    @Synchronized
+    fun isRetryDue(deviceId: String): Boolean {
+        val retryAt = nextRetryElapsedMs
+        val now = elapsedMs()
+        return when {
+            !isOverdue(deviceId) -> false
+            retryAt == null -> true
+            retryAt - now > MAX_RETRY_BACKOFF_MS -> {
+                nextRetryElapsedMs = null
+                true
+            }
+            else -> now >= retryAt
+        }
     }
 
     /**
@@ -125,7 +151,7 @@ class SafetyContactTracker internal constructor(
         nextRetryElapsedMs = null
     }
 
-    /** Records a failed safety contact attempt; safety stays due with bounded exponential retry delay. */
+    /** Records a failed overdue safety contact attempt; safety stays overdue with bounded retry backoff. */
     @Synchronized
     fun recordFailure() {
         consecutiveFailures = (consecutiveFailures + 1).coerceAtMost(MAX_BACKOFF_SHIFT)
@@ -143,9 +169,9 @@ class SafetyContactTracker internal constructor(
     @Synchronized
     fun nextAlarmDelayMs(deviceId: String): Long {
         val now = elapsedMs()
-        return if (isDue(deviceId)) {
+        return if (isOverdue(deviceId)) {
             val retryAt = nextRetryElapsedMs
-            if (retryAt != null && retryAt > now) {
+            if (retryAt != null && retryAt > now && retryAt - now <= MAX_RETRY_BACKOFF_MS) {
                 (retryAt - now).coerceIn(MIN_ALARM_DELAY_MS, MAX_RETRY_BACKOFF_MS)
             } else {
                 RETRY_BASE_MS

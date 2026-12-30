@@ -204,11 +204,15 @@ class WifiRadioPolicy(
         now - maxOf(offSince, validLastSuccess ?: 0L) >= HEAL_AFTER_MS
     } else {
         // Start durable safetyOverdueSinceMs once when safety becomes overdue; never reset on repeated heartbeats
-        // and never erase on reopening until a check-in actually succeeds.
-        val overdueSince = when {
-            trackedOverdue != null -> trackedOverdue
-            schedule.safetyOverdue -> now.also { state.safetyOverdueSinceMs = it }
-            else -> null
+        // and never erase on reopening while safety remains overdue. Whenever safetyOverdue is false, clear any
+        // persisted safetyOverdueSinceMs so stale overdue state can never linger and trigger Wi-Fi recovery later.
+        val overdueSince = if (!schedule.safetyOverdue) {
+            if (trackedOverdue != null || state.safetyOverdueSinceMs != null) {
+                state.safetyOverdueSinceMs = null
+            }
+            null
+        } else {
+            trackedOverdue ?: now.also { state.safetyOverdueSinceMs = it }
         }
         val overdueDue = overdueSince != null && now - maxOf(offSince, overdueSince) >= HEAL_AFTER_MS
         if (!schedule.effectiveOpen) {

@@ -45,15 +45,19 @@ class MdmApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         CheckInWorker.schedule(this)   // periodic reconcile (WorkManager floor)
-        CheckInWorker.scheduleOnProcessStart(this) // prompt check-in on every cold start (install, reboot, kill)
-        WakeKeepAlive.schedule(this)   // doze-proof reconcile heartbeat
         // Overlay access is read again once per process, and whenever a kiosk app's changes (KioskGuard).
         OverlayAccess(this).watch { pkg -> if (kioskGuard.overlayAccessChanged(pkg)) KioskGuardWorker.schedule(this) }
         KioskGuardWorker.schedule(this)
         scope.launch(Dispatchers.IO) {
+            // Reconcile schedule copies against delivered/saved config history BEFORE queuing the startup
+            // check-in or arming WakeKeepAlive, so an empty schedule store cannot open a temporary
+            // unrestricted contact window on cold start.
             runCatching { scheduleStore.reconcileWithConfig(configStateStore) }
                 .onFailure { Log.w("MdmApplication", "schedule reconciliation", it) }
+            runCatching { CheckInWorker.scheduleOnProcessStart(this@MdmApplication) }
+                .onFailure { Log.w("MdmApplication", "start check-in schedule", it) }
             runCatching { WakeKeepAlive.schedule(this@MdmApplication) }
+                .onFailure { Log.w("MdmApplication", "wake alarm schedule", it) }
         }
         // A kiosk still waiting for the setup wizard (a killed process, a reboot): off the main thread.
         scope.launch { runCatching { userSetup.resume() }.onFailure { Log.w("MdmApplication", "setup wait", it) } }

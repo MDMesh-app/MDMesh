@@ -82,6 +82,7 @@ class CheckInService : LifecycleService() {
     @VisibleForTesting internal var clock: () -> Instant = Instant::now
     @VisibleForTesting internal var zone: () -> ZoneId = ZoneId::systemDefault
     @VisibleForTesting internal var alarmScheduler: () -> Unit = { runCatching { WakeKeepAlive.schedule(this) } }
+    @VisibleForTesting internal var openingCheckIn: () -> Unit = ::triggerOpeningCheckIn
 
     @Volatile private var started = false
     @Volatile private var interactiveUntil = 0L
@@ -89,7 +90,9 @@ class CheckInService : LifecycleService() {
     @VisibleForTesting internal lateinit var wake: CredentialsFollower
     @Volatile private var fastSyncJob: Job? = null
     @Volatile private var boundaryTimerJob: Job? = null
+    @Volatile private var openingCheckInJob: Job? = null
     @Volatile private var lastScheduleOpen: Boolean? = null
+    @Volatile private var lastOpeningTriggeredAt: Instant? = null
     // Reachability grace: hold the socket for a window after service start even on idle
     // battery, so a device that just booted / self-updated is instantly commandable — a reboot
     // usually means an operator is acting on it. After the window, adaptive gating resumes.
@@ -261,11 +264,37 @@ class CheckInService : LifecycleService() {
             alarmScheduler()
         }
         if (wasOpen == false && isOpen) {
+            maybeTriggerOpeningCheckIn(eval)
             lifecycleScope.launch {
                 runCatching { kioskStateStore.load()?.theme?.backgroundImage }
                     .getOrNull()
                     ?.let { image -> KioskBackgroundPrefetchWorker.follow(this@CheckInService, image) }
             }
+        }
+    }
+
+    /**
+     * Triggers a coalesced check-in on closed-to-open transitions so an adaptive battery/screen-off device
+     * makes prompt opening contact even when the service boundary timer fires before Android's inexact alarm
+     * (and replaces that alarm with the 10-minute floor). Deduplicated per opening instant and skipped if a
+     * check-in has already succeeded since this opening began.
+     */
+    @Synchronized
+    private fun maybeTriggerOpeningCheckIn(eval: ScheduleEvaluator.ScheduleEvaluation?) {
+        val openingAt = eval?.currentOpening?.effectiveOpenAt
+        val alreadySynced = openingAt != null && (syncStatus.lastSuccessAtMs ?: 0L) >= openingAt.toEpochMilli()
+        val alreadyTriggered = openingAt != null && lastOpeningTriggeredAt == openingAt
+        if (alreadySynced || alreadyTriggered) return
+        lastOpeningTriggeredAt = openingAt
+        openingCheckIn()
+    }
+
+    @Synchronized
+    private fun triggerOpeningCheckIn() {
+        if (openingCheckInJob?.isActive == true) return
+        openingCheckInJob = lifecycleScope.launch {
+            runCatching { coordinator.runOrHandOff() }
+                .onFailure { Log.w(TAG, "opening check-in failed", it) }
         }
     }
 

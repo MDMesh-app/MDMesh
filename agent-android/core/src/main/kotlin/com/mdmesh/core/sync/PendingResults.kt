@@ -140,6 +140,7 @@ class PendingResults(private val backup: Backup = Backup.None) {
     @Synchronized
     fun restore(results: List<CommandResult>) {
         load()
+        if (results.isEmpty()) return
         inFlight.removeAll(results.toSet())
         buffer.addAll(0, results)
         persist()

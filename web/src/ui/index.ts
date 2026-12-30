@@ -24,7 +24,7 @@ export type { Column, SortDir, TableProps } from './Table';
 export { CardFacts, CardList, ViewSwitch, parseListView, useViewChoice } from './ListView';
 export type { CardFact, ListView } from './ListView';
 export { SectionNav, SectionLayout, useScrollSpy } from './SectionNav';
-export type { SectionNavItem } from './SectionNav';
+export type { SectionNavItem, SectionNavSubItem } from './SectionNav';
 export { StickySaveBar } from './StickySaveBar';
 export { KeyValueList, KeyValueGroup, MetaGrid } from './KeyValueList';
 export type { KeyValueItem, MetaCell } from './KeyValueList';

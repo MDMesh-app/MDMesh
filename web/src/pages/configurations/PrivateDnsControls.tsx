@@ -7,12 +7,12 @@ import {
 } from '../../data/privateDnsPolicy';
 import {
   ChangedChip,
-  Eyebrow,
   FieldRow,
   Input,
   Segmented,
   Toggle,
 } from '../../ui';
+import { ConfigBandHeader } from './ConfigBandHeader';
 import { AgentTag, FieldMore, MinApiTag } from './controls';
 
 type ModeSelection = 'unmanaged' | PrivateDnsMode;
@@ -51,10 +51,15 @@ const messages = defineMessages({
     id: 'configEditor.privateDns.lock.help',
     defaultMessage: 'Prevents users from changing or disabling Private DNS in Android Settings.',
   },
+  activeBadge: {
+    id: 'configEditor.privateDns.activeBadge',
+    defaultMessage: 'Active',
+  },
 });
 
 export interface PrivateDnsControlsProps {
   idPrefix?: string;
+  bandId?: string;
   value: PrivateDnsPolicyConfig | null;
   rawValue: unknown;
   changed: boolean;
@@ -65,6 +70,7 @@ export interface PrivateDnsControlsProps {
 /** Editor controls for `policies.privateDns` inside the Network card (#191). */
 export function PrivateDnsControls({
   idPrefix,
+  bandId,
   value,
   rawValue,
   changed,
@@ -119,9 +125,12 @@ export function PrivateDnsControls({
 
   return (
     <>
-      <div className="v2-cfged-eyebrow">
-        <Eyebrow as="h3">{intl.formatMessage(messages.groupHeading)}</Eyebrow>
-      </div>
+      <ConfigBandHeader
+        id={bandId}
+        title={intl.formatMessage(messages.groupHeading)}
+        meta={selection !== 'unmanaged' ? intl.formatMessage(messages.activeBadge) : undefined}
+        metaTone={selection !== 'unmanaged' ? 'ok' : 'neutral'}
+      />
 
       <FieldRow
         id={`${ids}-privateDns-mode`}

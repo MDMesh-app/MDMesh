@@ -509,6 +509,48 @@
   "configEditor.apps.removeActionHelp": {
     "defaultMessage": "Takes the app out of this configuration. Only the legacy launcher uninstalls it."
   },
+  "configEditor.band.enforcedCount": {
+    "defaultMessage": "{count} enforced"
+  },
+  "configEditor.band.fieldsSet": {
+    "defaultMessage": "{count, plural, =0 {Not set} one {# field set} other {# fields set}}"
+  },
+  "configEditor.band.rulesActive": {
+    "defaultMessage": "{count, plural, one {# rule active} other {# rules active}}"
+  },
+  "configEditor.brandingPreview.caption": {
+    "defaultMessage": "Live device preview"
+  },
+  "configEditor.brandingPreview.clockDate": {
+    "defaultMessage": "Tue, Dec 29"
+  },
+  "configEditor.brandingPreview.lockFallback": {
+    "defaultMessage": "No lock-screen text set"
+  },
+  "configEditor.brandingPreview.longSupportFallback": {
+    "defaultMessage": "Default Device Admin details text"
+  },
+  "configEditor.brandingPreview.longSupportHeading": {
+    "defaultMessage": "Device Admin details"
+  },
+  "configEditor.brandingPreview.managedBy": {
+    "defaultMessage": "Managed by {organization}"
+  },
+  "configEditor.brandingPreview.managedFallback": {
+    "defaultMessage": "Managed by your organization"
+  },
+  "configEditor.brandingPreview.regionLabel": {
+    "defaultMessage": "Live Android device branding preview"
+  },
+  "configEditor.brandingPreview.shortSupportFallback": {
+    "defaultMessage": "Default system blocked-action notice"
+  },
+  "configEditor.brandingPreview.statusSignal": {
+    "defaultMessage": "4G · 84%"
+  },
+  "configEditor.brandingPreview.statusTime": {
+    "defaultMessage": "09:41"
+  },
   "configEditor.enrollment.qrInvalid": {
     "defaultMessage": "Not one JSON object yet. Fix it to save."
   },
@@ -536,6 +578,18 @@
   "configEditor.enrollment.qrUnusedWifi": {
     "defaultMessage": "{keys}: left out of the Enroll page's code. Wi-Fi comes from the setup Wi-Fi above and the Enroll page."
   },
+  "configEditor.identity.brandingBand": {
+    "defaultMessage": "Device branding & lock screen"
+  },
+  "configEditor.identity.consoleBand": {
+    "defaultMessage": "Console identity"
+  },
+  "configEditor.identity.consoleBandDesc": {
+    "defaultMessage": "Only admins see this"
+  },
+  "configEditor.identity.subtitle": {
+    "defaultMessage": "Console metadata separated from branding shown on enrolled devices."
+  },
   "configEditor.kiosk.backgroundImageUrl.help": {
     "defaultMessage": "Legacy launcher wallpaper address. Changing it removes the kiosk background image; upload or choose an image above to replace it."
   },
@@ -547,6 +601,15 @@
   },
   "configEditor.kiosk.folded": {
     "defaultMessage": "Kiosk mode is off, so {count, plural, one {# kiosk setting doesn’t} other {# kiosk settings don’t}} apply"
+  },
+  "configEditor.kiosk.group.buttons": {
+    "defaultMessage": "Buttons and system screens"
+  },
+  "configEditor.kiosk.group.leaving": {
+    "defaultMessage": "Leaving kiosk mode"
+  },
+  "configEditor.kiosk.group.look": {
+    "defaultMessage": "Launcher look"
   },
   "configEditor.kiosk.hide": {
     "defaultMessage": "Hide them"
@@ -665,6 +728,51 @@
   "configEditor.legacy.volume.help": {
     "defaultMessage": "Legacy launcher system volume 0–100% (when managed)."
   },
+  "configEditor.nav.sub.branding": {
+    "defaultMessage": "Device branding"
+  },
+  "configEditor.nav.sub.console": {
+    "defaultMessage": "Console identity"
+  },
+  "configEditor.nav.sub.kioskButtons": {
+    "defaultMessage": "Buttons & screens"
+  },
+  "configEditor.nav.sub.kioskLeaving": {
+    "defaultMessage": "Leaving kiosk"
+  },
+  "configEditor.nav.sub.kioskLook": {
+    "defaultMessage": "Launcher look"
+  },
+  "configEditor.nav.sub.networkCellular": {
+    "defaultMessage": "Cellular & calling"
+  },
+  "configEditor.nav.sub.networkDns": {
+    "defaultMessage": "Private DNS"
+  },
+  "configEditor.nav.sub.networkLocation": {
+    "defaultMessage": "Location & sync"
+  },
+  "configEditor.nav.sub.networkWireless": {
+    "defaultMessage": "Wi-Fi & Bluetooth"
+  },
+  "configEditor.nav.sub.securityApps": {
+    "defaultMessage": "App installs"
+  },
+  "configEditor.nav.sub.securityDateTime": {
+    "defaultMessage": "Date & time"
+  },
+  "configEditor.nav.sub.securityDisplay": {
+    "defaultMessage": "Display"
+  },
+  "configEditor.nav.sub.securityHardware": {
+    "defaultMessage": "Hardware & USB"
+  },
+  "configEditor.nav.sub.securityLocks": {
+    "defaultMessage": "Device locks"
+  },
+  "configEditor.nav.sub.securityPasscode": {
+    "defaultMessage": "Passcode & lock"
+  },
   "configEditor.network.airplaneMode.help": {
     "defaultMessage": "Block prevents turning on airplane mode. Requires Android 9 or later."
   },
@@ -697,6 +805,9 @@
   },
   "configEditor.network.group.locationAndConnectivity": {
     "defaultMessage": "Location and connectivity"
+  },
+  "configEditor.network.group.wireless": {
+    "defaultMessage": "Wi-Fi and Bluetooth"
   },
   "configEditor.network.mobileNetworks.help": {
     "defaultMessage": "Block locks cellular and APN settings so users can’t change them."
@@ -742,9 +853,6 @@
   },
   "configEditor.network.tethering.more": {
     "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
-  },
-  "configEditor.organization.eyebrow": {
-    "defaultMessage": "Organization and lock-screen text"
   },
   "configEditor.organization.invalidBody": {
     "defaultMessage": "Fix the highlighted organization or lock-screen fields before saving."
@@ -839,6 +947,9 @@
   "configEditor.passwordPolicy.conflictWithKeyguard": {
     "defaultMessage": "Passcode complexity cannot be required while Device lock screen is blocked. Set Device lock screen to Allow or Not managed, or set Passcode complexity to None or Not managed."
   },
+  "configEditor.passwordPolicy.enforcedCount": {
+    "defaultMessage": "{count} enforced"
+  },
   "configEditor.passwordPolicy.group": {
     "defaultMessage": "Passcode and auto-lock"
   },
@@ -865,6 +976,9 @@
   },
   "configEditor.passwordPolicy.navInvalid": {
     "defaultMessage": "Check security"
+  },
+  "configEditor.privateDns.activeBadge": {
+    "defaultMessage": "Active"
   },
   "configEditor.privateDns.group": {
     "defaultMessage": "Private DNS"
@@ -983,6 +1097,15 @@
   "configEditor.restrictions.usbDebugging.on": {
     "defaultMessage": "On"
   },
+  "configEditor.security.group.apps": {
+    "defaultMessage": "App installs and accounts"
+  },
+  "configEditor.security.group.hardware": {
+    "defaultMessage": "Hardware and USB"
+  },
+  "configEditor.security.group.locks": {
+    "defaultMessage": "Device locks"
+  },
   "configEditor.system.autoBrightness.help": {
     "defaultMessage": "Let Android adjust screen brightness automatically. Requires Android 9 or later."
   },
@@ -1024,6 +1147,9 @@
   },
   "configEditor.system.clear": {
     "defaultMessage": "Clear"
+  },
+  "configEditor.system.enforcedCount": {
+    "defaultMessage": "{count} enforced"
   },
   "configEditor.system.group.dateTime": {
     "defaultMessage": "Date and time"

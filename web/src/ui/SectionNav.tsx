@@ -1,9 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { cx } from './cx';
 import { isProgrammaticScroll, revealAndFocus } from './scrollToProblem';
 import { useKeepCurrentInView, useOverflowFade } from './useOverflowFade';
 import './SectionNav.css';
+
+export interface SectionNavSubItem {
+  /** Id of the sub-section element the link scrolls to. */
+  id: string;
+  label: ReactNode;
+  /** Right-aligned compact meta (e.g. an enforced count). */
+  meta?: ReactNode;
+  metaTone?: 'default' | 'ok' | 'warn' | 'alert';
+}
 
 export interface SectionNavItem {
   /** Id of the section element the link scrolls to. */
@@ -12,6 +21,8 @@ export interface SectionNavItem {
   /** Right-aligned 12px meta: a count ("3"), "2 changed", "1 ready", "Running". */
   meta?: ReactNode;
   metaTone?: 'default' | 'ok' | 'warn' | 'alert';
+  /** Optional nested sub-anchors shown beneath the active section on desktop rails. */
+  children?: ReadonlyArray<SectionNavSubItem>;
 }
 
 export interface SectionNavProps {
@@ -151,10 +162,24 @@ function usePinnedSection(ids: ReadonlyArray<string>): [string | null, (id: stri
  * scrolls by hand.
  */
 export function SectionNav({ items, activeId, spyOffset, className, ...aria }: SectionNavProps) {
-  const ids = items.map((i) => i.id);
-  const spied = useScrollSpy(ids, spyOffset);
-  const [pinned, setPinned] = usePinnedSection(ids);
-  const active = activeId ?? pinned ?? spied;
+  const { allIds, parentById } = useMemo(() => {
+    const idsList: string[] = [];
+    const parents = new Map<string, string>();
+    for (const it of items) {
+      idsList.push(it.id);
+      if (it.children) {
+        for (const sub of it.children) {
+          idsList.push(sub.id);
+          parents.set(sub.id, it.id);
+        }
+      }
+    }
+    return { allIds: idsList, parentById: parents };
+  }, [items]);
+  const spied = useScrollSpy(allIds, spyOffset);
+  const [pinned, setPinned] = usePinnedSection(allIds);
+  const activeRaw = activeId ?? pinned ?? spied;
+  const activeTop = activeRaw ? (parentById.get(activeRaw) ?? activeRaw) : undefined;
 
   const go = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
     const el = document.getElementById(id);
@@ -208,22 +233,55 @@ export function SectionNav({ items, activeId, spyOffset, className, ...aria }: S
   return (
     <nav ref={navRef} className={cx('v2-secnav', className)} {...aria}>
       {items.map((it) => {
-        const on = it.id === active;
+        const on = it.id === activeTop;
+        const subItems = it.children && it.children.length > 0 ? it.children : null;
+        const activeSub = on && subItems
+          ? (subItems.some((sub) => sub.id === activeRaw) ? activeRaw : subItems[0].id)
+          : undefined;
         return (
-          <a
-            key={it.id}
-            href={`#${it.id}`}
-            aria-current={on ? 'location' : undefined}
-            className={cx('v2-secnav__item', on && 'is-current')}
-            onClick={(e) => go(e, it.id)}
-          >
-            <span className="v2-secnav__label">{it.label}</span>
-            {it.meta !== undefined && it.meta !== null && it.meta !== '' ? (
-              <span className={cx('v2-secnav__meta', it.metaTone && it.metaTone !== 'default' && `is-${it.metaTone}`)}>
-                {it.meta}
-              </span>
+          <Fragment key={it.id}>
+            <a
+              href={`#${it.id}`}
+              aria-current={on ? 'location' : undefined}
+              className={cx('v2-secnav__item', on && 'is-current')}
+              onClick={(e) => go(e, it.id)}
+            >
+              <span className="v2-secnav__label">{it.label}</span>
+              {it.meta !== undefined && it.meta !== null && it.meta !== '' ? (
+                <span className={cx('v2-secnav__meta', it.metaTone && it.metaTone !== 'default' && `is-${it.metaTone}`)}>
+                  {it.meta}
+                </span>
+              ) : null}
+            </a>
+            {on && subItems ? (
+              <div className="v2-secnav__sub">
+                {subItems.map((sub) => {
+                  const subOn = sub.id === activeSub;
+                  return (
+                    <a
+                      key={sub.id}
+                      href={`#${sub.id}`}
+                      aria-current={subOn ? 'location' : undefined}
+                      className={cx('v2-secnav__subitem', subOn && 'is-active')}
+                      onClick={(e) => go(e, sub.id)}
+                    >
+                      <span className="v2-secnav__sublabel">{sub.label}</span>
+                      {sub.meta !== undefined && sub.meta !== null && sub.meta !== '' ? (
+                        <span
+                          className={cx(
+                            'v2-secnav__submeta',
+                            sub.metaTone && sub.metaTone !== 'default' && `is-${sub.metaTone}`,
+                          )}
+                        >
+                          {sub.meta}
+                        </span>
+                      ) : null}
+                    </a>
+                  );
+                })}
+              </div>
             ) : null}
-          </a>
+          </Fragment>
         );
       })}
     </nav>

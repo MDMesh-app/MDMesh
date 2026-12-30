@@ -58,8 +58,6 @@ import {
   Disclosure,
   EmptyState,
   ErrorState,
-  Eyebrow,
-  Field,
   FieldRow,
   IconChevronDown,
   IconConfigurations,
@@ -93,10 +91,13 @@ import { NoAccess } from '../ext/hosts/RoutePage';
 import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
 import { AssignedApps } from './configurations/AssignedApps';
+import { ConfigBandHeader } from './configurations/ConfigBandHeader';
+import { DeviceBrandingPreview } from './configurations/DeviceBrandingPreview';
 import { PasswordPolicyControls } from './configurations/PasswordPolicyControls';
 import { PrivateDnsControls } from './configurations/PrivateDnsControls';
 import { SystemUpdateSection } from './configurations/SystemUpdateSection';
 import { SystemSettingsControls } from './configurations/SystemSettingsControls';
+import { TriStateMatrix, type TriStateMatrixItem } from './configurations/TriStateMatrix';
 import {
   hasPasswordKeyguardConflict,
   passwordPolicyChanged,
@@ -243,7 +244,6 @@ const systemInvalid = defineMessages({
   },
 });
 const organizationMessages = defineMessages({
-  eyebrow: { id: 'configEditor.organization.eyebrow', defaultMessage: 'Organization and lock-screen text' },
   subtitle: {
     id: 'configEditor.organization.subtitle',
     defaultMessage:
@@ -360,6 +360,51 @@ const networkGroupMessages = defineMessages({
     defaultMessage: 'Location and connectivity',
   },
 });
+const bandMessages = defineMessages({
+  identitySubtitle: {
+    id: 'configEditor.identity.subtitle',
+    defaultMessage: 'Console metadata separated from branding shown on enrolled devices.',
+  },
+  consoleIdentity: { id: 'configEditor.identity.consoleBand', defaultMessage: 'Console identity' },
+  consoleIdentityDesc: { id: 'configEditor.identity.consoleBandDesc', defaultMessage: 'Only admins see this' },
+  deviceBranding: { id: 'configEditor.identity.brandingBand', defaultMessage: 'Device branding & lock screen' },
+  networkWireless: { id: 'configEditor.network.group.wireless', defaultMessage: 'Wi-Fi and Bluetooth' },
+  securityHardware: { id: 'configEditor.security.group.hardware', defaultMessage: 'Hardware and USB' },
+  securityApps: { id: 'configEditor.security.group.apps', defaultMessage: 'App installs and accounts' },
+  securityLocks: { id: 'configEditor.security.group.locks', defaultMessage: 'Device locks' },
+  kioskButtons: { id: 'configEditor.kiosk.group.buttons', defaultMessage: 'Buttons and system screens' },
+  kioskLeaving: { id: 'configEditor.kiosk.group.leaving', defaultMessage: 'Leaving kiosk mode' },
+  kioskLook: { id: 'configEditor.kiosk.group.look', defaultMessage: 'Launcher look' },
+  subConsole: { id: 'configEditor.nav.sub.console', defaultMessage: 'Console identity' },
+  subBranding: { id: 'configEditor.nav.sub.branding', defaultMessage: 'Device branding' },
+  subKioskButtons: { id: 'configEditor.nav.sub.kioskButtons', defaultMessage: 'Buttons & screens' },
+  subKioskLeaving: { id: 'configEditor.nav.sub.kioskLeaving', defaultMessage: 'Leaving kiosk' },
+  subKioskLook: { id: 'configEditor.nav.sub.kioskLook', defaultMessage: 'Launcher look' },
+  subNetworkWireless: { id: 'configEditor.nav.sub.networkWireless', defaultMessage: 'Wi-Fi & Bluetooth' },
+  subNetworkCellular: { id: 'configEditor.nav.sub.networkCellular', defaultMessage: 'Cellular & calling' },
+  subNetworkLocation: { id: 'configEditor.nav.sub.networkLocation', defaultMessage: 'Location & sync' },
+  subNetworkDns: { id: 'configEditor.nav.sub.networkDns', defaultMessage: 'Private DNS' },
+  subSecurityHardware: { id: 'configEditor.nav.sub.securityHardware', defaultMessage: 'Hardware & USB' },
+  subSecurityApps: { id: 'configEditor.nav.sub.securityApps', defaultMessage: 'App installs' },
+  subSecurityLocks: { id: 'configEditor.nav.sub.securityLocks', defaultMessage: 'Device locks' },
+  subSecurityPasscode: { id: 'configEditor.nav.sub.securityPasscode', defaultMessage: 'Passcode & lock' },
+  subSecurityDateTime: { id: 'configEditor.nav.sub.securityDateTime', defaultMessage: 'Date & time' },
+  subSecurityDisplay: { id: 'configEditor.nav.sub.securityDisplay', defaultMessage: 'Display' },
+});
+const bandCountMessages = {
+  fieldsSet: defineMessage<{ count: number }>({
+    id: 'configEditor.band.fieldsSet',
+    defaultMessage: '{count, plural, =0 {Not set} one {# field set} other {# fields set}}',
+  }),
+  enforcedCount: defineMessage<{ count: number }>({
+    id: 'configEditor.band.enforcedCount',
+    defaultMessage: '{count} enforced',
+  }),
+  rulesActive: defineMessage<{ count: number }>({
+    id: 'configEditor.band.rulesActive',
+    defaultMessage: '{count, plural, one {# rule active} other {# rules active}}',
+  }),
+};
 const legacyCardMessages = defineMessages({
   subtitle: {
     id: 'configEditor.legacy.subtitle',
@@ -558,13 +603,29 @@ function sectionOf(f: FieldDef): SectionId {
   }
 }
 
-type Item = { eyebrow: string } | { eyebrowMessage: MessageDescriptor } | string;
+type Item = { id?: string; eyebrow: string } | { id?: string; eyebrowMessage: MessageDescriptor } | string;
+
+const NETWORK_WIRELESS_KEYS = ['wifi', 'wifiRadio', 'bluetooth', 'bluetoothSharing'] as const;
+const NETWORK_CELLULAR_KEYS = [
+  'mobileNetworks',
+  'dataRoaming',
+  'airplaneMode',
+  'tethering',
+  'outgoingCalls',
+  'sms',
+  'networkReset',
+] as const;
+const NETWORK_LOCATION_KEYS = ['locationServices', 'requestUpdates', 'connectivityMode'] as const;
+
+const SECURITY_HARDWARE_KEYS = ['camera', 'usbStorage', 'usbDataSignaling', 'usbDebugging'] as const;
+const SECURITY_APPS_KEYS = ['installUnknownSources', 'uninstallApps', 'modifyAccounts'] as const;
+const SECURITY_LOCKS_KEYS = ['keyguard', 'disableScreenshots', 'disableFactoryReset', 'disableSafeBoot'] as const;
 
 /** Field order and sub-groups; every primary field not listed falls through to the end of its section. */
 const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = {
   kiosk: [
     'kioskMode',
-    { eyebrow: 'Buttons and system screens' },
+    { id: 'kiosk-buttons', eyebrowMessage: bandMessages.kioskButtons },
     'kioskHome',
     'kioskRecents',
     'kioskNotifications',
@@ -572,45 +633,26 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = 
     'kioskKeyguard',
     'kioskLockButtons',
     'kioskLockVolume',
-    { eyebrow: 'Leaving kiosk mode' },
+    { id: 'kiosk-exit', eyebrowMessage: bandMessages.kioskLeaving },
     'kioskExit',
     'password',
-    { eyebrow: 'Launcher look' },
+    { id: 'kiosk-look', eyebrowMessage: bandMessages.kioskLook },
     'kioskTitle',
     'backgroundColor',
     'textColor',
     'iconSize',
   ],
   network: [
-    'wifi',
-    'wifiRadio',
-    'bluetooth',
-    'bluetoothSharing',
-    { eyebrowMessage: networkGroupMessages.cellular },
-    'mobileNetworks',
-    'dataRoaming',
-    'airplaneMode',
-    'tethering',
-    'outgoingCalls',
-    'sms',
-    'networkReset',
-    { eyebrowMessage: networkGroupMessages.locationAndConnectivity },
-    'locationServices',
-    'requestUpdates',
-    'connectivityMode',
+    ...NETWORK_WIRELESS_KEYS,
+    { id: 'network-cellular', eyebrowMessage: networkGroupMessages.cellular },
+    ...NETWORK_CELLULAR_KEYS,
+    { id: 'network-location', eyebrowMessage: networkGroupMessages.locationAndConnectivity },
+    ...NETWORK_LOCATION_KEYS,
   ],
   security: [
-    'camera',
-    'modifyAccounts',
-    'installUnknownSources',
-    'uninstallApps',
-    'usbStorage',
-    'usbDataSignaling',
-    'usbDebugging',
-    'keyguard',
-    'disableScreenshots',
-    'disableFactoryReset',
-    'disableSafeBoot',
+    ...SECURITY_HARDWARE_KEYS,
+    ...SECURITY_APPS_KEYS,
+    ...SECURITY_LOCKS_KEYS,
   ],
   enrollment: ['wifiSSID', 'wifiPassword', 'wifiSecurityType', 'qrParameters'],
 };
@@ -620,6 +662,28 @@ const CUSTOM_PLACED_FIELDS: ReadonlySet<string> = new Set(['dateTime', 'backgrou
 for (const [sec, items] of Object.entries(LAYOUT) as Array<[keyof typeof LAYOUT, Item[]]>) {
   const placed = new Set(items.filter((i): i is string => typeof i === 'string'));
   for (const f of PRIMARY_FIELDS) if (sectionOf(f) === sec && !placed.has(f.key) && !CUSTOM_PLACED_FIELDS.has(f.key)) items.push(f.key);
+}
+const NETWORK_KNOWN: ReadonlySet<string> = new Set([
+  ...NETWORK_WIRELESS_KEYS,
+  ...NETWORK_CELLULAR_KEYS,
+  ...NETWORK_LOCATION_KEYS,
+]);
+const NETWORK_EXTRA_KEYS = LAYOUT.network.filter((i): i is string => typeof i === 'string' && !NETWORK_KNOWN.has(i));
+const SECURITY_KNOWN: ReadonlySet<string> = new Set([
+  ...SECURITY_HARDWARE_KEYS,
+  ...SECURITY_APPS_KEYS,
+  ...SECURITY_LOCKS_KEYS,
+]);
+const SECURITY_EXTRA_KEYS = LAYOUT.security.filter((i): i is string => typeof i === 'string' && !SECURITY_KNOWN.has(i));
+
+/** Counts how many tri-state fields in `keys` currently have a managed value (not null/undefined). */
+function countManagedFields(draft: Configuration, keys: readonly string[]): number {
+  let n = 0;
+  for (const k of keys) {
+    const def = FIELD[k];
+    if (def && readConfigField(draft, def) != null) n++;
+  }
+  return n;
 }
 
 /** Kiosk rows whose control is wide (long or three choices, a field with a button): it goes under the label, as the
@@ -876,7 +940,7 @@ function Editor({
   const [pendingJump, setPendingJump] = useState<{ target: FieldReplacement; seq: number } | null>(null);
   const jumpToReplacement = useCallback((replaced: FieldReplacement) => {
     const labelEl = document.getElementById(`${ids}-${replaced.target}`);
-    const rowEl = labelEl?.closest<HTMLElement>('.v2-fieldrow') ?? null;
+    const rowEl = labelEl?.closest<HTMLElement>('.v2-fieldrow, .v2-tri-row') ?? null;
     const sectionEl = document.getElementById(replaced.section);
     const container = rowEl ?? sectionEl;
     if (!container) return;
@@ -887,7 +951,7 @@ function Editor({
       if (labelled && labelled.matches(FOCUSABLE) && !labelled.matches(':disabled') && !labelled.closest('[inert]')) {
         focusTarget = labelled;
       } else {
-        const insideControl = rowEl.querySelector('.v2-fieldrow__control');
+        const insideControl = rowEl.querySelector('.v2-fieldrow__control, .v2-tri-row__ctl');
         const candidates = Array.from(insideControl?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter(
           (el) => !el.matches(':disabled') && !el.closest('[inert]'),
         );
@@ -978,12 +1042,61 @@ function Editor({
   const kioskChanged = changedIn('kiosk');
   const appsChanged = changedIn('apps');
   const hwChanged = changedIn('headwind');
+  const identityChanged = changedIn('identity');
+  const networkChanged = changedIn('network');
+  const securityChanged = changedIn('security');
+
+  // Live active/enforced counts for band headers and SectionNav rail badges.
+  const orgSetCount = [
+    organizationDraft?.name,
+    organizationDraft?.lockScreenInfo,
+    organizationDraft?.shortSupportMessage,
+    organizationDraft?.longSupportMessage,
+  ].filter((v) => typeof v === 'string' && v.trim() !== '').length;
+
+  const wirelessEnforced = countManagedFields(draft, NETWORK_WIRELESS_KEYS);
+  const cellularEnforced = countManagedFields(draft, NETWORK_CELLULAR_KEYS);
+  const locationManaged = readConfigField(draft, FIELD.locationServices) != null ? 1 : 0;
+  const privateDnsActive = privateDnsDraft != null ? 1 : 0;
+  const networkTotalEnforced = wirelessEnforced + cellularEnforced + locationManaged + privateDnsActive;
+
+  const hardwareEnforced = countManagedFields(draft, SECURITY_HARDWARE_KEYS);
+  const appsLocksEnforced = countManagedFields(draft, SECURITY_APPS_KEYS);
+  const deviceLocksEnforced = countManagedFields(draft, SECURITY_LOCKS_KEYS);
+  const passcodeActive =
+    (passwordPolicyDraft?.complexity !== undefined ? 1 : 0) +
+    (passwordPolicyDraft?.maxTimeToLockSec !== undefined && !Number.isNaN(passwordPolicyDraft.maxTimeToLockSec) ? 1 : 0);
+  const dateTimeManaged = readConfigField(draft, FIELD.dateTime) != null;
+  const dateTimeActive =
+    (dateTimeManaged ? 1 : 0) +
+    (systemSettingsDraft?.autoTime !== undefined ? 1 : 0) +
+    (systemSettingsDraft?.timeZone !== undefined ? 1 : 0);
+  const displayActive =
+    (systemSettingsDraft?.screenTimeout !== undefined ? 1 : 0) +
+    (systemSettingsDraft?.keepScreenOn !== undefined ? 1 : 0) +
+    (systemSettingsDraft?.autoBrightness !== undefined ? 1 : 0) +
+    (systemSettingsDraft?.brightness !== undefined ? 1 : 0);
+  const securityTotalEnforced =
+    hardwareEnforced + appsLocksEnforced + deviceLocksEnforced + passcodeActive + dateTimeActive + displayActive;
+
   const coreMeta: Record<CoreConfigSection, ConfigSectionMeta> = {
     identity: {
       meta: organizationInvalid
         ? intl.formatMessage(organizationMessages.navInvalid)
-        : changedLabel(changedIn('identity')),
+        : identityChanged
+          ? changedLabel(identityChanged)
+          : orgSetCount > 0
+            ? String(orgSetCount)
+            : '',
       metaTone: organizationInvalid ? 'alert' : 'default',
+      children: [
+        { id: 'identity-console', label: intl.formatMessage(bandMessages.subConsole) },
+        {
+          id: 'identity-branding',
+          label: intl.formatMessage(bandMessages.subBranding),
+          meta: orgSetCount > 0 ? String(orgSetCount) : undefined,
+        },
+      ],
     },
     apps: { meta: appsChanged ? changedLabel(appsChanged) : String(allowed.length) },
     updates: {
@@ -1012,20 +1125,89 @@ function Editor({
           : !kioskChanged && (defaultPin || noPin || legacyPin)
             ? 'warn'
             : 'default',
+      children: kioskOpen
+        ? [
+            { id: 'kiosk-buttons', label: intl.formatMessage(bandMessages.subKioskButtons) },
+            { id: 'kiosk-exit', label: intl.formatMessage(bandMessages.subKioskLeaving) },
+            { id: 'kiosk-look', label: intl.formatMessage(bandMessages.subKioskLook) },
+          ]
+        : undefined,
     },
     network: {
       meta: privateDnsInvalid
         ? intl.formatMessage(privateDnsInvalidMsg.navMeta)
-        : changedLabel(changedIn('network')),
+        : networkChanged
+          ? changedLabel(networkChanged)
+          : networkTotalEnforced > 0
+            ? String(networkTotalEnforced)
+            : '',
       metaTone: privateDnsInvalid ? 'alert' : 'default',
+      children: [
+        {
+          id: 'network-wireless',
+          label: intl.formatMessage(bandMessages.subNetworkWireless),
+          meta: wirelessEnforced > 0 ? String(wirelessEnforced) : undefined,
+        },
+        {
+          id: 'network-cellular',
+          label: intl.formatMessage(bandMessages.subNetworkCellular),
+          meta: cellularEnforced > 0 ? String(cellularEnforced) : undefined,
+        },
+        {
+          id: 'network-location',
+          label: intl.formatMessage(bandMessages.subNetworkLocation),
+          meta: locationManaged > 0 ? String(locationManaged) : undefined,
+        },
+        {
+          id: 'network-dns',
+          label: intl.formatMessage(bandMessages.subNetworkDns),
+          meta: privateDnsActive > 0 ? String(privateDnsActive) : undefined,
+        },
+      ],
     },
     security: {
       meta: passwordPolicyInvalid
         ? intl.formatMessage(passwordPolicyInvalidMsg.navMeta)
         : systemSettingsInvalid
           ? intl.formatMessage(systemInvalid.navMeta)
-          : changedLabel(changedIn('security')),
+          : securityChanged
+            ? changedLabel(securityChanged)
+            : securityTotalEnforced > 0
+              ? String(securityTotalEnforced)
+              : '',
       metaTone: passwordPolicyInvalid || systemSettingsInvalid ? 'alert' : 'default',
+      children: [
+        {
+          id: 'security-hardware',
+          label: intl.formatMessage(bandMessages.subSecurityHardware),
+          meta: hardwareEnforced > 0 ? String(hardwareEnforced) : undefined,
+        },
+        {
+          id: 'security-apps',
+          label: intl.formatMessage(bandMessages.subSecurityApps),
+          meta: appsLocksEnforced > 0 ? String(appsLocksEnforced) : undefined,
+        },
+        {
+          id: 'security-locks',
+          label: intl.formatMessage(bandMessages.subSecurityLocks),
+          meta: deviceLocksEnforced > 0 ? String(deviceLocksEnforced) : undefined,
+        },
+        {
+          id: 'security-passcode',
+          label: intl.formatMessage(bandMessages.subSecurityPasscode),
+          meta: passcodeActive > 0 ? String(passcodeActive) : undefined,
+        },
+        {
+          id: 'security-datetime',
+          label: intl.formatMessage(bandMessages.subSecurityDateTime),
+          meta: dateTimeActive > 0 ? String(dateTimeActive) : undefined,
+        },
+        {
+          id: 'security-display',
+          label: intl.formatMessage(bandMessages.subSecurityDisplay),
+          meta: displayActive > 0 ? String(displayActive) : undefined,
+        },
+      ],
     },
     enrollment: { meta: changedLabel(changedIn('enrollment')) },
     headwind: { meta: hwChanged ? changedLabel(hwChanged) : String(LEGACY_FIELDS.length) },
@@ -1620,16 +1802,43 @@ function Editor({
     />
   ) : null;
 
+  const matrixItems = (keys: readonly string[]): TriStateMatrixItem[] =>
+    keys
+      .map((key): TriStateMatrixItem | null => {
+        const def = FIELD[key];
+        if (!def) return null;
+        const fieldValue = readConfigField(draft, def) as boolean | null | undefined;
+        const showHazard =
+          def.hazard != null &&
+          ((def.hazard !== 'adb' && def.hazard !== 'usb' && def.hazard !== 'clock') || fieldValue === false);
+        const showUsbDebuggingKioskWarn = key === 'usbDebugging' && kioskOn && fieldValue === true;
+        const below =
+          showUsbDebuggingKioskWarn || showHazard ? (
+            <>
+              {showUsbDebuggingKioskWarn ? (
+                <Callout tone="warn" icon={<IconWarning size={16} />}>
+                  {intl.formatMessage(usbDebuggingKioskWarn)}
+                </Callout>
+              ) : null}
+              {showHazard && def.hazard ? <PolicyHazardBanner hazard={def.hazard} /> : null}
+            </>
+          ) : undefined;
+        return {
+          def,
+          value: fieldValue,
+          changed: changed.has(key),
+          help: HELP[key],
+          below,
+        };
+      })
+      .filter((item): item is TriStateMatrixItem => item !== null);
+
   const renderItems = (items: Item[]) =>
     items.map((it) => {
       if (typeof it === 'string') return row(it);
       const text = 'eyebrowMessage' in it ? intl.formatMessage(it.eyebrowMessage) : it.eyebrow;
       const key = 'eyebrowMessage' in it ? it.eyebrowMessage.id : it.eyebrow;
-      return (
-        <div key={key} className="v2-cfged-eyebrow">
-          <Eyebrow as="h3">{text}</Eyebrow>
-        </div>
-      );
+      return <ConfigBandHeader key={key} id={it.id} title={text} />;
     });
 
   // Kiosk mode off: the kiosk rows fold into one line. Both wrappers move at once, the line closing as the rows open.
@@ -1704,49 +1913,148 @@ function Editor({
     </>
   );
 
-  const section = (id: 'kiosk' | 'network' | 'security' | 'enrollment', title: string) => (
-    <Card as="section" id={id} padding="rows" aria-labelledby={`${ids}-${id}-h`}>
-      <CardHeader titleId={`${ids}-${id}-h`} title={title} subtitle={SECTION_SUB[id]} spacing={12} />
-      {id === 'kiosk' ? (
-        kioskBody
-      ) : id === 'network' ? (
-        <>
-          {renderItems(LAYOUT.network)}
-          <PrivateDnsControls
-            idPrefix={ids}
-            value={privateDnsDraft}
-            rawValue={draft.policies?.privateDns}
-            changed={changed.has('privateDns')}
-            readOnly={readOnly}
-            onChange={(next) => setDraft((d) => writePrivateDnsPolicy(d, next))}
-          />
-        </>
-      ) : id === 'security' ? (
-        <>
-          {renderItems(LAYOUT.security)}
-          <PasswordPolicyControls
-            idPrefix={ids}
-            value={passwordPolicyDraft}
-            rawValue={draft.policies?.passwordPolicy}
-            changed={changed.has('passwordPolicy')}
-            keyguardConflict={passwordKeyguardConflict}
-            readOnly={readOnly}
-            resetKey={discards}
-            onChange={(next) => setDraft((d) => writePasswordPolicy(d, next))}
-          />
-          <SystemSettingsControls
-            value={systemSettingsDraft}
-            baseline={systemSettingsBaseline}
-            readOnly={readOnly}
-            dateTimeRow={row('dateTime')}
-            onChange={(next) => setDraft((d) => writeSystemSettingsPolicy(d, next))}
-          />
-        </>
-      ) : (
-        renderItems(LAYOUT[id])
-      )}
-    </Card>
-  );
+  const section = (id: 'kiosk' | 'network' | 'security' | 'enrollment', title: string) => {
+    const activeBadge =
+      id === 'network' && networkTotalEnforced > 0 ? (
+        <Badge tone="warn" size="sm" className="v2-num">
+          {intl.formatMessage(bandCountMessages.rulesActive, { count: networkTotalEnforced })}
+        </Badge>
+      ) : id === 'security' && securityTotalEnforced > 0 ? (
+        <Badge tone="warn" size="sm" className="v2-num">
+          {intl.formatMessage(bandCountMessages.rulesActive, { count: securityTotalEnforced })}
+        </Badge>
+      ) : undefined;
+    return (
+      <Card as="section" id={id} padding="rows" aria-labelledby={`${ids}-${id}-h`}>
+        <CardHeader titleId={`${ids}-${id}-h`} title={title} subtitle={SECTION_SUB[id]} actions={activeBadge} spacing={12} />
+        {id === 'kiosk' ? (
+          kioskBody
+        ) : id === 'network' ? (
+          <>
+            <ConfigBandHeader
+              id="network-wireless"
+              first
+              title={intl.formatMessage(bandMessages.networkWireless)}
+              meta={intl.formatMessage(bandCountMessages.enforcedCount, { count: wirelessEnforced })}
+              metaTone={wirelessEnforced > 0 ? 'neutral' : 'idle'}
+            />
+            <TriStateMatrix
+              items={matrixItems(NETWORK_WIRELESS_KEYS)}
+              idPrefix={ids}
+              disabled={readOnly}
+              onChange={(k, v) => set(k, v)}
+            />
+            <ConfigBandHeader
+              id="network-cellular"
+              title={intl.formatMessage(networkGroupMessages.cellular)}
+              meta={intl.formatMessage(bandCountMessages.enforcedCount, { count: cellularEnforced })}
+              metaTone={cellularEnforced > 0 ? 'neutral' : 'idle'}
+            />
+            <TriStateMatrix
+              items={matrixItems(NETWORK_CELLULAR_KEYS)}
+              idPrefix={ids}
+              disabled={readOnly}
+              onChange={(k, v) => set(k, v)}
+            />
+            <ConfigBandHeader
+              id="network-location"
+              title={intl.formatMessage(networkGroupMessages.locationAndConnectivity)}
+              meta={locationManaged > 0 ? intl.formatMessage(bandCountMessages.enforcedCount, { count: locationManaged }) : undefined}
+            />
+            <TriStateMatrix
+              items={matrixItems(['locationServices'])}
+              idPrefix={ids}
+              disabled={readOnly}
+              onChange={(k, v) => set(k, v)}
+            />
+            {row('requestUpdates')}
+            {row('connectivityMode')}
+            {NETWORK_EXTRA_KEYS.map((k) => row(k))}
+            <PrivateDnsControls
+              idPrefix={ids}
+              bandId="network-dns"
+              value={privateDnsDraft}
+              rawValue={draft.policies?.privateDns}
+              changed={changed.has('privateDns')}
+              readOnly={readOnly}
+              onChange={(next) => setDraft((d) => writePrivateDnsPolicy(d, next))}
+            />
+          </>
+        ) : id === 'security' ? (
+          <>
+            <ConfigBandHeader
+              id="security-hardware"
+              first
+              title={intl.formatMessage(bandMessages.securityHardware)}
+              meta={intl.formatMessage(bandCountMessages.enforcedCount, { count: hardwareEnforced })}
+              metaTone={hardwareEnforced > 0 ? 'neutral' : 'idle'}
+            />
+            <TriStateMatrix
+              items={matrixItems(SECURITY_HARDWARE_KEYS)}
+              idPrefix={ids}
+              disabled={readOnly}
+              onChange={(k, v) => set(k, v)}
+            />
+            <ConfigBandHeader
+              id="security-apps"
+              title={intl.formatMessage(bandMessages.securityApps)}
+              meta={intl.formatMessage(bandCountMessages.enforcedCount, { count: appsLocksEnforced })}
+              metaTone={appsLocksEnforced > 0 ? 'neutral' : 'idle'}
+            />
+            <TriStateMatrix
+              items={matrixItems(SECURITY_APPS_KEYS)}
+              idPrefix={ids}
+              disabled={readOnly}
+              onChange={(k, v) => set(k, v)}
+            />
+            <ConfigBandHeader
+              id="security-locks"
+              title={intl.formatMessage(bandMessages.securityLocks)}
+              meta={intl.formatMessage(bandCountMessages.enforcedCount, { count: deviceLocksEnforced })}
+              metaTone={deviceLocksEnforced > 0 ? 'neutral' : 'idle'}
+            />
+            <TriStateMatrix
+              items={matrixItems(SECURITY_LOCKS_KEYS)}
+              idPrefix={ids}
+              disabled={readOnly}
+              onChange={(k, v) => set(k, v)}
+            />
+            {SECURITY_EXTRA_KEYS.map((k) => row(k))}
+            <PasswordPolicyControls
+              idPrefix={ids}
+              bandId="security-passcode"
+              value={passwordPolicyDraft}
+              rawValue={draft.policies?.passwordPolicy}
+              changed={changed.has('passwordPolicy')}
+              keyguardConflict={passwordKeyguardConflict}
+              readOnly={readOnly}
+              resetKey={discards}
+              onChange={(next) => setDraft((d) => writePasswordPolicy(d, next))}
+            />
+            <SystemSettingsControls
+              value={systemSettingsDraft}
+              baseline={systemSettingsBaseline}
+              readOnly={readOnly}
+              dateTimeBandId="security-datetime"
+              displayBandId="security-display"
+              dateTimeManaged={dateTimeManaged}
+              dateTimeRow={
+                <TriStateMatrix
+                  items={matrixItems(['dateTime'])}
+                  idPrefix={ids}
+                  disabled={readOnly}
+                  onChange={(k, v) => set(k, v)}
+                />
+              }
+              onChange={(next) => setDraft((d) => writeSystemSettingsPolicy(d, next))}
+            />
+          </>
+        ) : (
+          renderItems(LAYOUT[id])
+        )}
+      </Card>
+    );
+  };
 
   const legacyGroups = GROUP_ORDER.map((g) => ({ group: g, fields: LEGACY_FIELDS.filter((f) => f.group === g) })).filter(
     (x) => x.fields.length > 0,
@@ -1841,148 +2149,193 @@ function Editor({
     return intl.formatMessage(problem === 'tooLong' ? organizationMessages.longSupportTooLong : organizationMessages.longSupportInvalid);
   };
 
+  const brandingField = (
+    fieldId: string,
+    label: string,
+    control: (a11y: { id: string; 'aria-describedby'?: string; 'aria-invalid'?: true; tone?: 'invalid' }) => ReactNode,
+    opts: { help?: string; error?: string | null; badge?: ReactNode; showChanged?: boolean } = {},
+  ) => {
+    const helpId = opts.help ? `${fieldId}-help` : undefined;
+    const errId = opts.error ? `${fieldId}-err` : undefined;
+    const describedBy = [helpId, errId].filter(Boolean).join(' ') || undefined;
+    return (
+      <div className="v2-field">
+        <div className="v2-cfged-labelline">
+          <label className="v2-field__label" htmlFor={fieldId}>
+            {label}
+          </label>
+          {opts.badge}
+          {opts.showChanged && !readOnly ? <ChangedChip /> : null}
+        </div>
+        {control({
+          id: fieldId,
+          'aria-describedby': describedBy,
+          'aria-invalid': opts.error ? true : undefined,
+          tone: opts.error ? 'invalid' : undefined,
+        })}
+        {opts.help ? (
+          <span id={helpId} className="v2-field__help">
+            {opts.help}
+          </span>
+        ) : null}
+        {opts.error ? (
+          <span id={errId} className="v2-field__error">
+            {opts.error}
+          </span>
+        ) : null}
+      </div>
+    );
+  };
+
   // ---- sections ----
   // Core's cards, which its contributions render among the extensions' sections (ext/core/config.tsx).
   const coreParts: Record<CoreConfigSection, ReactNode> = {
     identity: (
-      <Card as="section" id="identity" aria-labelledby={`${ids}-identity-h`} gap={14}>
-        <h2 id={`${ids}-identity-h`} className="v2-cfged-h2">
-          Identity
-        </h2>
-        <div className="v2-cfged-identity">
-          <Field
-            label={
-              <span className="v2-cfged-labelline">
-                {FIELD.name.label}
-                {changed.has('name') && !readOnly ? <ChangedChip /> : null}
-              </span>
-            }
-            error={nameError}
-          >
-            <Input
-              ref={nameRef}
-              value={draft.name == null ? '' : String(draft.name)}
-              disabled={readOnly}
-              required
-              onChange={(e) => {
-                set('name', e.target.value);
-                if (nameError) setNameError(null);
-              }}
-            />
-          </Field>
-          <Field
-            label={
-              <span className="v2-cfged-labelline">
-                {FIELD.description.label}
-                {changed.has('description') && !readOnly ? <ChangedChip /> : null}
-              </span>
-            }
-          >
-            <Textarea
-              rows={3}
-              value={draft.description == null ? '' : String(draft.description)}
-              disabled={readOnly}
-              onChange={(e) =>
-                set('description', e.target.value === '' && baseline.description == null ? baseline.description : e.target.value)
-              }
-            />
-          </Field>
-        </div>
+      <Card as="section" id="identity" padding="rows" aria-labelledby={`${ids}-identity-h`}>
+        <CardHeader
+          titleId={`${ids}-identity-h`}
+          title="Identity"
+          subtitle={intl.formatMessage(bandMessages.identitySubtitle)}
+          spacing={12}
+        />
 
-        <div className="v2-cfged-org-head">
-          <div className="v2-cfged-labelline">
-            <Eyebrow as="h3">{intl.formatMessage(organizationMessages.eyebrow)}</Eyebrow>
-            <AgentTag version="0.7.0" />
-          </div>
-          <p className="v2-cfged-org-sub">{intl.formatMessage(organizationMessages.subtitle)}</p>
-        </div>
-
-        <div className="v2-cfged-org">
-          {(() => {
-            const nameErrorMsg = orgFieldError('name', organizationValidation.fields.name);
-            const nameId = `${ids}-org-name`;
-            const nameHelpId = `${nameId}-help`;
-            const nameErrId = nameErrorMsg ? `${nameId}-err` : undefined;
-            return (
-              <div className="v2-field">
-                <div className="v2-cfged-labelline">
-                  <label className="v2-field__label" htmlFor={nameId}>
-                    {intl.formatMessage(organizationMessages.nameLabel)}
-                  </label>
-                  <MinApiTag api={26} />
-                  {organizationFieldChanged(baseline, draft, 'name') && !readOnly ? <ChangedChip /> : null}
-                </div>
+        <ConfigBandHeader
+          id="identity-console"
+          first
+          title={intl.formatMessage(bandMessages.consoleIdentity)}
+          description={intl.formatMessage(bandMessages.consoleIdentityDesc)}
+        />
+        <div className="v2-cfged-band-body">
+          <div className="v2-cfged-identity">
+            {brandingField(
+              `${ids}-name`,
+              FIELD.name.label,
+              (a11y) => (
                 <Input
-                  id={nameId}
-                  aria-describedby={[nameHelpId, nameErrId].filter(Boolean).join(' ')}
-                  aria-invalid={nameErrorMsg ? true : undefined}
-                  tone={nameErrorMsg ? 'invalid' : undefined}
-                  value={organizationDraft?.name ?? ''}
+                  ref={nameRef}
+                  {...a11y}
+                  value={draft.name == null ? '' : String(draft.name)}
                   disabled={readOnly}
-                  onChange={(e) => setDraft((d) => writeOrganizationField(d, 'name', e.target.value))}
+                  required
+                  onChange={(e) => {
+                    set('name', e.target.value);
+                    if (nameError) setNameError(null);
+                  }}
                 />
-                <span id={nameHelpId} className="v2-field__help">
-                  {intl.formatMessage(organizationMessages.nameHelp)}
-                </span>
-                {nameErrorMsg ? (
-                  <span id={nameErrId} className="v2-field__error">
-                    {nameErrorMsg}
-                  </span>
-                ) : null}
-              </div>
-            );
-          })()}
-          <Field
-            label={
-              <span className="v2-cfged-labelline">
-                {intl.formatMessage(organizationMessages.lockScreenLabel)}
-                {organizationFieldChanged(baseline, draft, 'lockScreenInfo') && !readOnly ? <ChangedChip /> : null}
-              </span>
-            }
-            help={intl.formatMessage(organizationMessages.lockScreenHelp)}
-            error={orgFieldError('lockScreenInfo', organizationValidation.fields.lockScreenInfo)}
-          >
-            <Textarea
-              rows={2}
-              value={organizationDraft?.lockScreenInfo ?? ''}
-              disabled={readOnly}
-              onChange={(e) => setDraft((d) => writeOrganizationField(d, 'lockScreenInfo', e.target.value))}
+              ),
+              { error: nameError, showChanged: changed.has('name') },
+            )}
+            {brandingField(
+              `${ids}-description`,
+              FIELD.description.label,
+              (a11y) => (
+                <Textarea
+                  {...a11y}
+                  rows={3}
+                  value={draft.description == null ? '' : String(draft.description)}
+                  disabled={readOnly}
+                  onChange={(e) =>
+                    set('description', e.target.value === '' && baseline.description == null ? baseline.description : e.target.value)
+                  }
+                />
+              ),
+              { showChanged: changed.has('description') },
+            )}
+          </div>
+        </div>
+
+        <ConfigBandHeader
+          id="identity-branding"
+          title={intl.formatMessage(bandMessages.deviceBranding)}
+          tags={<AgentTag version="0.7.0" />}
+          meta={intl.formatMessage(bandCountMessages.fieldsSet, { count: orgSetCount })}
+          metaTone={orgSetCount > 0 ? 'ok' : 'idle'}
+        />
+        <div className="v2-cfged-band-body v2-cfged-branding-body">
+          <p className="v2-cfged-org-sub">{intl.formatMessage(organizationMessages.subtitle)}</p>
+          <div className="v2-cfged-branding-split">
+            <div className="v2-cfged-branding-fields">
+              {brandingField(
+                `${ids}-org-name`,
+                intl.formatMessage(organizationMessages.nameLabel),
+                (a11y) => (
+                  <Input
+                    {...a11y}
+                    value={organizationDraft?.name ?? ''}
+                    disabled={readOnly}
+                    onChange={(e) => setDraft((d) => writeOrganizationField(d, 'name', e.target.value))}
+                  />
+                ),
+                {
+                  badge: <MinApiTag api={26} />,
+                  help: intl.formatMessage(organizationMessages.nameHelp),
+                  error: orgFieldError('name', organizationValidation.fields.name),
+                  showChanged: organizationFieldChanged(baseline, draft, 'name'),
+                },
+              )}
+              {brandingField(
+                `${ids}-org-lock`,
+                intl.formatMessage(organizationMessages.lockScreenLabel),
+                (a11y) => (
+                  <Textarea
+                    {...a11y}
+                    rows={2}
+                    value={organizationDraft?.lockScreenInfo ?? ''}
+                    disabled={readOnly}
+                    onChange={(e) => setDraft((d) => writeOrganizationField(d, 'lockScreenInfo', e.target.value))}
+                  />
+                ),
+                {
+                  help: intl.formatMessage(organizationMessages.lockScreenHelp),
+                  error: orgFieldError('lockScreenInfo', organizationValidation.fields.lockScreenInfo),
+                  showChanged: organizationFieldChanged(baseline, draft, 'lockScreenInfo'),
+                },
+              )}
+              {brandingField(
+                `${ids}-org-short`,
+                intl.formatMessage(organizationMessages.shortSupportLabel),
+                (a11y) => (
+                  <Textarea
+                    {...a11y}
+                    rows={2}
+                    value={organizationDraft?.shortSupportMessage ?? ''}
+                    disabled={readOnly}
+                    onChange={(e) => setDraft((d) => writeOrganizationField(d, 'shortSupportMessage', e.target.value))}
+                  />
+                ),
+                {
+                  help: intl.formatMessage(organizationMessages.shortSupportHelp),
+                  error: orgFieldError('shortSupportMessage', organizationValidation.fields.shortSupportMessage),
+                  showChanged: organizationFieldChanged(baseline, draft, 'shortSupportMessage'),
+                },
+              )}
+              {brandingField(
+                `${ids}-org-long`,
+                intl.formatMessage(organizationMessages.longSupportLabel),
+                (a11y) => (
+                  <Textarea
+                    {...a11y}
+                    rows={3}
+                    value={organizationDraft?.longSupportMessage ?? ''}
+                    disabled={readOnly}
+                    onChange={(e) => setDraft((d) => writeOrganizationField(d, 'longSupportMessage', e.target.value))}
+                  />
+                ),
+                {
+                  help: intl.formatMessage(organizationMessages.longSupportHelp),
+                  error: orgFieldError('longSupportMessage', organizationValidation.fields.longSupportMessage),
+                  showChanged: organizationFieldChanged(baseline, draft, 'longSupportMessage'),
+                },
+              )}
+            </div>
+            <DeviceBrandingPreview
+              className="v2-cfged-branding-preview"
+              organizationName={organizationDraft?.name}
+              lockScreenInfo={organizationDraft?.lockScreenInfo}
+              shortSupportMessage={organizationDraft?.shortSupportMessage}
+              longSupportMessage={organizationDraft?.longSupportMessage}
             />
-          </Field>
-          <Field
-            label={
-              <span className="v2-cfged-labelline">
-                {intl.formatMessage(organizationMessages.shortSupportLabel)}
-                {organizationFieldChanged(baseline, draft, 'shortSupportMessage') && !readOnly ? <ChangedChip /> : null}
-              </span>
-            }
-            help={intl.formatMessage(organizationMessages.shortSupportHelp)}
-            error={orgFieldError('shortSupportMessage', organizationValidation.fields.shortSupportMessage)}
-          >
-            <Textarea
-              rows={2}
-              value={organizationDraft?.shortSupportMessage ?? ''}
-              disabled={readOnly}
-              onChange={(e) => setDraft((d) => writeOrganizationField(d, 'shortSupportMessage', e.target.value))}
-            />
-          </Field>
-          <Field
-            label={
-              <span className="v2-cfged-labelline">
-                {intl.formatMessage(organizationMessages.longSupportLabel)}
-                {organizationFieldChanged(baseline, draft, 'longSupportMessage') && !readOnly ? <ChangedChip /> : null}
-              </span>
-            }
-            help={intl.formatMessage(organizationMessages.longSupportHelp)}
-            error={orgFieldError('longSupportMessage', organizationValidation.fields.longSupportMessage)}
-          >
-            <Textarea
-              rows={3}
-              value={organizationDraft?.longSupportMessage ?? ''}
-              disabled={readOnly}
-              onChange={(e) => setDraft((d) => writeOrganizationField(d, 'longSupportMessage', e.target.value))}
-            />
-          </Field>
+          </div>
         </div>
       </Card>
     ),
@@ -2115,9 +2468,7 @@ function Editor({
             <p className="v2-cfged-hw__note">{LEGACY_NOTE}</p>
             {legacyGroups.map(({ group, fields }) => (
               <div key={group} className="v2-cfged-hw__group">
-                <div className="v2-cfged-eyebrow">
-                  <Eyebrow as="h3">{group}</Eyebrow>
-                </div>
+                <ConfigBandHeader title={group} meta={String(fields.length)} />
                 {fields.map((f) => row(f.key))}
               </div>
             ))}

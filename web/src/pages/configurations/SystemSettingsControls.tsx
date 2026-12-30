@@ -1,5 +1,5 @@
 import { useId, useMemo, type ReactNode } from 'react';
-import { defineMessages, useIntl } from 'react-intl';
+import { defineMessage, defineMessages, useIntl } from 'react-intl';
 import { DEFAULT_SEGMENTS } from '../../data/configFields';
 import {
   MAX_BRIGHTNESS_PERCENT,
@@ -10,7 +10,8 @@ import {
   validateSystemSettingsPolicy,
   type SystemSettingsPolicyConfig,
 } from '../../data/systemSettingsPolicy';
-import { Button, ChangedChip, Eyebrow, FieldRow, Input, TriState } from '../../ui';
+import { Button, ChangedChip, FieldRow, Input, TriState } from '../../ui';
+import { ConfigBandHeader } from './ConfigBandHeader';
 import { AgentTag, FieldMore, MinApiTag } from './controls';
 
 const messages = defineMessages({
@@ -110,6 +111,10 @@ const messages = defineMessages({
   optOn: { id: 'configEditor.system.tri.on', defaultMessage: 'On' },
   optOff: { id: 'configEditor.system.tri.off', defaultMessage: 'Off' },
 });
+const enforcedCountMsg = defineMessage<{ count: number }>({
+  id: 'configEditor.system.enforcedCount',
+  defaultMessage: '{count} enforced',
+});
 
 const TIMEOUT_PRESETS: ReadonlyArray<{ seconds: number; msg: keyof typeof messages }> = [
   { seconds: 30, msg: 'preset30s' },
@@ -123,6 +128,9 @@ export interface SystemSettingsControlsProps {
   baseline: SystemSettingsPolicyConfig | null;
   readOnly: boolean;
   dateTimeRow: ReactNode;
+  dateTimeBandId?: string;
+  displayBandId?: string;
+  dateTimeManaged?: boolean;
   onChange: (next: SystemSettingsPolicyConfig | null) => void;
 }
 
@@ -132,6 +140,9 @@ export function SystemSettingsControls({
   baseline,
   readOnly,
   dateTimeRow,
+  dateTimeBandId,
+  displayBandId,
+  dateTimeManaged = false,
   onChange,
 }: SystemSettingsControlsProps) {
   const intl = useIntl();
@@ -192,11 +203,23 @@ export function SystemSettingsControls({
       ? Math.max(MIN_BRIGHTNESS_PERCENT, Math.min(MAX_BRIGHTNESS_PERCENT, Math.round(brightnessNum)))
       : 50;
 
+  const dateTimeActive =
+    (dateTimeManaged ? 1 : 0) +
+    (value?.autoTime !== undefined ? 1 : 0) +
+    (value?.timeZone !== undefined ? 1 : 0);
+  const displayActive =
+    (value?.screenTimeout !== undefined ? 1 : 0) +
+    (value?.keepScreenOn !== undefined ? 1 : 0) +
+    (value?.autoBrightness !== undefined ? 1 : 0) +
+    (value?.brightness !== undefined ? 1 : 0);
+
   return (
     <>
-      <div className="v2-cfged-eyebrow">
-        <Eyebrow as="h3">{intl.formatMessage(messages.dateTimeGroup)}</Eyebrow>
-      </div>
+      <ConfigBandHeader
+        id={dateTimeBandId}
+        title={intl.formatMessage(messages.dateTimeGroup)}
+        meta={dateTimeActive > 0 ? intl.formatMessage(enforcedCountMsg, { count: dateTimeActive }) : undefined}
+      />
 
       {dateTimeRow}
 
@@ -277,9 +300,11 @@ export function SystemSettingsControls({
         )}
       </FieldRow>
 
-      <div className="v2-cfged-eyebrow">
-        <Eyebrow as="h3">{intl.formatMessage(messages.displayGroup)}</Eyebrow>
-      </div>
+      <ConfigBandHeader
+        id={displayBandId}
+        title={intl.formatMessage(messages.displayGroup)}
+        meta={displayActive > 0 ? intl.formatMessage(enforcedCountMsg, { count: displayActive }) : undefined}
+      />
 
       <FieldRow
         id={`${ids}-screenTimeout`}

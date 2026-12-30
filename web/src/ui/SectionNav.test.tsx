@@ -210,3 +210,113 @@ describe('SectionNav scroll-spy and pin release', () => {
     expect(currentHref()).toBe('#a');
   });
 });
+
+describe('SectionNav nested sub-anchors', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows sub-anchors only under the active section on desktop, hides them on mobile, and tracks scroll & clicks', () => {
+    let scrollY = 0;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY });
+    Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: 2400 });
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0);
+      return 0;
+    });
+
+    const items = [
+      {
+        id: 'identity',
+        label: 'Identity',
+        children: [
+          { id: 'identity-console', label: 'Console identity' },
+          { id: 'identity-branding', label: 'Device branding', meta: '2' },
+        ],
+      },
+      {
+        id: 'security',
+        label: 'Security',
+        meta: '3',
+        children: [
+          { id: 'security-hardware', label: 'Hardware & USB', meta: '2' },
+          { id: 'security-apps', label: 'App installs', meta: '1' },
+        ],
+      },
+    ];
+
+    applyAt(1440);
+    const { container } = render(
+      <MemoryRouter>
+        <div className="v2" style={TOKENS}>
+          <SectionLayout nav={<SectionNav items={items} aria-label="Sections" />}>
+            <section id="identity">
+              <div id="identity-console" />
+              <div id="identity-branding" />
+            </section>
+            <section id="security">
+              <div id="security-hardware" />
+              <div id="security-apps" />
+            </section>
+          </SectionLayout>
+        </div>
+      </MemoryRouter>,
+    );
+
+    const tops: Record<string, number> = {
+      identity: 100,
+      'identity-console': 140,
+      'identity-branding': 420,
+      security: 1000,
+      'security-hardware': 1040,
+      'security-apps': 1420,
+    };
+    for (const [id, top] of Object.entries(tops)) {
+      const el = document.getElementById(id)!;
+      el.getBoundingClientRect = () => ({
+        top: top - scrollY,
+        bottom: top - scrollY + 240,
+        left: 0,
+        right: 600,
+        width: 600,
+        height: 240,
+        x: 0,
+        y: top - scrollY,
+        toJSON: () => ({}),
+      });
+    }
+
+    const scrollTo = (y: number) => {
+      scrollY = y;
+      act(() => {
+        window.dispatchEvent(new Event('scroll'));
+      });
+    };
+
+    scrollTo(0);
+    // Identity is active so its sub-anchors render and Security's do not.
+    expect(screen.getByRole('link', { name: 'Console identity' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Device branding/ })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Hardware & USB/ })).toBeNull();
+    expect(getComputedStyle(container.querySelector('.v2-secnav__sub')!).display).toBe('flex');
+
+    // Scrolling into the second Identity sub-band highlights Device branding while keeping Identity current.
+    scrollTo(360);
+    expect(screen.getByRole('link', { name: 'Identity' }).getAttribute('aria-current')).toBe('location');
+    expect(screen.getByRole('link', { name: /Device branding/ }).getAttribute('aria-current')).toBe('location');
+    expect(screen.getByRole('link', { name: 'Console identity' }).getAttribute('aria-current')).toBeNull();
+
+    // Clicking Security expands its sub-anchors, and clicking App installs pins & focuses that band.
+    fireEvent.click(screen.getByRole('link', { name: /^Security/ }));
+    const appsLink = screen.getByRole('link', { name: /App installs/ });
+    expect(screen.queryByRole('link', { name: 'Console identity' })).toBeNull();
+    fireEvent.click(appsLink);
+    expect(appsLink.getAttribute('aria-current')).toBe('location');
+    expect(document.activeElement).toBe(document.getElementById('security-apps'));
+
+    // On a phone, the nested sub-anchor list is hidden so the horizontal line menu stays single-row.
+    applyAt(390);
+    expect(getComputedStyle(container.querySelector('.v2-secnav__sub')!).display).toBe('none');
+  });
+});

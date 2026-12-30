@@ -33,7 +33,7 @@ type Entry = SlotEntry<ConfigSectionContribution<unknown>>;
  * A core section's nav meta ("2 changed", "Default PIN"), which the editor works out from its own data, and the nav
  * label when it differs from the contribution's title.
  */
-export type ConfigSectionMeta = Pick<SectionNavItem, 'meta' | 'metaTone'> & { label?: string };
+export type ConfigSectionMeta = Pick<SectionNavItem, 'meta' | 'metaTone' | 'children'> & { label?: string };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;

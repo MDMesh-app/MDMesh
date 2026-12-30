@@ -912,4 +912,154 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
     expect(puts[0].backgroundImageSha256).toBeNull();
     await settled();
   });
+
+  it('splits Identity into Console identity and Device branding with a live preview and blank fallbacks', async () => {
+    openEditor({
+      config: {
+        id: 7,
+        name: 'Warehouse',
+        description: 'Floor tablets',
+        policies: {},
+        extensions: {},
+      },
+    });
+
+    const identityHeading = await screen.findByRole('heading', { name: 'Identity', level: 2 });
+    await settled();
+    const identityCard = within(identityHeading.closest('section')!);
+
+    expect(identityCard.getByRole('heading', { name: 'Console identity', level: 3 })).toBeTruthy();
+    expect(identityCard.getByRole('heading', { name: 'Device branding & lock screen', level: 3 })).toBeTruthy();
+    expect(identityCard.getByText('Not set')).toBeTruthy();
+
+    const preview = identityCard.getByRole('complementary', { name: 'Live Android device branding preview' });
+    expect(preview.textContent).toContain('No lock-screen text set');
+    expect(preview.textContent).toContain('Managed by your organization');
+
+    fireEvent.change(identityCard.getByRole('textbox', { name: 'Organization name' }), {
+      target: { value: 'Acme Logistics' },
+    });
+    fireEvent.change(identityCard.getByRole('textbox', { name: 'Lock-screen text' }), {
+      target: { value: 'Return to Dock B' },
+    });
+    fireEvent.change(identityCard.getByRole('textbox', { name: 'Short support message' }), {
+      target: { value: 'Dial ext. 220' },
+    });
+
+    expect(identityCard.getByText('3 fields set')).toBeTruthy();
+    expect(preview.textContent).toContain('Managed by Acme Logistics');
+    expect(preview.textContent).toContain('Return to Dock B');
+    expect(preview.textContent).toContain('Dial ext. 220');
+
+    // Clearing fields restores honest fallback text.
+    fireEvent.change(identityCard.getByRole('textbox', { name: 'Lock-screen text' }), { target: { value: '' } });
+    expect(identityCard.getByText('2 fields set')).toBeTruthy();
+    expect(preview.textContent).toContain('No lock-screen text set');
+    await settled();
+  });
+
+  it('toggles tri-state restriction matrix policies, updates live counts, and serializes exact payloads including empty {}', async () => {
+    const { puts } = openEditor({
+      config: {
+        id: 7,
+        name: 'Warehouse',
+        camera: null,
+        disableScreenshots: null,
+        policies: {
+          installUnknownSources: false,
+        },
+        extensions: {},
+      },
+    });
+
+    const securityHeading = await screen.findByRole('heading', { name: 'Security and restrictions', level: 2 });
+    await settled();
+    const securityCard = within(securityHeading.closest('section')!);
+
+    // Initial state: 1 enforced policy (installUnknownSources in App installs and accounts).
+    expect(securityCard.getByText('1 rule active')).toBeTruthy();
+    expect(securityCard.getByText('1 enforced')).toBeTruthy();
+    expect(navEntry('Security').textContent).toContain('1');
+
+    // Block Camera (column) and Block Screenshots (inverted disableScreenshots column) and Allow Install unknown apps.
+    fireEvent.click(within(securityCard.getByRole('radiogroup', { name: 'Camera' })).getByRole('radio', { name: 'Block' }));
+    fireEvent.click(within(securityCard.getByRole('radiogroup', { name: 'Screenshots' })).getByRole('radio', { name: 'Block' }));
+
+    expect(securityCard.getByText('3 rules active')).toBeTruthy();
+
+    // Clear Install unknown apps back to Not managed so policies serializes as {}.
+    fireEvent.click(
+      within(securityCard.getByRole('radiogroup', { name: 'Install unknown apps' })).getByRole('radio', {
+        name: 'Not managed',
+      }),
+    );
+    expect(securityCard.getByText('2 rules active')).toBeTruthy();
+
+    const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
+    await waitFor(() => expect(saveBtn.disabled).toBe(false));
+    fireEvent.click(saveBtn);
+
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].camera).toBe(false);
+    expect(puts[0].disableScreenshots).toBe(true);
+    expect(puts[0].policies).toEqual({});
+    await settled();
+  });
+
+  it('disables tri-state matrix controls on read-only built-in templates', async () => {
+    openEditor({
+      config: {
+        id: 1,
+        name: 'Managed Launcher',
+        camera: false,
+        policies: { installUnknownSources: false },
+        extensions: {},
+      },
+    });
+
+    const securityHeading = await screen.findByRole('heading', { name: 'Security and restrictions', level: 2 });
+    await settled();
+    const securityCard = within(securityHeading.closest('section')!);
+    const cameraGroup = securityCard.getByRole('radiogroup', { name: 'Camera' });
+    expect(cameraGroup.getAttribute('aria-disabled')).toBe('true');
+    for (const radio of within(cameraGroup).getAllByRole<HTMLButtonElement>('radio')) {
+      expect(radio.disabled).toBe(true);
+    }
+    fireEvent.click(within(cameraGroup).getByRole('radio', { name: 'Allow' }));
+    expect(saveBar()).toBeNull();
+    await settled();
+  });
+
+  it('renders banded sub-section headings and supports nested SectionNav sub-anchor jumps', async () => {
+    openEditor({
+      config: {
+        id: 7,
+        name: 'Warehouse',
+        kioskMode: true,
+        password: '123456',
+        extensions: {},
+      },
+    });
+
+    await screen.findByRole('heading', { name: 'Identity', level: 2 });
+    await settled();
+
+    // Banded sub-section headings across multi-band sections.
+    expect(screen.getByRole('heading', { name: 'Wi-Fi and Bluetooth', level: 3 })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Cellular and calling', level: 3 })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Location and connectivity', level: 3 })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Hardware and USB', level: 3 })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'App installs and accounts', level: 3 })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Device locks', level: 3 })).toBeTruthy();
+
+    // Click Security in SectionNav to expand its nested sub-anchors, then jump to App installs.
+    const nav = screen.getByRole('navigation', { name: 'Sections' });
+    fireEvent.click(within(nav).getByRole('link', { name: /^Security/ }));
+    const appsSubLink = within(nav).getByRole('link', { name: /^App installs/ });
+    expect(appsSubLink.getAttribute('href')).toBe('#security-apps');
+    fireEvent.click(appsSubLink);
+    expect(appsSubLink.getAttribute('aria-current')).toBe('location');
+    expect(document.activeElement).toBe(document.getElementById('security-apps'));
+    await settled();
+  });
 });

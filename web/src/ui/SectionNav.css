@@ -122,6 +122,69 @@
   color: var(--alert-ink);
 }
 
+/* Nested sub-anchors shown beneath the active section on desktop rails */
+.v2 .v2-secnav__sub {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1) 0 var(--space-2) var(--space-4);
+}
+.v2 .v2-secnav__subitem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-chip);
+  color: var(--secondary);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-regular);
+  text-decoration: none;
+  transition-property: background-color, color;
+  transition-duration: var(--dur-micro);
+  transition-timing-function: var(--ease);
+}
+.v2 .v2-secnav__subitem:hover {
+  color: var(--secondary);
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .v2 .v2-secnav__subitem:not(.is-active):hover {
+    color: var(--ink);
+    background: var(--hover);
+  }
+}
+.v2 .v2-secnav__subitem:focus-visible {
+  outline-offset: calc(var(--indicator) * -1);
+}
+.v2 .v2-secnav__subitem.is-active {
+  background: var(--surface-2);
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+.v2 .v2-secnav__sublabel {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.v2 .v2-secnav__submeta {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  font-variant-numeric: tabular-nums;
+  color: var(--secondary);
+}
+.v2 .v2-secnav__submeta.is-ok {
+  color: var(--ok-ink);
+}
+.v2 .v2-secnav__submeta.is-warn {
+  color: var(--warn-ink);
+}
+.v2 .v2-secnav__submeta.is-alert {
+  color: var(--alert-ink);
+}
+
 /* Narrow: the Tabs look, a scrollable line menu pinned under the mobile top bar, the current item underlined in ink. */
 @media (max-width: 900px) {
   .v2 .v2-seclayout {
@@ -153,6 +216,9 @@
     border-radius: 0;
   }
   .v2 .v2-secnav[data-indicator] .v2-secnav__item.is-current::after {
+    display: none;
+  }
+  .v2 .v2-secnav__sub {
     display: none;
   }
   .v2 .v2-secnav__item {
@@ -192,6 +258,9 @@
   .v2 .v2-seclayout__nav {
     top: var(--topbar-h);
   }
+  .v2 .v2-secnav__sub {
+    display: none;
+  }
   .v2 .v2-secnav__item {
     min-height: var(--touch);
   }
@@ -208,7 +277,8 @@
   }
 }
 @media (forced-colors: active) {
-  .v2 .v2-secnav__item.is-current {
+  .v2 .v2-secnav__item.is-current,
+  .v2 .v2-secnav__subitem.is-active {
     outline: var(--indicator) solid Highlight;
     outline-offset: calc(var(--indicator) * -1);
   }

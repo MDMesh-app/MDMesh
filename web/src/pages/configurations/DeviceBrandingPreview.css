@@ -1,0 +1,116 @@
+/* Live Android device branding & lock-screen preview: purely token-backed for light and dark themes. */
+.v2 .v2-brandprev {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+.v2 .v2-brandprev__frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-dialog);
+  border: var(--indicator) solid var(--border-strong);
+  background: var(--app);
+  box-shadow: var(--elev-card);
+}
+.v2 .v2-brandprev__status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  color: var(--secondary);
+}
+.v2 .v2-brandprev__clock {
+  padding: var(--space-2) var(--space-1) var(--space-1);
+  text-align: center;
+}
+.v2 .v2-brandprev__time {
+  font-size: var(--text-display);
+  line-height: var(--lh-display);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--track-tight);
+  color: var(--ink);
+}
+.v2 .v2-brandprev__date {
+  margin-top: var(--space-1);
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  color: var(--secondary);
+}
+.v2 .v2-brandprev__lock {
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  border: var(--hairline) solid var(--border);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--text);
+  text-align: center;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.v2 .v2-brandprev__managed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  border: var(--hairline) dashed var(--border-strong);
+  background: var(--surface-sunken);
+}
+.v2 .v2-brandprev__org {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.v2 .v2-brandprev__support {
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  color: var(--text-2);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.v2 .v2-brandprev__admin {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border-radius: var(--radius-chip);
+  background: var(--surface-2);
+}
+.v2 .v2-brandprev__admin-k {
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  font-weight: var(--weight-medium);
+  color: var(--secondary);
+}
+.v2 .v2-brandprev__admin-v {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  color: var(--text-2);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.v2 .v2-brandprev .is-empty {
+  color: var(--secondary);
+  font-weight: var(--weight-regular);
+  font-style: italic;
+}
+.v2 .v2-brandprev__caption {
+  margin: 0;
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  color: var(--secondary);
+  text-align: center;
+}

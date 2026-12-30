@@ -888,11 +888,18 @@ export interface RelativeTimeProps {
 export declare function RelativeTime({ value, style, seconds, prefix, className }: RelativeTimeProps): import("react").JSX.Element;
 
 // ---- ui/SectionNav ----
+export interface SectionNavSubItem {
+    id: string;
+    label: ReactNode;
+    meta?: ReactNode;
+    metaTone?: 'default' | 'ok' | 'warn' | 'alert';
+}
 export interface SectionNavItem {
     id: string;
     label: ReactNode;
     meta?: ReactNode;
     metaTone?: 'default' | 'ok' | 'warn' | 'alert';
+    children?: ReadonlyArray<SectionNavSubItem>;
 }
 export interface SectionNavProps {
     items: ReadonlyArray<SectionNavItem>;

@@ -16,19 +16,21 @@
   font-weight: var(--weight-medium);
 }
 
-/* Identity: Name and Description side by side (two equal fields, wrapping under each other when narrow) */
+/* Identity: Console identity strip and Device branding workspace with live preview */
+.v2 .v2-cfged-band-body {
+  padding: var(--space-4) 0;
+}
 .v2 .v2-cfged-identity {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   align-items: start;
   gap: var(--space-4);
 }
-.v2 .v2-cfged-org-head {
+.v2 .v2-cfged-branding-body {
+  container: v2-cfged-branding / inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding-top: var(--space-4);
-  border-top: var(--hairline) solid var(--line-soft);
+  gap: var(--space-4);
 }
 .v2 .v2-cfged-org-sub {
   margin: 0;
@@ -36,23 +38,36 @@
   line-height: var(--lh-meta);
   color: var(--secondary);
 }
-.v2 .v2-cfged-org {
+.v2 .v2-cfged-branding-split {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  grid-template-columns: minmax(0, 1.3fr) 232px;
   align-items: start;
+  gap: var(--space-6);
+}
+.v2 .v2-cfged-branding-fields {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-4);
+  min-width: 0;
+}
+.v2 .v2-cfged-branding-preview {
+  position: sticky;
+  top: var(--space-6);
+}
+@container v2-cfged-branding (width < 660px) {
+  .v2 .v2-cfged-branding-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .v2 .v2-cfged-branding-preview {
+    position: static;
+    max-width: 260px;
+  }
 }
 .v2 .v2-cfged-labelline {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-2);
-}
-
-/* Sub-group heading row inside a section card */
-.v2 .v2-cfged-eyebrow {
-  padding: var(--space-4) 0 var(--space-1);
-  border-top: var(--hairline) solid var(--line-soft);
 }
 
 /* Kiosk mode off: the kiosk rows fold into one line. Two grid-rows wrappers move together, the line closing as the

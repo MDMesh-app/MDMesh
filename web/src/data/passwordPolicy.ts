@@ -98,30 +98,6 @@ export function validatePasswordPolicyInput(raw: unknown): PasswordPolicyValidat
   return { valid: true, normalized };
 }
 
-/**
- * Counts how many `policies.passwordPolicy` rules are currently valid and enforced.
- * Invalid values (out-of-range/non-integer timeouts, `0` = no limit, unknown keys, or a complexity
- * conflicting with a blocked lock screen) are never counted as active.
- */
-export function countActivePasswordPolicyFields(raw: unknown, keyguardConflict = false): number {
-  if (raw === null || raw === undefined || typeof raw !== 'object' || Array.isArray(raw)) {
-    return 0;
-  }
-  const obj = raw as Record<string, unknown>;
-  for (const key of Object.keys(obj)) {
-    if (!ALLOWED_KEYS.has(key)) return 0;
-  }
-  const hasValidComplexity =
-    typeof obj.complexity === 'string' && VALID_COMPLEXITIES.has(obj.complexity) && !keyguardConflict;
-  const timeout = obj.maxTimeToLockSec;
-  const hasValidTimeout =
-    typeof timeout === 'number' &&
-    Number.isInteger(timeout) &&
-    timeout >= MIN_MAX_TIME_TO_LOCK_SEC &&
-    timeout <= MAX_MAX_TIME_TO_LOCK_SEC;
-  return (hasValidComplexity ? 1 : 0) + (hasValidTimeout ? 1 : 0);
-}
-
 /** Reads `policies.passwordPolicy` from a Configuration object without mutating it. */
 export function readPasswordPolicy(
   config: Pick<Configuration, 'policies'> | null | undefined,

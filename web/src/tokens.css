@@ -598,7 +598,6 @@ body,
       .v2-linkbtn--quiet,
       .v2-select,
       .v2-seg__opt,
-      .v2-tri-seg__opt,
       .v2-toggle,
       .v2-check,
       .v2-cardhead__actions > a
@@ -613,7 +612,6 @@ body,
       .v2-linkbtn--quiet,
       .v2-select,
       .v2-seg__opt,
-      .v2-tri-seg__opt,
       .v2-toggle,
       .v2-check,
       .v2-cardhead__actions > a
@@ -622,11 +620,11 @@ body,
     position: absolute;
     inset: min(0px, (100% - var(--touch)) / 2);
   }
-  .v2 :where(.v2-rowactions, .v2-seg, .v2-tri-seg) > :not(:first-child)::after,
+  .v2 :where(.v2-rowactions, .v2-seg) > :not(:first-child)::after,
   .v2 :where(.v2-rowactions) > :not(:first-child) :where(.v2-btn, .v2-iconbtn)::after {
     inset-inline-start: max(min(0px, (100% - var(--touch)) / 2), var(--hit-gap, var(--space-1)) / -2);
   }
-  .v2 :where(.v2-rowactions, .v2-seg, .v2-tri-seg) > :not(:last-child)::after,
+  .v2 :where(.v2-rowactions, .v2-seg) > :not(:last-child)::after,
   .v2 :where(.v2-rowactions) > :not(:last-child) :where(.v2-btn, .v2-iconbtn)::after {
     inset-inline-end: max(min(0px, (100% - var(--touch)) / 2), var(--hit-gap, var(--space-1)) / -2);
   }

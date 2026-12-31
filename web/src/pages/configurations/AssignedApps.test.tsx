@@ -60,7 +60,7 @@ function open(apps = assigned(), configuration: Record<string, unknown> = {}) {
       });
     }),
   );
-  renderInConsole(<AppRoutes />, { path: '/configurations/7' });
+  renderInConsole(<AppRoutes />, { path: '/configurations/7#apps' });
   return { puts };
 }
 

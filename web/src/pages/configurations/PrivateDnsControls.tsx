@@ -12,8 +12,7 @@ import {
   Segmented,
   Toggle,
 } from '../../ui';
-import { ConfigBandHeader } from './ConfigBandHeader';
-import { AgentTag, FieldMore, MinApiTag } from './controls';
+import { AgentTag, FieldMore, MinApiTag, PolicyGroup } from './controls';
 
 type ModeSelection = 'unmanaged' | PrivateDnsMode;
 
@@ -51,15 +50,10 @@ const messages = defineMessages({
     id: 'configEditor.privateDns.lock.help',
     defaultMessage: 'Prevents users from changing or disabling Private DNS in Android Settings.',
   },
-  activeBadge: {
-    id: 'configEditor.privateDns.activeBadge',
-    defaultMessage: 'Active',
-  },
 });
 
 export interface PrivateDnsControlsProps {
   idPrefix?: string;
-  bandId?: string;
   value: PrivateDnsPolicyConfig | null;
   rawValue: unknown;
   changed: boolean;
@@ -70,7 +64,6 @@ export interface PrivateDnsControlsProps {
 /** Editor controls for `policies.privateDns` inside the Network card (#191). */
 export function PrivateDnsControls({
   idPrefix,
-  bandId,
   value,
   rawValue,
   changed,
@@ -122,17 +115,9 @@ export function PrivateDnsControls({
   }
 
   const modeLabel = intl.formatMessage(messages.modeLabel);
-  const isActive = validation.valid && validation.normalized != null;
 
   return (
-    <>
-      <ConfigBandHeader
-        id={bandId}
-        title={intl.formatMessage(messages.groupHeading)}
-        meta={isActive ? intl.formatMessage(messages.activeBadge) : undefined}
-        metaTone={isActive ? 'ok' : 'neutral'}
-      />
-
+    <PolicyGroup title={intl.formatMessage(messages.groupHeading)}>
       <FieldRow
         id={`${ids}-privateDns-mode`}
         label={modeLabel}
@@ -213,6 +198,6 @@ export function PrivateDnsControls({
           )}
         </FieldRow>
       ) : null}
-    </>
+    </PolicyGroup>
   );
 }

@@ -1,3 +1,3 @@
-Configuration editor: split Identity into console metadata and device branding with a live Android lock-screen preview,
-upgraded sub-section headers with nested navigation anchors, and compacted tri-state policy restrictions into a
-segmented matrix with live enforced counts.
+Configuration editor: switch from a stacked two-sidebar scroll page to focused horizontal section tabs, quiet inline
+requirement tags, grouped security policies with an All / Configured filter, and calmer contrast between unmanaged and
+enforced controls.

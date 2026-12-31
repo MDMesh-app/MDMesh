@@ -1,18 +1,9 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { cx } from './cx';
 import { isProgrammaticScroll, revealAndFocus } from './scrollToProblem';
 import { useKeepCurrentInView, useOverflowFade } from './useOverflowFade';
 import './SectionNav.css';
-
-export interface SectionNavSubItem {
-  /** Id of the sub-section element the link scrolls to. */
-  id: string;
-  label: ReactNode;
-  /** Right-aligned compact meta (e.g. an enforced count). */
-  meta?: ReactNode;
-  metaTone?: 'default' | 'ok' | 'warn' | 'alert';
-}
 
 export interface SectionNavItem {
   /** Id of the section element the link scrolls to. */
@@ -21,8 +12,6 @@ export interface SectionNavItem {
   /** Right-aligned 12px meta: a count ("3"), "2 changed", "1 ready", "Running". */
   meta?: ReactNode;
   metaTone?: 'default' | 'ok' | 'warn' | 'alert';
-  /** Optional nested sub-anchors shown beneath the active section on desktop rails. */
-  children?: ReadonlyArray<SectionNavSubItem>;
 }
 
 export interface SectionNavProps {
@@ -93,35 +82,19 @@ const SETTLE_IDLE_MS = 160;
 /** Post-settle scroll movement (px) that releases a pinned section (scrollbar drag, autoscroll, etc.). */
 const UNPIN_SCROLL_PX = 8;
 
-interface PinnedTarget {
-  id: string;
-  parentId?: string;
-}
-
 /**
  * The section the user jumped to (a side-nav click, or a link to the page's #section) stays current until they
  * scroll by hand — via wheel, touch, keys, scrollbar drag, or any scroll after the jump settles.
- * Each router location's #section is applied at most once, so later changes to `ids` cannot override a newer choice.
  */
-function usePinnedSection(
-  ids: ReadonlyArray<string>,
-  parentById: ReadonlyMap<string, string>,
-): [PinnedTarget | null, (next: PinnedTarget | null) => void, (next: PinnedTarget) => void] {
+function usePinnedSection(ids: ReadonlyArray<string>): [string | null, (id: string | null) => void] {
   const { hash, key } = useLocation();
-  const [pinned, setPinned] = useState<PinnedTarget | null>(null);
+  const [pinned, setPinned] = useState<string | null>(null);
   const idsKey = ids.join('|');
-  const location = `${key}${hash}`;
-  // The location whose #section has been applied, or overtaken by the user's own jump.
-  const consumed = useRef<string | null>(null);
   useEffect(() => {
-    if (consumed.current === location) return;
     const id = decodeURIComponent(hash.replace(/^#/, ''));
-    // A target that is not listed yet stays pending, and resolves when it first appears.
-    if (!id || !ids.includes(id)) return;
-    consumed.current = location;
-    setPinned({ id, parentId: parentById.get(id) });
+    if (id && ids.includes(id)) setPinned(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location, idsKey]);
+  }, [hash, key, idsKey]);
   useEffect(() => {
     if (!pinned) return;
     let settled = false;
@@ -167,11 +140,7 @@ function usePinnedSection(
       window.removeEventListener('scrollend', markSettled);
     };
   }, [pinned]);
-  const jump = (next: PinnedTarget) => {
-    consumed.current = location;
-    setPinned(next);
-  };
-  return [pinned, setPinned, jump];
+  return [pinned, setPinned];
 }
 
 /**
@@ -182,56 +151,16 @@ function usePinnedSection(
  * scrolls by hand.
  */
 export function SectionNav({ items, activeId, spyOffset, className, ...aria }: SectionNavProps) {
-  const { allIds, allIdSet, topIdSet, parentById } = useMemo(() => {
-    const idsList: string[] = [];
-    const topSet = new Set<string>();
-    const parents = new Map<string, string>();
-    for (const it of items) {
-      idsList.push(it.id);
-      topSet.add(it.id);
-      if (it.children) {
-        for (const sub of it.children) {
-          idsList.push(sub.id);
-          parents.set(sub.id, it.id);
-        }
-      }
-    }
-    return { allIds: idsList, allIdSet: new Set(idsList), topIdSet: topSet, parentById: parents };
-  }, [items]);
-
-  const spied = useScrollSpy(allIds, spyOffset);
-  const [pinned, setPinned, jump] = usePinnedSection(allIds, parentById);
-
-  // If a pinned child (e.g. a folded kiosk band) disappears from `items`, clear the stale pin and fall back cleanly
-  // to its parent section (or to the scroll-spied / first visible section) so `aria-current` is never orphaned.
-  const validPinned = pinned
-    ? allIdSet.has(pinned.id)
-      ? pinned.id
-      : pinned.parentId && topIdSet.has(pinned.parentId)
-        ? pinned.parentId
-        : undefined
-    : undefined;
-
-  useEffect(() => {
-    if (!pinned || allIdSet.has(pinned.id)) return;
-    if (pinned.parentId && topIdSet.has(pinned.parentId)) {
-      setPinned({ id: pinned.parentId });
-    } else {
-      setPinned(null);
-    }
-  }, [pinned, allIdSet, topIdSet, setPinned]);
-
-  const validActiveProp = activeId && allIdSet.has(activeId) ? activeId : undefined;
-  const validSpied = spied && allIdSet.has(spied) ? spied : undefined;
-  const activeRaw = (activeId !== undefined ? validActiveProp : validPinned ?? validSpied) ?? items[0]?.id;
-  const resolvedTop = activeRaw ? (parentById.get(activeRaw) ?? activeRaw) : undefined;
-  const activeTop = resolvedTop && topIdSet.has(resolvedTop) ? resolvedTop : items[0]?.id;
+  const ids = items.map((i) => i.id);
+  const spied = useScrollSpy(ids, spyOffset);
+  const [pinned, setPinned] = usePinnedSection(ids);
+  const active = activeId ?? pinned ?? spied;
 
   const go = (e: MouseEvent<HTMLAnchorElement>, id: string) => {
     const el = document.getElementById(id);
     if (!el) return;
     e.preventDefault();
-    jump({ id, parentId: parentById.get(id) });
+    setPinned(id);
     history.replaceState(history.state, '', `#${id}`);
     // Move focus to the section so keyboard users continue from there.
     if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
@@ -279,55 +208,22 @@ export function SectionNav({ items, activeId, spyOffset, className, ...aria }: S
   return (
     <nav ref={navRef} className={cx('v2-secnav', className)} {...aria}>
       {items.map((it) => {
-        const on = it.id === activeTop;
-        const subItems = it.children && it.children.length > 0 ? it.children : null;
-        const activeSub = on && subItems
-          ? (subItems.some((sub) => sub.id === activeRaw) ? activeRaw : subItems[0].id)
-          : undefined;
+        const on = it.id === active;
         return (
-          <Fragment key={it.id}>
-            <a
-              href={`#${it.id}`}
-              aria-current={on ? 'location' : undefined}
-              className={cx('v2-secnav__item', on && 'is-current')}
-              onClick={(e) => go(e, it.id)}
-            >
-              <span className="v2-secnav__label">{it.label}</span>
-              {it.meta !== undefined && it.meta !== null && it.meta !== '' ? (
-                <span className={cx('v2-secnav__meta', it.metaTone && it.metaTone !== 'default' && `is-${it.metaTone}`)}>
-                  {it.meta}
-                </span>
-              ) : null}
-            </a>
-            {on && subItems ? (
-              <div className="v2-secnav__sub">
-                {subItems.map((sub) => {
-                  const subOn = sub.id === activeSub;
-                  return (
-                    <a
-                      key={sub.id}
-                      href={`#${sub.id}`}
-                      aria-current={subOn ? 'location' : undefined}
-                      className={cx('v2-secnav__subitem', subOn && 'is-active')}
-                      onClick={(e) => go(e, sub.id)}
-                    >
-                      <span className="v2-secnav__sublabel">{sub.label}</span>
-                      {sub.meta !== undefined && sub.meta !== null && sub.meta !== '' ? (
-                        <span
-                          className={cx(
-                            'v2-secnav__submeta',
-                            sub.metaTone && sub.metaTone !== 'default' && `is-${sub.metaTone}`,
-                          )}
-                        >
-                          {sub.meta}
-                        </span>
-                      ) : null}
-                    </a>
-                  );
-                })}
-              </div>
+          <a
+            key={it.id}
+            href={`#${it.id}`}
+            aria-current={on ? 'location' : undefined}
+            className={cx('v2-secnav__item', on && 'is-current')}
+            onClick={(e) => go(e, it.id)}
+          >
+            <span className="v2-secnav__label">{it.label}</span>
+            {it.meta !== undefined && it.meta !== null && it.meta !== '' ? (
+              <span className={cx('v2-secnav__meta', it.metaTone && it.metaTone !== 'default' && `is-${it.metaTone}`)}>
+                {it.meta}
+              </span>
             ) : null}
-          </Fragment>
+          </a>
         );
       })}
     </nav>

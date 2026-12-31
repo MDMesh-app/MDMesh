@@ -175,26 +175,6 @@ export function validateSystemSettingsPolicy(
 }
 
 /**
- * Counts how many `policies.system` rules are currently valid and enforced in each band (`dateTime`, `display`).
- * Invalid values (out-of-range timeout/brightness, invalid timezone, non-integer/NaN) are excluded.
- */
-export function countActiveSystemSettings(
-  value: SystemSettingsPolicyConfig | null | undefined,
-): { dateTime: number; display: number } {
-  if (value == null) return { dateTime: 0, display: 0 };
-  const { problems } = validateSystemSettingsPolicy(value);
-  const dateTime =
-    (typeof value.autoTime === 'boolean' && !problems.autoTime ? 1 : 0) +
-    (value.timeZone !== undefined && value.timeZone !== null && !problems.timeZone ? 1 : 0);
-  const display =
-    (value.screenTimeout !== undefined && value.screenTimeout !== null && !problems.screenTimeout ? 1 : 0) +
-    (typeof value.keepScreenOn === 'boolean' && !problems.keepScreenOn ? 1 : 0) +
-    (typeof value.autoBrightness === 'boolean' && !problems.autoBrightness ? 1 : 0) +
-    (value.brightness !== undefined && value.brightness !== null && !problems.brightness ? 1 : 0);
-  return { dateTime, display };
-}
-
-/**
  * Strict wire-shape validator for raw untrusted JSON (`proto/vectors/system-settings.json`).
  * Rejects non-objects, arrays, and unknown sub-keys in addition to sub-key type/range checks.
  */

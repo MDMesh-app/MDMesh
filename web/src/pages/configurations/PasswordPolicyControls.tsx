@@ -1,7 +1,6 @@
 import { useEffect, useId, useState } from 'react';
-import { defineMessage, defineMessages, useIntl } from 'react-intl';
+import { defineMessages, useIntl } from 'react-intl';
 import {
-  countActivePasswordPolicyFields,
   validatePasswordPolicyInput,
   type PasswordComplexity,
   type PasswordPolicyConfig,
@@ -14,8 +13,7 @@ import {
   Input,
   Segmented,
 } from '../../ui';
-import { ConfigBandHeader } from './ConfigBandHeader';
-import { AgentTag, FieldMore, MinApiTag } from './controls';
+import { AgentTag, FieldMore, MinApiTag, PolicyGroup } from './controls';
 
 type ComplexitySelection = 'unmanaged' | PasswordComplexity;
 
@@ -57,14 +55,9 @@ const messages = defineMessages({
     defaultMessage: 'Enter 0 (no limit) or a whole number between 15 and 86,400 seconds.',
   },
 });
-const enforcedCountMsg = defineMessage<{ count: number }>({
-  id: 'configEditor.passwordPolicy.enforcedCount',
-  defaultMessage: '{count} enforced',
-});
 
 export interface PasswordPolicyControlsProps {
   idPrefix?: string;
-  bandId?: string;
   value: PasswordPolicyConfig | null;
   rawValue: unknown;
   changed: boolean;
@@ -82,7 +75,6 @@ function formatTimeout(n: number | undefined): string {
 /** Editor controls for `policies.passwordPolicy` inside the Security card (#153). */
 export function PasswordPolicyControls({
   idPrefix,
-  bandId,
   value,
   rawValue,
   changed,
@@ -139,16 +131,9 @@ export function PasswordPolicyControls({
 
   const complexityLabel = intl.formatMessage(messages.complexityLabel);
   const timeoutLabel = intl.formatMessage(messages.timeoutLabel);
-  const activeCount = countActivePasswordPolicyFields(rawValue, keyguardConflict);
 
   return (
-    <>
-      <ConfigBandHeader
-        id={bandId}
-        title={intl.formatMessage(messages.groupHeading)}
-        meta={activeCount > 0 ? intl.formatMessage(enforcedCountMsg, { count: activeCount }) : undefined}
-      />
-
+    <PolicyGroup title={intl.formatMessage(messages.groupHeading)}>
       <FieldRow
         id={`${ids}-passwordPolicy-complexity`}
         label={complexityLabel}
@@ -222,6 +207,6 @@ export function PasswordPolicyControls({
           />
         )}
       </FieldRow>
-    </>
+    </PolicyGroup>
   );
 }

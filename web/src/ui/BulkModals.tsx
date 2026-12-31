@@ -52,7 +52,7 @@ import { Callout } from './Card';
 import { cx } from './cx';
 import { EmptyState } from './EmptyState';
 import { ErrorState } from './ErrorState';
-import { Field } from './Field';
+import { Eyebrow, Field } from './Field';
 import {
   IconAlert,
   IconBattery,
@@ -1007,7 +1007,7 @@ export function RunActionModal({
 function ActionGroup({ title, danger, children }: { title: string; danger?: boolean; children: ReactNode }) {
   return (
     <section className={cx('v2-bulkmodal__group', danger && 'is-danger')} aria-label={title}>
-      <h3 className="v2-bulkmodal__heading">{title}</h3>
+      <Eyebrow as="h3">{title}</Eyebrow>
       <div className="v2-bulkmodal__picker">{children}</div>
     </section>
   );

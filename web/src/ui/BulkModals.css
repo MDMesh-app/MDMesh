@@ -1,7 +1,4 @@
 /* Bulk dialogs (BulkModals.tsx): grouped icon-led command picker; app lists with a leading checkbox per row. */
-.v2 .v2-bulkmodal--catalog {
-  max-width: 880px;
-}
 .v2 .v2-bulkmodal--catalog .v2-modal__panel {
   --modal-pad-b: var(--space-4);
 
@@ -21,18 +18,11 @@
   flex-direction: column;
   gap: var(--space-1);
 }
-.v2 .v2-bulkmodal__heading {
-  margin: 0;
-  font-size: var(--text-meta);
-  line-height: var(--lh-meta);
-  font-weight: var(--weight-semibold);
-  color: var(--ink);
-}
 .v2 .v2-bulkmodal__group.is-danger {
   padding-top: var(--space-2);
   border-top: var(--hairline) solid var(--line-soft);
 }
-.v2 .v2-bulkmodal__group.is-danger .v2-bulkmodal__heading {
+.v2 .v2-bulkmodal__group.is-danger .v2-eyebrow {
   color: var(--alert-ink);
 }
 .v2 .v2-bulkmodal__picker {

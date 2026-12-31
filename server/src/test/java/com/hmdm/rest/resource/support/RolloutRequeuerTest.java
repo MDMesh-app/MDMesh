@@ -57,15 +57,16 @@ public class RolloutRequeuerTest {
             int n = 0;
             for (AgentCommand c : stored) {
                 boolean owns = Integer.valueOf(rolloutId).equals(c.getRolloutId());
-                boolean newest = stored.stream().noneMatch(o -> o.getDeviceNumber().equals(c.getDeviceNumber())
-                        && "app.install".equals(o.getType())
-                        && Integer.valueOf(rolloutId).equals(o.getRolloutId())
-                        && o.getId() != null && o.getId() > c.getId());
                 if (deviceNumber.equals(c.getDeviceNumber()) && "app.install".equals(c.getType())
                         && payload.equals(c.getPayload()) && owns && c.getCreatedAt() >= since
                         && ("pending".equals(c.getStatus()) || "delivered".equals(c.getStatus())
                             || ("expired".equals(c.getStatus()) && c.getDeliveredAt() != null
-                                && c.getDetail() == null && newest))) {
+                                && c.getDetail() == null
+                                // Only rows past the guards above: those are this rollout's own, which have ids.
+                                && stored.stream().noneMatch(o -> o.getDeviceNumber().equals(c.getDeviceNumber())
+                                        && "app.install".equals(o.getType())
+                                        && Integer.valueOf(rolloutId).equals(o.getRolloutId())
+                                        && o.getId() != null && o.getId() > c.getId())))) {
                     c.setStatus("done");
                     c.setCompletedAt(now);
                     c.setDetail(detail);

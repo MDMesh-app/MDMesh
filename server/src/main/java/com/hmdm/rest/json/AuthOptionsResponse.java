@@ -41,6 +41,8 @@ public class AuthOptionsResponse {
     private String publicKey;
     /** The install's address is https, so the session cookie is Secure: sign-in holds only over https or localhost. */
     private boolean https;
+    /** Highest password wire version accepted (2: raw TLS-protected passwords; absent on servers before Auth v2). */
+    private Integer authVersion;
 
     /**
      * <p>Constructs new <code>AuthOptionsResponse</code> instance. This implementation does nothing.</p>
@@ -78,5 +80,13 @@ public class AuthOptionsResponse {
 
     public void setHttps(boolean https) {
         this.https = https;
+    }
+
+    public Integer getAuthVersion() {
+        return authVersion;
+    }
+
+    public void setAuthVersion(Integer authVersion) {
+        this.authVersion = authVersion;
     }
 }

@@ -178,6 +178,43 @@ public class PasswordResetResourceTest {
     }
 
     @Test
+    public void anAuthV2ResetStoresAV2HashForARawPassword() {
+        issue(System.currentTimeMillis());
+        User request = new User();
+        request.setPasswordResetToken(stored.getPasswordResetToken());
+        request.setNewPassword("correct-horse-battery-staple!");
+        request.setAuthVersion(PasswordUtil.AUTH_VERSION_V2);
+
+        Response response = resource.updatePassword(request, null);
+
+        assertEquals(Response.ResponseStatus.OK, response.getStatus());
+        assertTrue(stored.getPassword(), PasswordUtil.isV2(stored.getPassword()));
+        assertTrue(PasswordUtil.passwordMatchRaw("correct-horse-battery-staple!", stored.getPassword()));
+        assertFalse(stored.isPasswordReset());
+    }
+
+    @Test
+    public void anAuthV2ResetRefusesEmptyOrUnsupportedAuthVersionAndKeepsTheLink() {
+        issue(System.currentTimeMillis());
+        String token = stored.getPasswordResetToken();
+
+        User empty = new User();
+        empty.setPasswordResetToken(token);
+        empty.setNewPassword("");
+        empty.setAuthVersion(PasswordUtil.AUTH_VERSION_V2);
+        assertEquals("error.password.empty", resource.updatePassword(empty, null).getMessage());
+
+        User badVersion = new User();
+        badVersion.setPasswordResetToken(token);
+        badVersion.setNewPassword("long-enough-1");
+        badVersion.setAuthVersion(99);
+        assertEquals("error.password.empty", resource.updatePassword(badVersion, null).getMessage());
+
+        assertTrue(users.callsTo("setNewPassword").isEmpty());
+        assertEquals(Response.ResponseStatus.OK, resource.updatePassword(reset(token), null).getStatus());
+    }
+
+    @Test
     public void anUnknownTokenIsRefusedAndWritesNothing() {
         issue(System.currentTimeMillis());
 

@@ -1,19 +1,24 @@
 import SparkMD5 from 'spark-md5';
+import {
+  AUTH_VERSION_V1,
+  AUTH_VERSION_V2,
+  getNegotiatedAuthVersion,
+  resetAuthVersionForTests,
+  setNegotiatedAuthVersion,
+} from './authVersion';
 import { ApiError, apiClient } from './client';
 
 // Endpoints (see server: com.hmdm.rest.resource.AuthResource):
-//   POST /rest/public/auth/login   body: { login, password }
+//   POST /rest/public/auth/login   body: { login, password, authVersion: 2 }
 //   POST /rest/public/auth/logout
 //   GET  /rest/public/auth/options
 //
-// IMPORTANT / SECURITY TODO: the existing AngularJS client hashes the password
-// with MD5 (hex, upper-cased) before sending it, unless the server advertises
-// an RSA public key via /options (transmit.password mode). The server then
-// re-hashes and compares. MD5 is cryptographically broken and this scheme is
-// weak (it is effectively a password-equivalent token in transit). We replicate
-// it here only to stay wire-compatible with the unmodified server. A future
-// hardening pass should prefer the RSA path and/or move to a proper token flow.
-// Reference: server/src/main/webapp/app/components/main/controller/login.controller.js:48
+// Auth v2 (ADR-0010): when /rest/public/auth/options advertises authVersion >= 2 (the default when the console and
+// server ship together), password requests send raw TLS-protected passwords with `authVersion: 2` and never run MD5.
+// If `/public/auth/options` responds without `authVersion` (an older pre-v2 server during a rolling transition), the
+// console falls back to the legacy v1 upper-case MD5 hex wire format.
+
+export { AUTH_VERSION_V1, AUTH_VERSION_V2, getNegotiatedAuthVersion, resetAuthVersionForTests };
 
 /** Subset of the user object returned on successful login (UserView). */
 export interface AuthUser {
@@ -71,27 +76,55 @@ export interface AuthOptions {
   publicKey?: string;
   /** The server's address (BASE_URL) is https, so its session cookie is Secure (servers before 0.7.0 leave it out). */
   https?: boolean;
+  /** Highest password wire version the server accepts (2: raw TLS-protected passwords; absent: legacy v1 MD5). */
+  authVersion?: number;
 }
 
+/** Legacy Auth v1 MD5 helper, used only when talking to an older server that does not advertise `authVersion >= 2`. */
 export function hashPassword(plain: string): string {
-  // Matches login.controller.js: md5(password).toUpperCase()
   return SparkMD5.hash(plain).toUpperCase();
 }
 
+/**
+ * Encodes one or more password fields for the negotiated server auth version.
+ * - Auth v2 (default, and advertised by server `authVersion >= 2`): raw password + `authVersion: 2`.
+ * - Auth v1 (older servers omitting `authVersion` in `/public/auth/options`): upper-case MD5 hex, no `authVersion`.
+ */
+export function passwordFields<K extends 'password' | 'oldPassword' | 'newPassword'>(
+  fields: Partial<Record<K, string>>,
+): Partial<Record<K, string>> & { authVersion?: 2 } {
+  const useV2 = getNegotiatedAuthVersion() >= AUTH_VERSION_V2;
+  const out: Partial<Record<K, string>> = {};
+  let any = false;
+  for (const key of Object.keys(fields) as K[]) {
+    const value = fields[key];
+    if (value !== undefined) {
+      out[key] = useV2 ? value : hashPassword(value);
+      any = true;
+    }
+  }
+  return any && useV2 ? { ...out, authVersion: AUTH_VERSION_V2 } : out;
+}
+
 export async function fetchAuthOptions(): Promise<AuthOptions> {
-  return apiClient.get<AuthOptions>('/public/auth/options');
+  const options = await apiClient.get<AuthOptions>('/public/auth/options');
+  if (options && typeof options === 'object') {
+    setNegotiatedAuthVersion(
+      typeof options.authVersion === 'number' && options.authVersion >= AUTH_VERSION_V2
+        ? AUTH_VERSION_V2
+        : AUTH_VERSION_V1,
+    );
+  }
+  return options;
 }
 
 export async function login(
   username: string,
   password: string,
 ): Promise<AuthUser> {
-  // We only implement the default MD5 path here. If the server is configured
-  // with transmit.password (RSA), publicKey would be present in /options and a
-  // JSEncrypt-style flow would be required — left as a documented TODO above.
   const payload = {
     login: username,
-    password: hashPassword(password),
+    ...passwordFields({ password }),
   };
   return apiClient.post<AuthUser>('/public/auth/login', payload);
 }
@@ -116,7 +149,7 @@ export async function logout(): Promise<void> {
 /**
  * Complete a forced password reset (first-login flow). The server's
  * `POST /public/passwordReset/reset` is public (no session needed) and clears the
- * `passwordReset` flag. `newPassword` is MD5-hashed like login (the server re-hashes).
+ * `passwordReset` flag.
  */
 export async function submitForcedPasswordReset(
   passwordResetToken: string,
@@ -124,14 +157,14 @@ export async function submitForcedPasswordReset(
 ): Promise<void> {
   await apiClient.post('/public/passwordReset/reset', {
     passwordResetToken,
-    newPassword: hashPassword(newPassword),
+    ...passwordFields({ newPassword }),
   });
 }
 
 /**
- * Change the signed-in user's own password (`PUT /private/users/current`, UserResource.updatePassword). Both
- * passwords are MD5-hashed like login; the server checks `oldPassword` against the stored hash and answers
- * `error.password.wrong` when it does not match. `id` must be the signed-in user's id.
+ * Change the signed-in user's own password (`PUT /private/users/current`, UserResource.updatePassword).
+ * The server checks `oldPassword` against the stored hash and answers `error.password.wrong` when it does not match.
+ * `id` must be the signed-in user's id.
  */
 export async function changeOwnPassword(
   user: { id: number; login: string },
@@ -141,7 +174,6 @@ export async function changeOwnPassword(
   await apiClient.put('/private/users/current', {
     id: user.id,
     login: user.login,
-    oldPassword: hashPassword(currentPassword),
-    newPassword: hashPassword(newPassword),
+    ...passwordFields({ oldPassword: currentPassword, newPassword }),
   });
 }

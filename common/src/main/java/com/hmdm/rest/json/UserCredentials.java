@@ -43,8 +43,11 @@ public class UserCredentials implements Serializable {
     @ApiModelProperty("A username to be used for authentication")
     private String login;
 
-    @ApiModelProperty("A password to be used for authentication (MD5-hash)")
+    @ApiModelProperty("A password to be used for authentication (raw password when authVersion is 2; MD5 hex for legacy v1)")
     private String password;
+
+    @ApiModelProperty("Wire auth version: 2 for raw TLS-protected password; omitted or 1 for legacy MD5 hex")
+    private Integer authVersion;
 
     @ApiModelProperty(hidden = true)
     @Deprecated
@@ -67,6 +70,14 @@ public class UserCredentials implements Serializable {
 
     public void setPassword(String password) {
         this.password = password;
+    }
+
+    public Integer getAuthVersion() {
+        return this.authVersion;
+    }
+
+    public void setAuthVersion(Integer authVersion) {
+        this.authVersion = authVersion;
     }
 
     @Deprecated

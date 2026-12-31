@@ -73,11 +73,128 @@ public class PasswordUtilTest {
     }
 
     @Test
-    public void getHashFromRawIsTheHashOfWhatAClientSends() {
+    public void getHashFromRawProducesAV2HashMatchedByRawPasswordsOnly() {
         assertEquals(MD5, CryptoUtil.getMD5String("password"));
-        String stored = PasswordUtil.getHashFromRaw("password");
-        assertTrue(PasswordUtil.isBcrypt(stored));
-        assertTrue(PasswordUtil.passwordMatch(MD5, stored));
+        String a = PasswordUtil.getHashFromRaw("password");
+        String b = PasswordUtil.getHashFromRaw("password");
+        assertTrue(a, a.startsWith(PasswordUtil.V2_PREFIX + "$2a$" + PasswordUtil.BCRYPT_COST + "$"));
+        assertEquals(63, a.length());
+        assertNotEquals("a random salt each time", a, b);
+        assertTrue(PasswordUtil.isV2(a));
+        assertFalse(PasswordUtil.isBcrypt(a));
+        assertFalse(PasswordUtil.needsRehash(a, PasswordUtil.AUTH_VERSION_V2));
+        assertTrue(PasswordUtil.passwordMatchRaw("password", a));
+        assertTrue(PasswordUtil.passwordMatch("password", a, PasswordUtil.AUTH_VERSION_V2));
+        assertFalse("wrong raw password", PasswordUtil.passwordMatchRaw("wrong", a));
+        assertFalse("MD5 hex is not accepted as raw password", PasswordUtil.passwordMatchRaw(MD5, a));
+        assertFalse("legacy v1 MD5 caller cannot sign into a v2 hash", PasswordUtil.passwordMatch(MD5, a));
+        assertFalse("the stored value itself is no password", PasswordUtil.passwordMatchRaw(a, a));
+        assertFalse(PasswordUtil.passwordMatchRaw("", a));
+        assertFalse(PasswordUtil.passwordMatchRaw(null, a));
+    }
+
+    @Test
+    public void v2HashesDoNotTruncateAt72BytesAndAcceptUnicodeAndSpecialChars() {
+        String prefix = repeat('a', 72);
+        String longA = prefix + "1";
+        String longB = prefix + "2";
+        String stored = PasswordUtil.getHashFromRaw(longA);
+        assertTrue(PasswordUtil.passwordMatchRaw(longA, stored));
+        assertFalse("character 73 must matter", PasswordUtil.passwordMatchRaw(longB, stored));
+
+        String unicode = "p\u00e4ssw\u00f6rd-\u65e5\u672c\u8a9e-\0-!@#$%^&*()";
+        String unicodeHash = PasswordUtil.getHashFromRaw(unicode);
+        assertTrue(PasswordUtil.passwordMatchRaw(unicode, unicodeHash));
+        assertFalse(PasswordUtil.passwordMatchRaw(unicode + "x", unicodeHash));
+    }
+
+    @Test
+    public void v2RawPasswordValidationRejectsNullEmptyAndOverlong() {
+        String overlong = repeat('x', PasswordUtil.MAX_RAW_PASSWORD_LENGTH + 1);
+        for (String bad : new String[]{null, "", overlong}) {
+            assertFalse(PasswordUtil.isValidRawPassword(bad));
+            assertFalse(PasswordUtil.isValidNewPassword(bad, PasswordUtil.AUTH_VERSION_V2));
+            try {
+                PasswordUtil.getHashFromRaw(bad);
+                fail("accepted: " + (bad == null ? "null" : "len=" + bad.length()));
+            } catch (IllegalArgumentException expected) {
+                // refused
+            }
+        }
+        String atLimit = repeat('x', PasswordUtil.MAX_RAW_PASSWORD_LENGTH);
+        assertTrue(PasswordUtil.isValidRawPassword(atLimit));
+        assertTrue(PasswordUtil.isValidNewPassword(atLimit, PasswordUtil.AUTH_VERSION_V2));
+        assertTrue(PasswordUtil.passwordMatchRaw(atLimit, PasswordUtil.hashForStorage(atLimit, PasswordUtil.AUTH_VERSION_V2)));
+    }
+
+    @Test
+    public void verifyUpgradesLegacyAndV1HashesToV2AndNeverFallsBackOnV2() throws Exception {
+        // v1 bcrypt -> upgraded to v2 on raw Auth v2 match
+        String v1Bcrypt = PasswordUtil.getHashFromMd5(MD5);
+        PasswordUtil.Verification fromV1 = PasswordUtil.verify("password", v1Bcrypt, PasswordUtil.AUTH_VERSION_V2);
+        assertTrue(fromV1.isMatched());
+        assertTrue(fromV1.needsUpgrade());
+        assertTrue(PasswordUtil.isV2(fromV1.getUpgradedHash()));
+        assertTrue(PasswordUtil.passwordMatchRaw("password", fromV1.getUpgradedHash()));
+
+        // legacy SHA-1 -> upgraded to v2 on raw Auth v2 match
+        String legacySha1 = legacy(MD5);
+        PasswordUtil.Verification fromLegacy = PasswordUtil.verify("password", legacySha1, PasswordUtil.AUTH_VERSION_V2);
+        assertTrue(fromLegacy.isMatched());
+        assertTrue(fromLegacy.needsUpgrade());
+        assertTrue(PasswordUtil.isV2(fromLegacy.getUpgradedHash()));
+        assertTrue(PasswordUtil.passwordMatchRaw("password", fromLegacy.getUpgradedHash()));
+
+        // wrong raw password -> never matches, never produces an upgrade hash
+        PasswordUtil.Verification wrongOnV1 = PasswordUtil.verify("wrong", v1Bcrypt, PasswordUtil.AUTH_VERSION_V2);
+        assertFalse(wrongOnV1.isMatched());
+        assertFalse(wrongOnV1.needsUpgrade());
+        PasswordUtil.Verification wrongOnLegacy = PasswordUtil.verify("wrong", legacySha1, PasswordUtil.AUTH_VERSION_V2);
+        assertFalse(wrongOnLegacy.isMatched());
+        assertFalse(wrongOnLegacy.needsUpgrade());
+
+        // already-v2 at current cost -> matches directly, no upgrade
+        String v2 = fromV1.getUpgradedHash();
+        PasswordUtil.Verification directV2 = PasswordUtil.verify("password", v2, PasswordUtil.AUTH_VERSION_V2);
+        assertTrue(directV2.isMatched());
+        assertFalse(directV2.needsUpgrade());
+
+        // v2 never falls back to MD5: sending MD5("password") under v2 or v1 fails
+        assertFalse(PasswordUtil.verify(MD5, v2, PasswordUtil.AUTH_VERSION_V2).isMatched());
+        assertFalse(PasswordUtil.verify(MD5, v2, PasswordUtil.AUTH_VERSION_V1).isMatched());
+        assertFalse(PasswordUtil.verify(MD5, v2, null).isMatched());
+
+        // low-cost v2 -> matches and upgrades to current cost
+        String prehash = java.util.Base64.getEncoder().encodeToString(
+                java.security.MessageDigest.getInstance("SHA-256")
+                        .digest("password".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        String lowCostV2 = PasswordUtil.V2_PREFIX + BCrypt.withDefaults().hashToString(4, prehash.toCharArray());
+        PasswordUtil.Verification raised = PasswordUtil.verify("password", lowCostV2, PasswordUtil.AUTH_VERSION_V2);
+        assertTrue(raised.isMatched());
+        assertTrue(raised.needsUpgrade());
+        assertTrue(raised.getUpgradedHash().startsWith(PasswordUtil.V2_PREFIX + "$2a$" + PasswordUtil.BCRYPT_COST + "$"));
+    }
+
+    @Test
+    public void unsupportedAuthVersionsAreRefusedCleanly() {
+        String v2 = PasswordUtil.getHashFromRaw("password");
+        String v1 = PasswordUtil.getHashFromMd5(MD5);
+        for (Integer bad : new Integer[]{0, -1, 3, 99}) {
+            assertFalse(PasswordUtil.isSupportedAuthVersion(bad));
+            assertFalse(PasswordUtil.isValidNewPassword("password", bad));
+            assertFalse(PasswordUtil.isValidNewPassword(MD5, bad));
+            assertFalse(PasswordUtil.verify("password", v2, bad).isMatched());
+            assertFalse(PasswordUtil.verify(MD5, v1, bad).isMatched());
+            try {
+                PasswordUtil.hashForStorage("password", bad);
+                fail("accepted authVersion=" + bad);
+            } catch (IllegalArgumentException expected) {
+                // refused
+            }
+        }
+        assertTrue(PasswordUtil.isSupportedAuthVersion(null));
+        assertTrue(PasswordUtil.isSupportedAuthVersion(PasswordUtil.AUTH_VERSION_V1));
+        assertTrue(PasswordUtil.isSupportedAuthVersion(PasswordUtil.AUTH_VERSION_V2));
     }
 
     @Test
@@ -158,6 +275,7 @@ public class PasswordUtilTest {
     public void everyCheckCostsOneBcrypt() throws Exception {
         String bcrypt = PasswordUtil.getHashFromMd5(MD5);
         String legacy = legacy(MD5);
+        String v2 = PasswordUtil.getHashFromRaw("password");
         // The fastest of the runs: a loaded machine only slows the others down, so the bound can't fail from load.
         long bcryptCheck = minNanos(() -> PasswordUtil.passwordMatch(OTHER_MD5, bcrypt));
         long[] others = {
@@ -166,6 +284,10 @@ public class PasswordUtilTest {
                 medianNanos(() -> PasswordUtil.passwordMatch(OTHER_MD5, null)),
                 medianNanos(() -> PasswordUtil.passwordMatch(OTHER_MD5, "$2a$12$short")),
                 medianNanos(() -> PasswordUtil.passwordMatch("not an md5", bcrypt)),
+                medianNanos(() -> PasswordUtil.passwordMatch(MD5, v2)),
+                medianNanos(() -> PasswordUtil.passwordMatchRaw("wrong", v2)),
+                medianNanos(() -> PasswordUtil.passwordMatchRaw("wrong", PasswordUtil.V2_PREFIX + "short")),
+                medianNanos(() -> PasswordUtil.passwordMatch("password", v2, 99)),
         };
         for (long t : others) {
             assertTrue("bcrypt check " + bcryptCheck + "ns, this one " + t + "ns", t * 5 > bcryptCheck);

@@ -1,11 +1,9 @@
 // Parity + fidelity checks for the v2 Sign in / Set password pages against a built dist (fixtures harness).
 //   node scripts/shots/v2-parity/auth.mjs [--dist <dir>] [--out <dir>]
 import { chromium } from 'playwright';
-import { createHash } from 'node:crypto';
 import { fx, newContext, startServer } from '../harness.mjs';
 import { dist, outDir as out, routeApi } from './lib.mjs';
 
-const md5u = (s) => createHash('md5').update(s).digest('hex').toUpperCase();
 const ok = (data) => JSON.stringify({ status: 'OK', message: null, data });
 const { server, base } = await startServer(dist);
 const browser = await chromium.launch();
@@ -90,7 +88,7 @@ for (const theme of ['light', 'dark']) {
   check(await page.getAttribute('input[autocomplete="current-password"]', 'type') === 'password', 'hide password again');
   await page.press('input[autocomplete="current-password"]', 'Enter');
   await page.waitForSelector('[role=alert]');
-  check(posts.length === 1 && posts[0].login === 'admin' && posts[0].password === md5u('S3cret pass') && Object.keys(posts[0]).length === 2, 'POST body {login, MD5 upper} like classic');
+  check(posts.length === 1 && posts[0].login === 'admin' && posts[0].password === 'S3cret pass' && posts[0].authVersion === 2 && Object.keys(posts[0]).length === 3, 'POST body {login, raw password, authVersion: 2}');
   check((await page.textContent('[role=alert]')).includes('Wrong username or password.'), 'wrong password → generic message');
   await page.screenshot({ path: `${out}/login-error.png` });
   mode = 'http500';
@@ -272,7 +270,7 @@ for (const [from, want] of cases) {
   resetMode = 'ok';
   await submit.click();
   await page.waitForURL('**/login**');
-  check(resets.at(-1).passwordResetToken === 'tok-123' && resets.at(-1).newPassword === md5u('longenough1'), 'reset body {token, MD5 upper} like classic');
+  check(resets.at(-1).passwordResetToken === 'tok-123' && resets.at(-1).newPassword === 'longenough1' && resets.at(-1).authVersion === 2, 'reset body {token, raw newPassword, authVersion: 2}');
   check(logouts === 1, 'signed out after the reset');
   check(path(page) === '/login?from=%2Fsettings', `after reset → ${path(page)}`);
   check(await page.getByText('Password updated. Sign in with your new password.').waitFor({ timeout: 5000 }).then(() => true, () => false), 'password-changed notice');

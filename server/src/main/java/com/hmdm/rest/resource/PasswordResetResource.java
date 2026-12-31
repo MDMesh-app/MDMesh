@@ -143,12 +143,11 @@ public class PasswordResetResource {
                 req.setAttribute(UserCredentials.REQUEST_LOGIN, user.getLogin());   // for the audit record
             }
 
-            if (!PasswordUtil.isMd5Hex(newData.getNewPassword())) {
-                // The new password's MD5 in hex, as the clients send it at sign-in
+            if (!PasswordUtil.isValidNewPassword(newData.getNewPassword(), newData.getAuthVersion())) {
                 return Response.ERROR("error.password.empty");
             }
 
-            user.setNewPassword(PasswordUtil.getHashFromMd5(newData.getNewPassword()));
+            user.setNewPassword(PasswordUtil.hashForStorage(newData.getNewPassword(), newData.getAuthVersion()));
             user.setPasswordReset(false);
             PasswordResetTokens.clear(user);             // the link works once
             unsecureDAO.setUserNewPasswordUnsecure(user); // and ends the user's sessions

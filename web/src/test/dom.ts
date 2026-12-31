@@ -1,6 +1,7 @@
 // The DOM test setup: runs before every jsdom test file (test/setup.ts).
 import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+import { resetAuthVersionForTests } from '../api/authVersion';
 import { resetConnectionForTests } from '../api/connection';
 import { clearSwr } from '../data/swrCache';
 import { readHistoryAgain } from '../whatsnew/seen';
@@ -54,12 +55,15 @@ afterEach(() => {
   const unanswered = takePendingCalls();
   cleanup();
   localStorage.clear();
+  sessionStorage.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   // What's new's memory of this page load (seen.ts) goes with the storage: the next test is a new page load.
   readHistoryAgain();
   // A test that lost the server leaves it lost for the next one otherwise (api/connection.ts).
   resetConnectionForTests();
+  // Auth version negotiated from /public/auth/options does not leak across tests (api/authVersion.ts).
+  resetAuthVersionForTests();
   // Drop in-memory SWR page caches so each test starts cold against its own stubbed API.
   clearSwr();
   if (unanswered) {

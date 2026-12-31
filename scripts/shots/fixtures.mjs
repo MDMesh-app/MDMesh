@@ -148,7 +148,7 @@ export function buildFixtures(now = Date.now()) {
   };
   // --- end v2 settings fixtures ---
 
-  const authOptions = { signup: false, recover: false };
+  const authOptions = { signup: false, recover: false, authVersion: 2 };
 
   return { user, groups, configurations, configList, devices, events, state, telemetry, locations, applications, updateStatus, activeRollout, authOptions };
 }

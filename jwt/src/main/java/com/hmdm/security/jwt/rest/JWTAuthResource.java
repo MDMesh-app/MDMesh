@@ -109,7 +109,8 @@ public class JWTAuthResource {
     @ApiOperation(
             value = "Authenticate client",
             notes = "Authenticates the client using provided credentials and responds with JWT token in case of " +
-                    "success. The password field should contain the MD5 hash of the actual password. " +
+                    "success. Set authVersion to 2 and send the raw TLS-protected password in the password field " +
+                    "(preferred); omitting authVersion sends the legacy MD5 hex password for un-upgraded accounts. " +
                     "The returned JWT token must be included into 'Authorization' header for all " +
                     "sub-sequent requests from the same client. A successful sign-in also sets the cookie " +
                     "MDMESH_SIGNIN (path /rest/public, 30 days): a client that keeps it and sends it with later " +
@@ -147,10 +148,10 @@ public class JWTAuthResource {
             }
             if (user == null) {
                 // As long as a check for a real account (one bcrypt), so the time taken does not tell it is unknown
-                PasswordUtil.passwordMatch(credentials.getPassword(), null);
+                PasswordUtil.passwordMatch(credentials.getPassword(), null, credentials.getAuthVersion());
                 return Response.status(Response.Status.UNAUTHORIZED).build();
-            } else if (!userDAO.checkPasswordUnsecure(user, credentials.getPassword())) {
-                // A legacy hash that matches is stored as bcrypt there.
+            } else if (!userDAO.checkPasswordUnsecure(user, credentials.getPassword(), credentials.getAuthVersion())) {
+                // An older hash that matches is upgraded there (legacy SHA-1 / v1 bcrypt -> v2 on Auth v2 sign-in).
                 // No lastLoginFail write: it would make a failure for a real account measurably slower (LocalAuth)
                 return Response.status(Response.Status.UNAUTHORIZED).build();
             }

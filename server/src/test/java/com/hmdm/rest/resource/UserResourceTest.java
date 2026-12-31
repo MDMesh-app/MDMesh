@@ -847,6 +847,98 @@ public class UserResourceTest {
         assertTrue(writes.isEmpty());
     }
 
+    // ---- Auth v2 across UserResource routes --------------------------------------------------------------------------
+
+    @Test
+    public void authV2OwnPasswordChangeVerifiesLegacyOldPasswordAndStoresV2Hash() {
+        signIn(tenantUser);
+        User request = new User();
+        request.setId(tenantUser.getId());
+        request.setOldPassword("password");
+        request.setNewPassword("my-new-raw-password!");
+        request.setAuthVersion(PasswordUtil.AUTH_VERSION_V2);
+
+        Response response = resource.updatePassword(request, null);
+
+        assertEquals(Response.ResponseStatus.OK, response.getStatus());
+        assertEquals(java.util.Arrays.asList("upgradePasswordHash", "updatePassword"), writes);
+        String stored = written.get(0).getPassword();
+        assertTrue(stored, PasswordUtil.isV2(stored));
+        assertTrue(PasswordUtil.passwordMatchRaw("my-new-raw-password!", stored));
+    }
+
+    @Test
+    public void authV2CreateEditDeleteDetailsAndSuperAdminResetUseRawPasswords() {
+        // Create account with Auth v2 raw passwords
+        signIn(orgAdmin);
+        User created = new User();
+        created.setLogin("v2user");
+        created.setName("V2 User");
+        created.setUserRole(role(USER.getId(), false));
+        created.setNewPassword("initial-raw-secret");
+        created.setOldPassword("password");
+        created.setAuthVersion(PasswordUtil.AUTH_VERSION_V2);
+        assertEquals(Response.ResponseStatus.OK, resource.updateUser(created, null).getStatus());
+        assertTrue(PasswordUtil.isV2(written.get(0).getPassword()));
+        assertTrue(PasswordUtil.passwordMatchRaw("initial-raw-secret", written.get(0).getPassword()));
+        // Caller's own v1 bcrypt was transparently upgraded to v2 on that check
+        assertTrue(PasswordUtil.isV2(orgAdmin.getPassword()));
+
+        // Edit target password with Auth v2 (caller now verified directly against their upgraded v2 hash)
+        writes.clear();
+        written.clear();
+        User change = edit(tenantUser, USER);
+        change.setNewPassword("rotated-raw-secret");
+        change.setOldPassword("password");
+        change.setAuthVersion(PasswordUtil.AUTH_VERSION_V2);
+        assertEquals(Response.ResponseStatus.OK, resource.updateUser(change, null).getStatus());
+        assertTrue(writes.toString(), !writes.contains("upgradePasswordHash"));
+        User passwordWrite = written.get(written.size() - 1);
+        assertTrue(PasswordUtil.isV2(passwordWrite.getPassword()));
+        assertTrue(PasswordUtil.passwordMatchRaw("rotated-raw-secret", passwordWrite.getPassword()));
+
+        // Email change via /details with Auth v2
+        writes.clear();
+        User emailChange = details(tenantUser.getId(), "v2@example.com");
+        emailChange.setOldPassword("password");
+        emailChange.setAuthVersion(PasswordUtil.AUTH_VERSION_V2);
+        assertEquals(Response.ResponseStatus.OK, resource.updateUserDetails(emailChange, null).getStatus());
+        assertEquals("v2@example.com", users.get(tenantUser.getId()).getEmail());
+
+        // Delete with CurrentPassword authVersion=2
+        writes.clear();
+        CurrentPassword del = currentPassword("password");
+        del.setAuthVersion(PasswordUtil.AUTH_VERSION_V2);
+        assertEquals(Response.ResponseStatus.OK, resource.deleteUser(tenantUser.getId(), del, null).getStatus());
+        assertTrue(writes.contains("deleteUser:" + tenantUser.getId()));
+
+        // Super-admin reset with Auth v2
+        writes.clear();
+        written.clear();
+        signIn(superAdmin);
+        User reset = new User();
+        reset.setId(tenantUser.getId());
+        reset.setNewPassword("super-raw-secret");
+        reset.setOldPassword("password");
+        reset.setAuthVersion(PasswordUtil.AUTH_VERSION_V2);
+        assertEquals(Response.ResponseStatus.OK, resource.updatePasswordBySuperAdmin(reset, null).getStatus());
+        assertTrue(PasswordUtil.isV2(written.get(0).getNewPassword()));
+        assertTrue(PasswordUtil.passwordMatchRaw("super-raw-secret", written.get(0).getNewPassword()));
+    }
+
+    @Test
+    public void userAuthVersionIsWriteOnlyInJson() throws Exception {
+        User u = new User();
+        u.setLogin("alice");
+        u.setUserRole(USER);
+        u.setAuthVersion(PasswordUtil.AUTH_VERSION_V2);
+        String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(u);
+        assertFalse(json, json.contains("authVersion"));
+        User parsed = new com.fasterxml.jackson.databind.ObjectMapper()
+                .readValue("{\"login\":\"alice\",\"authVersion\":2}", User.class);
+        assertEquals(Integer.valueOf(PasswordUtil.AUTH_VERSION_V2), parsed.getAuthVersion());
+    }
+
     @Test
     public void aSuperAdminPasswordSetRefusesANewPasswordThatIsNoMd5() {
         signIn(superAdmin);
@@ -1885,6 +1977,7 @@ public class UserResourceTest {
                 : new ArrayList<>(source.getConfigurations()));
         if (withPassword) {
             user.setPassword(source.getPassword());
+            user.setNewPassword(source.getNewPassword());
         }
         return user;
     }

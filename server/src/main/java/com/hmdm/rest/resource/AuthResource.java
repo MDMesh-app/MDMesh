@@ -140,9 +140,9 @@ public class AuthResource {
         if (!verdict.allowed()) {
             return Response.ERROR(TOO_MANY_ATTEMPTS);
         }
-        if (user == null) {
+        if (user == null || !PasswordUtil.isSupportedAuthVersion(credentials.getAuthVersion())) {
             // As long as a check for a real account (one bcrypt), so the time taken does not tell it is unknown
-            PasswordUtil.passwordMatch(credentials.getPassword(), null);
+            PasswordUtil.passwordMatch(credentials.getPassword(), null, credentials.getAuthVersion());
             return Response.ERROR(INVALID_CREDENTIALS);
         }
 
@@ -152,7 +152,7 @@ public class AuthResource {
             if (passEnc == null) {
                 // As long as a check for a real password (one bcrypt), as for an unknown account above, so the time
                 // taken does not tell the account exists
-                PasswordUtil.passwordMatch(credentials.getPassword(), null);
+                PasswordUtil.passwordMatch(credentials.getPassword(), null, credentials.getAuthVersion());
                 return Response.ERROR(INVALID_CREDENTIALS);
             }
             password = rsaKeyService.decrypt(passEnc);
@@ -160,8 +160,7 @@ public class AuthResource {
             password = credentials.getPassword();
         }
 
-        // Web app sends MD5 hash, we need to re-hash it to compare with the DB value
-        if (!authEngine.authenticate(user, password)) {
+        if (!authEngine.authenticate(user, password, credentials.getAuthVersion())) {
             return Response.ERROR(INVALID_CREDENTIALS);
         }
         loginThrottle.succeeded(verdict.attempt());
@@ -237,6 +236,7 @@ public class AuthResource {
         response.setSignup(false);  // MDMesh has no self-signup
         response.setRecover(emailService.isConfigured());
         response.setHttps(SecureTransport.isHttps(context));
+        response.setAuthVersion(PasswordUtil.AUTH_VERSION_V2);
         if (transmitPassword) {
             PublicKey publicKey = rsaKeyService.getPublicKey();
             byte[] keyBytes = publicKey.getEncoded();

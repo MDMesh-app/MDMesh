@@ -123,6 +123,19 @@ public class AuthResourceTest {
         assertFalse(options(null).isHttps());
     }
 
+    @Test
+    public void theOptionsAdvertiseAuthV2() {
+        assertEquals(Integer.valueOf(com.hmdm.util.PasswordUtil.AUTH_VERSION_V2),
+                options("https://mdm.example.com").getAuthVersion());
+    }
+
+    @Test
+    public void anUnsupportedAuthVersionIsRefused() {
+        UserCredentials c = credentials("right");
+        c.setAuthVersion(99);
+        assertEquals(Response.ResponseStatus.ERROR, login(c, request()).getStatus());
+    }
+
     private AuthOptionsResponse options(String baseUrl) {
         return (AuthOptionsResponse) resource.options(
                 Fakes.servletContext(java.util.Collections.singletonMap("base.url", baseUrl))).getData();

@@ -29,10 +29,11 @@ describe('the device page before its first state report', () => {
     });
     renderInConsole(<AppRoutes />, { path: `/devices/${DEVICE.number}` });
     const actions = within(await screen.findByRole('region', { name: 'Remote actions' }, LOAD));
+    const power = within(screen.getByRole('region', { name: 'Power & reporting' }));
     const rail = within(screen.getByRole('complementary', { name: 'Device' }));
     expect(rail.queryByText('No fix reported yet')).toBeNull();
     expect(actions.queryByRole('button', { name: 'Clear PIN lockout' })).toBeNull();
-    expect(actions.queryByRole('radiogroup', { name: 'Connection' })).toBeNull();
+    expect(power.queryByRole('radiogroup', { name: 'Connection' })).toBeNull();
     expect(document.querySelector('.v2-device-presence .v2-skel')).not.toBeNull();
 
     answer();
@@ -41,7 +42,7 @@ describe('the device page before its first state report', () => {
     // Agent 0.1.0 is too old for it: the placeholder goes and the row says why, rather than offering it and then not.
     expect(actions.queryByRole('button', { name: 'Clear PIN lockout' })).toBeNull();
     expect(actions.getByText(/Clear PIN lockout needs agent/)).toBeTruthy();
-    expect(within(actions.getByRole('radiogroup', { name: 'Connection' })).getByRole('radio', { name: 'Battery-saver' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(power.getByRole('radiogroup', { name: 'Connection' })).getByRole('radio', { name: 'Battery-saver' }).getAttribute('aria-checked')).toBe('true');
     expect(document.querySelector('.v2-device-presence .v2-skel')).toBeNull();
   });
 

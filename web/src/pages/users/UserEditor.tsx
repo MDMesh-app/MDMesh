@@ -356,7 +356,7 @@ export function UserEditor({
           <fieldset disabled={busy} className="v2-users-fields">
             <section className="v2-user-section" aria-label={intl.formatMessage(userEditorMessages.accountDetails)}>
               <div className="v2-user-section__head">
-                <span className="v2-eyebrow">{intl.formatMessage(userEditorMessages.accountHeading)}</span>
+                <h3 className="v2-user-section__title">{intl.formatMessage(userEditorMessages.accountHeading)}</h3>
               </div>
               <div className="v2-user-grid">
                 <Field label="Login">
@@ -391,7 +391,7 @@ export function UserEditor({
 
             <section className="v2-user-section" aria-label={intl.formatMessage(userEditorMessages.roleSection)}>
               <div className="v2-user-section__head">
-                <span className="v2-eyebrow">{intl.formatMessage(userEditorMessages.roleSection)}</span>
+                <h3 className="v2-user-section__title">{intl.formatMessage(userEditorMessages.roleSection)}</h3>
                 <span className="v2-users-help">{intl.formatMessage(userEditorMessages.roleHelp)}</span>
               </div>
               <div className="v2-role-cards" role="radiogroup" aria-label={intl.formatMessage(userEditorMessages.roleSection)}>
@@ -427,7 +427,7 @@ export function UserEditor({
 
             <section className="v2-user-section" aria-label={intl.formatMessage(userEditorMessages.fleetAccess)}>
               <div className="v2-user-section__head">
-                <span className="v2-eyebrow">{intl.formatMessage(userEditorMessages.fleetScope)}</span>
+                <h3 className="v2-user-section__title">{intl.formatMessage(userEditorMessages.fleetScope)}</h3>
                 <span className="v2-users-help">{intl.formatMessage(userEditorMessages.fleetScopeHelp)}</span>
               </div>
               <div className="v2-user-scopes">
@@ -456,7 +456,7 @@ export function UserEditor({
 
             <section className="v2-user-section" aria-label={intl.formatMessage(userEditorMessages.credentials)}>
               <div className="v2-user-section__head">
-                <span className="v2-eyebrow">{intl.formatMessage(userEditorMessages.credentials)}</span>
+                <h3 className="v2-user-section__title">{intl.formatMessage(userEditorMessages.credentials)}</h3>
                 <span className="v2-users-help">
                   {target === 'new'
                     ? 'The server’s password reset policy applies at first sign-in.'

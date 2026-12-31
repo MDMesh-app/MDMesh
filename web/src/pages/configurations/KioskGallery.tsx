@@ -114,9 +114,9 @@ export function KioskGallery({
       open={open}
       onClose={onClose}
       size="lg"
+      dismissOnBackdrop
       title="Uploaded images"
       description="Kiosk background images uploaded before. Use one without uploading it again."
-      footer={<Button onClick={onClose}>Close</Button>}
     >
       <div className="v2-kgal">
         <p className="v2-kgal__status" role="status" aria-live="polite">

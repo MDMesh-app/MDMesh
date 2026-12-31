@@ -58,7 +58,6 @@ import {
   Disclosure,
   EmptyState,
   ErrorState,
-  Eyebrow,
   Field,
   FieldRow,
   IconChevronDown,
@@ -2616,7 +2615,7 @@ function Editor({
             {legacyGroups.map(({ group, fields }) => (
               <div key={group} className="v2-cfged-hw__group">
                 <div className="v2-cfged-eyebrow">
-                  <Eyebrow as="h3">{group}</Eyebrow>
+                  <h3 className="v2-cfged-hw__group-title">{group}</h3>
                 </div>
                 {fields.map((f) => row(f.key))}
               </div>

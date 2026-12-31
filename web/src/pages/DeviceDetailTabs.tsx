@@ -845,7 +845,7 @@ export function LocationTab({
             label={`Map of the device’s ${inRange ? `locations in ${inRange}` : 'recent locations'}`}
           />
           <section className="v2-device-loclist" aria-labelledby={listId}>
-            <h3 id={listId} className="v2-eyebrow">
+            <h3 id={listId} className="v2-device-loclist__title">
               <FormattedMessage {...listMessages.title} values={{ count: fixes.length }} />
             </h3>
             <LocationList fixes={fixes} labelledBy={listId} />

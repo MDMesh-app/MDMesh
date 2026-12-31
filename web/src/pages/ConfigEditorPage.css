@@ -534,6 +534,13 @@
 .v2 .v2-cfged-hw__body {
   padding: 0 var(--card-pad) var(--space-2);
 }
+.v2 .v2-cfged-hw__group-title {
+  margin: 0;
+  font-size: var(--text-ui);
+  line-height: var(--lh-ui);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+}
 .v2 .v2-cfged-hw__note {
   margin: 0;
   padding: var(--space-3) 0;

@@ -1786,6 +1786,15 @@
   "device.actions.installConfigAppsQuietTip": {
     "defaultMessage": "Sends every app the configuration marks Install again. App installs wait until the next scheduled connectivity window opens (quiet-hours safety check-ins skip app installs)."
   },
+  "device.actions.powerReporting.sub": {
+    "defaultMessage": "How often the device checks in and reports location"
+  },
+  "device.actions.powerReporting.title": {
+    "defaultMessage": "Power & reporting"
+  },
+  "device.actions.resetWipe.sub": {
+    "defaultMessage": "Clears the lock passcode or erases everything on the device."
+  },
   "device.command.someWaitForCapability": {
     "defaultMessage": "{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command stays queued for them until it expires."
   },

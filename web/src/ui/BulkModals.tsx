@@ -52,7 +52,7 @@ import { Callout } from './Card';
 import { cx } from './cx';
 import { EmptyState } from './EmptyState';
 import { ErrorState } from './ErrorState';
-import { Eyebrow, Field } from './Field';
+import { Field } from './Field';
 import {
   IconAlert,
   IconBattery,
@@ -708,11 +708,6 @@ export function RunActionModal({
         </ActionGroup>
       </div>
     );
-    footer = (
-      <Button size="lg" disabled={busy} onClick={onClose}>
-        Close
-      </Button>
-    );
   } else if (step.kind === 'params') {
     const t = step.t;
     const missing = t.params?.find((p) => p.required && !values[p.key]);
@@ -998,6 +993,7 @@ export function RunActionModal({
       title={title}
       description={description}
       size={step.kind === 'catalog' ? 'lg' : undefined}
+      className={step.kind === 'catalog' ? 'v2-bulkmodal--catalog' : undefined}
       dismissOnBackdrop={step.kind === 'catalog'}
       // A kiosk's picks and PIN stay across Back (an action's inputs don't: picking it again clears them).
       dirty={!busy && ((step.kind === 'params' && Object.values(values).some(Boolean)) || pkgs.size > 0 || password !== '')}
@@ -1011,7 +1007,7 @@ export function RunActionModal({
 function ActionGroup({ title, danger, children }: { title: string; danger?: boolean; children: ReactNode }) {
   return (
     <section className={cx('v2-bulkmodal__group', danger && 'is-danger')} aria-label={title}>
-      <Eyebrow as="h3">{title}</Eyebrow>
+      <h3 className="v2-bulkmodal__heading">{title}</h3>
       <div className="v2-bulkmodal__picker">{children}</div>
     </section>
   );

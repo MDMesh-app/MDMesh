@@ -16,7 +16,6 @@ import com.mdmesh.core.schedule.ScheduleLoadState
 import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.store.DeviceIdStore
 import com.mdmesh.core.sync.CheckInWorker
-import com.mdmesh.core.sync.HandledStartupWorkStore
 import com.mdmesh.core.sync.KioskGuardWorker
 import com.mdmesh.kiosk.OverlayAccess
 import dagger.hilt.android.HiltAndroidApp
@@ -54,7 +53,6 @@ class MdmApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        HandledStartupWorkStore.bindContext(this)
         val handledBeforeReconcile = CheckInWorker.currentStartupHandledSeq
         CheckInWorker.schedule(this)   // periodic reconcile (WorkManager floor)
         // Overlay access is read again once per process, and whenever a kiosk app's changes (KioskGuard).

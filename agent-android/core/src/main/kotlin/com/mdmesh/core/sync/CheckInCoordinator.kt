@@ -112,16 +112,8 @@ class CheckInCoordinator @Inject constructor(
     private val current = mutableListOf<CompletableDeferred<Boolean>>()
     private val handOff = mutableListOf<CompletableDeferred<Boolean>>()
 
-    suspend fun runOnce(
-        onCheckInSucceeded: () -> Unit = { HandledStartupWorkStore.recordCheckInSuccess() },
-        shouldRun: () -> Boolean = { true },
-        onCompleted: () -> Unit = {},
-    ): Unit = withContext(ioDispatcher) {
-        mutex.withLock {
-            if (!shouldRun()) return@withLock
-            holderCycles(onCheckInSucceeded = onCheckInSucceeded)
-            onCompleted()
-        }
+    suspend fun runOnce(): Unit = withContext(ioDispatcher) {
+        mutex.withLock { holderCycles() }
     }
 
     /** True when the connectivity schedule is still in [com.mdmesh.core.schedule.ScheduleLoadState.Loading]. */
@@ -133,52 +125,30 @@ class CheckInCoordinator @Inject constructor(
      * [loadingWaitMs] for reconciliation to finish. Re-checks `!scheduleGate.isLoading()` after timeout so a
      * reconciliation completing while the timeout continuation was queued still runs immediately.
      *
+     * [onHandled] is called, without a cancellation point in between, as soon as the server accepts a check-in,
+     * so a stop that lands right after the response cannot make the worker send it again.
+     *
      * @return `true` when startup ran or legitimately skipped after loading finished, or `false` when it timed
      *   out while still `Loading` without performing a post-reconciliation check-in.
      */
     internal suspend fun runStartup(
         loadingWaitMs: Long = CheckInWorker.startupLoadingWaitMs,
-        onCheckInSucceeded: () -> Unit = { HandledStartupWorkStore.recordCheckInSuccess() },
         onHandled: () -> Unit = {},
-        onFailureAtSuccessSeq: (Long) -> Unit = {},
     ): Boolean {
-        val onHttp200 = {
-            onCheckInSucceeded()
-            onHandled()
-        }
         val deferredWhileLoading = withContext(ioDispatcher) {
             mutex.withLock {
-                holderCyclesCapturingFailure(onHttp200, onFailureAtSuccessSeq)
-                if (!lastCycleSkippedWhileLoading) onHandled()
+                holderCycles(onHandled)
                 lastCycleSkippedWhileLoading
             }
         }
         return when {
             !deferredWhileLoading -> true
             scheduleGate.awaitLoaded(loadingWaitMs) || !scheduleGate.isLoading() -> {
-                withContext(ioDispatcher) {
-                    mutex.withLock {
-                        holderCyclesCapturingFailure(onHttp200, onFailureAtSuccessSeq)
-                        onHandled()
-                    }
-                }
+                withContext(ioDispatcher) { mutex.withLock { holderCycles(onHandled) } }
                 true
             }
             else -> false
         }
-    }
-
-    private suspend fun holderCyclesCapturingFailure(
-        onCheckInSucceeded: () -> Unit,
-        onFailureAtSuccessSeq: (Long) -> Unit,
-    ) {
-        runCatching {
-            holderCycles(onCheckInSucceeded = onCheckInSucceeded)
-        }.onFailure { t ->
-            if (t !is CancellationException) {
-                onFailureAtSuccessSeq(HandledStartupWorkStore.currentCheckInSuccessSeq())
-            }
-        }.getOrThrow()
     }
 
     /**
@@ -225,15 +195,13 @@ class CheckInCoordinator @Inject constructor(
      * [MAX_TRAILING_CYCLES]. Requests past that, and those of a cycle that failed before sending or was cancelled,
      * are let go unserved; the next trigger covers them.
      */
-    private suspend fun holderCycles(
-        onCheckInSucceeded: () -> Unit = { HandledStartupWorkStore.recordCheckInSuccess() },
-    ) {
+    private suspend fun holderCycles(onHandled: () -> Unit = {}) {
         synchronized(handOffLock) {
             holderOpen = true
             currentSent = false
         }
         try {
-            servedCycle(onCheckInSucceeded)
+            servedCycle(onHandled)
             var trailing = 0
             while (true) {
                 val proceed = synchronized(handOffLock) {
@@ -250,7 +218,7 @@ class CheckInCoordinator @Inject constructor(
                 }
                 if (!proceed) break
                 trailing++
-                servedCycle(onCheckInSucceeded)
+                servedCycle(onHandled)
             }
         } finally {
             synchronized(handOffLock) {
@@ -279,11 +247,11 @@ class CheckInCoordinator @Inject constructor(
      * One cycle, then its joined requests: served if it ran no commands; moved on to the next cycle if it did (that
      * one reports their results); on a failure, served only if the request had gone out.
      */
-    private suspend fun servedCycle(onCheckInSucceeded: () -> Unit = {}) {
+    private suspend fun servedCycle(onHandled: () -> Unit) {
         var made = false
         var ranCommands = false
         try {
-            ranCommands = recordedCycle(onCheckInSucceeded)
+            ranCommands = recordedCycle(onHandled)
             made = true
         } catch (e: CancellationException) {
             throw e
@@ -306,9 +274,9 @@ class CheckInCoordinator @Inject constructor(
     private fun sending() = synchronized(handOffLock) { currentSent = true }
 
     /** Returns whether the cycle ran commands. */
-    private suspend fun recordedCycle(onCheckInSucceeded: () -> Unit = {}): Boolean {
+    private suspend fun recordedCycle(onHandled: () -> Unit): Boolean {
         try {
-            return cycle(onCheckInSucceeded)
+            return cycle(onHandled)
         } catch (t: Throwable) {
             if (t !is CancellationException) {
                 syncStatus.recordFailure(t)
@@ -493,18 +461,17 @@ class CheckInCoordinator @Inject constructor(
         return data
     }
 
-    private suspend fun cycle(onCheckInSucceeded: () -> Unit = {}): Boolean {
+    private suspend fun cycle(onHandled: () -> Unit): Boolean {
         wipeHold.expireIfDue()
         val prepared = prepareCycle()
         val data = prepared?.let { drainAndSendCheckIn(it) } ?: return false
         val deviceId = prepared.deviceId
 
-        // Publish HTTP 200 success and settle drained results/events IMMEDIATELY upon receiving the HTTP
-        // response inside NonCancellable, BEFORE any fallible post-response housekeeping (syncStatus,
-        // safetyStore, installIntegrity, dispatch) so downstream exceptions or cancellation can never
-        // leave PendingResults.inFlight out of sync or lose the handled/success publication.
+        // Settle drained results/events IMMEDIATELY upon receiving the HTTP response inside NonCancellable,
+        // BEFORE any fallible post-response housekeeping (syncStatus, safetyStore, installIntegrity, dispatch)
+        // so downstream exceptions or cancellation can never leave PendingResults.inFlight out of sync.
         withContext(NonCancellable) {
-            onCheckInSucceeded()
+            onHandled()
             pending.delivered(data.resultsAccepted)
             eventSink.delivered(data.eventsAccepted)
             // A server that says how many events it took (protocol 1.12) takes up to the whole buffer; one that

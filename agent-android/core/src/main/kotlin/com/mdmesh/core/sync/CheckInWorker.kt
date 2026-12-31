@@ -6,7 +6,6 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -46,79 +45,43 @@ class CheckInWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        HandledStartupWorkStore.bindContext(applicationContext)
-        return if (!inputData.getBoolean(KEY_IS_STARTUP, false)) {
-            runRegularWork()
-        } else {
-            StartupWorkLocks.withLock(id) {
-                var failureSuccessSeq: Long? = null
-                runCatching {
-                    runStartupWork(onFailureAtSuccessSeq = { failureSuccessSeq = it })
-                }.fold(
-                    onSuccess = { it },
-                    onFailure = { t ->
-                        handleFailure(t, isStartup = true, failureSuccessSeq = failureSuccessSeq)
-                    },
-                )
-            }
+        val isStartup = inputData.getBoolean(KEY_IS_STARTUP, false)
+        if (!isStartup) {
+            return runCatching {
+                coordinator.runOnce()
+                Result.success()
+            }.fold(
+                onSuccess = { it },
+                onFailure = { t -> handleFailure(t, isStartup = false) },
+            )
+        }
+        return StartupWorkLocks.withLock(id) {
+            runCatching {
+                runStartupWork()
+            }.fold(
+                onSuccess = { it },
+                onFailure = { t -> handleFailure(t, isStartup = true) },
+            )
         }
     }
 
-    private suspend fun runRegularWork(): Result {
-        val isConditionalRetry = inputData.getBoolean(KEY_CONDITIONAL_STARTUP_RETRY, false)
-        return runCatching {
-            var unconditionalReqAtStart = 0L
-            coordinator.runOnce(
-                onCheckInSucceeded = {
-                    HandledStartupWorkStore.recordCheckInSuccess(applicationContext)
-                    HandledStartupWorkStore.markUnconditionalNowServed(applicationContext, unconditionalReqAtStart)
-                },
-                shouldRun = {
-                    val demand = HandledStartupWorkStore.readRetryDemand(applicationContext)
-                    unconditionalReqAtStart = demand.unconditionalReqSeq
-                    !isConditionalRetry || demand.shouldRunConditionalRetry()
-                },
-                onCompleted = {
-                    HandledStartupWorkStore.markUnconditionalNowServed(applicationContext, unconditionalReqAtStart)
-                },
-            )
-            Result.success()
-        }.fold(
-            onSuccess = { it },
-            onFailure = { t -> handleFailure(t, isStartup = false) },
-        )
-    }
-
-    private suspend fun runStartupWork(onFailureAtSuccessSeq: (Long) -> Unit): Result {
+    private suspend fun runStartupWork(): Result {
         if (inputData.getBoolean(KEY_STARTUP_HANDLED, false) ||
             HandledStartupWorkStore.isHandled(applicationContext, id)
         ) {
             return Result.success(workDataOf(KEY_STARTUP_HANDLED to true))
         }
         timedOutLoadingWithoutCheckIn.set(false)
-        var markedHandled = false
+        val marked = AtomicBoolean(false)
         val markHandledOnce = {
-            if (!markedHandled) {
-                markedHandled = true
-                HandledStartupWorkStore.markHandled(applicationContext, id)
-            }
-        }
-        val onCheckInSucceeded = {
-            HandledStartupWorkStore.recordCheckInSuccess(applicationContext)
-            Unit
+            if (marked.compareAndSet(false, true)) HandledStartupWorkStore.markHandled(applicationContext, id)
         }
         var handled = false
         var done = false
         while (!done) {
             val seenSeq = startupReconcileSeq.get()
-            val completed = coordinator.runStartup(
-                loadingWaitMs = startupLoadingWaitMs,
-                onCheckInSucceeded = onCheckInSucceeded,
-                onHandled = markHandledOnce,
-                onFailureAtSuccessSeq = onFailureAtSuccessSeq,
-            )
-            if (completed) {
-                markHandledOnce()
+            if (coordinator.runStartup(startupLoadingWaitMs, markHandledOnce)) {
+                markHandledOnce() // Handled without an accepted check-in, e.g. a closed window.
                 handled = true
                 done = true
             } else {
@@ -131,17 +94,13 @@ class CheckInWorker @AssistedInject constructor(
         return Result.success(workDataOf(KEY_STARTUP_HANDLED to handled))
     }
 
-    private suspend fun handleFailure(
-        t: Throwable,
-        isStartup: Boolean,
-        failureSuccessSeq: Long? = null,
-    ): Result {
+    private suspend fun handleFailure(t: Throwable, isStartup: Boolean): Result {
         if (t is CancellationException) throw t
+        Log.w(TAG, "check-in failed", t)
         if (isStartup && HandledStartupWorkStore.isHandled(applicationContext, id)) {
-            Log.w(TAG, "post-check-in startup housekeeping failed after HTTP 200", t)
+            Log.i(TAG, "startup check-in was already accepted; not retrying")
             return Result.success(workDataOf(KEY_STARTUP_HANDLED to true))
         }
-        Log.w(TAG, "check-in failed", t)
         // Terminal server rejections (burned/expired token, enrollment off) can never succeed
         // by retrying — fail so WorkManager doesn't hammer the enroll endpoint. Everything else
         // (IO/timeout/5xx, and "no enrollment code" — the token may be persisted
@@ -153,19 +112,13 @@ class CheckInWorker @AssistedInject constructor(
             }
             isStartup -> {
                 // Never let START_NAME enter WorkManager retry backoff on normal transient failures:
-                // durably hand off retry to NOW_NAME (KEEP unless NOW_NAME is RUNNING, 30s delay) BEFORE
-                // marking this startup work ID handled. Run both inside NonCancellable so
-                // STOP_REASON_CONSTRAINT_CONNECTIVITY cannot abort awaiting the submitted NOW_NAME insert
-                // or skip marking handled once durable.
-                HandledStartupWorkStore.onBeforeStartupFailureHandoffForTest?.invoke()
+                // durably hand off retry to NOW_NAME (KEEP, 30s delay) BEFORE marking this startup
+                // work ID handled. Run both inside NonCancellable so STOP_REASON_CONSTRAINT_CONNECTIVITY
+                // cannot abort awaiting the submitted NOW_NAME insert or skip marking handled once durable.
                 val handedOff = withContext(NonCancellable) {
-                    val seqAtFailure = failureSuccessSeq
-                        ?: HandledStartupWorkStore.currentCheckInSuccessSeq(applicationContext)
-                    val alreadySatisfied =
-                        HandledStartupWorkStore.currentCheckInSuccessSeq(applicationContext) > seqAtFailure
-                    val ok = alreadySatisfied || runCatching {
+                    val ok = runCatching {
                         WorkManagerQueue(applicationContext)
-                            .enqueueRetryHandoff(STARTUP_RETRY_HANDOFF_DELAY_SECONDS, seqAtFailure)
+                            .enqueueRetryHandoff(STARTUP_RETRY_HANDOFF_DELAY_SECONDS)
                     }.onFailure { err ->
                         Log.w(TAG, "startup retry hand-off failed", err)
                     }.isSuccess
@@ -191,7 +144,6 @@ class CheckInWorker @AssistedInject constructor(
         internal const val START_NAME = "$UNIQUE_NAME-start"
         internal const val KEY_IS_STARTUP = "mdm_is_startup"
         internal const val KEY_STARTUP_HANDLED = "mdm_startup_handled"
-        internal const val KEY_CONDITIONAL_STARTUP_RETRY = "mdm_conditional_startup_retry"
         internal const val STARTUP_RETRY_HANDOFF_DELAY_SECONDS = 30L
         internal const val STARTUP_LOADING_WAIT_MS = 5_000L
         private const val INTERVAL_MINUTES = 15L
@@ -201,7 +153,6 @@ class CheckInWorker @AssistedInject constructor(
 
         internal val startupReconcileSeq = AtomicLong(0L)
         internal val startupHandledSeq = AtomicLong(0L)
-        internal val checkInSuccessSeq = AtomicLong(0L)
         val currentStartupHandledSeq: Long get() = startupHandledSeq.get()
         internal val timedOutLoadingWithoutCheckIn = AtomicBoolean(false)
         @Volatile
@@ -214,7 +165,6 @@ class CheckInWorker @AssistedInject constructor(
 
         /** Enqueue the periodic check-in. Idempotent (KEEP existing schedule). */
         fun schedule(context: Context) {
-            HandledStartupWorkStore.bindContext(context)
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
@@ -240,32 +190,16 @@ class CheckInWorker @AssistedInject constructor(
                 policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP,
                 handledBeforeReconcile: Long? = null,
             )
-            suspend fun enqueueRetryHandoff(
-                delaySeconds: Long,
-                seqAtFailure: Long = 0L,
-            )
+            suspend fun enqueueRetryHandoff(delaySeconds: Long)
             fun cancel(name: String)
         }
 
         private class WorkManagerQueue(context: Context) : CheckInQueue {
-            private val appContext = (context.applicationContext ?: context).also {
-                HandledStartupWorkStore.bindContext(it)
-            }
+            private val appContext = context.applicationContext ?: context
             private val workManager = WorkManager.getInstance(appContext)
 
             override fun enqueue(name: String, policy: ExistingWorkPolicy) {
-                if (name == NOW_NAME) {
-                    HandledStartupWorkStore.recordUnconditionalNowRequest(appContext)
-                }
                 workManager.enqueueUniqueWork(name, policy, immediateRequest())
-            }
-
-            fun enqueueAfterCurrent() {
-                workManager.enqueueUniqueWork(
-                    NOW_NAME,
-                    ExistingWorkPolicy.APPEND_OR_REPLACE,
-                    immediateRequest(),
-                )
             }
 
             override fun enqueueStartup(policy: ExistingWorkPolicy, handledBeforeReconcile: Long?) {
@@ -309,27 +243,11 @@ class CheckInWorker @AssistedInject constructor(
                 }
             }
 
-            override suspend fun enqueueRetryHandoff(delaySeconds: Long, seqAtFailure: Long) {
-                if (HandledStartupWorkStore.currentCheckInSuccessSeq(appContext) > seqAtFailure) return
-                HandledStartupWorkStore.recordRetryRequiredAfter(appContext, seqAtFailure)
-                val infos = workManager.getWorkInfosForUniqueWork(NOW_NAME).awaitResult()
-                HandledStartupWorkStore.onAfterRetryHandoffQueryForTest?.invoke()
-                val hasQueuedFollowUp = infos.any {
-                    it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED
-                }
-                if (hasQueuedFollowUp) return
-                val policy = if (infos.any { it.state == WorkInfo.State.RUNNING }) {
-                    ExistingWorkPolicy.APPEND_OR_REPLACE
-                } else {
-                    ExistingWorkPolicy.KEEP
-                }
+            override suspend fun enqueueRetryHandoff(delaySeconds: Long) {
                 workManager.enqueueUniqueWork(
                     NOW_NAME,
-                    policy,
-                    immediateRequest(
-                        initialDelaySeconds = delaySeconds,
-                        conditionalStartupRetry = true,
-                    ),
+                    ExistingWorkPolicy.KEEP,
+                    immediateRequest(initialDelaySeconds = delaySeconds),
                 ).result.awaitResult()
             }
 
@@ -414,8 +332,6 @@ class CheckInWorker @AssistedInject constructor(
          * enrollment); it only replaces a chain that already failed or was cancelled.
          */
         fun scheduleAfterCurrent(context: Context) {
-            HandledStartupWorkStore.bindContext(context)
-            HandledStartupWorkStore.recordUnconditionalNowRequest(context)
             val request = immediateRequest()
 
             WorkManager.getInstance(context).enqueueUniqueWork(
@@ -432,230 +348,84 @@ class CheckInWorker @AssistedInject constructor(
          */
         @Synchronized
         fun scheduleAfterCurrentOnce(context: Context) {
-            HandledStartupWorkStore.bindContext(context)
-            HandledStartupWorkStore.recordUnconditionalNowRequest(context)
             val waiting = WorkManager.getInstance(context).getWorkInfosForUniqueWork(NOW_NAME).get()
                 .any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
-            if (!waiting) WorkManagerQueue(context).enqueueAfterCurrent()
+            if (!waiting) scheduleAfterCurrent(context)
         }
 
         /** One-time check-in waiting for a network; shared by [scheduleNow], startup, and [scheduleAfterCurrent]. */
         private fun immediateRequest(
             isStartup: Boolean = false,
             initialDelaySeconds: Long = 0L,
-            conditionalStartupRetry: Boolean = false,
-        ): androidx.work.OneTimeWorkRequest {
-            val builder = OneTimeWorkRequestBuilder<CheckInWorker>()
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build(),
-                )
-            if (isStartup || conditionalStartupRetry) {
-                val data = Data.Builder()
-                if (isStartup) data.putBoolean(KEY_IS_STARTUP, true)
-                if (conditionalStartupRetry) data.putBoolean(KEY_CONDITIONAL_STARTUP_RETRY, true)
-                builder.setInputData(data.build())
+        ) = OneTimeWorkRequestBuilder<CheckInWorker>()
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build(),
+            )
+            .apply {
+                if (isStartup) {
+                    setInputData(workDataOf(KEY_IS_STARTUP to true))
+                    addTag(START_NAME)
+                }
+                if (initialDelaySeconds > 0L) {
+                    setInitialDelay(initialDelaySeconds, TimeUnit.SECONDS)
+                }
             }
-            if (isStartup) builder.addTag(START_NAME)
-            if (initialDelaySeconds > 0L) {
-                builder.setInitialDelay(initialDelaySeconds, TimeUnit.SECONDS)
-            }
-            return builder.build()
-        }
+            .build()
     }
-}
-
-internal data class RetryDemand(
-    val checkInSuccessSeq: Long,
-    val retryRequiredAfterSeq: Long,
-    val unconditionalReqSeq: Long,
-    val unconditionalServedSeq: Long,
-) {
-    fun shouldRunConditionalRetry(): Boolean =
-        unconditionalReqSeq > unconditionalServedSeq || checkInSuccessSeq <= retryRequiredAfterSeq
 }
 
 /**
  * Durable record of the last `START_NAME` work [UUID] that already handled startup (HTTP 200, 5xx hand-off,
- * closed-window skip, or terminal enrollment rejection), plus durable monotonic watermarks coordinating
- * conditional startup retry hand-offs against later successes and unconditional `NOW_NAME` requests.
+ * closed-window skip, or terminal enrollment rejection). Prevents WorkManager's connectivity-stop reset back
+ * to `ENQUEUED` from re-sending a duplicate POST on reconnect, while letting a fresh boot replace the dead
+ * handled work ID cleanly.
  */
-object HandledStartupWorkStore {
+internal object HandledStartupWorkStore {
     internal const val PREFS_NAME = "mdm_checkin_startup_prefs"
-    internal const val NO_RETRY_REQUIRED_SEQ = -1L
     private const val KEY_LAST_HANDLED_ID = "last_handled_startup_work_id"
-    private const val KEY_CHECK_IN_SUCCESS_SEQ = "check_in_success_seq"
-    private const val KEY_RETRY_REQUIRED_AFTER_SEQ = "retry_required_after_seq"
-    private const val KEY_UNCONDITIONAL_NOW_REQ_SEQ = "unconditional_now_req_seq"
-    private const val KEY_UNCONDITIONAL_NOW_SERVED_SEQ = "unconditional_now_served_seq"
-    private val retryStateLock = Any()
-
-    @Volatile
-    private var appContext: Context? = null
-
-    internal val retryRequiredAfterSeq = AtomicLong(NO_RETRY_REQUIRED_SEQ)
-    internal val unconditionalNowReqSeq = AtomicLong(0L)
-    internal val unconditionalNowServedSeq = AtomicLong(0L)
 
     @Volatile
     internal var onBeforePersistForTest: (() -> Unit)? = null
 
-    @Volatile
-    internal var onAfterRetryHandoffQueryForTest: (() -> Unit)? = null
-
-    @Volatile
-    internal var onBeforeStartupFailureHandoffForTest: (() -> Unit)? = null
-
-    fun bindContext(context: Context) {
-        appContext = context.applicationContext ?: context
-    }
-
-    internal fun markHandled(context: Context, workId: UUID) {
-        val ctx = (context.applicationContext ?: context).also { appContext = it }
+    fun markHandled(context: Context, workId: UUID) {
         synchronized(CheckInWorker.startupQueueLock) {
             CheckInWorker.startupHandledSeq.incrementAndGet()
             CheckInWorker.lastHandledStartupWorkId = workId
         }
+        persistHandled(context, workId)
+    }
+
+    private fun persistHandled(context: Context, workId: UUID) {
         onBeforePersistForTest?.invoke()
         runCatching {
-            ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            (context.applicationContext ?: context)
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_LAST_HANDLED_ID, workId.toString())
                 .commit()
         }
     }
 
-    internal fun isHandled(context: Context, workId: UUID): Boolean {
-        val ctx = (context.applicationContext ?: context).also { appContext = it }
-        return CheckInWorker.lastHandledStartupWorkId == workId ||
+    fun isHandled(context: Context, workId: UUID): Boolean =
+        CheckInWorker.lastHandledStartupWorkId == workId ||
             runCatching {
-                ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                (context.applicationContext ?: context)
+                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     .getString(KEY_LAST_HANDLED_ID, null) == workId.toString()
             }.getOrDefault(false)
-    }
 
-    internal fun currentCheckInSuccessSeq(context: Context? = null): Long {
-        val ctx = (context ?: appContext)?.let { it.applicationContext ?: it }
-        if (context != null && ctx != null) appContext = ctx
-        return maxOf(
-            CheckInWorker.checkInSuccessSeq.get(),
-            readPersistedLong(ctx, KEY_CHECK_IN_SUCCESS_SEQ, 0L),
-        )
-    }
-
-    internal fun recordCheckInSuccess(context: Context? = null): Long {
-        val ctx = (context ?: appContext)?.let { it.applicationContext ?: it }
-        if (context != null && ctx != null) appContext = ctx
-        return synchronized(retryStateLock) {
-            val updated = currentCheckInSuccessSeq(ctx) + 1L
-            CheckInWorker.checkInSuccessSeq.set(updated)
-            commitPersistedLong(ctx, KEY_CHECK_IN_SUCCESS_SEQ, updated)
-            updated
-        }
-    }
-
-    internal fun recordRetryRequiredAfter(context: Context, seqAtFailure: Long) {
-        val ctx = (context.applicationContext ?: context).also { appContext = it }
-        synchronized(retryStateLock) {
-            val current = maxOf(
-                retryRequiredAfterSeq.get(),
-                readPersistedLong(ctx, KEY_RETRY_REQUIRED_AFTER_SEQ, NO_RETRY_REQUIRED_SEQ),
-            )
-            val updated = maxOf(current, seqAtFailure)
-            retryRequiredAfterSeq.set(updated)
-            commitPersistedLong(ctx, KEY_RETRY_REQUIRED_AFTER_SEQ, updated)
-        }
-    }
-
-    internal fun recordUnconditionalNowRequest(context: Context): Long {
-        val ctx = (context.applicationContext ?: context).also { appContext = it }
-        return synchronized(retryStateLock) {
-            val current = maxOf(
-                unconditionalNowReqSeq.get(),
-                readPersistedLong(ctx, KEY_UNCONDITIONAL_NOW_REQ_SEQ, 0L),
-            )
-            val updated = current + 1L
-            unconditionalNowReqSeq.set(updated)
-            commitPersistedLong(ctx, KEY_UNCONDITIONAL_NOW_REQ_SEQ, updated)
-            updated
-        }
-    }
-
-    internal fun markUnconditionalNowServed(context: Context, reqSeq: Long) {
-        if (reqSeq <= 0L) return
-        val ctx = (context.applicationContext ?: context).also { appContext = it }
-        synchronized(retryStateLock) {
-            val current = maxOf(
-                unconditionalNowServedSeq.get(),
-                readPersistedLong(ctx, KEY_UNCONDITIONAL_NOW_SERVED_SEQ, 0L),
-            )
-            val updated = maxOf(current, reqSeq)
-            unconditionalNowServedSeq.set(updated)
-            commitPersistedLong(ctx, KEY_UNCONDITIONAL_NOW_SERVED_SEQ, updated)
-        }
-    }
-
-    internal fun readRetryDemand(context: Context? = null): RetryDemand {
-        val ctx = (context ?: appContext)?.let { it.applicationContext ?: it }
-        if (context != null && ctx != null) appContext = ctx
-        return synchronized(retryStateLock) {
-            RetryDemand(
-                checkInSuccessSeq = currentCheckInSuccessSeq(ctx),
-                retryRequiredAfterSeq = maxOf(
-                    retryRequiredAfterSeq.get(),
-                    readPersistedLong(ctx, KEY_RETRY_REQUIRED_AFTER_SEQ, NO_RETRY_REQUIRED_SEQ),
-                ),
-                unconditionalReqSeq = maxOf(
-                    unconditionalNowReqSeq.get(),
-                    readPersistedLong(ctx, KEY_UNCONDITIONAL_NOW_REQ_SEQ, 0L),
-                ),
-                unconditionalServedSeq = maxOf(
-                    unconditionalNowServedSeq.get(),
-                    readPersistedLong(ctx, KEY_UNCONDITIONAL_NOW_SERVED_SEQ, 0L),
-                ),
-            )
-        }
-    }
-
-    internal fun clearForTest(context: Context) {
-        val ctx = (context.applicationContext ?: context).also { appContext = it }
+    fun clearForTest(context: Context) {
         onBeforePersistForTest = null
-        onAfterRetryHandoffQueryForTest = null
-        onBeforeStartupFailureHandoffForTest = null
         CheckInWorker.lastHandledStartupWorkId = null
-        synchronized(retryStateLock) {
-            CheckInWorker.checkInSuccessSeq.set(0L)
-            retryRequiredAfterSeq.set(NO_RETRY_REQUIRED_SEQ)
-            unconditionalNowReqSeq.set(0L)
-            unconditionalNowServedSeq.set(0L)
-            runCatching {
-                ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .clear()
-                    .commit()
-            }
-        }
-    }
-}
-
-private fun readPersistedLong(context: Context?, key: String, default: Long): Long =
-    if (context == null) {
-        default
-    } else {
         runCatching {
-            context.getSharedPreferences(HandledStartupWorkStore.PREFS_NAME, Context.MODE_PRIVATE)
-                .getLong(key, default)
-        }.getOrDefault(default)
-    }
-
-private fun commitPersistedLong(context: Context?, key: String, value: Long) {
-    if (context == null) return
-    runCatching {
-        context.getSharedPreferences(HandledStartupWorkStore.PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putLong(key, value)
-            .commit()
+            (context.applicationContext ?: context)
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit()
+        }
     }
 }
 

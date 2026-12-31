@@ -67,7 +67,7 @@
   "src/pages/settings/UpdatesSection.tsx": 69,
   "src/pages/settings/hooks.ts": 1,
   "src/pages/users/RoleEditor.tsx": 12,
-  "src/pages/users/UserEditor.tsx": 28,
+  "src/pages/users/UserEditor.tsx": 25,
   "src/ui/AppErrorBoundary.tsx": 4,
   "src/ui/AppShell.tsx": 4,
   "src/ui/AuthLayout.tsx": 1,

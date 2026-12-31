@@ -3876,6 +3876,24 @@
   "users.editor.role.standard": {
     "defaultMessage": "Standard console role"
   },
+  "users.editor.scope.all": {
+    "defaultMessage": "All"
+  },
+  "users.editor.scope.callerLimited": {
+    "defaultMessage": "Your own access is limited, so you can give only what you have."
+  },
+  "users.editor.scope.empty": {
+    "defaultMessage": "No {kind} to choose from."
+  },
+  "users.editor.scope.none": {
+    "defaultMessage": "None"
+  },
+  "users.editor.scope.noneHelp": {
+    "defaultMessage": "With none selected, this account reaches none."
+  },
+  "users.editor.scope.selected": {
+    "defaultMessage": "{count} selected"
+  },
   "users.editor.section.accountDetails": {
     "defaultMessage": "Account details"
   },

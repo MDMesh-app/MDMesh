@@ -117,7 +117,7 @@
 .v2 .v2-users-fields {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-4);
 }
 .v2 .v2-users-fields {
   min-width: 0;
@@ -131,21 +131,20 @@
   gap: var(--space-3);
 }
 .v2 .v2-user-section + .v2-user-section {
-  padding-top: var(--space-5);
+  padding-top: var(--space-4);
   border-top: var(--hairline) solid var(--line-soft);
 }
 .v2 .v2-user-section__head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-3);
+  flex-direction: column;
+  gap: var(--space-1);
 }
 .v2 .v2-user-section__title {
   margin: 0;
-  font-size: var(--text-ui);
-  line-height: var(--lh-ui);
+  font-size: var(--text-lead);
+  line-height: var(--lh-lead);
   font-weight: var(--weight-semibold);
+  letter-spacing: var(--track-title);
   color: var(--ink);
 }
 .v2 .v2-user-grid {
@@ -159,19 +158,23 @@
 .v2 .v2-user-scopes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: var(--space-3);
 }
 .v2 .v2-role-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: var(--space-2);
 }
 .v2 .v2-role-card {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--touch);
   padding: var(--space-3);
-  border: var(--hairline) solid var(--input-border);
+  border: var(--hairline) solid var(--border-float);
   border-radius: var(--radius-control);
   background: var(--surface);
   box-shadow: var(--elev-select);
@@ -184,20 +187,26 @@
 }
 @media (hover: hover) {
   .v2 .v2-role-card:not(.is-active):hover {
-    border-color: var(--input-border-hover);
+    border-color: var(--input-border);
+    background: linear-gradient(var(--hover), var(--hover)), var(--surface);
     box-shadow: var(--elev-select-hover);
   }
 }
+.v2 .v2-role-card:focus-visible {
+  outline: var(--indicator) solid var(--focus);
+  outline-offset: var(--indicator);
+}
 .v2 .v2-role-card.is-active {
   border-color: var(--ink);
-  background: var(--surface-sunken);
+  background: linear-gradient(var(--row-selected), var(--row-selected)), var(--surface);
   box-shadow: var(--elev-select-active);
 }
-.v2 .v2-role-card__top {
+.v2 .v2-role-card__body {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+  flex-direction: column;
+  gap: 0;
 }
 .v2 .v2-role-card__name {
   font-size: var(--text-ui);
@@ -214,12 +223,17 @@
   border-radius: var(--radius-full);
   border: var(--hairline) solid var(--input-border);
   background: var(--field);
+  box-shadow: var(--elev-check);
   color: var(--on-ink);
   flex: 0 0 auto;
+  transition-property: border-color, background-color, box-shadow;
+  transition-duration: var(--dur-micro);
+  transition-timing-function: var(--ease);
 }
 .v2 .v2-role-card.is-active .v2-role-card__mark {
   border-color: var(--ink);
   background: var(--ink);
+  box-shadow: var(--elev-check-on);
 }
 .v2 .v2-role-card__meta {
   font-size: var(--text-meta);
@@ -228,9 +242,18 @@
 }
 .v2 .v2-user-verify {
   padding: var(--space-3) var(--space-4);
-  border: var(--hairline) solid var(--line-soft);
+  border: var(--hairline) solid var(--border-float);
   border-radius: var(--radius-control);
   background: var(--surface-sunken);
+}
+.v2 .v2-user-verify__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.v2 .v2-user-verify__label > svg {
+  color: var(--secondary);
+  flex: 0 0 auto;
 }
 @media (max-width: 640px) {
   .v2 .v2-user-grid,
@@ -249,45 +272,92 @@
   gap: var(--space-2);
 }
 
-/* Access and permission pickers: a recessed panel of checkboxes that scrolls past a few rows, its title inside it
-   rather than cut into a border. A floated legend is laid out like any block (the fieldset is a block for that). */
+/* Access and permission pickers: framed card with a sunken header band, hairline-separated "All" toggle, and tactile
+   interactive rows. A floated legend lays out as a block inside the fieldset rather than cutting into its border. */
 .v2 .v2-users-scope {
   display: block;
   min-width: 0;
   margin: 0;
-  padding: var(--space-3);
-  border: var(--hairline) solid var(--line-soft);
+  padding: 0;
+  border: var(--hairline) solid var(--border-float);
   border-radius: var(--radius-control);
-  background: var(--surface-sunken);
+  background: var(--surface);
 }
 .v2 .v2-users-scope > legend {
   float: left;
   width: 100%;
-  padding: 0 0 var(--space-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--hairline) solid var(--line-soft);
+  border-radius: calc(var(--radius-control) - var(--hairline)) calc(var(--radius-control) - var(--hairline)) 0 0;
+  background: var(--surface-sunken);
+  font-size: var(--text-ui);
+  line-height: var(--lh-ui);
   font-weight: var(--weight-medium);
-  color: var(--text);
+  color: var(--ink);
 }
 .v2 .v2-users-scope > legend + * {
   clear: left;
 }
-.v2 .v2-users-scope > :not(legend) + * {
-  margin-top: var(--space-2);
+.v2 .v2-users-scope__title {
+  min-width: 0;
+}
+.v2 .v2-users-scope__badge {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+.v2 .v2-users-scope__all {
+  padding: var(--space-1);
+}
+.v2 .v2-users-scope__all.has-list {
+  border-bottom: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-users-scope__search {
+  padding: var(--space-2) var(--space-2) 0;
 }
 .v2 .v2-users-choices {
   display: flex;
   flex-direction: column;
-  max-height: 280px;
-  overflow: auto;
+  gap: var(--space-1);
+  max-height: 220px;
+  padding: var(--space-1);
+  overflow-y: auto;
 }
 .v2 .v2-users-choice {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-height: var(--control-sm);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-chip);
+  color: var(--text);
+  transition: background-color var(--dur-micro) var(--ease);
+}
+.v2 .v2-users-choice--all {
+  font-weight: var(--weight-medium);
+}
+@media (hover: hover) {
+  .v2 .v2-users-choice:not(.is-disabled):hover {
+    background: var(--hover);
+  }
+}
+.v2 .v2-users-choice.is-on {
+  background: var(--row-selected);
+  color: var(--ink);
+  font-weight: var(--weight-medium);
 }
 .v2 .v2-users-choice__code {
   font-size: var(--text-meta);
   color: var(--secondary);
+}
+.v2 .v2-users-scope__foot {
+  padding: var(--space-2) var(--space-3);
+  border-top: var(--hairline) solid var(--line-soft);
+  border-radius: 0 0 calc(var(--radius-control) - var(--hairline)) calc(var(--radius-control) - var(--hairline));
+  background: var(--surface-sunken);
 }
 .v2 .v2-users-help {
   margin: 0;

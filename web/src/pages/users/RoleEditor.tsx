@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { managementError, saveRole, type Permission, type UserRole } from '../../api/users';
-import { Button, Callout, Checkbox, Field, Input, Modal, SearchInput, Textarea } from '../../ui';
+import { Button, Callout, Checkbox, cx, Field, Input, Modal, SearchInput, Textarea } from '../../ui';
 
 export function RoleEditor({
   open = true,
@@ -87,31 +87,38 @@ export function RoleEditor({
             />
           </Field>
           <fieldset className="v2-users-scope">
-            <legend>Permissions ({draft.permissions.length} selected)</legend>
-            <SearchInput value={q} onChange={setQ} placeholder="Filter permissions" aria-label="Filter permissions" />
+            <legend className="v2-users-scope__head">
+              <span className="v2-users-scope__title">Permissions ({draft.permissions.length} selected)</span>
+            </legend>
+            <div className="v2-users-scope__search">
+              <SearchInput value={q} onChange={setQ} placeholder="Filter permissions" aria-label="Filter permissions" />
+            </div>
             <div className="v2-users-choices">
               {permissions
                 .filter((p) => p.name.toLowerCase().includes(q.toLowerCase()))
-                .map((p) => (
-                  <Checkbox
-                    key={p.id}
-                    className="v2-users-choice"
-                    checked={draft.permissions.some((v) => v.id === p.id)}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        permissions: e.target.checked
-                          ? [...draft.permissions, p]
-                          : draft.permissions.filter((v) => v.id !== p.id),
-                      })
-                    }
-                    label={
-                      <span>
-                        {p.name.replace(/_/g, ' ')} <span className="v2-users-choice__code">({p.name})</span>
-                      </span>
-                    }
-                  />
-                ))}
+                .map((p) => {
+                  const on = draft.permissions.some((v) => v.id === p.id);
+                  return (
+                    <Checkbox
+                      key={p.id}
+                      className={cx('v2-users-choice', on && 'is-on')}
+                      checked={on}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          permissions: e.target.checked
+                            ? [...draft.permissions, p]
+                            : draft.permissions.filter((v) => v.id !== p.id),
+                        })
+                      }
+                      label={
+                        <span>
+                          {p.name.replace(/_/g, ' ')} <span className="v2-users-choice__code">({p.name})</span>
+                        </span>
+                      }
+                    />
+                  );
+                })}
             </div>
           </fieldset>
         </fieldset>

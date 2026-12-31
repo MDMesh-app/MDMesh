@@ -14,7 +14,7 @@ export type ConfigIssue = SyncVerdict;
  * check-in); a still-reporting device whose configuration didn't apply is attention.
  */
 export function bucketOf(d: DeviceView, issues: Record<number, ConfigIssue>, now?: number): Bucket {
-  return presenceOf(d.lastUpdate, !!issues[d.id], now, d.wipedAt);
+  return presenceOf(d.lastUpdate, !!issues[d.id], now, d.wipedAt, d);
 }
 
 export type RowAction = 'sync' | 'agent' | 'open';

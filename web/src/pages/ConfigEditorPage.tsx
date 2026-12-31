@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { defineMessage, defineMessages, FormattedMessage, useIntl, type IntlShape, type MessageDescriptor } from 'react-intl';
+import { defineMessage, defineMessages, FormattedMessage, useIntl, type IntlShape, type MessageDescriptor, type NoMessageValues } from 'react-intl';
 import { Link, useParams, useSearchParams } from 'react-router';
 import {
   configReachMessages,
@@ -93,10 +93,17 @@ import { NoAccess } from '../ext/hosts/RoutePage';
 import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
 import { AssignedApps } from './configurations/AssignedApps';
+import { ConnectivityScheduleControls } from './configurations/ConnectivityScheduleControls';
 import { PasswordPolicyControls } from './configurations/PasswordPolicyControls';
 import { PrivateDnsControls } from './configurations/PrivateDnsControls';
 import { SystemUpdateSection } from './configurations/SystemUpdateSection';
 import { SystemSettingsControls } from './configurations/SystemSettingsControls';
+import {
+  checkInScheduleChanged,
+  readCheckInSchedulePolicy,
+  validateCheckInScheduleOptional,
+  writeCheckInSchedulePolicy,
+} from '../data/checkInSchedulePolicy';
 import {
   hasPasswordKeyguardConflict,
   passwordPolicyChanged,
@@ -232,6 +239,28 @@ const privateDnsInvalidMsg = defineMessages({
   toastBody: {
     id: 'configEditor.privateDns.invalidBody',
     defaultMessage: 'Enter a valid DNS-over-TLS hostname before saving.',
+  },
+});
+const scheduleInvalidMsg = defineMessages<
+  Record<'navMeta' | 'toastTitle' | 'toastBody' | 'saveBarEnrolledUnknown', NoMessageValues> & {
+    saveBarEnrolledCount: { count: number };
+  }
+>({
+  navMeta: { id: 'configEditor.schedule.navInvalid', defaultMessage: 'Invalid' },
+  toastTitle: { id: 'configEditor.schedule.invalidTitle', defaultMessage: 'Check connectivity schedule' },
+  toastBody: {
+    id: 'configEditor.schedule.invalidBody',
+    defaultMessage: 'Fix the connectivity schedule days or active window before saving.',
+  },
+  saveBarEnrolledCount: {
+    id: 'configEditor.schedule.saveBarEnrolledCount',
+    defaultMessage:
+      'Connectivity schedule changes on {count, plural, one {# device} other {# devices}} at the next check-in.',
+  },
+  saveBarEnrolledUnknown: {
+    id: 'configEditor.schedule.saveBarEnrolledUnknown',
+    defaultMessage:
+      'Connectivity schedule changes on devices using this configuration at their next check-in.',
   },
 });
 const systemInvalid = defineMessages({
@@ -697,6 +726,7 @@ function changedKeys(before: Configuration, after: Configuration): Set<string> {
   if (kioskTitleChanged(before, after)) out.add('kioskTitle');
   if (passwordPolicyChanged(before, after)) out.add('passwordPolicy');
   if (privateDnsChanged(before, after)) out.add('privateDns');
+  if (checkInScheduleChanged(before, after)) out.add('checkInSchedule');
   if (systemSettingsChanged(before, after)) out.add('system');
   return out;
 }
@@ -929,6 +959,7 @@ function Editor({
       else if (k === 'kioskTitle') n += sec === 'kiosk' ? 1 : 0;
       else if (k === 'passwordPolicy') n += sec === 'security' ? 1 : 0;
       else if (k === 'privateDns') n += sec === 'network' ? 1 : 0;
+      else if (k === 'checkInSchedule') n += sec === 'network' ? 1 : 0;
       else if (k === 'system') n += sec === 'security' ? 1 : 0;
       else if (k === 'backgroundImageFileId') n += sec === 'kiosk' ? 1 : 0;
       else if (FIELD[k] && sectionOf(FIELD[k]) === sec) n++;
@@ -975,6 +1006,12 @@ function Editor({
     [draft.policies?.privateDns],
   );
   const privateDnsInvalid = !readOnly && !privateDnsValidation.valid;
+  const checkInScheduleDraft = readCheckInSchedulePolicy(draft);
+  const checkInScheduleValidation = useMemo(
+    () => validateCheckInScheduleOptional(draft.policies?.checkInSchedule),
+    [draft.policies?.checkInSchedule],
+  );
+  const checkInScheduleInvalid = !readOnly && !checkInScheduleValidation.valid;
   const kioskChanged = changedIn('kiosk');
   const appsChanged = changedIn('apps');
   const hwChanged = changedIn('headwind');
@@ -1014,10 +1051,12 @@ function Editor({
             : 'default',
     },
     network: {
-      meta: privateDnsInvalid
-        ? intl.formatMessage(privateDnsInvalidMsg.navMeta)
-        : changedLabel(changedIn('network')),
-      metaTone: privateDnsInvalid ? 'alert' : 'default',
+      meta: checkInScheduleInvalid
+        ? intl.formatMessage(scheduleInvalidMsg.navMeta)
+        : privateDnsInvalid
+          ? intl.formatMessage(privateDnsInvalidMsg.navMeta)
+          : changedLabel(changedIn('network')),
+      metaTone: checkInScheduleInvalid || privateDnsInvalid ? 'alert' : 'default',
     },
     security: {
       meta: passwordPolicyInvalid
@@ -1131,6 +1170,16 @@ function Editor({
       scrollToProblem(document.getElementById('updates'));
       return;
     }
+    if (checkInScheduleInvalid) {
+      saving.fail(
+        intl.formatMessage(scheduleInvalidMsg.toastTitle),
+        intl.formatMessage(scheduleInvalidMsg.toastBody),
+      );
+      scrollToProblem(
+        document.getElementById(`${ids}-checkInSchedule`) ?? document.getElementById('network'),
+      );
+      return;
+    }
     if (privateDnsInvalid) {
       saving.fail(intl.formatMessage(privateDnsInvalidMsg.toastTitle), intl.formatMessage(privateDnsInvalidMsg.toastBody));
       scrollToProblem(
@@ -1215,6 +1264,9 @@ function Editor({
       }
       if (draft.policies?.privateDns !== undefined || changed.has('privateDns')) {
         toSave = writePrivateDnsPolicy(toSave, privateDnsValidation.normalized);
+      }
+      if (draft.policies?.checkInSchedule !== undefined || changed.has('checkInSchedule')) {
+        toSave = writeCheckInSchedulePolicy(toSave, checkInScheduleValidation.normalized);
       }
       if (systemSettingsDraft != null || changed.has('system')) {
         toSave = writeSystemSettingsPolicy(toSave, systemSettingsValidation.normalized);
@@ -1712,6 +1764,16 @@ function Editor({
       ) : id === 'network' ? (
         <>
           {renderItems(LAYOUT.network)}
+          <ConnectivityScheduleControls
+            idPrefix={ids}
+            value={checkInScheduleDraft}
+            rawValue={draft.policies?.checkInSchedule}
+            changed={changed.has('checkInSchedule')}
+            readOnly={readOnly}
+            isNew={isNew}
+            enrolledCount={deviceCount}
+            onChange={(next) => setDraft((d) => writeCheckInSchedulePolicy(d, next))}
+          />
           <PrivateDnsControls
             idPrefix={ids}
             value={privateDnsDraft}
@@ -1822,6 +1884,10 @@ function Editor({
     message = `Kiosk settings change on ${plural(deviceCount, 'device')}. ${deviceCount === 1 ? 'It re-applies' : 'They re-apply'} kiosk at the next check-in.`;
   else if (kioskKeys.length > 0 && deviceCount == null)
     message = 'Kiosk settings change on the devices that use this configuration, at their next check-in.';
+  else if (!isNew && changed.has('checkInSchedule') && deviceCount != null && deviceCount > 0)
+    message = intl.formatMessage(scheduleInvalidMsg.saveBarEnrolledCount, { count: deviceCount });
+  else if (!isNew && changed.has('checkInSchedule') && deviceCount == null)
+    message = intl.formatMessage(scheduleInvalidMsg.saveBarEnrolledUnknown);
   else if (isNew) message = 'This configuration is not saved yet.';
   else if (syncRow && syncRow.total > 0) message = syncMessage(syncRow, intl);
   else if (wipedOnly(syncRow) > 0) message = `${wipedOnlyLine(syncRow)}.`;

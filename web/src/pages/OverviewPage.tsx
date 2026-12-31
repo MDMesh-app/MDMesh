@@ -6,7 +6,6 @@ import type { ConfigurationLookup, DeviceView } from '../api/devices';
 import type { ActiveRollout } from '../api/rollout';
 import type { UpdateStatus } from '../api/updates';
 import { rolloutStalledOn } from '../data/rollout';
-import { isOnline } from '../data/presence';
 import { useSyncNow } from '../data/useSyncNow';
 import { LOAD_DEVICES_FAILED } from '../data/useDevices';
 import { useNow } from '../data/useNow';
@@ -45,6 +44,7 @@ import {
   StatGrid,
   Skeleton,
   SkeletonRows,
+  STATUS_META,
   deriveDeviceKind,
   useStickyValue,
   type AttentionItem,
@@ -78,6 +78,25 @@ const messages = defineMessages<{
   moreNone: NoMessageValues;
   moreFound: { count: number; shown: string };
   allOnline: NoMessageValues;
+  allClearTitle: NoMessageValues;
+  noIssuesLoadedTitle: NoMessageValues;
+  outsideScheduleLegend: NoMessageValues;
+  outsideScheduleTitle: NoMessageValues;
+  noIssuesTitle: NoMessageValues;
+  allOutsideSchedule: { count: number };
+  allOutsideScheduleCapped: { count: number; total: number };
+  allOnlineCappedComplete: { shown: number; total: number };
+  allOnlineCappedLate: { shown: number; total: number };
+  allOnlineCappedChecking: { shown: number; total: number };
+  allOnlineCappedFailed: { shown: number; total: number };
+  allOnlineCappedPartly: { shown: number; total: number };
+  mixedOnlineAndQuiet: { online: number; quiet: number };
+  mixedOnlineAndQuietChecking: { online: number; quiet: number };
+  mixedOnlineAndQuietFailed: { online: number; quiet: number };
+  mixedOnlineAndQuietPartly: { online: number; quiet: number };
+  mixedOnlineAndQuietCapped: { online: number; quiet: number; total: number };
+  subtitleOutsideScheduleSuffix: { count: number };
+  subtitleCappedSuffix: { loaded: number; total: number };
   show: NoMessageValues;
   checking: NoMessageValues;
   allInSync: NoMessageValues;
@@ -103,6 +122,70 @@ const messages = defineMessages<{
   moreNone: { id: 'overview.attention.none', defaultMessage: 'No online device needs attention' },
   moreFound: { id: 'overview.attention.found', defaultMessage: '{count, plural, one {{shown} online needs attention} other {{shown} online need attention}}' },
   allOnline: { id: 'overview.attention.allOnline', defaultMessage: 'Every device is online.' },
+  allClearTitle: { id: 'overview.attention.allClearTitle', defaultMessage: 'All clear' },
+  noIssuesLoadedTitle: {
+    id: 'overview.attention.noIssuesLoadedTitle',
+    defaultMessage: 'No issues in loaded devices',
+  },
+  outsideScheduleLegend: { id: 'overview.fleet.outsideSchedule', defaultMessage: 'Outside schedule' },
+  outsideScheduleTitle: { id: 'overview.attention.outsideScheduleTitle', defaultMessage: 'Outside schedule' },
+  noIssuesTitle: { id: 'overview.attention.noIssuesTitle', defaultMessage: 'No issues found' },
+  allOutsideSchedule: {
+    id: 'overview.subtitle.allOutsideSchedule',
+    defaultMessage: '{count, plural, one {# device is outside its connectivity schedule.} other {All # devices are outside their connectivity schedule.}}',
+  },
+  allOutsideScheduleCapped: {
+    id: 'overview.subtitle.allOutsideScheduleCapped',
+    defaultMessage: 'All {count} loaded devices are outside their connectivity schedule (of {total} enrolled).',
+  },
+  allOnlineCappedComplete: {
+    id: 'overview.subtitle.allOnlineCappedComplete',
+    defaultMessage: 'All {shown} loaded devices are online and in sync ({total} enrolled).',
+  },
+  allOnlineCappedLate: {
+    id: 'overview.subtitle.allOnlineCappedLate',
+    defaultMessage: 'All {shown} loaded devices are online ({total} enrolled).',
+  },
+  allOnlineCappedChecking: {
+    id: 'overview.subtitle.allOnlineCappedChecking',
+    defaultMessage: 'All {shown} loaded devices are online ({total} enrolled). Checking configuration sync',
+  },
+  allOnlineCappedFailed: {
+    id: 'overview.subtitle.allOnlineCappedFailed',
+    defaultMessage: 'All {shown} loaded devices are online ({total} enrolled). Configuration sync could not be checked.',
+  },
+  allOnlineCappedPartly: {
+    id: 'overview.subtitle.allOnlineCappedPartly',
+    defaultMessage: 'All {shown} loaded devices are online ({total} enrolled). Configuration sync was only partly checked.',
+  },
+  mixedOnlineAndQuiet: {
+    id: 'overview.subtitle.mixedOnlineAndQuiet',
+    defaultMessage: '{online} online and in sync, {quiet} outside schedule.',
+  },
+  mixedOnlineAndQuietChecking: {
+    id: 'overview.subtitle.mixedOnlineAndQuietChecking',
+    defaultMessage: '{online} online, {quiet} outside schedule. Checking configuration sync',
+  },
+  mixedOnlineAndQuietFailed: {
+    id: 'overview.subtitle.mixedOnlineAndQuietFailed',
+    defaultMessage: '{online} online, {quiet} outside schedule. Configuration sync could not be checked.',
+  },
+  mixedOnlineAndQuietPartly: {
+    id: 'overview.subtitle.mixedOnlineAndQuietPartly',
+    defaultMessage: '{online} online, {quiet} outside schedule. Configuration sync was only partly checked.',
+  },
+  mixedOnlineAndQuietCapped: {
+    id: 'overview.subtitle.mixedOnlineAndQuietCapped',
+    defaultMessage: '{online} online and {quiet} outside schedule among the first loaded of {total} enrolled.',
+  },
+  subtitleOutsideScheduleSuffix: {
+    id: 'overview.subtitle.outsideScheduleSuffix',
+    defaultMessage: ', and {count} outside schedule',
+  },
+  subtitleCappedSuffix: {
+    id: 'overview.subtitle.cappedSuffix',
+    defaultMessage: ' among the first {loaded} of {total} enrolled',
+  },
   show: { id: 'overview.attention.show', defaultMessage: 'Show' },
   checking: { id: 'overview.byConfiguration.checking', defaultMessage: 'Checking sync' },
   allInSync: { id: 'overview.sync.all', defaultMessage: 'All in sync' },
@@ -113,6 +196,7 @@ const messages = defineMessages<{
 
 /** Overview. Classic: pages/DashboardPage.tsx. */
 export function OverviewPage() {
+  const intl = useIntl();
   const data = useOverviewData();
   const now = useNow(30_000);
   // Enrolling writes to devices (ext/core/access.ts).
@@ -205,6 +289,10 @@ export function OverviewPage() {
         onShow={release}
         hasDevices={devices.length > 0}
         allWiped={devices.length > 0 && counts.wiped === devices.length}
+        outsideScheduleCount={counts.outsideSchedule}
+        onlineCount={counts.online + counts.unchecked}
+        loadedCount={devices.length}
+        totalCount={data.total}
         activeId={inspectedId}
         onInspect={(d) => setInspectedId(d.id)}
       />
@@ -307,7 +395,7 @@ export function OverviewPage() {
             }
             presence={shownInspected ? bucketOf(shownInspected, issues, now) : undefined}
             syncReason={
-              shownInspected && isOnline(shownInspected.lastUpdate, now) && issues[shownInspected.id]
+              shownInspected && bucketOf(shownInspected, issues, now) === 'attention' && issues[shownInspected.id]
                 ? reasonFor(issues[shownInspected.id]).text
                 : undefined
             }
@@ -370,6 +458,19 @@ export function OverviewPage() {
                     tone: 'warn',
                     to: `${paths.devices}?status=attention`,
                   },
+                  ...(counts.outsideSchedule > 0
+                    ? [
+                        {
+                          key: 'outsideSchedule',
+                          label: intl.formatMessage(messages.outsideScheduleLegend),
+                          count: counts.outsideSchedule,
+                          tone: 'idle' as const,
+                          shape: STATUS_META.outsideSchedule.shape,
+                          barTone: 'pending' as const,
+                          to: `${paths.devices}?status=outsideSchedule`,
+                        },
+                      ]
+                    : []),
                   { key: 'offline', label: 'Offline', count: counts.offline, tone: 'idle', to: `${paths.devices}?status=offline` },
                 ]}
               />
@@ -394,13 +495,59 @@ export function OverviewPage() {
 /** "Most of the fleet is healthy. 14 devices need attention, mostly for an out-of-date agent." from real counts. */
 function Subtitle({ data, counts, syncCheck, now }: { data: OverviewData; counts: FleetCounts; syncCheck: SyncCheck; now: number }) {
   const intl = useIntl();
-  const { devices, issues } = data;
+  const { devices, issues, total } = data;
   // Wiped devices are left out: they no longer report, so they are neither healthy nor offline.
   const shown = devices.length - counts.wiped;
+  const capped = total > devices.length && devices.length > 0;
   if (devices.length === 0) return <>No devices enrolled yet. Enroll one to see it here.</>;
   if (shown === 0) return <>Every enrolled device was wiped.</>;
 
   if (counts.attention === 0 && counts.offline === 0) {
+    if (counts.outsideSchedule > 0) {
+      const onlineTotal = counts.online + counts.unchecked;
+      if (onlineTotal === 0) {
+        return (
+          <>
+            {capped
+              ? intl.formatMessage(messages.allOutsideScheduleCapped, { count: counts.outsideSchedule, total })
+              : intl.formatMessage(messages.allOutsideSchedule, { count: counts.outsideSchedule })}
+          </>
+        );
+      }
+      if (capped) {
+        return (
+          <>
+            {intl.formatMessage(messages.mixedOnlineAndQuietCapped, {
+              online: onlineTotal,
+              quiet: counts.outsideSchedule,
+              total,
+            })}
+          </>
+        );
+      }
+      if (syncCheck === 'complete') {
+        return <>{intl.formatMessage(messages.mixedOnlineAndQuiet, { online: counts.online, quiet: counts.outsideSchedule })}</>;
+      }
+      if (syncCheck === 'pending') {
+        return <>{intl.formatMessage(messages.mixedOnlineAndQuietChecking, { online: onlineTotal, quiet: counts.outsideSchedule })}</>;
+      }
+      if (syncCheck === 'failed') {
+        return <>{intl.formatMessage(messages.mixedOnlineAndQuietFailed, { online: onlineTotal, quiet: counts.outsideSchedule })}</>;
+      }
+      return <>{intl.formatMessage(messages.mixedOnlineAndQuietPartly, { online: onlineTotal, quiet: counts.outsideSchedule })}</>;
+    }
+    if (capped) {
+      if (syncCheck === 'complete') {
+        return <>{intl.formatMessage(messages.allOnlineCappedComplete, { shown, total })}</>;
+      }
+      if (syncCheck === 'pending') {
+        return <>{intl.formatMessage(messages.allOnlineCappedChecking, { shown, total })}</>;
+      }
+      if (syncCheck === 'failed') {
+        return <>{intl.formatMessage(messages.allOnlineCappedFailed, { shown, total })}</>;
+      }
+      return <>{intl.formatMessage(messages.allOnlineCappedPartly, { shown, total })}</>;
+    }
     if (syncCheck === 'complete') return <>Every device is online and in sync.</>;
     if (syncCheck === 'pending') return <>Every device is online. Checking configuration sync</>;
     if (syncCheck === 'failed') return <>Every device is online. Configuration sync could not be checked.</>;
@@ -414,12 +561,17 @@ function Subtitle({ data, counts, syncCheck, now }: { data: OverviewData; counts
   }
   if (counts.attention === 0 && syncCheck === 'partial') return <>{intl.formatMessage(messages.offlinePartly, { count: counts.offline })}</>;
 
-  const lead = counts.online * 2 > shown ? 'Most of the fleet is healthy. ' : '';
+  const lead = !capped && counts.online * 2 > shown ? 'Most of the fleet is healthy. ' : '';
+  const cappedSuffix = capped ? intl.formatMessage(messages.subtitleCappedSuffix, { loaded: devices.length, total }) : null;
   if (counts.attention === 0) {
     return (
       <>
         {lead}
-        <Num>{counts.offline}</Num> {plural(counts.offline, 'device is', 'devices are')} offline.
+        <Num>{counts.offline}</Num> {plural(counts.offline, 'device is', 'devices are')} offline
+        {counts.outsideSchedule > 0
+          ? intl.formatMessage(messages.subtitleOutsideScheduleSuffix, { count: counts.outsideSchedule })
+          : null}
+        {cappedSuffix}.
       </>
     );
   }
@@ -436,7 +588,10 @@ function Subtitle({ data, counts, syncCheck, now }: { data: OverviewData; counts
           , and <Num>{counts.offline}</Num> {plural(counts.offline, 'is', 'are')} offline
         </>
       ) : null}
-      .
+      {counts.outsideSchedule > 0
+        ? intl.formatMessage(messages.subtitleOutsideScheduleSuffix, { count: counts.outsideSchedule })
+        : null}
+      {cappedSuffix}.
     </>
   );
 }
@@ -528,6 +683,10 @@ function NeedsAttention({
   onShow,
   hasDevices,
   allWiped,
+  outsideScheduleCount,
+  onlineCount,
+  loadedCount,
+  totalCount,
   activeId,
   onInspect,
 }: {
@@ -547,6 +706,10 @@ function NeedsAttention({
   hasDevices: boolean;
   /** Every enrolled device was wiped: none is online, so "All clear" would say the opposite. */
   allWiped: boolean;
+  outsideScheduleCount: number;
+  onlineCount: number;
+  loadedCount: number;
+  totalCount: number;
   activeId: number | null;
   onInspect: (d: DeviceView) => void;
 }) {
@@ -555,11 +718,11 @@ function NeedsAttention({
   // Syncing and rolling out write to devices (ext/core/access.ts): a role without edit_devices opens the device.
   const canEdit = usePermission(CORE_ACTION_ACCESS.editDevices);
 
-  const listed = late ? rows.filter((d) => !isOnline(d.lastUpdate, now)) : rows;
+  const listed = late ? rows.filter((d) => bucketOf(d, issues, now) === 'offline') : rows;
   const shown = listed.slice(0, ATTENTION_ROWS);
   const byId = new Map(shown.map((d) => [d.id, d]));
   const items: AttentionItem[] = shown.map((d) => {
-    const issue = isOnline(d.lastUpdate, now) ? issues[d.id] : undefined;
+    const issue = bucketOf(d, issues, now) === 'attention' ? issues[d.id] : undefined;
     const r = reasonFor(issue);
     const to = paths.device(d.number);
     const name = d.description || d.number;
@@ -624,24 +787,72 @@ function NeedsAttention({
         Every enrolled device was wiped.
       </EmptyState>
     );
-  else if (items.length === 0)
-    body = (
-      <EmptyState
-        bare
-        icon={clear ? <IconCheck /> : undefined}
-        title={clear ? 'All clear' : 'All online'}
-      >
-        {clear
-          ? 'Every device is online and in sync.'
-          : late
-          ? intl.formatMessage(messages.allOnline)
-          : syncCheck === 'pending'
-            ? 'Every device is online. Checking configuration sync'
-            : syncCheck === 'failed'
-              ? 'Every device is online. Configuration sync could not be checked.'
-              : 'Every device is online. Configuration sync was only partly checked.'}
-      </EmptyState>
-    );
+  else if (items.length === 0) {
+    const capped = totalCount > loadedCount && loadedCount > 0;
+    if (outsideScheduleCount > 0 && onlineCount === 0) {
+      body = (
+        <EmptyState bare title={intl.formatMessage(messages.outsideScheduleTitle)}>
+          {capped
+            ? intl.formatMessage(messages.allOutsideScheduleCapped, { count: outsideScheduleCount, total: totalCount })
+            : intl.formatMessage(messages.allOutsideSchedule, { count: outsideScheduleCount })}
+        </EmptyState>
+      );
+    } else if (outsideScheduleCount > 0) {
+      body = (
+        <EmptyState
+          bare
+          icon={clear && !capped ? <IconCheck /> : undefined}
+          title={intl.formatMessage(capped ? messages.noIssuesLoadedTitle : clear ? messages.allClearTitle : messages.noIssuesTitle)}
+        >
+          {capped
+            ? intl.formatMessage(messages.mixedOnlineAndQuietCapped, {
+                online: onlineCount,
+                quiet: outsideScheduleCount,
+                total: totalCount,
+              })
+            : clear
+              ? intl.formatMessage(messages.mixedOnlineAndQuiet, { online: onlineCount, quiet: outsideScheduleCount })
+              : syncCheck === 'pending'
+                ? intl.formatMessage(messages.mixedOnlineAndQuietChecking, { online: onlineCount, quiet: outsideScheduleCount })
+                : syncCheck === 'failed'
+                  ? intl.formatMessage(messages.mixedOnlineAndQuietFailed, { online: onlineCount, quiet: outsideScheduleCount })
+                  : intl.formatMessage(messages.mixedOnlineAndQuietPartly, { online: onlineCount, quiet: outsideScheduleCount })}
+        </EmptyState>
+      );
+    } else if (capped) {
+      body = (
+        <EmptyState bare title={intl.formatMessage(messages.noIssuesLoadedTitle)}>
+          {clear
+            ? intl.formatMessage(messages.allOnlineCappedComplete, { shown: loadedCount, total: totalCount })
+            : late
+              ? intl.formatMessage(messages.allOnlineCappedLate, { shown: loadedCount, total: totalCount })
+              : syncCheck === 'pending'
+                ? intl.formatMessage(messages.allOnlineCappedChecking, { shown: loadedCount, total: totalCount })
+                : syncCheck === 'failed'
+                  ? intl.formatMessage(messages.allOnlineCappedFailed, { shown: loadedCount, total: totalCount })
+                  : intl.formatMessage(messages.allOnlineCappedPartly, { shown: loadedCount, total: totalCount })}
+        </EmptyState>
+      );
+    } else {
+      body = (
+        <EmptyState
+          bare
+          icon={clear ? <IconCheck /> : undefined}
+          title={clear ? 'All clear' : 'All online'}
+        >
+          {clear
+            ? 'Every device is online and in sync.'
+            : late
+            ? intl.formatMessage(messages.allOnline)
+            : syncCheck === 'pending'
+              ? 'Every device is online. Checking configuration sync'
+              : syncCheck === 'failed'
+                ? 'Every device is online. Configuration sync could not be checked.'
+                : 'Every device is online. Configuration sync was only partly checked.'}
+        </EmptyState>
+      );
+    }
+  }
   else
     body = (
       <AttentionList

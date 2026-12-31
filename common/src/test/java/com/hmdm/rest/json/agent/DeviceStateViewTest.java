@@ -42,6 +42,8 @@ public class DeviceStateViewTest {
         s.setKioskReturnGeneration(2L);
         s.setConfigAgentVersion("0.7.0");
         s.setAppsRevision("apps-1");
+        s.setQuietFrom(3000L);
+        s.setQuietUntil(9000L);
         return s;
     }
 
@@ -77,6 +79,8 @@ public class DeviceStateViewTest {
         assertEquals(2L, onlineNode.get("kioskReturnGeneration").asLong());
         assertEquals("0.7.0", onlineNode.get("configAgentVersion").asText());
         assertEquals("apps-1", onlineNode.get("appsRevision").asText());
+        assertEquals(3000L, onlineNode.get("quietFrom").asLong());
+        assertEquals(9000L, onlineNode.get("quietUntil").asLong());
 
         // Sparse state: null fields omitted, wsConnected always explicitly present (even when false).
         DeviceState sparse = new DeviceState();

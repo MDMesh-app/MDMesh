@@ -70,12 +70,17 @@ public interface RolloutMapper {
     @Select({"SELECT customerId FROM devices WHERE number = #{deviceNumber} FOR KEY SHARE"})
     Integer lockDeviceCustomerKeyShare(@Param("deviceNumber") String deviceNumber);
 
-    /** Locks all listed devices still belonging to {@code customerId} in one deterministic {@code ORDER BY number}
+    /** Locks the device row in SHARE mode so rollout and configuration-app enqueues serialize against concurrent
+     *  schedule activation ({@code devices FOR NO KEY UPDATE}), and returns its customerId, or null if absent. */
+    @Select({"SELECT customerId FROM devices WHERE number = #{deviceNumber} FOR SHARE"})
+    Integer lockDeviceCustomerShare(@Param("deviceNumber") String deviceNumber);
+
+    /** Locks all listed devices still belonging to {@code customerId} in one deterministic {@code ORDER BY id}
      *  statement (FOR KEY SHARE) so batch rollout completion acquires every {@code devices} lock upfront before
      *  updating any {@code agentCommand} row. */
     @Select({"SELECT number FROM devices WHERE customerId = #{customerId} " +
             "AND number = ANY(#{deviceNumbers,typeHandler=org.apache.ibatis.type.ArrayTypeHandler}) " +
-            "ORDER BY number FOR KEY SHARE"})
+            "ORDER BY id FOR KEY SHARE"})
     List<String> lockCustomerDevicesKeyShare(@Param("customerId") int customerId,
                                              @Param("deviceNumbers") String[] deviceNumbers);
 
@@ -103,7 +108,9 @@ public interface RolloutMapper {
             "WHERE d.customerId = #{customerId} AND c.type = 'app.install' AND c.status IN ('pending','delivered')"})
     List<AgentCommand> listInFlightInstalls(@Param("customerId") int customerId);
 
-    @Select({"SELECT d.number AS deviceNumber, s.agentVersion AS agentVersion, d.agentCapabilities AS capabilitiesJson " +
+    @Select({"SELECT d.number AS deviceNumber, s.agentVersion AS agentVersion, d.agentCapabilities AS capabilitiesJson, " +
+            "s.quietFrom AS quietFrom, s.quietUntil AS quietUntil, s.updatedAt AS stateUpdatedAt, " +
+            "d.scheduleRevokedAt AS scheduleRevokedAt " +
             "FROM devices d LEFT JOIN device_state s ON s.deviceNumber = d.number WHERE d.number = #{deviceNumber}"})
     RolloutDeviceRow findDeviceRow(@Param("deviceNumber") String deviceNumber);
 
@@ -118,9 +125,10 @@ public interface RolloutMapper {
      *  (agentCommand_one_open_app_install) then makes the second wait for the first and insert nothing.
      *  @return rows inserted, 0 or 1. */
     @Insert({"INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt, " +
-            "origin, createdBy, createdByLogin, createdAs, rolloutId) " +
+            "origin, createdBy, createdByLogin, createdAs, rolloutId, pendingExpiresAt, configManaged) " +
             "SELECT #{deviceNumber}, #{type}, #{payload}, #{requiresCapability}, #{status}, #{createdAt}, " +
-            "#{origin}, #{createdBy}, #{createdByLogin}, #{createdAs}, #{rolloutId,jdbcType=INTEGER} " +
+            "#{origin}, #{createdBy}, #{createdByLogin}, #{createdAs}, #{rolloutId,jdbcType=INTEGER}, " +
+            "#{pendingExpiresAt}, FALSE " +
             "WHERE (#{rolloutId,jdbcType=INTEGER} IS NULL OR EXISTS (" +
             "SELECT 1 FROM agentRollout r JOIN devices d ON d.number = #{deviceNumber} " +
             "WHERE r.id = #{rolloutId,jdbcType=INTEGER} AND r.stage IN ('canary','fleet') " +
@@ -130,6 +138,21 @@ public interface RolloutMapper {
             "ON CONFLICT (deviceNumber, mdmesh_install_package(payload)) " +
             "WHERE type = 'app.install' AND status IN ('pending','delivered') DO NOTHING"})
     int insertIfNotInFlight(AgentCommand cmd);
+
+    /**
+     * Queues a configuration-reconciler {@code app.install} command with hardcoded {@code configManaged = TRUE} and
+     * {@code rolloutId = NULL}, deduplicated by the one-open-install index. Exclusively used by {@code AppReconciler}.
+     */
+    @Insert({"INSERT INTO agentCommand (deviceNumber, type, payload, requiresCapability, status, createdAt, " +
+            "origin, createdBy, createdByLogin, createdAs, rolloutId, pendingExpiresAt, configManaged) " +
+            "SELECT #{deviceNumber}, 'app.install', #{payload}, #{requiresCapability}, #{status}, #{createdAt}, " +
+            "#{origin}, #{createdBy}, #{createdByLogin}, #{createdAs}, NULL, #{pendingExpiresAt}, TRUE " +
+            "WHERE #{type} = 'app.install' " +
+            "AND NOT EXISTS (SELECT 1 FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = 'app.install' " +
+            "AND payload = #{payload} AND status IN ('pending','delivered')) " +
+            "ON CONFLICT (deviceNumber, mdmesh_install_package(payload)) " +
+            "WHERE type = 'app.install' AND status IN ('pending','delivered') DO NOTHING"})
+    int insertConfigManagedInstallIfNotInFlight(AgentCommand cmd);
 
     @Select({"SELECT * FROM agentCommand WHERE deviceNumber = #{deviceNumber} AND type = 'app.install' " +
             "AND createdAt >= #{since} ORDER BY id DESC"})

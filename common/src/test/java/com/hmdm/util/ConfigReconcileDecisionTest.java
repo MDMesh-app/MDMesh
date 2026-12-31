@@ -97,6 +97,17 @@ public class ConfigReconcileDecisionTest {
         AgentCommand leased = cmd("r2", "expired", NOW - 1000L);
         assertEquals(NONE, ConfigReconcileDecision.decide(CAPABLE, "r2", "r1", false, leased, null, NOW, false));
     }
+    @Test public void a_superseded_pending_config_apply_does_not_impose_backoff() {
+        AgentCommand redundant = cmd("r2", "expired", NOW - 1000L);
+        redundant.setDetail(ConfigReconcileDecision.REDUNDANT_DETAIL);
+        assertTrue(ConfigReconcileDecision.superseded(redundant));
+        assertEquals(ENQUEUE, ConfigReconcileDecision.decide(CAPABLE, "r2", "r1", false, redundant, null, NOW, false));
+
+        AgentCommand noConfig = cmd("r2", "expired", NOW - 1000L);
+        noConfig.setDetail(ConfigReconcileDecision.NO_CONFIG_DETAIL);
+        assertTrue(ConfigReconcileDecision.superseded(noConfig));
+        assertEquals(ENQUEUE, ConfigReconcileDecision.decide(CAPABLE, "r2", "r1", false, noConfig, null, NOW, false));
+    }
     @Test public void abandoned_needs_the_marker_and_the_expired_status() {
         assertTrue(ConfigReconcileDecision.abandoned(abandoned("r1", 1L)));
         assertFalse(ConfigReconcileDecision.abandoned(cmd("r1", "expired", 1L)));

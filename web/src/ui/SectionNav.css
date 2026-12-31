@@ -208,8 +208,32 @@
   }
 }
 @media (forced-colors: active) {
+  .v2 .v2-secnav {
+    padding: var(--space-1);
+  }
+  .v2 .v2-secnav::before {
+    display: none;
+  }
+  .v2 .v2-secnav__item {
+    forced-color-adjust: none;
+    color: CanvasText;
+  }
+  /* Current section uses a solid Highlight fill; keyboard focus uses a separate outline so focused vs unfocused
+     current items are clearly distinct and unclipped across desktop and narrow scrollers. */
   .v2 .v2-secnav__item.is-current {
+    background: Highlight;
+    color: Canvas;
+    border-left-color: Highlight;
+  }
+  .v2 .v2-secnav__item.is-current .v2-secnav__meta {
+    color: Canvas;
+  }
+  .v2 .v2-secnav__item:focus-visible {
     outline: var(--indicator) solid Highlight;
-    outline-offset: calc(var(--indicator) * -1);
+    outline-offset: var(--hairline);
+  }
+  .v2 .v2-secnav__item.is-current:focus-visible {
+    outline: var(--indicator) solid CanvasText;
+    outline-offset: var(--hairline);
   }
 }

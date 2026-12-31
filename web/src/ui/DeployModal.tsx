@@ -1,16 +1,18 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
 import { searchDevices, type DeviceView } from '../api/devices';
 import { configReachMessages, listConfigurationNames, type ConfigurationSummary } from '../api/configurations';
 import { getAppConfigLinks, updateAppConfigLinks, type AppConfigLink } from '../api/applications';
 import { bulkInstall, commandErrorText } from '../api/commands';
 import type { DeployModes, DeploySubject } from '../data/apps';
-import { presenceOf } from '../data/fleetHealth';
+import { isCurrentlyQuiet, nextScheduleBoundaryMs, presenceOf } from '../data/fleetHealth';
 import { useNow } from '../data/useNow';
 import { useToast } from './toast';
 import { Button } from './Button';
+import { Callout } from './Card';
 import { Field } from './Field';
 import { ErrorState } from './ErrorState';
+import { IconWarning } from './icons';
 import { Checkbox, SearchInput, Select } from './Input';
 import { Modal } from './Modal';
 import { RelativeTime } from './RelativeTime';
@@ -22,11 +24,20 @@ import { apiErrorText } from '../api/errorText';
 
 type Mode = 'device' | 'config';
 
-const installOnce = defineMessages({
+const installOnce = defineMessages<{
+  tab: NoMessageValues;
+  note: NoMessageValues;
+  quietWait: { count: number };
+}>({
   tab: { id: 'apps.deploy.installOnce', defaultMessage: 'Install once' },
   note: {
     id: 'apps.deploy.installOnce.note',
     defaultMessage: 'Not part of a configuration: a kiosk won’t show it, and new or reset devices won’t get it.',
+  },
+  quietWait: {
+    id: 'apps.deploy.quietWait',
+    defaultMessage:
+      '{count, plural, one {# selected device is} other {# selected devices are}} outside their connectivity schedule. APK downloads and installs wait until their connectivity window opens.',
   },
 });
 
@@ -72,7 +83,9 @@ export function DeployModal({
   const [runAfter, setRunAfter] = useState(false);
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
-  const now = useNow(30_000);
+  const pollNow = useNow(30_000);
+  const [clockNow, setClockNow] = useState<number>(() => Date.now());
+  const now = Math.max(pollNow, clockNow);
 
   useEffect(() => {
     let cancelled = false;
@@ -112,6 +125,23 @@ export function DeployModal({
   // A wiped device erased itself: there is nothing to install on, so it can't be picked (as on the Devices page).
   const pickable = useMemo(() => shown.filter((d) => d.wipedAt == null), [shown]);
   const allShownPicked = pickable.length > 0 && pickable.every((d) => picked.has(d.id));
+  const pickedDevices = useMemo(
+    () => (devices ?? []).filter((d) => picked.has(d.id)),
+    [devices, picked],
+  );
+  const pickedQuietCount = useMemo(
+    () => pickedDevices.filter((d) => isCurrentlyQuiet(d, now)).length,
+    [pickedDevices, now],
+  );
+
+  useEffect(() => {
+    if (!open || pickedDevices.length === 0) return;
+    const boundary = nextScheduleBoundaryMs(pickedDevices, now);
+    if (boundary === null) return;
+    const waitMs = Math.max(10, boundary - Date.now() + 25);
+    const id = window.setTimeout(() => setClockNow(Date.now()), waitMs);
+    return () => window.clearTimeout(id);
+  }, [open, pickedDevices, now]);
 
   function toggle(id: number) {
     setPicked((prev) => {
@@ -135,6 +165,12 @@ export function DeployModal({
 
   async function pushNow() {
     if (picked.size === 0) return;
+    const freshNow = Date.now();
+    const freshQuietCount = pickedDevices.filter((d) => isCurrentlyQuiet(d, freshNow)).length;
+    if (freshQuietCount > pickedQuietCount) {
+      setClockNow(freshNow);
+      return;
+    }
     setBusy(true);
     try {
       const spec = { ...subject, runAfterInstall: runAfter };
@@ -284,7 +320,7 @@ export function DeployModal({
                 ) : (
                   shown.map((d) => {
                     // As on the Devices page, without its configuration check (this dialog doesn't load it).
-                    const presence = STATUS_META[presenceOf(d.lastUpdate, false, now, d.wipedAt)];
+                    const presence = STATUS_META[presenceOf(d.lastUpdate, false, now, d.wipedAt, d)];
                     return (
                       <li key={d.id}>
                         <label className="v2-deploy__row">
@@ -305,6 +341,11 @@ export function DeployModal({
                 )}
               </ul>
             )}
+            {pickedQuietCount > 0 ? (
+              <Callout tone="warn" role="alert" icon={<IconWarning size={16} />}>
+                {intl.formatMessage(installOnce.quietWait, { count: pickedQuietCount })}
+              </Callout>
+            ) : null}
             <div className="v2-deploy__foot">
               <Checkbox label="Launch the app after install" checked={runAfter} onChange={(e) => setRunAfter(e.target.checked)} />
               <span className="v2-deploy__count" aria-live="polite">

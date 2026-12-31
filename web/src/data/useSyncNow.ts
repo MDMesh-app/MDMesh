@@ -100,7 +100,7 @@ export function useSyncNow(): SyncNow {
     setSpinningSet((s) => new Set(s).add(number));
     try {
       const reach = await forceSync(number, options?.mode);
-      if (reach.connected === false) toast.push('warn', ...notConnected(intl, number, 'sync', reach.powerMode));
+      if (reach.connected === false) toast.push('warn', ...notConnected(intl, number, 'sync', reach.powerMode, reach));
       else if (!(options?.followed && reach.connected))
         toast.push('ok', intl.formatMessage(messages.requested), intl.formatMessage(messages.requestedBody, { number }));
       return reach;

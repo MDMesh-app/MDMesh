@@ -13,6 +13,22 @@ The **Devices** page lists every device with its status. Search, filters and sor
 The **Overview** lists the devices that need attention. A row has a button when the next step is a sync or an agent
 update.
 
+## Device status
+
+Each device shows one presence status across **Overview**, **Devices**, and its device page:
+
+| Status | Meaning |
+|---|---|
+| **Online** | Checked in within 30 minutes with no configuration problem. |
+| **Needs attention** | Online, with a failed, out-of-sync, or deferred configuration, or an older agent. |
+| **Outside schedule** | Inside quiet hours, or waiting for check-in within 30 minutes after window opening ([Connectivity schedule](CONFIGURATION_SETTINGS.md#connectivity-schedule)). |
+| **Offline** | No check-in for over 30 minutes outside quiet hours, or already offline before window close. |
+| **Wiped** | The server delivered a factory reset, so the device no longer reports. |
+
+Only devices seen within 30 minutes of window close, or during quiet hours, show **Outside schedule**. A device that
+went offline earlier in the day stays **Offline** overnight. If a quiet device does not check in within 30 minutes
+after its window opens, its status changes to **Offline**.
+
 ## The device page
 
 Select a device to open its page. It has tabs for remote actions, telemetry (hardware, battery, storage, and network

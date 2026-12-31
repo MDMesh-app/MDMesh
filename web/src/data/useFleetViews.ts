@@ -68,7 +68,7 @@ export const BUILTIN_FLEET_VIEWS: readonly SavedFleetView[] = BUILTIN_SPECS.map(
 
 export const LOW_BATTERY_THRESHOLD = 25;
 
-const VALID_STATUSES = new Set<FleetViewFilter['status']>(['all', 'online', 'attention', 'offline', 'wiped']);
+const VALID_STATUSES = new Set<FleetViewFilter['status']>(['all', 'online', 'attention', 'outsideSchedule', 'offline', 'wiped']);
 const VALID_TYPES = new Set<FleetViewFilter['type']>(['all', 'kiosk', 'signage', 'tablet', 'phone', 'scanner']);
 
 function sanitizeFilter(raw: unknown): FleetViewFilter {

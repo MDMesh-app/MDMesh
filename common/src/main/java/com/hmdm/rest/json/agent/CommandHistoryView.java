@@ -53,8 +53,8 @@ public class CommandHistoryView {
         v.setCreatedAt(c.getCreatedAt());
         v.setDeliveredAt(c.getDeliveredAt());
         v.setCompletedAt(c.getCompletedAt());
-        if ("pending".equals(c.getStatus()) && c.getCreatedAt() != null) {
-            v.setExpiresAt(c.getCreatedAt() + AgentCommandDAO.DEFAULT_PENDING_TTL_MS);
+        if ("pending".equals(c.getStatus())) {
+            v.setExpiresAt(AgentCommandDAO.effectivePendingExpiresAt(c));
         }
         v.setSubject(subjectOf(c.getType(), c.getPayload()));
         if (c.isConfigured()) v.setConfigured(true);

@@ -2,6 +2,7 @@ package com.hmdm.rest.resource.support;
 
 import com.hmdm.persistence.DeviceGoneException;
 import com.hmdm.persistence.AgentCommandDAO;
+import com.hmdm.persistence.SqlErrors;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.Application;
@@ -100,6 +101,19 @@ public class ConfigReconciler {
             cfg.setManagedAppPermissions(unsecureDAO.getManagedAppPermissions(cfg.getId()));
             return new Snapshot(cfg, unsecureDAO.getPlainConfigurationAppsOptimized(cfg.getId()));
         });
+    }
+
+    /**
+     * Builds the capability-filtered document directly on the caller's existing transaction (no {@code inOneSnapshot}
+     * {@code SET TRANSACTION ISOLATION LEVEL}, which PostgreSQL forbids after locking queries have already run).
+     */
+    private DesiredConfig currentDocumentDirect(Device device, Set<String> deviceTokens) {
+        Configuration cfg = configurationOf(device);
+        if (cfg == null) return null;
+        cfg.setManagedAppPermissions(unsecureDAO.getManagedAppPermissions(cfg.getId()));
+        List<Application> apps = unsecureDAO.getPlainConfigurationAppsOptimized(cfg.getId());
+        DesiredConfig full = DesiredConfigBuilder.build(cfg, apps, extensionPoints.contributors(cfg.getCustomerId()));
+        return forAgent(full, deviceTokens);
     }
 
     private Configuration configurationOf(Device device) {
@@ -272,7 +286,7 @@ public class ConfigReconciler {
                     ConfigReconcileDecision.ABANDONED_DETAIL) > 0) {
                 logger.info("config.apply for {} ended: the agent checked in again without its result", number);
             }
-            refreshQueued(number, doc);
+            refreshQueued(number, doc, agentVersion);
             boolean open = commandDAO.hasOpenOfType(number, DesiredConfigBuilder.COMMAND_TYPE);
             List<AgentCommand> recent = open ? Collections.<AgentCommand>emptyList()
                     : commandDAO.listLatestOfType(number, DesiredConfigBuilder.COMMAND_TYPE, 2);
@@ -360,7 +374,12 @@ public class ConfigReconciler {
         String agentVersion = state == null ? null : state.getAgentVersion();
         boolean agentChanged = state != null
                 && ConfigReconcileDecision.agentChanged(agentVersion, state.getConfigAgentVersion());
-        refreshQueued(number, doc);
+        if (doc.getRevision().equals(applied) && !agentChanged) {
+            commandDAO.retirePendingOfType(number, DesiredConfigBuilder.COMMAND_TYPE, now,
+                    ConfigReconcileDecision.REDUNDANT_DETAIL);
+        } else {
+            refreshQueued(number, doc, agentVersion);
+        }
         boolean open = commandDAO.hasOpenOfType(number, DesiredConfigBuilder.COMMAND_TYPE);
         if (ConfigReconcileDecision.decideRetry(tokens, doc.getRevision(), applied, open, agentChanged)
                 != ConfigReconcileDecision.Action.ENQUEUE) {
@@ -378,12 +397,94 @@ public class ConfigReconciler {
     }
 
     /**
-     * A config.apply still queued for another revision gets {@code doc} instead: the device is sent the configuration
-     * as it is when the command is delivered, not as it was when it was queued.
+     * Delivery-time freshness check for a pending {@code config.apply} row, atomically coupled with claim. Rebuilds
+     * the current capability-filtered document before handing out any pending {@code config.apply}:
+     * <ul>
+     *   <li>Transient build failure holds delivery rather than serving a stale payload.</li>
+     *   <li>Unassigned configuration ({@code doc == null}) retires the pending row as {@code NO_CONFIG_DETAIL}.</li>
+     *   <li>Redundant revision (matches {@code appliedRevision} with unchanged agent version, e.g. {@code A -> B -> A}
+     *       revert or capability loss reducing back to {@code A}) retires the pending row as {@code REDUNDANT_DETAIL}
+     *       and delivers nothing.</li>
+     *   <li>Drifted or agent-changed configuration atomically refreshes {@code payload} + {@code agentVersion} and
+     *       claims the row in one UPDATE.</li>
+     * </ul>
      */
-    private void refreshQueued(String number, DesiredConfig doc) {
+    /** True when this reconciler is wired to live DAOs (false only for no-op test stand-ins). */
+    public boolean supportsFreshDelivery() {
+        return unsecureDAO != null && commandDAO != null;
+    }
+
+    private static final int MAX_SERIALIZATION_RETRIES = 5;
+
+    public AgentCommand claimFreshForDelivery(Device device, Set<String> deviceTokens, String appliedRevision,
+                                              String agentVersion, String configAgentVersion,
+                                              AgentCommand stored, long now) {
+        if (!supportsFreshDelivery()) {
+            return commandDAO == null ? null : commandDAO.claimForDelivery(stored, now);
+        }
+        if (!AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CAPABILITY, deviceTokens)) {
+            return null;
+        }
+        for (int attempt = 1; attempt <= MAX_SERIALIZATION_RETRIES; attempt++) {
+            try {
+                return commandDAO.claimFreshConfigApply(device, stored, now, (freshDevice, locked) -> {
+                    String number = freshDevice.getNumber();
+                    DesiredConfig doc;
+                    try {
+                        doc = currentDocumentDirect(freshDevice, deviceTokens);
+                    } catch (DeviceGoneException e) {
+                        throw e;
+                    } catch (Exception e) {
+                        Integer cfgId = freshDevice.getConfigurationId();
+                        if (shouldWarn(cfgId == null ? Integer.valueOf(-1) : cfgId, now)) {
+                            logger.warn("config.apply delivery held for {} (configuration {}): build failed",
+                                    number, cfgId, e);
+                        } else {
+                            logger.debug("config.apply delivery held for {} (configuration {}): build failed",
+                                    number, cfgId, e);
+                        }
+                        return AgentCommandDAO.FreshConfigDecision.hold();
+                    }
+                    if (doc == null) {
+                        logger.info("pending config.apply {} for {} retired: device has no configuration",
+                                locked.getId(), number);
+                        return AgentCommandDAO.FreshConfigDecision.retire(ConfigReconcileDecision.NO_CONFIG_DETAIL);
+                    }
+                    boolean agentChanged = ConfigReconcileDecision.agentChanged(agentVersion, configAgentVersion);
+                    if (doc.getRevision().equals(appliedRevision) && !agentChanged) {
+                        logger.info("pending config.apply {} for {} retired: already matches current revision {}",
+                                locked.getId(), number, doc.getRevision());
+                        return AgentCommandDAO.FreshConfigDecision.retire(ConfigReconcileDecision.REDUNDANT_DETAIL);
+                    }
+                    String freshPayload = DesiredConfigBuilder.toPayloadJson(doc);
+                    String effectiveAgentVersion = agentVersion != null ? agentVersion : locked.getAgentVersion();
+                    return AgentCommandDAO.FreshConfigDecision.claim(freshPayload, effectiveAgentVersion);
+                });
+            } catch (RuntimeException e) {
+                if (SqlErrors.isSqlState(e, SqlErrors.SERIALIZATION_FAILURE)) {
+                    if (attempt < MAX_SERIALIZATION_RETRIES) {
+                        logger.debug("config.apply {} claim for {} hit serialization failure (attempt {}/{}), retrying",
+                                stored.getId(), device.getNumber(), attempt, MAX_SERIALIZATION_RETRIES);
+                        continue;
+                    }
+                    logger.warn("config.apply {} claim for {} held back after {} serialization retries",
+                            stored.getId(), device.getNumber(), MAX_SERIALIZATION_RETRIES, e);
+                    return null;
+                }
+                throw e;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A config.apply still queued for another revision gets {@code doc} (and its current {@code agentVersion}
+     * baseline) instead: the device is sent the configuration as it is when the command is delivered, not as it was
+     * when it was queued.
+     */
+    private void refreshQueued(String number, DesiredConfig doc, String agentVersion) {
         String payload = DesiredConfigBuilder.toPayloadJson(doc);
-        if (commandDAO.refreshPending(number, DesiredConfigBuilder.COMMAND_TYPE, payload)) {
+        if (commandDAO.refreshPendingConfig(number, payload, agentVersion)) {
             logger.info("queued config.apply for {} brought up to revision {}", number, doc.getRevision());
         }
     }

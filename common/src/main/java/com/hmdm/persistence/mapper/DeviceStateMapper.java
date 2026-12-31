@@ -13,11 +13,11 @@ import org.apache.ibatis.annotations.Update;
 public interface DeviceStateMapper {
 
     @Insert({"INSERT INTO device_state " +
-            "(deviceNumber, battery, charging, locked, kioskActive, androidRelease, lastBootAt, updatedAt, agentVersion, powerMode, telemetry, telemetryAt, reportedImeis, appliedConfigRevision, appliedConfigAt) " +
+            "(deviceNumber, battery, charging, locked, kioskActive, androidRelease, lastBootAt, updatedAt, agentVersion, powerMode, telemetry, telemetryAt, reportedImeis, appliedConfigRevision, appliedConfigAt, quietFrom, quietUntil) " +
             "VALUES (#{deviceNumber}, #{battery}, #{charging}, #{locked}, #{kioskActive}, " +
             "#{androidRelease}, #{lastBootAt}, #{updatedAt}, #{agentVersion}, #{powerMode}, #{telemetry}, " +
             "CASE WHEN CAST(#{telemetry} AS TEXT) IS NULL THEN NULL ELSE CAST(#{updatedAt} AS BIGINT) END, " +
-            "#{reportedImeis,jdbcType=ARRAY,typeHandler=org.apache.ibatis.type.ArrayTypeHandler}, #{appliedConfigRevision}, #{appliedConfigAt}) " +
+            "#{reportedImeis,jdbcType=ARRAY,typeHandler=org.apache.ibatis.type.ArrayTypeHandler}, #{appliedConfigRevision}, #{appliedConfigAt}, #{quietFrom}, #{quietUntil}) " +
             "ON CONFLICT (deviceNumber) DO UPDATE SET " +
             "battery = EXCLUDED.battery, charging = EXCLUDED.charging, locked = EXCLUDED.locked, " +
             "kioskActive = EXCLUDED.kioskActive, androidRelease = EXCLUDED.androidRelease, " +
@@ -39,10 +39,15 @@ public interface DeviceStateMapper {
             "appliedConfigRevision = COALESCE(EXCLUDED.appliedConfigRevision, device_state.appliedConfigRevision), " +
             "appliedConfigAt = CASE WHEN EXCLUDED.appliedConfigRevision IS NULL THEN device_state.appliedConfigAt " +
             "                       WHEN EXCLUDED.appliedConfigRevision IS DISTINCT FROM device_state.appliedConfigRevision THEN EXCLUDED.updatedAt " +
-            "                       ELSE COALESCE(device_state.appliedConfigAt, EXCLUDED.updatedAt) END"})
+            "                       ELSE COALESCE(device_state.appliedConfigAt, EXCLUDED.updatedAt) END, " +
+            // Both quiet bounds are always written together from the validated snapshot (or cleared together to NULL).
+            "quietFrom = EXCLUDED.quietFrom, " +
+            "quietUntil = EXCLUDED.quietUntil " +
+            // Monotonic guard: an out-of-order older report never overwrites a newer snapshot.
+            "WHERE device_state.updatedAt IS NULL OR EXCLUDED.updatedAt IS NULL OR EXCLUDED.updatedAt >= device_state.updatedAt"})
     void upsert(DeviceState state);
 
-    @Select({"SELECT deviceNumber, battery, charging, locked, kioskActive, androidRelease, lastBootAt, updatedAt, agentVersion, powerMode, telemetry, telemetryAt, appliedConfigRevision, appliedConfigAt, configAgentVersion, appsRevision, kioskGeneration, kioskReturnGeneration " +
+    @Select({"SELECT deviceNumber, battery, charging, locked, kioskActive, androidRelease, lastBootAt, updatedAt, agentVersion, powerMode, telemetry, telemetryAt, appliedConfigRevision, appliedConfigAt, configAgentVersion, appsRevision, kioskGeneration, kioskReturnGeneration, quietFrom, quietUntil " +
             "FROM device_state WHERE deviceNumber = #{deviceNumber}"})
     DeviceState findByDeviceNumber(@Param("deviceNumber") String deviceNumber);
 

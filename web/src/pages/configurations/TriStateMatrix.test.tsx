@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fireEvent, screen, within } from '@testing-library/react';
+import postcss from 'postcss';
 import { describe, expect, it, vi } from 'vitest';
 import { CONFIG_FIELDS, type FieldDef } from '../../data/configFields';
 import { render } from '../../test/render';
@@ -136,9 +137,18 @@ describe('TriStateMatrix', () => {
     expect(focusRule).toContain('outline-offset: var(--indicator)');
 
     // Mobile & coarse pointers: 44px touch-target sizing plus membership in tokens.css's shared 44px hit-area list.
-    const touchBlock = /@media\s*\(max-width:\s*860px\),\s*\(pointer:\s*coarse\)\s*\{([\s\S]*?)\n\}/.exec(MATRIX_CSS)?.[1] ?? '';
-    expect(touchBlock).toContain('min-height: var(--touch)');
-    expect(touchBlock).toContain('min-width: var(--touch)');
+    const touchDecls: Record<string, string> = {};
+    postcss.parse(MATRIX_CSS).walkAtRules('media', (media) => {
+      if (!media.params.includes('(pointer: coarse)')) return;
+      media.walkRules((rule) => {
+        if (!rule.selectors.includes('.v2 .v2-tri-seg__opt')) return;
+        rule.walkDecls((decl) => {
+          touchDecls[decl.prop] = decl.value;
+        });
+      });
+    });
+    expect(touchDecls).toMatchObject({ 'min-height': 'var(--touch)', 'min-width': 'var(--touch)' });
+    expect(TOKENS_CSS).toContain('--touch: 44px;');
     expect(TOKENS_CSS).toContain('.v2-tri-seg__opt');
     expect(TOKENS_CSS).toContain('.v2-tri-seg');
   });

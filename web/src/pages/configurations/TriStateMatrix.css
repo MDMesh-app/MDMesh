@@ -60,6 +60,7 @@
 /* Compact tri-state segmented track */
 .v2 .v2-tri-seg {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
   padding: calc(var(--space-1) - var(--hairline));

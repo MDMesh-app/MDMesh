@@ -436,4 +436,41 @@ describe('SectionNav nested sub-anchors', () => {
     expect(focusRule).toContain('outline-offset: calc(-1 * var(--indicator))');
     expect(CSS).toContain('scroll-margin-block: var(--space-1);');
   });
+
+  const hashItems = (withChildren: boolean) => [
+    { id: 'identity', label: 'Identity' },
+    {
+      id: 'kiosk',
+      label: 'Kiosk',
+      children: withChildren ? [{ id: 'kiosk-look', label: 'Launcher look' }] : undefined,
+    },
+    { id: 'security', label: 'Security' },
+  ];
+  const hashPage = (hash: string, withChildren: boolean) => (
+    <MemoryRouter initialEntries={[`/${hash}`]}>
+      <SectionNav items={hashItems(withChildren)} aria-label="Sections" />
+      <section id="identity" />
+      <section id="kiosk">{withChildren ? <div id="kiosk-look" /> : null}</section>
+      {/* jsdom rects are all zero, so the scroll-spy always picks this last section: only a pin selects another. */}
+      <section id="security" />
+    </MemoryRouter>
+  );
+  const current = (name: string) => screen.getByRole('link', { name }).getAttribute('aria-current');
+
+  it('does not re-apply the page’s opening hash when new child links appear after a click', () => {
+    const { rerender } = render(hashPage('#identity', false));
+    expect(current('Identity')).toBe('location');
+    fireEvent.click(screen.getByRole('link', { name: 'Kiosk' }));
+    rerender(hashPage('#identity', true));
+    expect(current('Kiosk')).toBe('location');
+    expect(current('Identity')).toBeNull();
+  });
+
+  it('resolves an opening hash whose target mounts later', () => {
+    const { rerender } = render(hashPage('#kiosk-look', false));
+    expect(current('Security')).toBe('location');
+    rerender(hashPage('#kiosk-look', true));
+    expect(current('Kiosk')).toBe('location');
+    expect(current('Launcher look')).toBe('location');
+  });
 });

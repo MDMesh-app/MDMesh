@@ -101,19 +101,27 @@ interface PinnedTarget {
 /**
  * The section the user jumped to (a side-nav click, or a link to the page's #section) stays current until they
  * scroll by hand — via wheel, touch, keys, scrollbar drag, or any scroll after the jump settles.
+ * Each router location's #section is applied at most once, so later changes to `ids` cannot override a newer choice.
  */
 function usePinnedSection(
   ids: ReadonlyArray<string>,
   parentById: ReadonlyMap<string, string>,
-): [PinnedTarget | null, (next: PinnedTarget | null) => void] {
+): [PinnedTarget | null, (next: PinnedTarget | null) => void, (next: PinnedTarget) => void] {
   const { hash, key } = useLocation();
   const [pinned, setPinned] = useState<PinnedTarget | null>(null);
   const idsKey = ids.join('|');
+  const location = `${key}${hash}`;
+  // The location whose #section has been applied, or overtaken by the user's own jump.
+  const consumed = useRef<string | null>(null);
   useEffect(() => {
+    if (consumed.current === location) return;
     const id = decodeURIComponent(hash.replace(/^#/, ''));
-    if (id && ids.includes(id)) setPinned({ id, parentId: parentById.get(id) });
+    // A target that is not listed yet stays pending, and resolves when it first appears.
+    if (!id || !ids.includes(id)) return;
+    consumed.current = location;
+    setPinned({ id, parentId: parentById.get(id) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hash, key, idsKey]);
+  }, [location, idsKey]);
   useEffect(() => {
     if (!pinned) return;
     let settled = false;
@@ -159,7 +167,11 @@ function usePinnedSection(
       window.removeEventListener('scrollend', markSettled);
     };
   }, [pinned]);
-  return [pinned, setPinned];
+  const jump = (next: PinnedTarget) => {
+    consumed.current = location;
+    setPinned(next);
+  };
+  return [pinned, setPinned, jump];
 }
 
 /**
@@ -188,7 +200,7 @@ export function SectionNav({ items, activeId, spyOffset, className, ...aria }: S
   }, [items]);
 
   const spied = useScrollSpy(allIds, spyOffset);
-  const [pinned, setPinned] = usePinnedSection(allIds, parentById);
+  const [pinned, setPinned, jump] = usePinnedSection(allIds, parentById);
 
   // If a pinned child (e.g. a folded kiosk band) disappears from `items`, clear the stale pin and fall back cleanly
   // to its parent section (or to the scroll-spied / first visible section) so `aria-current` is never orphaned.
@@ -219,7 +231,7 @@ export function SectionNav({ items, activeId, spyOffset, className, ...aria }: S
     const el = document.getElementById(id);
     if (!el) return;
     e.preventDefault();
-    setPinned({ id, parentId: parentById.get(id) });
+    jump({ id, parentId: parentById.get(id) });
     history.replaceState(history.state, '', `#${id}`);
     // Move focus to the section so keyboard users continue from there.
     if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');

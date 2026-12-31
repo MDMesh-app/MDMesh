@@ -112,6 +112,7 @@ export const configSectionMessages = defineMessages({
   system: { id: 'configSection.system', defaultMessage: 'System and display' },
   passwordPolicy: { id: 'configSection.passwordPolicy', defaultMessage: 'Password policy' },
   privateDns: { id: 'configSection.privateDns', defaultMessage: 'Private DNS' },
+  checkInSchedule: { id: 'configSection.checkInSchedule', defaultMessage: 'Connectivity schedule' },
 });
 
 const configPanelMessages = defineMessages<{

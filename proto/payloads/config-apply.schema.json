@@ -143,6 +143,41 @@
           "then": { "not": { "required": ["host"] } }
         }
       ]
+    },
+    "checkInSchedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["window"],
+      "description": "1.15 (agent 0.7.1): Local-time connectivity schedule window (gated on device.connectivitySchedule). Absent = unscheduled (always open) with zero revision drift. Days are required, non-empty, unique ISO-8601 weekdays 1..7 sorted ascending; cross-field semantics (startMinute != endMinute, open duration 60..1380 minutes) are enforced by all three runtime validators, and strict integer token syntax (rejecting 1.0/1e0) is enforced by the Java and Kotlin parsers (JSON Schema and JavaScript treat 1.0/1e0 as integers).",
+      "properties": {
+        "window": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["days", "startMinute", "endMinute"],
+          "properties": {
+            "days": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 7,
+              "uniqueItems": true,
+              "items": { "type": "integer", "minimum": 1, "maximum": 7 },
+              "description": "Required non-empty unique ISO-8601 weekdays (1=Mon..7=Sun), stored and hashed in ascending order."
+            },
+            "startMinute": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1439,
+              "description": "Inclusive start minute of day (0..1439) in local device time."
+            },
+            "endMinute": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1439,
+              "description": "Exclusive end minute of day (0..1439) in local device time; must differ from startMinute with open duration 60..1380 minutes."
+            }
+          }
+        }
+      }
     }
   }
 }

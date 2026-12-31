@@ -142,6 +142,7 @@ fun standardSections(
     SystemSettingsSection(systemSettings),
     PasswordPolicySection(passwordPolicy),
     PrivateDnsSection(privateDns),
+    CheckInScheduleSection(),
 )
 
 /**

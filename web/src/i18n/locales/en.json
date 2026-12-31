@@ -1193,6 +1193,9 @@
   "configEditor.updates.window.label": {
     "defaultMessage": "Install window"
   },
+  "configOutcomes.checkInSchedule": {
+    "defaultMessage": "Connectivity schedule"
+  },
   "configOutcomes.organization": {
     "defaultMessage": "Organization"
   },
@@ -1255,6 +1258,9 @@
   },
   "configSection.appPermissions": {
     "defaultMessage": "App permissions"
+  },
+  "configSection.checkInSchedule": {
+    "defaultMessage": "Connectivity schedule"
   },
   "configSection.connectivity": {
     "defaultMessage": "Connectivity"

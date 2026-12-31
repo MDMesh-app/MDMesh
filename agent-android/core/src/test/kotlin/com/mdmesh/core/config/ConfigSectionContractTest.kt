@@ -108,6 +108,7 @@ class ConfigSectionContractTest {
                 "system",
                 "passwordPolicy",
                 "privateDns",
+                "checkInSchedule",
             ),
             sections.map { it.name },
         )

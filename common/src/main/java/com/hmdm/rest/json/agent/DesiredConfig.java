@@ -58,4 +58,9 @@ public class DesiredConfig {
      * Present (1.14) = Global Private DNS (DNS-over-TLS) mode and optional user lock (API 29+). Absent (null) = not managed.
      */
     private DesiredPrivateDns privateDns;
+    /**
+     * Present (1.15) = Local-time connectivity schedule window (gated on {@code device.connectivitySchedule}).
+     * Absent (null) = unscheduled (always open) with zero revision drift.
+     */
+    private DesiredCheckInSchedule checkInSchedule;
 }

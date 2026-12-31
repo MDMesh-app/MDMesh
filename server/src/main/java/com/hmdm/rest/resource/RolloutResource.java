@@ -358,22 +358,19 @@ public class RolloutResource {
         RolloutProgress.Counts progress = RolloutProgress.counts(r.getTargetVersion(), canaryRows, pending);
         if (!RolloutProgress.isComplete(progress)) return r;
 
-        if (!rolloutDAO.moveStage(r.getId(), "canary", "done")) {
+        // Record version-confirmed completion for updated devices and retire any remaining pending installs atomically
+        // with the stage -> done transition so neither a replacement rollout nor a manual command can interleave.
+        long now = System.currentTimeMillis();
+        Map<String, String> updatedVersions = new LinkedHashMap<>();
+        for (RolloutDeviceRow row : canaryRows) {
+            if (RolloutProgress.classify(r.getTargetVersion(), row, false) == RolloutProgress.Status.UPDATED) {
+                updatedVersions.put(row.getDeviceNumber(), row.getAgentVersion());
+            }
+        }
+        if (!requeuer.completeStage(r, "canary", updatedVersions, now)) {
             return rolloutDAO.findActiveByCustomer(r.getCustomerId());
         }
         r.setStage("done");
-        // A device's check-in ends its install only while the rollout is active, and the last device's check-in saves
-        // its version before it gets there: end the updated devices' installs here too.
-        long now = System.currentTimeMillis();
-        for (RolloutDeviceRow row : canaryRows) {
-            if (RolloutProgress.classify(r.getTargetVersion(), row, false) == RolloutProgress.Status.UPDATED) {
-                try {
-                    requeuer.completeInstalls(r, row.getDeviceNumber(), row.getAgentVersion(), now);
-                } catch (RuntimeException e) {
-                    logger.warn("Rollout {}: couldn't end {}'s install as done", r.getId(), row.getDeviceNumber(), e);
-                }
-            }
-        }
         logger.info("Rollout {} completed in canary stage: every device was a settled canary", r.getId());
         return r;
     }

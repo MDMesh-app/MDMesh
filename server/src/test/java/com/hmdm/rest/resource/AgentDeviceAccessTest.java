@@ -279,6 +279,10 @@ public class AgentDeviceAccessTest {
                 sideEffects.add("stage " + to);
                 return true;
             }
+            @Override public boolean completeStage(int id, int customerId, String from, String installPayload,
+                                                   long since, long now, Map<String, String> updatedDetails) {
+                return moveStage(id, from, "done");
+            }
             @Override public boolean cancelActive(int id) {
                 if ("done".equals(racedStage) || "cancelled".equals(racedStage)) return false;
                 sideEffects.add("stage cancelled");
@@ -302,6 +306,15 @@ public class AgentDeviceAccessTest {
         };
         RolloutRequeuer requeuer = new RolloutRequeuer(rolloutDAO) {
             @Override public boolean enqueue(AgentRollout r, String n, long now) { sideEffects.add("rollout " + n); return true; }
+            @Override public boolean completeStage(AgentRollout r, String from, Map<String, String> updatedVersions, long now) {
+                if (!rolloutDAO.moveStage(r.getId(), from, "done")) return false;
+                if (updatedVersions != null) {
+                    for (Map.Entry<String, String> e : updatedVersions.entrySet()) {
+                        completeInstalls(r, e.getKey(), e.getValue(), now);
+                    }
+                }
+                return true;
+            }
             @Override public void completeInstalls(AgentRollout r, String n, String reported, long now) {
                 sideEffects.add("installs done " + n + " " + reported);
             }

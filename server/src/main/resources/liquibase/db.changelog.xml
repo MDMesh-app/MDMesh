@@ -3492,4 +3492,23 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="26.12.29-agentCommand-rolloutId" author="lunacy" context="common">
+        <comment>Column,new: agentCommand#rolloutId referencing agentRollout(id) ON DELETE SET NULL, with a partial
+            index on non-null rows. Links rollout-queued app.install commands to their rollout so cancelling or
+            finishing a rollout atomically retires only that rollout's still-pending rows. Pre-migration rows are
+            intentionally left with rolloutId IS NULL (no backfill) because historical manual console installs can
+            carry identical requiresCapability, origin, and JSON payload, so ambiguous pre-migration rows are never
+            claimed, cancelled, or completed by a rollout.</comment>
+        <sql>
+            ALTER TABLE agentCommand
+                ADD COLUMN rolloutId INT NULL CONSTRAINT agentCommand_rollout_fk
+                    REFERENCES agentRollout (id) ON DELETE SET NULL;
+            CREATE INDEX agentCommand_rolloutId_idx ON agentCommand (rolloutId) WHERE rolloutId IS NOT NULL;
+        </sql>
+        <rollback>
+            DROP INDEX IF EXISTS agentCommand_rolloutId_idx;
+            ALTER TABLE agentCommand DROP COLUMN IF EXISTS rolloutId;
+        </rollback>
+    </changeSet>
+
 </databaseChangeLog>

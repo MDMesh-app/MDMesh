@@ -77,11 +77,14 @@ public class AgentCommandDAO {
     }
 
     /** {@link #insertNewestInstall}'s writes, in one transaction so an insert that fails leaves the open install as
-     *  it was. Callers use insertNewestInstall, which reads the refusal. The device's row is locked first (FOR KEY
-     *  SHARE, as the insert's foreign key check would), then the open install's: a device delete takes them in the
-     *  same order, so the two can't deadlock. */
+     *  it was. Callers use insertNewestInstall, which reads the refusal. Any active rollout for the device's customer
+     *  is locked first (FOR SHARE OF agentRollout), then the device's row (FOR KEY SHARE, as the insert's foreign key
+     *  check would), then the open install's: this matches the global {@code customers -> agentRollout -> devices ->
+     *  agentCommand} lock order so neither device/customer deletion nor atomic rollout completion can deadlock or
+     *  interleave. */
     @Transactional
     public void replaceOpenInstall(AgentCommand command) {
+        mapper.lockActiveRolloutForDeviceShare(command.getDeviceNumber());
         if (deviceMapper.lockDeviceKeyShare(command.getDeviceNumber()) == null) {
             throw new DeviceGoneException(command.getDeviceNumber(), null);
         }
@@ -139,6 +142,9 @@ public class AgentCommandDAO {
      */
     @Transactional
     public AgentCommand claimForDelivery(AgentCommand command, Long deliveredAt) {
+        if (command.getRolloutId() != null && mapper.lockActiveRolloutShare(command.getRolloutId()) == null) {
+            return null;
+        }
         if (changesKiosk(command.getType()) && deviceMapper.lockDeviceKeyShare(command.getDeviceNumber()) == null) {
             throw new DeviceGoneException(command.getDeviceNumber(), null);
         }

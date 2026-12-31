@@ -84,10 +84,10 @@ const ext = (id: string, contributions: Contribution[], extra: { requires?: { se
   defineExtension({ id, apiVersion: 1, title: id[0].toUpperCase() + id.slice(1), contributions, ...extra });
 
 const navEntry = (label: string) =>
-  within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', { name: new RegExp(`^${label}`) });
+  within(screen.getByRole('tablist', { name: 'Sections' })).getByRole('tab', { name: new RegExp(`^${label}`) });
 async function openTab(label: string) {
-  const nav = await screen.findByRole('navigation', { name: 'Sections' });
-  fireEvent.click(within(nav).getByRole('link', { name: new RegExp(`^${label}`) }));
+  const nav = await screen.findByRole('tablist', { name: 'Sections' });
+  fireEvent.click(within(nav).getByRole('tab', { name: new RegExp(`^${label}`) }));
 }
 const demoLabel = async () => {
   await openTab('Demo');
@@ -95,8 +95,8 @@ const demoLabel = async () => {
 };
 const saveBar = () => screen.queryByRole('region', { name: 'Unsaved changes' });
 const navLabels = () =>
-  within(screen.getByRole('navigation', { name: 'Sections' }))
-    .getAllByRole('link')
+  within(screen.getByRole('tablist', { name: 'Sections' }))
+    .getAllByRole('tab')
     .map((a) => a.textContent);
 /** Save from the save bar, once it lets you (the assigned apps load first). */
 async function save() {

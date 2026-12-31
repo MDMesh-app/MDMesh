@@ -17,6 +17,7 @@ import type { Configuration, ExtensionError } from '../../api/configurations';
 import { Callout, Card, CardHeader } from '../../ui/Card';
 import { IconWarning } from '../../ui/icons';
 import type { SectionNavItem } from '../../ui/SectionNav';
+import { tabIds } from '../../ui/Tabs';
 import { useToast } from '../../ui/toast';
 import { CORE_ACTION_ACCESS } from '../core/access';
 import { ExtensionBoundary } from '../ExtensionBoundary';
@@ -272,12 +273,16 @@ export function useConfigSections({
     const state = stateOf(entry);
     const anchor = sectionAnchor(entry.extension, entry.contribution.id);
     const headingId = `${idBase}-${anchor}-h`;
+    const { tab: tabId, panel: panelId } = tabIds(idBase, anchor);
     const wrap = (node: ReactNode) =>
       resolvedActive === undefined ? (
         node
       ) : (
         <div
           key={entry.key}
+          id={panelId}
+          role="tabpanel"
+          aria-labelledby={tabId}
           className="v2-cfged-panel"
           data-section={anchor}
           hidden={anchor !== resolvedActive}

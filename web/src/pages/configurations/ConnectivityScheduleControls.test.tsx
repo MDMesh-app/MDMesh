@@ -217,11 +217,11 @@ describe('ConfigEditorPage connectivity schedule integration', () => {
     const malformedAlert = netSection.getByTestId('connectivity-schedule-malformed');
     expect(within(malformedAlert).getByRole('alert').textContent).toContain('malformed');
     expect(netSection.queryByText('Active')).toBeNull();
-    const nav = screen.getByRole('navigation', { name: 'Sections' });
+    const nav = screen.getByRole('tablist', { name: 'Sections' });
     expect(within(nav).getByText('Invalid')).toBeTruthy();
 
     // Unrelated edit (renaming configuration on Identity tab) is blocked until malformed schedule is cleared or replaced.
-    fireEvent.click(within(nav).getByRole('link', { name: /^Identity/ }));
+    fireEvent.click(within(nav).getByRole('tab', { name: /^Identity/ }));
     const nameInput = screen.getByRole('textbox', { name: /^Name$/i });
     fireEvent.change(nameInput, { target: { value: 'Warehouse West' } });
     fireEvent.click(within(screen.getByRole('region', { name: 'Unsaved changes' })).getByRole('button', { name: 'Save and apply' }));

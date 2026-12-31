@@ -45,10 +45,10 @@ function openEditor({
 
 const saveBar = () => screen.queryByRole('region', { name: 'Unsaved changes' });
 const navEntry = (label: string) =>
-  within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', { name: new RegExp(`^${label}`) });
+  within(screen.getByRole('tablist', { name: 'Sections' })).getByRole('tab', { name: new RegExp(`^${label}`) });
 async function openTab(label: string) {
-  const nav = await screen.findByRole('navigation', { name: 'Sections' });
-  fireEvent.click(within(nav).getByRole('link', { name: new RegExp(`^${label}`) }));
+  const nav = await screen.findByRole('tablist', { name: 'Sections' });
+  fireEvent.click(within(nav).getByRole('tab', { name: new RegExp(`^${label}`) }));
 }
 
 describe('Configuration editor: Follow latest app versions (autoUpdate)', () => {
@@ -815,7 +815,7 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
 
     // Clicking a non-kiosk field link switches to the Network tab and focuses the active control in that field row.
     fireEvent.click(hwCard.getByRole('link', { name: 'Mobile network settings' }));
-    expect(navEntry('Network').getAttribute('aria-current')).toBe('location');
+    expect(navEntry('Network').getAttribute('aria-selected')).toBe('true');
     const mobileGroup = screen.getByRole('radiogroup', { name: 'Mobile network settings' });
     expect(mobileGroup.contains(document.activeElement)).toBe(true);
 
@@ -824,7 +824,7 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
     fireEvent.click(hwCard.getAllByRole('link', { name: 'Kiosk title' })[0]);
 
     await waitFor(() => {
-      expect(navEntry('Kiosk').getAttribute('aria-current')).toBe('location');
+      expect(navEntry('Kiosk').getAttribute('aria-selected')).toBe('true');
       expect(screen.getByRole('button', { name: 'Hide them' }).getAttribute('aria-expanded')).toBe('true');
       const kioskCard = screen.getByRole('heading', { name: 'Kiosk', level: 2 }).closest('section')!;
       const kioskTitleRow = within(kioskCard).getByText('Kiosk title').closest('.v2-fieldrow');
@@ -945,18 +945,47 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
 });
 
 describe('Configuration editor: horizontal section tabs and policy filters', () => {
-  it('opens directly to a #hash section and hides inactive sections', async () => {
-    openEditor({
-      config: { id: 7, name: 'Warehouse', kioskMode: false, wifi: false, extensions: {} },
-      path: '/configurations/7#network',
-    });
+  it('opens directly to a #hash section, links tab to tabpanel, supports arrow keys, and resets when hash clears', async () => {
+    const prevHref = window.location.href;
+    window.history.replaceState(null, '', '/configurations/7#network');
+    try {
+      openEditor({
+        config: { id: 7, name: 'Warehouse', kioskMode: false, wifi: false, extensions: {} },
+        path: '/configurations/7#network',
+      });
 
-    const networkHeading = await screen.findByRole('heading', { name: 'Network', level: 2 });
-    await settled();
-    expect(navEntry('Network').getAttribute('aria-current')).toBe('location');
-    expect(networkHeading.closest('.v2-cfged-panel')?.hasAttribute('hidden')).toBe(false);
-    expect(document.getElementById('identity')?.closest('.v2-cfged-panel')?.hasAttribute('hidden')).toBe(true);
-    expect(document.getElementById('security')?.closest('.v2-cfged-panel')?.hasAttribute('hidden')).toBe(true);
+      const networkHeading = await screen.findByRole('heading', { name: 'Network', level: 2 });
+      await settled();
+      const networkTab = navEntry('Network');
+      const networkPanel = networkHeading.closest('[role="tabpanel"]');
+      expect(networkTab.getAttribute('aria-selected')).toBe('true');
+      expect(networkPanel).not.toBeNull();
+      expect(networkTab.getAttribute('aria-controls')).toBe(networkPanel?.id);
+      expect(networkPanel?.getAttribute('aria-labelledby')).toBe(networkTab.id);
+      expect(networkPanel?.hasAttribute('hidden')).toBe(false);
+      expect(document.getElementById('identity')?.closest('.v2-cfged-panel')?.hasAttribute('hidden')).toBe(true);
+      expect(document.getElementById('security')?.closest('.v2-cfged-panel')?.hasAttribute('hidden')).toBe(true);
+
+      // Arrow keys switch tabs and move roving focus.
+      networkTab.focus();
+      fireEvent.keyDown(networkTab, { key: 'ArrowRight' });
+      expect(navEntry('Security').getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(navEntry('Security'));
+      fireEvent.keyDown(navEntry('Security'), { key: 'Home' });
+      expect(navEntry('Identity').getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(navEntry('Identity'));
+      fireEvent.keyDown(navEntry('Identity'), { key: 'End' });
+      expect(navEntry('Legacy').getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(navEntry('Legacy'));
+
+      // Clearing the URL fragment via hashchange returns to Identity.
+      window.history.replaceState(null, '', '/configurations/7');
+      fireEvent(window, new HashChangeEvent('hashchange'));
+      await waitFor(() => expect(navEntry('Identity').getAttribute('aria-selected')).toBe('true'));
+      expect(document.getElementById('identity')?.closest('.v2-cfged-panel')?.hasAttribute('hidden')).toBe(false);
+    } finally {
+      window.history.replaceState(null, '', prevHref);
+    }
   });
 
   it('filters Network and Security down to configured policies and offers Show all when empty', async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { defineMessage, defineMessages, FormattedMessage, useIntl, type IntlShape, type MessageDescriptor, type NoMessageValues } from 'react-intl';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
@@ -77,6 +77,7 @@ import {
   Skeleton,
   SkeletonFacts,
   StickySaveBar,
+  tabIds,
   Textarea,
   useAttempt,
   useLeaveGuard,
@@ -795,14 +796,17 @@ type PolicyFilter = 'all' | 'configured';
 /** Horizontal underline section tabs for the configuration editor, reusing the shared `.v2-tabs` system. */
 function SectionTabs({
   items,
+  idBase,
   active,
   onSelect,
 }: {
   items: readonly SectionNavItem[];
+  idBase: string;
   active: string;
   onSelect: (id: string) => void;
 }) {
-  const list = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const place = useRef<() => void>(() => {});
   useLayoutEffect(() => {
     const el = list.current;
@@ -835,23 +839,47 @@ function SectionTabs({
   useOverflowFade(list);
   useKeepCurrentInView(list, '.v2-tabs__tab.is-selected');
 
+  const current = items.findIndex((it) => it.id === active);
+  const focusable = current >= 0 ? current : 0;
+
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    if (!items.length) return;
+    let next = -1;
+    if (e.key === 'ArrowRight') next = (i + 1) % items.length;
+    else if (e.key === 'ArrowLeft') next = (i - 1 + items.length) % items.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = items.length - 1;
+    if (next < 0) return;
+    e.preventDefault();
+    refs.current[next]?.focus();
+    keepInPlace(list.current);
+    onSelect(items[next].id);
+  };
+
   return (
-    <nav ref={list} aria-label="Sections" className="v2-tabs v2-tabs--tab v2-cfged-tabs">
-      {items.map((it) => {
-        const on = it.id === active;
+    <div ref={list} role="tablist" aria-label="Sections" className="v2-tabs v2-tabs--tab v2-cfged-tabs">
+      {items.map((it, i) => {
+        const on = i === current;
         const tone = it.metaTone ?? 'default';
+        const { tab: tabId, panel: panelId } = tabIds(idBase, it.id);
         return (
-          <a
+          <button
             key={it.id}
-            href={`#${it.id}`}
-            aria-current={on ? 'location' : undefined}
+            ref={(el) => {
+              refs.current[i] = el;
+            }}
+            id={tabId}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            aria-controls={panelId}
+            tabIndex={i === focusable ? 0 : -1}
             className={cx('v2-tabs__tab', on && 'is-selected')}
-            onClick={(e) => {
-              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-              e.preventDefault();
+            onClick={() => {
               keepInPlace(list.current);
               onSelect(it.id);
             }}
+            onKeyDown={(e) => onKeyDown(e, i)}
           >
             {it.label}
             {it.meta ? (
@@ -861,10 +889,10 @@ function SectionTabs({
                 <span className={cx('v2-cfged-tabmeta', `is-${tone}`)}>{it.meta}</span>
               )
             ) : null}
-          </a>
+          </button>
         );
       })}
-    </nav>
+    </div>
   );
 }
 
@@ -909,14 +937,12 @@ function Editor({
     [location.pathname],
   );
   useEffect(() => {
-    const hash = location.hash.replace(/^#/, '');
-    if (hash) setSelectedSection(hash);
+    setSelectedSection(location.hash.replace(/^#/, '') || 'identity');
   }, [location.hash]);
   useEffect(() => {
     const onHashChange = () => {
       if (!window.location.pathname.endsWith(location.pathname)) return;
-      const hash = window.location.hash.replace(/^#/, '');
-      if (hash) setSelectedSection(hash);
+      setSelectedSection(window.location.hash.replace(/^#/, '') || 'identity');
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -2639,7 +2665,7 @@ function Editor({
       ) : null}
 
       <div className="v2-cfged-shell">
-        <SectionTabs items={host.nav} active={activeSection} onSelect={selectSection} />
+        <SectionTabs items={host.nav} idBase={ids} active={activeSection} onSelect={selectSection} />
         <div className="v2-cfged-stage">
           <CoreConfigProvider parts={coreParts}>{host.sections}</CoreConfigProvider>
 

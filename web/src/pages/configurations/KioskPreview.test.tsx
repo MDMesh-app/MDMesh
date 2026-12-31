@@ -665,7 +665,7 @@ describe('the configuration editor', () => {
     }
     sheet.remove();
     // Main app sits in the Apps tab with the same under-label rule.
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', { name: /^Apps/ }));
+    fireEvent.click(within(screen.getByRole('tablist', { name: 'Sections' })).getByRole('tab', { name: /^Apps/ }));
     expect(row('Main app')?.classList.contains('v2-cfged-row--under'), 'Main app').toBe(true);
   });
 

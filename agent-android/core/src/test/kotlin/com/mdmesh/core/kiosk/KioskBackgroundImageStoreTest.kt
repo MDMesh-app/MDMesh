@@ -54,6 +54,8 @@ class KioskBackgroundImageStoreTest {
         override fun lastGood() = good
     }
 
+    private var closedDeferMs: Long? = null
+
     private fun store(
         dirFile: File = File(temp.root, "kiosk-background").also { dir = it },
     ) = KioskBackgroundImageStore(
@@ -63,6 +65,7 @@ class KioskBackgroundImageStoreTest {
         failures = memory,
         clocks = KioskBackgroundImageStore.Clocks(elapsed = { nowMs }, wallNow = { wallMs }, jitter = { 0.0 }),
         isCurrent = { h -> current == null || current == h },
+        closedDeferMs = { closedDeferMs },
     )
 
     private fun sha(b: ByteArray) =
@@ -322,5 +325,25 @@ class KioskBackgroundImageStoreTest {
         val client = KioskBackgroundImageStore.downloadClient(OkHttpClient())
         assertEquals(KioskBackgroundImageStore.DOWNLOAD_TIMEOUT_MS, client.callTimeoutMillis.toLong())
         assertFalse("no switch from HTTPS on a redirect", client.followSslRedirects)
+    }
+
+    /** B4: cached image serves immediately while closed; cache miss defers without recording a failure. */
+    @Test fun `closed schedule serves cache hits and defers cache misses without counting failures`() {
+        val s = store()
+        closedDeferMs = 180_000L
+        assertEquals(Obtained.Deferred(180_000L), obtain(s))
+        assertEquals("no network fetch while closed", 0, fetches)
+        assertEquals("deferral is not a download failure", null, memory.entry)
+
+        // As soon as the window opens, obtain downloads immediately with zero backoff.
+        closedDeferMs = null
+        val ready = obtain(s)
+        assertTrue(ready is Obtained.Ready)
+        assertEquals(1, fetches)
+
+        // Subsequent closed window still serves the verified cache hit without fetching.
+        closedDeferMs = 300_000L
+        assertEquals(ready, obtain(s))
+        assertEquals(1, fetches)
     }
 }

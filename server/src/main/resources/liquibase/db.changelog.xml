@@ -3492,4 +3492,59 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="26.12.29-agentCommand-rolloutId" author="lunacy" context="common">
+        <comment>Column,new: agentCommand#rolloutId referencing agentRollout(id) ON DELETE SET NULL, with a partial
+            index on non-null rows. Links rollout-queued app.install commands to their rollout so cancelling or
+            finishing a rollout atomically retires only that rollout's still-pending rows. Pre-migration rows are
+            intentionally left with rolloutId IS NULL (no backfill) because historical manual console installs can
+            carry identical requiresCapability, origin, and JSON payload, so ambiguous pre-migration rows are never
+            claimed, cancelled, or completed by a rollout.</comment>
+        <sql>
+            ALTER TABLE agentCommand
+                ADD COLUMN rolloutId INT NULL CONSTRAINT agentCommand_rollout_fk
+                    REFERENCES agentRollout (id) ON DELETE SET NULL;
+            CREATE INDEX agentCommand_rolloutId_idx ON agentCommand (rolloutId) WHERE rolloutId IS NOT NULL;
+        </sql>
+        <rollback>
+            DROP INDEX IF EXISTS agentCommand_rolloutId_idx;
+            ALTER TABLE agentCommand DROP COLUMN IF EXISTS rolloutId;
+        </rollback>
+    </changeSet>
+
+    <changeSet id="26.12.30-connectivity-schedule-server-state" author="lunacy" context="common">
+        <comment>Columns,new: device_state#quietFrom and device_state#quietUntil (server-clock epoch ms anchored from
+            agent-reported quietInSec/quietForSec), devices#capabilitiesUpdatedAt and devices#scheduleRevokedAt
+            (monotonic server timestamps for capability updates and schedule-capability downgrades),
+            agentCommand#pendingExpiresAt (server-owned pending expiry deadline fixed at enqueue; NULL keeps the
+            60-minute createdAt fallback with zero backfill), and agentCommand#configManaged (explicit provenance flag
+            for configuration-reconciler installs; FALSE default with zero backfill so untagged historical server rows
+            keep their legacy lifecycle), plus a partial index for pending command expiry.</comment>
+        <sql>
+            ALTER TABLE device_state
+                ADD COLUMN quietFrom BIGINT NULL,
+                ADD COLUMN quietUntil BIGINT NULL;
+            ALTER TABLE devices
+                ADD COLUMN capabilitiesUpdatedAt BIGINT NULL,
+                ADD COLUMN scheduleRevokedAt BIGINT NULL;
+            ALTER TABLE agentCommand
+                ADD COLUMN pendingExpiresAt BIGINT NULL,
+                ADD COLUMN configManaged BOOLEAN NOT NULL DEFAULT FALSE;
+            CREATE INDEX agentCommand_pending_expires_idx
+                ON agentCommand (deviceNumber, pendingExpiresAt)
+                WHERE status = 'pending';
+        </sql>
+        <rollback>
+            DROP INDEX IF EXISTS agentCommand_pending_expires_idx;
+            ALTER TABLE agentCommand
+                DROP COLUMN IF EXISTS configManaged,
+                DROP COLUMN IF EXISTS pendingExpiresAt;
+            ALTER TABLE devices
+                DROP COLUMN IF EXISTS scheduleRevokedAt,
+                DROP COLUMN IF EXISTS capabilitiesUpdatedAt;
+            ALTER TABLE device_state
+                DROP COLUMN IF EXISTS quietUntil,
+                DROP COLUMN IF EXISTS quietFrom;
+        </rollback>
+    </changeSet>
+
 </databaseChangeLog>

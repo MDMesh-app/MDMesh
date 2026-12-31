@@ -4,8 +4,10 @@
 
 package com.mdmesh.core.config
 
+import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.systemsettings.SystemSettingsControl
 import com.mdmesh.proto.ConfigApplyPayload
+import java.util.TimeZone
 
 /**
  * Device system and display settings (`config.apply.system`, protocol 1.14).
@@ -16,6 +18,7 @@ import com.mdmesh.proto.ConfigApplyPayload
  */
 class SystemSettingsSection(
     private val control: SystemSettingsControl,
+    private val onTimeZoneApplied: () -> Unit = {},
 ) : KeyedSection<SystemSettingsSection.Setting>(SECTION_NAME) {
 
     sealed interface Setting {
@@ -43,7 +46,12 @@ class SystemSettingsSection(
     override fun set(key: String, entry: Setting): String = toOutcome(
         when (entry) {
             is Setting.ScreenTimeout -> control.applyScreenTimeout(entry.seconds)
-            is Setting.TimeZone -> control.applyTimeZone(entry.id)
+            is Setting.TimeZone -> control.applyTimeZone(entry.id).also { outcome ->
+                if (outcome == PolicyOutcome.Applied) {
+                    TimeZone.setDefault(null)
+                    onTimeZoneApplied()
+                }
+            }
             is Setting.AutoTime -> control.applyAutoTime(entry.enabled)
             is Setting.AutoBrightness -> control.applyAutoBrightness(entry.enabled)
             is Setting.Brightness -> control.applyBrightness(entry.percent)

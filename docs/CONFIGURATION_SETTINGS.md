@@ -40,7 +40,7 @@ Most of these settings have three states:
 
 | Section | Settings |
 |---------|----------|
-| Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Bluetooth**, **Bluetooth sharing** (agent 0.7.0, Android 8.0+), **Mobile network settings**, **Data roaming**, **Airplane mode** (Android 9+), **Tethering and hotspot**, **Outgoing calls**, **SMS**, **Network reset** (agent 0.7.0), **Location services** (agent 0.5.0, Android 11 or later), **Location reporting**, **Connectivity** (agent 0.4.0), **Private DNS** (agent 0.7.0, Android 10+) |
+| Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Bluetooth**, **Bluetooth sharing** (agent 0.7.0, Android 8.0+), **Mobile network settings**, **Data roaming**, **Airplane mode** (Android 9+), **Tethering and hotspot**, **Outgoing calls**, **SMS**, **Network reset** (agent 0.7.0), **Location services** (agent 0.5.0, Android 11 or later), **Location reporting**, **Connectivity** (agent 0.4.0), **Connectivity schedule** (agent 0.7.1), **Private DNS** (agent 0.7.0, Android 10+) |
 | Security | **Camera**, **Accounts** (agent 0.7.0), **Install unknown apps** (agent 0.7.0), **App uninstalls** (agent 0.7.0), **USB storage**, **USB data signaling** (agent 0.7.0, Android 12+), **USB debugging** (agent 0.7.0), **Device lock screen** (agent 0.7.0), **Passcode complexity** (agent 0.7.0, Android 12+), **Auto-lock timeout** (agent 0.7.0), **Screenshots**, **Factory reset**, **Safe Mode**, **Date and time settings** (agent 0.7.0, Android 9+), **Automatic time** (agent 0.7.0), **Time zone** (agent 0.7.0, Android 9+), **Screen timeout** (agent 0.7.0, Android 9+), **Keep screen on while plugged in** (agent 0.7.0), **Adaptive brightness** (agent 0.7.0, Android 9+), **Screen brightness** (agent 0.7.0, Android 9+) |
 
 ### Lift a block
@@ -154,7 +154,46 @@ the server. Each setting's help text in the console explains the details.
 In Battery-saver, the agent's default, a device connects only while its screen is on or it's charging. The rest of the
 time Sync now and new commands wait for its next check-in, usually within 10 minutes, and Sync now says so.
 
-Set Always-on here for devices that must take commands at once.
+Set Always-on here for devices that must take commands at once. When a [Connectivity schedule](#connectivity-schedule)
+is active, Always-on stays open during the scheduled window and closes during quiet hours.
+
+### Connectivity schedule
+
+On agent 0.7.1 or later, **Network → Connectivity schedule** limits live connections and routine check-ins to selected
+days and device-local active hours.
+
+To configure a schedule:
+
+1. Turn on **Scheduled connectivity window**.
+2. Select the allowed days of the week (`Mon` through `Sun`) when the active window opens.
+3. Set **Window opens** and **Window closes** in the device's local time zone. Overnight windows that cross midnight
+   (for example, `22:00` to `06:00`) are supported. The active window must stay open for at least 1 hour and quiet for
+   at least 1 hour.
+4. Select **Save and apply**. Devices apply the schedule at their next check-in.
+
+To remove a schedule, select **Clear schedule** and save. Devices return to their normal **Connectivity** mode on
+their next check-in.
+
+When the active window opens, devices stagger wake-up over 0–5 minutes to spread check-in traffic.
+
+Outside the active window, the agent pauses its live wake socket and routine check-ins:
+
+- Devices seen within 30 minutes of window close, or during quiet hours, appear as **Outside schedule**
+  ([Device status](DEVICES.md#device-status)). Devices that stopped checking in earlier stay **Offline**.
+- Standard queued commands stay pending for up to 7 days and run when the window opens.
+- Time-sensitive commands (`device.reboot`, `device.ring`, `device.ringStop`, and `device.alert`) expire after 60
+  minutes; see [Scheduled quiet hours](REMOTE_ACTIONS.md#scheduled-quiet-hours).
+- APK downloads, app installs, and kiosk background image downloads wait until the active window opens.
+- Devices still check in outside the window for urgent kiosk events and pending command results. They also attempt a
+  best-effort safety check-in after boot or after 24 hours since the last successful server contact.
+
+Operational caveats:
+
+- If a fleet boots together during quiet hours, devices still run their post-boot safety check-in at once and create a
+  check-in burst.
+- When an agent is older than 0.7.1 and does not advertise connectivity-schedule support, the server withholds the
+  unsupported section. After the agent applies the remaining configuration revision, the console shows **Some
+  configuration sections not applied** and names **Connectivity schedule**.
 
 ## Enrollment
 

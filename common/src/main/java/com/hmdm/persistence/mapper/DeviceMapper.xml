@@ -29,9 +29,11 @@
                devices.configurationId, devices.info, devices.imei, devices.phone, devices.customerId,
                devices.custom1, devices.custom2, devices.custom3, devices.oldNumber, devices.hardwareid,
                devices.wipedAt,
+               deviceState.quietFrom, deviceState.quietUntil,
                groups.id AS groupId, groups.name AS groupName,
                configurations.name as configName
         FROM devices
+                 LEFT JOIN device_state deviceState ON deviceState.deviceNumber = devices.number
                  LEFT JOIN configurations ON devices.configurationId = configurations.id
                  LEFT JOIN deviceGroups ON devices.id = deviceGroups.deviceId
                  LEFT JOIN groups ON deviceGroups.groupId = groups.id
@@ -66,6 +68,8 @@
         <result property="hardwareId" column="hardwareid"/>
         <result property="reportedImeis" column="reportedImeis" typeHandler="org.apache.ibatis.type.ArrayTypeHandler"/>
         <result property="agentVersion" column="agentVersion"/>
+        <result property="quietFrom" column="quietFrom"/>
+        <result property="quietUntil" column="quietUntil"/>
 
         <collection property="groups" ofType="com.hmdm.rest.json.LookupItem">
             <result property="id" column="groupId"/>
@@ -334,6 +338,7 @@
                devices.custom1, devices.custom2, devices.custom3, devices.oldNumber, devices.fastSearch,
                devices.hardwareid, deviceState.reportedImeis,
                NULLIF(BTRIM(deviceState.agentVersion), '') AS agentVersion,
+               deviceState.quietFrom, deviceState.quietUntil,
                groups.id AS groupId, groups.name AS groupName,
                configurations.name as configName,
                applications.pkg AS launcherPkg,

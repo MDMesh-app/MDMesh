@@ -372,6 +372,14 @@
   .v2 .v2-check {
     border-color: CanvasText;
   }
+  .v2 .v2-input:focus-visible,
+  .v2 .v2-select:focus-visible,
+  .v2 .v2-search:focus-within,
+  .v2 .v2-check:focus-visible {
+    outline: var(--indicator) solid Highlight;
+    outline-offset: var(--indicator);
+    border-color: Highlight;
+  }
   .v2 .v2-check {
     appearance: auto;
   }

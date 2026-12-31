@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { defineMessage, defineMessages, FormattedMessage, useIntl, type IntlShape, type MessageDescriptor } from 'react-intl';
+import { defineMessage, defineMessages, FormattedMessage, useIntl, type IntlShape, type MessageDescriptor, type NoMessageValues } from 'react-intl';
 import { Link, useParams, useSearchParams } from 'react-router';
 import {
   configReachMessages,
@@ -91,15 +91,19 @@ import { NoAccess } from '../ext/hosts/RoutePage';
 import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
 import { AssignedApps } from './configurations/AssignedApps';
-import { ConfigBandHeader } from './configurations/ConfigBandHeader';
-import { DeviceBrandingPreview } from './configurations/DeviceBrandingPreview';
+import { ConnectivityScheduleControls } from './configurations/ConnectivityScheduleControls';
 import { PasswordPolicyControls } from './configurations/PasswordPolicyControls';
 import { PrivateDnsControls } from './configurations/PrivateDnsControls';
 import { SystemUpdateSection } from './configurations/SystemUpdateSection';
 import { SystemSettingsControls } from './configurations/SystemSettingsControls';
 import { TriStateMatrix, type TriStateMatrixItem } from './configurations/TriStateMatrix';
 import {
-  countActivePasswordPolicyFields,
+  checkInScheduleChanged,
+  readCheckInSchedulePolicy,
+  validateCheckInScheduleOptional,
+  writeCheckInSchedulePolicy,
+} from '../data/checkInSchedulePolicy';
+import {
   hasPasswordKeyguardConflict,
   passwordPolicyChanged,
   readPasswordPolicy,
@@ -235,6 +239,28 @@ const privateDnsInvalidMsg = defineMessages({
   toastBody: {
     id: 'configEditor.privateDns.invalidBody',
     defaultMessage: 'Enter a valid DNS-over-TLS hostname before saving.',
+  },
+});
+const scheduleInvalidMsg = defineMessages<
+  Record<'navMeta' | 'toastTitle' | 'toastBody' | 'saveBarEnrolledUnknown', NoMessageValues> & {
+    saveBarEnrolledCount: { count: number };
+  }
+>({
+  navMeta: { id: 'configEditor.schedule.navInvalid', defaultMessage: 'Invalid' },
+  toastTitle: { id: 'configEditor.schedule.invalidTitle', defaultMessage: 'Check connectivity schedule' },
+  toastBody: {
+    id: 'configEditor.schedule.invalidBody',
+    defaultMessage: 'Fix the connectivity schedule days or active window before saving.',
+  },
+  saveBarEnrolledCount: {
+    id: 'configEditor.schedule.saveBarEnrolledCount',
+    defaultMessage:
+      'Connectivity schedule changes on {count, plural, one {# device} other {# devices}} at the next check-in.',
+  },
+  saveBarEnrolledUnknown: {
+    id: 'configEditor.schedule.saveBarEnrolledUnknown',
+    defaultMessage:
+      'Connectivity schedule changes on devices using this configuration at their next check-in.',
   },
 });
 const systemInvalid = defineMessages({
@@ -763,6 +789,7 @@ function changedKeys(before: Configuration, after: Configuration): Set<string> {
   if (kioskTitleChanged(before, after)) out.add('kioskTitle');
   if (passwordPolicyChanged(before, after)) out.add('passwordPolicy');
   if (privateDnsChanged(before, after)) out.add('privateDns');
+  if (checkInScheduleChanged(before, after)) out.add('checkInSchedule');
   if (systemSettingsChanged(before, after)) out.add('system');
   return out;
 }
@@ -995,6 +1022,7 @@ function Editor({
       else if (k === 'kioskTitle') n += sec === 'kiosk' ? 1 : 0;
       else if (k === 'passwordPolicy') n += sec === 'security' ? 1 : 0;
       else if (k === 'privateDns') n += sec === 'network' ? 1 : 0;
+      else if (k === 'checkInSchedule') n += sec === 'network' ? 1 : 0;
       else if (k === 'system') n += sec === 'security' ? 1 : 0;
       else if (k === 'backgroundImageFileId') n += sec === 'kiosk' ? 1 : 0;
       else if (FIELD[k] && sectionOf(FIELD[k]) === sec) n++;
@@ -1041,6 +1069,12 @@ function Editor({
     [draft.policies?.privateDns],
   );
   const privateDnsInvalid = !readOnly && !privateDnsValidation.valid;
+  const checkInScheduleDraft = readCheckInSchedulePolicy(draft);
+  const checkInScheduleValidation = useMemo(
+    () => validateCheckInScheduleOptional(draft.policies?.checkInSchedule),
+    [draft.policies?.checkInSchedule],
+  );
+  const checkInScheduleInvalid = !readOnly && !checkInScheduleValidation.valid;
   const kioskChanged = changedIn('kiosk');
   const appsChanged = changedIn('apps');
   const hwChanged = changedIn('headwind');
@@ -1130,36 +1164,12 @@ function Editor({
         : undefined,
     },
     network: {
-      meta: privateDnsInvalid
-        ? intl.formatMessage(privateDnsInvalidMsg.navMeta)
-        : networkChanged
-          ? changedLabel(networkChanged)
-          : networkTotalEnforced > 0
-            ? String(networkTotalEnforced)
-            : '',
-      metaTone: privateDnsInvalid ? 'alert' : 'default',
-      children: [
-        {
-          id: 'network-wireless',
-          label: intl.formatMessage(bandMessages.subNetworkWireless),
-          meta: wirelessEnforced > 0 ? String(wirelessEnforced) : undefined,
-        },
-        {
-          id: 'network-cellular',
-          label: intl.formatMessage(bandMessages.subNetworkCellular),
-          meta: cellularEnforced > 0 ? String(cellularEnforced) : undefined,
-        },
-        {
-          id: 'network-location',
-          label: intl.formatMessage(bandMessages.subNetworkLocation),
-          meta: locationManaged > 0 ? String(locationManaged) : undefined,
-        },
-        {
-          id: 'network-dns',
-          label: intl.formatMessage(bandMessages.subNetworkDns),
-          meta: privateDnsActive > 0 ? String(privateDnsActive) : undefined,
-        },
-      ],
+      meta: checkInScheduleInvalid
+        ? intl.formatMessage(scheduleInvalidMsg.navMeta)
+        : privateDnsInvalid
+          ? intl.formatMessage(privateDnsInvalidMsg.navMeta)
+          : changedLabel(changedIn('network')),
+      metaTone: checkInScheduleInvalid || privateDnsInvalid ? 'alert' : 'default',
     },
     security: {
       meta: passwordPolicyInvalid
@@ -1309,6 +1319,16 @@ function Editor({
       scrollToProblem(document.getElementById('updates'));
       return;
     }
+    if (checkInScheduleInvalid) {
+      saving.fail(
+        intl.formatMessage(scheduleInvalidMsg.toastTitle),
+        intl.formatMessage(scheduleInvalidMsg.toastBody),
+      );
+      scrollToProblem(
+        document.getElementById(`${ids}-checkInSchedule`) ?? document.getElementById('network'),
+      );
+      return;
+    }
     if (privateDnsInvalid) {
       saving.fail(intl.formatMessage(privateDnsInvalidMsg.toastTitle), intl.formatMessage(privateDnsInvalidMsg.toastBody));
       scrollToProblem(
@@ -1393,6 +1413,9 @@ function Editor({
       }
       if (draft.policies?.privateDns !== undefined || changed.has('privateDns')) {
         toSave = writePrivateDnsPolicy(toSave, privateDnsValidation.normalized);
+      }
+      if (draft.policies?.checkInSchedule !== undefined || changed.has('checkInSchedule')) {
+        toSave = writeCheckInSchedulePolicy(toSave, checkInScheduleValidation.normalized);
       }
       if (systemSettingsDraft != null || changed.has('system')) {
         toSave = writeSystemSettingsPolicy(toSave, systemSettingsValidation.normalized);
@@ -1909,148 +1932,59 @@ function Editor({
     </>
   );
 
-  const section = (id: 'kiosk' | 'network' | 'security' | 'enrollment', title: string) => {
-    const activeBadge =
-      id === 'network' && networkTotalEnforced > 0 ? (
-        <Badge tone="warn" size="sm" className="v2-num">
-          {intl.formatMessage(bandCountMessages.rulesActive, { count: networkTotalEnforced })}
-        </Badge>
-      ) : id === 'security' && securityTotalEnforced > 0 ? (
-        <Badge tone="warn" size="sm" className="v2-num">
-          {intl.formatMessage(bandCountMessages.rulesActive, { count: securityTotalEnforced })}
-        </Badge>
-      ) : undefined;
-    return (
-      <Card as="section" id={id} padding="rows" aria-labelledby={`${ids}-${id}-h`}>
-        <CardHeader titleId={`${ids}-${id}-h`} title={title} subtitle={SECTION_SUB[id]} actions={activeBadge} spacing={12} />
-        {id === 'kiosk' ? (
-          kioskBody
-        ) : id === 'network' ? (
-          <>
-            <ConfigBandHeader
-              id="network-wireless"
-              first
-              title={intl.formatMessage(bandMessages.networkWireless)}
-              meta={intl.formatMessage(bandCountMessages.enforcedCount, { count: wirelessEnforced })}
-              metaTone={wirelessEnforced > 0 ? 'neutral' : 'idle'}
-            />
-            <TriStateMatrix
-              items={matrixItems(NETWORK_WIRELESS_KEYS)}
-              idPrefix={ids}
-              disabled={readOnly}
-              onChange={(k, v) => set(k, v)}
-            />
-            <ConfigBandHeader
-              id="network-cellular"
-              title={intl.formatMessage(networkGroupMessages.cellular)}
-              meta={intl.formatMessage(bandCountMessages.enforcedCount, { count: cellularEnforced })}
-              metaTone={cellularEnforced > 0 ? 'neutral' : 'idle'}
-            />
-            <TriStateMatrix
-              items={matrixItems(NETWORK_CELLULAR_KEYS)}
-              idPrefix={ids}
-              disabled={readOnly}
-              onChange={(k, v) => set(k, v)}
-            />
-            <ConfigBandHeader
-              id="network-location"
-              title={intl.formatMessage(networkGroupMessages.locationAndConnectivity)}
-              meta={locationManaged > 0 ? intl.formatMessage(bandCountMessages.enforcedCount, { count: locationManaged }) : undefined}
-            />
-            <TriStateMatrix
-              items={matrixItems(['locationServices'])}
-              idPrefix={ids}
-              disabled={readOnly}
-              onChange={(k, v) => set(k, v)}
-            />
-            {row('requestUpdates')}
-            {row('connectivityMode')}
-            {NETWORK_EXTRA_KEYS.map((k) => row(k))}
-            <PrivateDnsControls
-              idPrefix={ids}
-              bandId="network-dns"
-              value={privateDnsDraft}
-              rawValue={draft.policies?.privateDns}
-              changed={changed.has('privateDns')}
-              readOnly={readOnly}
-              onChange={(next) => setDraft((d) => writePrivateDnsPolicy(d, next))}
-            />
-          </>
-        ) : id === 'security' ? (
-          <>
-            <ConfigBandHeader
-              id="security-hardware"
-              first
-              title={intl.formatMessage(bandMessages.securityHardware)}
-              meta={intl.formatMessage(bandCountMessages.enforcedCount, { count: hardwareEnforced })}
-              metaTone={hardwareEnforced > 0 ? 'neutral' : 'idle'}
-            />
-            <TriStateMatrix
-              items={matrixItems(SECURITY_HARDWARE_KEYS)}
-              idPrefix={ids}
-              disabled={readOnly}
-              onChange={(k, v) => set(k, v)}
-            />
-            <ConfigBandHeader
-              id="security-apps"
-              title={intl.formatMessage(bandMessages.securityApps)}
-              meta={intl.formatMessage(bandCountMessages.enforcedCount, { count: appsLocksEnforced })}
-              metaTone={appsLocksEnforced > 0 ? 'neutral' : 'idle'}
-            />
-            <TriStateMatrix
-              items={matrixItems(SECURITY_APPS_KEYS)}
-              idPrefix={ids}
-              disabled={readOnly}
-              onChange={(k, v) => set(k, v)}
-            />
-            <ConfigBandHeader
-              id="security-locks"
-              title={intl.formatMessage(bandMessages.securityLocks)}
-              meta={intl.formatMessage(bandCountMessages.enforcedCount, { count: deviceLocksEnforced })}
-              metaTone={deviceLocksEnforced > 0 ? 'neutral' : 'idle'}
-            />
-            <TriStateMatrix
-              items={matrixItems(SECURITY_LOCKS_KEYS)}
-              idPrefix={ids}
-              disabled={readOnly}
-              onChange={(k, v) => set(k, v)}
-            />
-            {SECURITY_EXTRA_KEYS.map((k) => row(k))}
-            <PasswordPolicyControls
-              idPrefix={ids}
-              bandId="security-passcode"
-              value={passwordPolicyDraft}
-              rawValue={draft.policies?.passwordPolicy}
-              changed={changed.has('passwordPolicy')}
-              keyguardConflict={passwordKeyguardConflict}
-              readOnly={readOnly}
-              resetKey={discards}
-              onChange={(next) => setDraft((d) => writePasswordPolicy(d, next))}
-            />
-            <SystemSettingsControls
-              value={systemSettingsDraft}
-              baseline={systemSettingsBaseline}
-              readOnly={readOnly}
-              dateTimeBandId="security-datetime"
-              displayBandId="security-display"
-              dateTimeManaged={dateTimeManaged}
-              dateTimeRow={
-                <TriStateMatrix
-                  items={matrixItems(['dateTime'])}
-                  idPrefix={ids}
-                  disabled={readOnly}
-                  onChange={(k, v) => set(k, v)}
-                />
-              }
-              onChange={(next) => setDraft((d) => writeSystemSettingsPolicy(d, next))}
-            />
-          </>
-        ) : (
-          renderItems(LAYOUT[id])
-        )}
-      </Card>
-    );
-  };
+  const section = (id: 'kiosk' | 'network' | 'security' | 'enrollment', title: string) => (
+    <Card as="section" id={id} padding="rows" aria-labelledby={`${ids}-${id}-h`}>
+      <CardHeader titleId={`${ids}-${id}-h`} title={title} subtitle={SECTION_SUB[id]} spacing={12} />
+      {id === 'kiosk' ? (
+        kioskBody
+      ) : id === 'network' ? (
+        <>
+          {renderItems(LAYOUT.network)}
+          <ConnectivityScheduleControls
+            idPrefix={ids}
+            value={checkInScheduleDraft}
+            rawValue={draft.policies?.checkInSchedule}
+            changed={changed.has('checkInSchedule')}
+            readOnly={readOnly}
+            isNew={isNew}
+            enrolledCount={deviceCount}
+            onChange={(next) => setDraft((d) => writeCheckInSchedulePolicy(d, next))}
+          />
+          <PrivateDnsControls
+            idPrefix={ids}
+            value={privateDnsDraft}
+            rawValue={draft.policies?.privateDns}
+            changed={changed.has('privateDns')}
+            readOnly={readOnly}
+            onChange={(next) => setDraft((d) => writePrivateDnsPolicy(d, next))}
+          />
+        </>
+      ) : id === 'security' ? (
+        <>
+          {renderItems(LAYOUT.security)}
+          <PasswordPolicyControls
+            idPrefix={ids}
+            value={passwordPolicyDraft}
+            rawValue={draft.policies?.passwordPolicy}
+            changed={changed.has('passwordPolicy')}
+            keyguardConflict={passwordKeyguardConflict}
+            readOnly={readOnly}
+            resetKey={discards}
+            onChange={(next) => setDraft((d) => writePasswordPolicy(d, next))}
+          />
+          <SystemSettingsControls
+            value={systemSettingsDraft}
+            baseline={systemSettingsBaseline}
+            readOnly={readOnly}
+            dateTimeRow={row('dateTime')}
+            onChange={(next) => setDraft((d) => writeSystemSettingsPolicy(d, next))}
+          />
+        </>
+      ) : (
+        renderItems(LAYOUT[id])
+      )}
+    </Card>
+  );
 
   const legacyGroups = GROUP_ORDER.map((g) => ({ group: g, fields: LEGACY_FIELDS.filter((f) => f.group === g) })).filter(
     (x) => x.fields.length > 0,
@@ -2126,6 +2060,10 @@ function Editor({
     message = `Kiosk settings change on ${plural(deviceCount, 'device')}. ${deviceCount === 1 ? 'It re-applies' : 'They re-apply'} kiosk at the next check-in.`;
   else if (kioskKeys.length > 0 && deviceCount == null)
     message = 'Kiosk settings change on the devices that use this configuration, at their next check-in.';
+  else if (!isNew && changed.has('checkInSchedule') && deviceCount != null && deviceCount > 0)
+    message = intl.formatMessage(scheduleInvalidMsg.saveBarEnrolledCount, { count: deviceCount });
+  else if (!isNew && changed.has('checkInSchedule') && deviceCount == null)
+    message = intl.formatMessage(scheduleInvalidMsg.saveBarEnrolledUnknown);
   else if (isNew) message = 'This configuration is not saved yet.';
   else if (syncRow && syncRow.total > 0) message = syncMessage(syncRow, intl);
   else if (wipedOnly(syncRow) > 0) message = `${wipedOnlyLine(syncRow)}.`;

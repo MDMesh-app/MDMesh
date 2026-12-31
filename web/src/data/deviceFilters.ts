@@ -51,7 +51,7 @@ export interface FilterLookups {
   hasDuplicates?: boolean;
 }
 
-const VALID_STATUSES = new Set<DeviceStatusFilter>(['all', 'online', 'attention', 'offline', 'wiped']);
+const VALID_STATUSES = new Set<DeviceStatusFilter>(['all', 'online', 'attention', 'outsideSchedule', 'offline', 'wiped']);
 const VALID_TYPES = new Set<DeviceKind>(['kiosk', 'signage', 'tablet', 'phone', 'scanner']);
 
 /** Reads the canonical filter AST from URL search params. */
@@ -203,6 +203,9 @@ function matchFilterToken(token: string, lookups: FilterLookups): MatchedFilterT
       const lower = val.toLowerCase();
       if (lower === 'online' || lower === 'offline' || lower === 'attention' || lower === 'wiped') {
         return { field: 'status', patch: { status: lower } };
+      }
+      if (lower === 'outsideschedule' || lower === 'outside-schedule' || lower === 'outside_schedule' || lower === 'quiet' || lower === 'scheduled') {
+        return { field: 'status', patch: { status: 'outsideSchedule' } };
       }
       return null;
     }
@@ -409,9 +412,9 @@ export function buildFilterSuggestions(
   const valPrefix = fragment.slice(colon + 1).replace(/^"/, '').toLowerCase();
 
   if (key === 'status') {
-    const statuses: Presence[] = ['online', 'attention', 'offline', 'wiped'];
+    const statuses: Presence[] = ['online', 'attention', 'outsideSchedule', 'offline', 'wiped'];
     return statuses
-      .filter((s) => s.startsWith(valPrefix) || (labels?.statusLabels?.[s]?.toLowerCase().includes(valPrefix) ?? false))
+      .filter((s) => s.toLowerCase().startsWith(valPrefix) || (labels?.statusLabels?.[s]?.toLowerCase().includes(valPrefix) ?? false))
       .map((s) => ({
         id: `status:${s}`,
         kind: 'value',

@@ -120,6 +120,9 @@ public class ConfigSectionsTest {
         policies.putObject("system").put("keepScreenOn", true);
         policies.putObject("passwordPolicy").put("complexity", "medium").put("maxTimeToLockSec", 120);
         policies.putObject("privateDns").put("mode", "hostname").put("host", "dns.quad9.net").put("lock", true);
+        ObjectNode checkInWindow = policies.putObject("checkInSchedule").putObject("window");
+        checkInWindow.putArray("days").add(1).add(2).add(3).add(4).add(5);
+        checkInWindow.put("startMinute", 435).put("endMinute", 945);
         cfg.setPolicies(policies);
         DesiredConfig doc = DesiredConfigBuilder.build(cfg, Collections.<Application>emptyList(), Collections.emptyList());
         DesiredAppPermissions perm = new DesiredAppPermissions();

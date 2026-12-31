@@ -14,6 +14,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
@@ -22,9 +23,16 @@ import com.mdmesh.agent.R
 import com.mdmesh.core.action.NotificationPermissionAccess
 import com.mdmesh.core.install.InstallManager
 import com.mdmesh.core.install.UninstallAppsHoldHealer
+import com.mdmesh.core.kiosk.KioskBackgroundPrefetchWorker
 import com.mdmesh.core.power.PowerModeStore
+import com.mdmesh.core.schedule.CheckInScheduleStore
+import com.mdmesh.core.schedule.ScheduleEvaluator
+import com.mdmesh.core.schedule.ScheduleGate
+import com.mdmesh.core.schedule.ScheduleLoadState
 import com.mdmesh.core.store.AgentDataStores
+import com.mdmesh.core.store.DeviceIdStore
 import com.mdmesh.core.store.DeviceIdentity
+import com.mdmesh.core.store.KioskStateStore
 import com.mdmesh.core.sync.CheckInCoordinator
 import com.mdmesh.core.sync.CredentialsFollower
 import com.mdmesh.core.sync.SyncStatus
@@ -35,6 +43,10 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.util.TimeZone
 import javax.inject.Inject
 
 /**
@@ -51,6 +63,7 @@ import javax.inject.Inject
  * Connectivity takes effect at once: [CredentialsFollower] follows [PowerModeStore.mode]).
  */
 @AndroidEntryPoint
+@Suppress("TooManyFunctions") // Foreground service lifecycle plus schedule boundary timers and wake re-evaluation.
 class CheckInService : LifecycleService() {
 
     @Inject lateinit var coordinator: CheckInCoordinator
@@ -63,12 +76,25 @@ class CheckInService : LifecycleService() {
     @Inject lateinit var uninstallAppsHoldHealer: UninstallAppsHoldHealer
     @Inject lateinit var syncStatus: SyncStatus
     @Inject lateinit var dataStores: AgentDataStores
+    @Inject lateinit var scheduleStore: CheckInScheduleStore
+    @Inject lateinit var scheduleGate: ScheduleGate
+    @Inject lateinit var deviceIdStore: DeviceIdStore
+    @Inject lateinit var kioskStateStore: KioskStateStore
+
+    @VisibleForTesting internal var clock: () -> Instant = Instant::now
+    @VisibleForTesting internal var zone: () -> ZoneId = ZoneId::systemDefault
+    @VisibleForTesting internal var alarmScheduler: () -> Unit = { runCatching { WakeKeepAlive.schedule(this) } }
+    @VisibleForTesting internal var openingCheckIn: () -> Unit = ::triggerOpeningCheckIn
 
     @Volatile private var started = false
     @Volatile private var interactiveUntil = 0L
     /** The credentials the wake socket dials with; built in onCreate, before any start reads the identity. */
-    private lateinit var wake: CredentialsFollower
+    @VisibleForTesting internal lateinit var wake: CredentialsFollower
     @Volatile private var fastSyncJob: Job? = null
+    @Volatile private var boundaryTimerJob: Job? = null
+    @Volatile private var openingCheckInJob: Job? = null
+    @Volatile private var lastScheduleOpen: Boolean? = null
+    @Volatile private var lastOpeningTriggeredAt: Instant? = null
     // Reachability grace: hold the socket for a window after service start even on idle
     // battery, so a device that just booted / self-updated is instantly commandable — a reboot
     // usually means an operator is acting on it. After the window, adaptive gating resumes.
@@ -78,10 +104,22 @@ class CheckInService : LifecycleService() {
     @Suppress("DEPRECATION")
     private val powerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            DeviceEvents.eventFor(intent?.action, isInitialStickyBroadcast)?.let { event ->
+            val action = intent?.action
+            if (action == Intent.ACTION_TIMEZONE_CHANGED) {
+                // Flush the cached JVM default TimeZone so ZoneId.systemDefault() picks up the OS change.
+                TimeZone.setDefault(null)
+            }
+            DeviceEvents.eventFor(action, isInitialStickyBroadcast)?.let { event ->
                 runCatching { eventLog.record(event) }
             }
-            wake.reevaluate() // also for the initial sticky one: brings the socket up as soon as the service starts
+            val timeOrZoneChanged = action == Intent.ACTION_TIME_CHANGED ||
+                action == Intent.ACTION_TIMEZONE_CHANGED ||
+                action == Intent.ACTION_DATE_CHANGED
+            if (timeOrZoneChanged) {
+                reevaluateScheduleAndWake(rearmAlarm = true)
+            } else {
+                wake.reevaluate() // also for the initial sticky one: brings the socket up as soon as the service starts
+            }
         }
     }
 
@@ -106,8 +144,32 @@ class CheckInService : LifecycleService() {
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(android.net.ConnectivityManager.CONNECTIVITY_ACTION)
             addAction(Intent.ACTION_BATTERY_LOW)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
         }
         ContextCompat.registerReceiver(this, powerReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        // Observe durable schedule loads/changes and system time-zone config updates so socket, boundary timers,
+        // and Doze alarms react immediately without waiting for the next heartbeat.
+        lifecycleScope.launch {
+            scheduleStore.state.collect { state ->
+                if (state !is ScheduleLoadState.Loading) {
+                    reevaluateScheduleAndWake(rearmAlarm = true)
+                }
+            }
+        }
+        lifecycleScope.launch {
+            scheduleStore.environmentChanges.collect {
+                reevaluateScheduleAndWake(rearmAlarm = true)
+            }
+        }
+        lifecycleScope.launch {
+            deviceIdStore.loadedId.collect { id ->
+                if (!id.isNullOrBlank() && scheduleStore.state.value is ScheduleLoadState.Scheduled) {
+                    reevaluateScheduleAndWake(rearmAlarm = true)
+                }
+            }
+        }
         // Best effort: the system caps callbacks per app (API 30+ throws past it); the backoff still retries.
         runCatching { connectivity.registerDefaultNetworkCallback(networkCallback) }
             .onFailure { Log.w(TAG, "network callback not registered", it) }
@@ -162,15 +224,108 @@ class CheckInService : LifecycleService() {
                 wake.load()
                 // Not enrolled yet (e.g. revived before the first enrollment, so no check-in of its own): the
                 // credentials follower built in onCreate picks them up as soon as a check-in saves them.
-                wake.reevaluate()
+                reevaluateScheduleAndWake(rearmAlarm = true)
             }
+        } else {
+            // Re-evaluate socket, boundary timer, and alarm on every start when credentials already exist (M3).
+            reevaluateScheduleAndWake(rearmAlarm = true)
         }
         return START_STICKY
     }
 
-    /** Hold the socket when always-on, screen-on, or charging; otherwise drop it (heartbeat covers idle). */
-    private fun socketWanted(): Boolean =
-        powerModeStore.isAlwaysOn() || isInteractive() || isCharging() || System.currentTimeMillis() < graceUntil
+    /**
+     * Hold the socket only when the schedule store is loaded, the connectivity schedule is effectively open, and
+     * power rules want it. Schedule wins over alwaysOn, screen-on, charging, and start grace; outside-window
+     * exceptions permit HTTP only, never the WebSocket.
+     */
+    @VisibleForTesting
+    internal fun socketWanted(): Boolean =
+        isScheduleEffectiveOpen() &&
+            (powerModeStore.isAlwaysOn() || isInteractive() || isCharging() || System.currentTimeMillis() < graceUntil)
+
+    private fun evaluateSchedule(now: Instant = clock()): ScheduleEvaluator.ScheduleEvaluation? =
+        when (val s = scheduleStore.state.value) {
+            ScheduleLoadState.Loading -> null
+            ScheduleLoadState.Unscheduled -> ScheduleEvaluator.ScheduleEvaluation.Unscheduled
+            is ScheduleLoadState.Scheduled -> {
+                val id = wake.current?.deviceId ?: deviceIdStore.cachedId.orEmpty()
+                ScheduleEvaluator.evaluate(s.schedule, id, now, zone())
+            }
+        }
+
+    @VisibleForTesting
+    internal fun isScheduleEffectiveOpen(): Boolean = evaluateSchedule()?.effectiveOpen == true
+
+    @VisibleForTesting
+    internal fun reevaluateScheduleAndWake(rearmAlarm: Boolean = true) {
+        val now = clock()
+        val eval = evaluateSchedule(now)
+        val isOpen = eval?.effectiveOpen == true
+        val wasOpen = lastScheduleOpen
+        if (eval != null) {
+            lastScheduleOpen = isOpen
+        }
+        if (!isOpen) {
+            // Stop fast-sync loops cleanly without cancelling an in-flight command.
+            interactiveUntil = 0L
+        }
+        armBoundaryTimer(eval)
+        wake.reevaluate()
+        if (rearmAlarm) {
+            alarmScheduler()
+        }
+        if (wasOpen == false && isOpen) {
+            maybeTriggerOpeningCheckIn(eval, now)
+            lifecycleScope.launch {
+                runCatching { kioskStateStore.load()?.theme?.backgroundImage }
+                    .getOrNull()
+                    ?.let { image -> KioskBackgroundPrefetchWorker.follow(this@CheckInService, image) }
+            }
+        }
+    }
+
+    /**
+     * Triggers a coalesced check-in on closed-to-open transitions so an adaptive battery/screen-off device
+     * makes prompt opening contact even when the service boundary timer fires before Android's inexact alarm
+     * (and replaces that alarm with the 10-minute floor). Deduplicated per opening instant and skipped only
+     * if a check-in has already succeeded during this opening (never treating a future wall-clock timestamp
+     * after a clock rollback as having satisfied the opening).
+     */
+    @Synchronized
+    private fun maybeTriggerOpeningCheckIn(eval: ScheduleEvaluator.ScheduleEvaluation?, now: Instant) {
+        val openingAt = eval?.currentOpening?.effectiveOpenAt
+        val lastSuccess = syncStatus.lastSuccessAtMs
+        val nowMs = now.toEpochMilli()
+        val alreadySynced = openingAt != null && (
+            scheduleGate.hasSatisfiedOpening(openingAt) ||
+                (lastSuccess != null && lastSuccess >= openingAt.toEpochMilli() && lastSuccess <= nowMs)
+            )
+        val alreadyTriggered = openingAt != null && lastOpeningTriggeredAt == openingAt
+        if (alreadySynced || alreadyTriggered) return
+        lastOpeningTriggeredAt = openingAt
+        openingCheckIn()
+    }
+
+    @Synchronized
+    private fun triggerOpeningCheckIn() {
+        if (openingCheckInJob?.isActive == true) return
+        openingCheckInJob = lifecycleScope.launch {
+            runCatching { coordinator.runOrHandOff() }
+                .onFailure { Log.w(TAG, "opening check-in failed", it) }
+        }
+    }
+
+    @Synchronized
+    private fun armBoundaryTimer(eval: ScheduleEvaluator.ScheduleEvaluation?) {
+        boundaryTimerJob?.cancel()
+        boundaryTimerJob = null
+        val nextBoundary = eval?.nextBoundaryAt ?: return
+        val delayMs = boundaryDelayMs(clock(), nextBoundary)
+        boundaryTimerJob = lifecycleScope.launch {
+            delay(delayMs)
+            reevaluateScheduleAndWake(rearmAlarm = true)
+        }
+    }
 
     private suspend fun onWake(signal: WakeSignal) {
         when (signal.kind) {
@@ -181,17 +336,18 @@ class CheckInService : LifecycleService() {
             else -> runCatching { coordinator.runOnce() }
                 .onFailure { Log.w(TAG, "wake check-in failed", it) }
         }
-        wake.reevaluate() // a device.powerMode command may have just changed the mode
+        reevaluateScheduleAndWake(rearmAlarm = true)
     }
 
     /** Start the 2.5s fast-sync loop unless one is already running — repeat "interactive"
      *  signals only extend [interactiveUntil], they must not stack extra loops. */
     @Synchronized
     private fun startFastSync() {
+        if (!isScheduleEffectiveOpen()) return
         if (fastSyncJob?.isActive == true) return
         fastSyncJob = lifecycleScope.launch {
             var consecutiveFailures = 0
-            while (System.currentTimeMillis() < interactiveUntil) {
+            while (System.currentTimeMillis() < interactiveUntil && isScheduleEffectiveOpen()) {
                 runCatching { coordinator.runOnce() }
                     .onSuccess { consecutiveFailures = 0 }
                     .onFailure {
@@ -199,6 +355,7 @@ class CheckInService : LifecycleService() {
                         // Server unreachable — stop burning battery; the periodic floor covers.
                         if (++consecutiveFailures >= 3) return@launch
                     }
+                if (!isScheduleEffectiveOpen()) return@launch
                 delay(2_500L)
             }
         }
@@ -214,6 +371,8 @@ class CheckInService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        boundaryTimerJob?.cancel()
+        boundaryTimerJob = null
         runCatching { unregisterReceiver(powerReceiver) }
         runCatching { connectivity.unregisterNetworkCallback(networkCallback) }
         transport.stop()
@@ -283,6 +442,15 @@ class CheckInService : LifecycleService() {
 
         /** Post-(re)start window during which the socket is held regardless of power mode. */
         private const val REACHABILITY_GRACE_MS = 10L * 60L * 1000L
+        private const val BOUNDARY_MIN_DELAY_MS = 100L
+        private const val NANOS_PER_MS = 1_000_000
+
+        internal fun boundaryDelayMs(now: Instant, boundary: Instant): Long {
+            val diff = Duration.between(now, boundary)
+            if (diff.isNegative || diff.isZero) return BOUNDARY_MIN_DELAY_MS
+            val millis = diff.toMillis()
+            return if (diff.nano % NANOS_PER_MS != 0) millis + 1L else millis
+        }
     }
 }
 

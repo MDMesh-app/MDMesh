@@ -22,21 +22,29 @@ public class RolloutInstallSqlTest {
         String sql = Fakes.sqlOf(RolloutMapper.class, "completeOpenInstalls").replaceAll("\\s+", " ").trim();
         assertEquals("UPDATE agentCommand SET status = 'done', completedAt = #{now}, detail = #{detail} "
                 + "WHERE deviceNumber = #{deviceNumber} AND type = 'app.install' AND payload = #{payload} "
+                + "AND rolloutId = #{rolloutId} "
+                + "AND EXISTS (SELECT 1 FROM agentRollout r JOIN devices d ON d.number = agentCommand.deviceNumber "
+                + "WHERE r.id = #{rolloutId} AND r.customerId = #{customerId} AND d.customerId = r.customerId) "
                 + "AND (status IN ('pending','delivered') OR (status = 'expired' AND deliveredAt IS NOT NULL "
                 + "AND detail IS NULL AND NOT EXISTS (SELECT 1 FROM agentCommand n "
                 + "WHERE n.deviceNumber = agentCommand.deviceNumber AND n.type = 'app.install' "
-                + "AND n.payload = agentCommand.payload AND n.id > agentCommand.id))) "
+                + "AND n.rolloutId = agentCommand.rolloutId AND n.id > agentCommand.id))) "
                 + "AND createdAt >= #{since}", sql);
     }
 
     @Test
-    public void theDaoPassesItsArgumentsThrough() {
+    public void theDaoPassesItsArgumentsThroughAndSkipsCrossTenantDevices() {
         Fakes.FakeMapper<RolloutMapper> fake = new Fakes.FakeMapper<>(RolloutMapper.class)
+                .answer("lockDeviceCustomerKeyShare", a -> 1)
                 .answer("completeOpenInstalls", a -> 2);
         RolloutDAO dao = new RolloutDAO(fake.mapper);
 
-        assertEquals(2, dao.completeOpenInstalls("d1", "{\"packageName\":\"p\"}", 100L, 200L, "agent reports version 1"));
-        assertEquals("[completeOpenInstalls[d1, {\"packageName\":\"p\"}, 100, 200, agent reports version 1]]",
+        assertEquals(2, dao.completeOpenInstalls(7, 1, "d1", "{\"packageName\":\"p\"}", 100L, 200L, "agent reports version 1"));
+        assertEquals("[lockDeviceCustomerKeyShare[d1], completeOpenInstalls[7, 1, d1, {\"packageName\":\"p\"}, 100, 200, agent reports version 1]]",
                 fake.calls.toString());
+
+        fake.calls.clear();
+        assertEquals(0, dao.completeOpenInstalls(7, 2, "d1", "{\"packageName\":\"p\"}", 100L, 200L, "agent reports version 1"));
+        assertEquals("[lockDeviceCustomerKeyShare[d1]]", fake.calls.toString());
     }
 }

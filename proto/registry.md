@@ -104,6 +104,7 @@ string, except `configApply` and `kioskClearPinLockout`.
 | `locationOff` | `device.locationOff` | `device.locationMode` with `mode: "off"` (1.4: the agent honours `off`; older agents read it as passive) |
 | `kioskClearPinLockout` | `device.kioskClearPinLockout` | `kiosk.clearPinLockout` (1.11, agent 0.5.0) |
 | `organization` | `device.organization` | gates the `config.apply.organization` section (1.14, agent 0.7.0, Device Owner: `name` requires API 26+, lock-screen text and short/long support messages API 24+); advertised dynamically when Device Owner |
+| `connectivitySchedule` | `device.connectivitySchedule` | gates the `config.apply.checkInSchedule` section (1.15, agent 0.7.1): local-time connectivity schedule window and relative `state.quietInSec` / `state.quietForSec` reporting |
 
 ## Command types
 

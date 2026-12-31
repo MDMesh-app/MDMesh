@@ -289,24 +289,32 @@
   }
 }
 @media (forced-colors: active) {
+  .v2 .v2-secnav {
+    padding: var(--space-1);
+  }
   .v2 .v2-secnav::before {
+    display: none;
+  }
+  .v2 .v2-secnav__item {
+    forced-color-adjust: none;
+    color: CanvasText;
+  }
+  /* Current section uses a solid Highlight fill; keyboard focus uses a separate outline so focused vs unfocused
+     current items are clearly distinct and unclipped across desktop and narrow scrollers. */
+  .v2 .v2-secnav__item.is-current {
     background: Highlight;
-  }
-  .v2 .v2-secnav__item.is-current,
-  .v2 .v2-secnav[data-indicator] .v2-secnav__item.is-current {
+    color: Canvas;
     border-left-color: Highlight;
-    color: Highlight;
   }
-  .v2 .v2-secnav__subitem {
-    border-left: var(--indicator) solid transparent;
+  .v2 .v2-secnav__item.is-current .v2-secnav__meta {
+    color: Canvas;
   }
-  .v2 .v2-secnav__subitem.is-active {
-    border-left-color: Highlight;
-    color: Highlight;
-  }
-  .v2 .v2-secnav__item:focus-visible,
-  .v2 .v2-secnav__subitem:focus-visible {
+  .v2 .v2-secnav__item:focus-visible {
     outline: var(--indicator) solid Highlight;
-    outline-offset: calc(-1 * var(--indicator));
+    outline-offset: var(--hairline);
+  }
+  .v2 .v2-secnav__item.is-current:focus-visible {
+    outline: var(--indicator) solid CanvasText;
+    outline-offset: var(--hairline);
   }
 }

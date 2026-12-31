@@ -172,8 +172,8 @@ describe('DeployModal add to a configuration', () => {
     const t = await toast();
     expect(t.className).toContain('ok');
     expect(t.textContent).toContain(
-      'Warehouse: devices with a live connection get it within seconds, the others at their next check-in, '
-        + 'usually within 10 minutes.',
+      'Warehouse: devices with a live connection get it within seconds; others install it at their next check-in '
+        + '(usually within 10 minutes, or when their connectivity window opens if in quiet hours).',
     );
     const post = fetch.mock.calls.find(
       ([input, init]) => init?.method === 'POST' && String(input).endsWith('/applications/configurations'),

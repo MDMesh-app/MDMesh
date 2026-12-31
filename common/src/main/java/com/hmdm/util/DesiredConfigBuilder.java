@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hmdm.extension.ConfigurationExtensions;
 import com.hmdm.extension.DesiredConfigContributor;
+import com.hmdm.policy.ConnectivitySchedulePolicies;
 import com.hmdm.policy.CorePolicies;
 import com.hmdm.policy.OrganizationPolicies;
 import com.hmdm.policy.PasswordPolicies;
@@ -14,6 +15,7 @@ import com.hmdm.policy.UpdatePolicies;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.RequestUpdatesType;
+import com.hmdm.rest.json.agent.DesiredCheckInSchedule;
 import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.rest.json.agent.DesiredConnectivity;
 import com.hmdm.rest.json.agent.DesiredKiosk;
@@ -67,6 +69,8 @@ public final class DesiredConfigBuilder {
     public static final String PASSWORD_POLICY_CAPABILITY = "policy.password";
     /** Agent support token for the optional global Private DNS document section. */
     public static final String PRIVATE_DNS_CAPABILITY = "network.privateDns";
+    /** Agent support token for the optional connectivity schedule document section. */
+    public static final String CONNECTIVITY_SCHEDULE_CAPABILITY = "device.connectivitySchedule";
     public static final String POLICY_PREFIX = "policies.";
     public static final String KEY_KIOSK = "kiosk";
     public static final String KEY_LOCATION = "location";
@@ -75,6 +79,7 @@ public final class DesiredConfigBuilder {
     public static final String KEY_SYSTEM = "system";
     public static final String KEY_PASSWORD_POLICY = "passwordPolicy";
     public static final String KEY_PRIVATE_DNS = "privateDns";
+    public static final String KEY_CHECK_IN_SCHEDULE = "checkInSchedule";
     public static final String CONNECTIVITY_ADAPTIVE = "adaptive";
     public static final String CONNECTIVITY_ALWAYS_ON = "alwaysOn";
     /** {@code configurationApplications.action} meaning "install this app". */
@@ -116,6 +121,7 @@ public final class DesiredConfigBuilder {
         d.setSystem(system(cfg));
         d.setPasswordPolicy(passwordPolicy(cfg));
         d.setPrivateDns(privateDns(cfg));
+        d.setCheckInSchedule(checkInSchedule(cfg));
         // Last, once core's sections are built from cfg, so a contributor can't change them.
         contribute(policies, cfg, Collections.unmodifiableList(appList), contributors);
         d.setRevision(revision(d));
@@ -208,6 +214,18 @@ public final class DesiredConfigBuilder {
             return null;
         }
         return PrivateDnsPolicies.toDesired(policies.get(CorePolicies.KEY_PRIVATE_DNS));
+    }
+
+    /**
+     * Projects {@code configurations.policies["checkInSchedule"]}. Returns {@code null} when absent
+     * so existing configurations keep zero revision drift.
+     */
+    private static DesiredCheckInSchedule checkInSchedule(Configuration cfg) {
+        ObjectNode policies = cfg.getPolicies();
+        if (policies == null) {
+            return null;
+        }
+        return ConnectivitySchedulePolicies.toDesired(policies.get(CorePolicies.KEY_CHECK_IN_SCHEDULE));
     }
 
     /**

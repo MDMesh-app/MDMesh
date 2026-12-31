@@ -1,6 +1,7 @@
 package com.mdmesh.core.config
 
 import com.mdmesh.core.install.PendingInstalls
+import com.mdmesh.core.schedule.CheckInScheduleStore
 import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
@@ -133,15 +134,17 @@ fun standardSections(
     systemSettings: SystemSettingsControl = UnsupportedSystemSettingsControl,
     passwordPolicy: PasswordPolicyControl = UnsupportedPasswordPolicyControl,
     privateDns: PrivateDnsControl = UnsupportedPrivateDnsControl,
+    checkInSchedule: CheckInScheduleStore = CheckInScheduleStore.inMemory(),
 ): List<ConfigSection> = listOf(
     LocationSection(setLocationMode),
     ConnectivitySection(setPowerMode),
     AppPermissionsSection(store, appPermissions, grantLock, installs),
     SystemUpdateSection(systemUpdate),
     OrganizationSection(organization),
-    SystemSettingsSection(systemSettings),
+    SystemSettingsSection(systemSettings, onTimeZoneApplied = checkInSchedule::notifyEnvironmentChanged),
     PasswordPolicySection(passwordPolicy),
     PrivateDnsSection(privateDns),
+    CheckInScheduleSection(checkInSchedule),
 )
 
 /**

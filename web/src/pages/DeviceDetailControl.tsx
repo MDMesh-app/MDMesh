@@ -112,6 +112,7 @@ export const configSectionMessages = defineMessages({
   system: { id: 'configSection.system', defaultMessage: 'System and display' },
   passwordPolicy: { id: 'configSection.passwordPolicy', defaultMessage: 'Password policy' },
   privateDns: { id: 'configSection.privateDns', defaultMessage: 'Private DNS' },
+  checkInSchedule: { id: 'configSection.checkInSchedule', defaultMessage: 'Connectivity schedule' },
 });
 
 const configPanelMessages = defineMessages<{
@@ -557,11 +558,16 @@ export interface KioskReturnOffer {
   onReturn: () => void;
 }
 
-const remoteActionMessages = defineMessages<Record<'cancelRing' | 'cancelRingTip', NoMessageValues>>({
+const remoteActionMessages = defineMessages<Record<'cancelRing' | 'cancelRingTip' | 'installConfigAppsQuietTip', NoMessageValues>>({
   cancelRing: { id: 'device.actions.cancelRing', defaultMessage: 'Cancel ring' },
   cancelRingTip: {
     id: 'device.actions.cancelRingTip',
     defaultMessage: 'Cancels the queued ring command before the device plays it.',
+  },
+  installConfigAppsQuietTip: {
+    id: 'device.actions.installConfigAppsQuietTip',
+    defaultMessage:
+      'Sends every app the configuration marks Install again. App installs wait until the next scheduled connectivity window opens (quiet-hours safety check-ins skip app installs).',
   },
 });
 
@@ -574,6 +580,7 @@ export function RemoteActions({
   onEnterKiosk,
   kioskReturn,
   onInstallConfigApps,
+  outsideSchedule = false,
   powerMode,
   powerPending,
   configPowerMode,
@@ -594,6 +601,8 @@ export function RemoteActions({
   onEnterKiosk: () => void;
   kioskReturn: KioskReturnOffer;
   onInstallConfigApps: () => void;
+  /** Whether the device is currently inside its scheduled quiet hours. */
+  outsideSchedule?: boolean;
   /** Selected connection mode ('alwaysOn' | 'adaptive'), from state or the request just sent. */
   powerMode: string | undefined;
   powerPending: boolean;
@@ -682,7 +691,9 @@ export function RemoteActions({
             key: 'config-apps',
             label: 'Install configuration apps',
             icon: <IconDownload size={16} />,
-            tip: 'Sends every app the configuration marks Install again. Apps added to it install at the next check-in.',
+            tip: outsideSchedule
+              ? intl.formatMessage(remoteActionMessages.installConfigAppsQuietTip)
+              : 'Sends every app the configuration marks Install again. Apps added to it install at the next check-in.',
             run: onInstallConfigApps,
           },
         ]}

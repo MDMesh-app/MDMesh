@@ -7,6 +7,8 @@ import com.mdmesh.core.di.IoDispatcher
 import com.mdmesh.core.install.InstallIntegrityPolicy
 import com.mdmesh.core.install.PendingInstalls
 import com.mdmesh.core.net.MdmApi
+import com.mdmesh.core.schedule.ClosedWorkFollowUp
+import com.mdmesh.core.schedule.ScheduleGate
 import com.mdmesh.core.state.DeviceStateSource
 import com.mdmesh.core.store.DeviceIdentity
 import com.mdmesh.core.telemetry.EventLog
@@ -22,6 +24,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,7 +52,10 @@ import javax.inject.Singleton
  * the batch — they become `failed`/`unsupported`/`expired` results.
  */
 @Singleton
-@Suppress("LongParameterList") // A DI root: each parameter is one injected collaborator of the sync loop.
+@Suppress(
+    "LongParameterList", // A DI root: each parameter is one injected collaborator of the sync loop.
+    "TooManyFunctions", // Single-flight check-in loop with hand-off, schedule gate, and bounded closed follow-up.
+)
 class CheckInCoordinator @Inject constructor(
     private val api: MdmApi,
     private val enrollment: EnrollmentManager,
@@ -77,6 +83,10 @@ class CheckInCoordinator @Inject constructor(
     private val wipeHold: FactoryResetWipeHold = FactoryResetWipeHold(),
     /** The batch's app installs, each until it ends: the kiosk launcher waits for a pinned app that is among them. */
     private val pendingInstalls: PendingInstalls = PendingInstalls(),
+    /** Connectivity schedule gate evaluated inside each cycle (after [wipeHold]). */
+    private val scheduleGate: ScheduleGate = ScheduleGate.unscheduled(),
+    /** Bounded follow-up trigger when pending results or urgent events remain while closed. */
+    private val closedWorkFollowUp: ClosedWorkFollowUp = ClosedWorkFollowUp.NoOp,
 ) {
 
     @VisibleForTesting
@@ -84,6 +94,12 @@ class CheckInCoordinator @Inject constructor(
 
     /** Events the next check-in may send. Only the cycle (under [mutex]) reads and writes it. */
     private var eventBatch = EventLog.OLD_SERVER_EVENTS
+
+    /** Bounded count of closed-window follow-ups scheduled since the last open or drained cycle. */
+    private var closedFollowUps = 0
+
+    /** True when the most recent cycle under [mutex] was skipped solely because schedule state was `Loading`. */
+    private var lastCycleSkippedWhileLoading = false
 
     // Hand-offs, all guarded by handOffLock. While a holder is open, a runOrHandOff() that finds the lock busy leaves
     // a request instead of waiting for the lock. Before the running cycle has sent its check-in, the request joins
@@ -98,6 +114,41 @@ class CheckInCoordinator @Inject constructor(
 
     suspend fun runOnce(): Unit = withContext(ioDispatcher) {
         mutex.withLock { holderCycles() }
+    }
+
+    /** True when the connectivity schedule is still in [com.mdmesh.core.schedule.ScheduleLoadState.Loading]. */
+    internal fun isScheduleLoading(): Boolean = scheduleGate.isLoading()
+
+    /**
+     * Startup worker entry point: runs a normal cycle, and if it was deferred solely because connectivity-schedule
+     * startup reconciliation is still [com.mdmesh.core.schedule.ScheduleLoadState.Loading], waits up to
+     * [loadingWaitMs] for reconciliation to finish. Re-checks `!scheduleGate.isLoading()` after timeout so a
+     * reconciliation completing while the timeout continuation was queued still runs immediately.
+     *
+     * [onHandled] is called, without a cancellation point in between, as soon as the server accepts a check-in,
+     * so a stop that lands right after the response cannot make the worker send it again.
+     *
+     * @return `true` when startup ran or legitimately skipped after loading finished, or `false` when it timed
+     *   out while still `Loading` without performing a post-reconciliation check-in.
+     */
+    internal suspend fun runStartup(
+        loadingWaitMs: Long = CheckInWorker.startupLoadingWaitMs,
+        onHandled: () -> Unit = {},
+    ): Boolean {
+        val deferredWhileLoading = withContext(ioDispatcher) {
+            mutex.withLock {
+                holderCycles(onHandled)
+                lastCycleSkippedWhileLoading
+            }
+        }
+        return when {
+            !deferredWhileLoading -> true
+            scheduleGate.awaitLoaded(loadingWaitMs) || !scheduleGate.isLoading() -> {
+                withContext(ioDispatcher) { mutex.withLock { holderCycles(onHandled) } }
+                true
+            }
+            else -> false
+        }
     }
 
     /**
@@ -144,13 +195,13 @@ class CheckInCoordinator @Inject constructor(
      * [MAX_TRAILING_CYCLES]. Requests past that, and those of a cycle that failed before sending or was cancelled,
      * are let go unserved; the next trigger covers them.
      */
-    private suspend fun holderCycles() {
+    private suspend fun holderCycles(onHandled: () -> Unit = {}) {
         synchronized(handOffLock) {
             holderOpen = true
             currentSent = false
         }
         try {
-            servedCycle()
+            servedCycle(onHandled)
             var trailing = 0
             while (true) {
                 val proceed = synchronized(handOffLock) {
@@ -165,9 +216,9 @@ class CheckInCoordinator @Inject constructor(
                         }
                     }.also { if (!it) holderOpen = false }
                 }
-                if (!proceed) return
+                if (!proceed) break
                 trailing++
-                servedCycle()
+                servedCycle(onHandled)
             }
         } finally {
             synchronized(handOffLock) {
@@ -177,17 +228,30 @@ class CheckInCoordinator @Inject constructor(
                 handOff.clear()
             }
         }
+        maybeScheduleClosedFollowUp()
+    }
+
+    private suspend fun maybeScheduleClosedFollowUp() {
+        val deviceId = runCatching { identity.current() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
+        if (scheduleGate.isEffectiveOpenNow(deviceId) || !scheduleGate.hasUrgentBypass(pending, eventSink)) {
+            closedFollowUps = 0
+            return
+        }
+        if (closedFollowUps < MAX_CLOSED_FOLLOW_UPS) {
+            closedFollowUps++
+            runCatching { closedWorkFollowUp.schedule() }
+        }
     }
 
     /**
      * One cycle, then its joined requests: served if it ran no commands; moved on to the next cycle if it did (that
      * one reports their results); on a failure, served only if the request had gone out.
      */
-    private suspend fun servedCycle() {
+    private suspend fun servedCycle(onHandled: () -> Unit) {
         var made = false
         var ranCommands = false
         try {
-            ranCommands = recordedCycle()
+            ranCommands = recordedCycle(onHandled)
             made = true
         } catch (e: CancellationException) {
             throw e
@@ -210,11 +274,15 @@ class CheckInCoordinator @Inject constructor(
     private fun sending() = synchronized(handOffLock) { currentSent = true }
 
     /** Returns whether the cycle ran commands. */
-    private suspend fun recordedCycle(): Boolean {
+    private suspend fun recordedCycle(onHandled: () -> Unit): Boolean {
         try {
-            return cycle()
+            return cycle(onHandled)
         } catch (t: Throwable) {
-            if (t !is CancellationException) syncStatus.recordFailure(t)
+            if (t !is CancellationException) {
+                syncStatus.recordFailure(t)
+                val id = runCatching { identity.current() }.getOrNull()?.takeIf { it.isNotBlank() }
+                if (id != null) scheduleGate.recordCheckInFailureIfOverdue(id)
+            }
             throw t
         }
     }
@@ -222,50 +290,197 @@ class CheckInCoordinator @Inject constructor(
     companion object {
         /** Trailing cycles one holder runs for hand-offs before it lets go. */
         const val MAX_TRAILING_CYCLES = 3
+        /** Maximum bounded follow-up cycles scheduled while closed for newly queued urgent work. */
+        const val MAX_CLOSED_FOLLOW_UPS = 3
         private const val HAND_OFF_RETRY_MS = 10L
     }
 
-    private suspend fun cycle(): Boolean {
-        wipeHold.expireIfDue()
-        val deviceId = enrollment.ensureEnrolled()
-        val authorization = "Bearer ${identity.secret().orEmpty()}"
-        val matrix = capabilitySource.matrix(deviceId)
-        val acks = pending.drain()
-        val bufferedEvents = eventSink.drain(eventBatch)
+    /**
+     * Evaluates the connectivity schedule gate at cycle entry. Returns `false` when deliberately skipped
+     * (after a race-free recheck of urgent bypass state); otherwise `true`.
+     */
+    private suspend fun checkInitialScheduleGate(): Boolean {
+        lastCycleSkippedWhileLoading = false
+        val loadingAtGate = scheduleGate.isLoading()
+        return when (scheduleGate.checkInDecision(identity, syncStatus, pending, eventSink)) {
+            is ScheduleGate.Decision.Allowed -> true
+            ScheduleGate.Decision.Skipped -> {
+                // Close the current cohort before re-checking persisted urgent state so an urgent write
+                // racing this skip either proceeds here or joins `handOff` for a trailing cycle.
+                sending()
+                if (scheduleGate.hasUrgentBypass(pending, eventSink)) {
+                    synchronized(handOffLock) { currentSent = false }
+                    true
+                } else {
+                    lastCycleSkippedWhileLoading = loadingAtGate
+                    false
+                }
+            }
+        }
+    }
 
-        sending()
-        val response = try {
-            api.checkIn(
-                authorization,
-                AgentCheckInRequest(
-                    deviceId = deviceId,
-                    capabilities = matrix.capabilities,
-                    results = acks,
-                    state = runCatching { stateSource.snapshot() }.getOrNull(),
-                    telemetry = runCatching { telemetrySource.snapshot() }.getOrNull(),
-                    events = bufferedEvents,
-                    hardwareId = runCatching { hardwareIdSource.get() }.getOrNull(),
+    /**
+     * Re-evaluates the schedule right before draining and HTTP submission (after slow telemetry/location
+     * collectors finish). Returns the fresh single-snapshot evaluation to report on wire, or `null` if the
+     * window closed mid-telemetry and no bypass applies.
+     */
+    private fun checkPreSubmitScheduleGate(
+        deviceId: String,
+        hasSecret: Boolean,
+    ): com.mdmesh.core.schedule.ScheduleEvaluator.ScheduleEvaluation? = when (
+        val decision = scheduleGate.preSubmitDecision(deviceId, hasSecret, syncStatus, pending, eventSink)
+    ) {
+        is ScheduleGate.Decision.Allowed -> decision.evaluation
+        ScheduleGate.Decision.Skipped -> {
+            sending()
+            if (scheduleGate.hasUrgentBypass(pending, eventSink)) {
+                synchronized(handOffLock) { currentSent = false }
+                scheduleGate.evaluateNow(deviceId)
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun checkPostDrainScheduleGate(
+        context: ScheduleGate.PostDrainContext,
+    ): com.mdmesh.core.schedule.ScheduleEvaluator.ScheduleEvaluation? = when (
+        val decision = scheduleGate.postDrainDecision(context, syncStatus, pending, eventSink)
+    ) {
+        is ScheduleGate.Decision.Allowed -> decision.evaluation
+        ScheduleGate.Decision.Skipped -> {
+            sending()
+            if (scheduleGate.hasUrgentBypass(pending, eventSink)) {
+                synchronized(handOffLock) { currentSent = false }
+                scheduleGate.evaluateNow(context.deviceId)
+            } else {
+                null
+            }
+        }
+    }
+
+    private data class PreparedCheckIn(
+        val deviceId: String,
+        val hasSecret: Boolean,
+        val authorization: String,
+        val capabilities: com.mdmesh.proto.Capabilities,
+        val baseState: com.mdmesh.proto.AgentDeviceStateDto?,
+        val telemetry: com.mdmesh.proto.TelemetrySnapshot?,
+        val hardwareId: String?,
+    )
+
+    private suspend fun prepareCycle(): PreparedCheckIn? {
+        if (!checkInitialScheduleGate()) return null
+        val deviceId = enrollment.ensureEnrolled()
+        // Complete ALL fallible preparation (credentials, capabilities, slow telemetry/location, state)
+        // BEFORE draining pending results/events or sampling the final wire schedule pair.
+        val secret = identity.secret()
+        val hasSecret = !secret.isNullOrBlank()
+        val authorization = "Bearer ${secret.orEmpty()}"
+        val matrix = capabilitySource.matrix(deviceId)
+        val telemetry = runCatching { telemetrySource.snapshot() }.getOrNull()
+        val baseState = runCatching { stateSource.snapshot() }.getOrNull()
+        val hardwareId = runCatching { hardwareIdSource.get() }.getOrNull()
+
+        return checkPreSubmitScheduleGate(deviceId, hasSecret)?.let {
+            PreparedCheckIn(deviceId, hasSecret, authorization, matrix.capabilities, baseState, telemetry, hardwareId)
+        }
+    }
+
+    private suspend fun drainAndSendCheckIn(prepared: PreparedCheckIn): com.mdmesh.proto.AgentCheckInResponse? {
+        val acks = pending.drain()
+        var bufferedEvents: List<com.mdmesh.proto.TelemetryEventDto> = emptyList()
+        var pendingRestored = false
+        var eventsRestored = false
+        fun restoreOnce() {
+            if (!pendingRestored && acks.isNotEmpty()) {
+                pendingRestored = true
+                pending.restore(acks)
+            }
+            if (!eventsRestored && bufferedEvents.isNotEmpty()) {
+                eventsRestored = true
+                eventSink.restore(bufferedEvents)
+            }
+        }
+        return try {
+            bufferedEvents = eventSink.drain(eventBatch)
+            val scheduleEval = checkPostDrainScheduleGate(
+                ScheduleGate.PostDrainContext(
+                    deviceId = prepared.deviceId,
+                    hasSecret = prepared.hasSecret,
+                    drainedAcks = acks,
+                    drainedEvents = bufferedEvents,
                 ),
             )
+            if (scheduleEval == null) {
+                restoreOnce()
+                null
+            } else {
+                sendCheckIn(prepared, scheduleEval, acks, bufferedEvents)
+            }
         } catch (t: Throwable) {
-            pending.restore(acks) // not yet acknowledged by the server; retry next cycle
-            eventSink.restore(bufferedEvents)
+            restoreOnce()
             throw t
         }
+    }
 
+    private suspend fun sendCheckIn(
+        prepared: PreparedCheckIn,
+        scheduleEval: com.mdmesh.core.schedule.ScheduleEvaluator.ScheduleEvaluation,
+        acks: List<com.mdmesh.proto.CommandResult>,
+        bufferedEvents: List<com.mdmesh.proto.TelemetryEventDto>,
+    ): com.mdmesh.proto.AgentCheckInResponse {
+        val stateSnapshot = prepared.baseState?.copy(
+            quietInSec = scheduleEval.quietInSec,
+            quietForSec = scheduleEval.quietForSec,
+        )
+        sending()
+        return unwrapCheckInResponse(
+            api.checkIn(
+                prepared.authorization,
+                AgentCheckInRequest(
+                    deviceId = prepared.deviceId,
+                    capabilities = prepared.capabilities,
+                    results = acks,
+                    state = stateSnapshot,
+                    telemetry = prepared.telemetry,
+                    events = bufferedEvents,
+                    hardwareId = prepared.hardwareId,
+                ),
+            ),
+        )
+    }
+
+    private fun unwrapCheckInResponse(
+        response: com.mdmesh.core.net.ResponseEnvelope<com.mdmesh.proto.AgentCheckInResponse>,
+    ): com.mdmesh.proto.AgentCheckInResponse {
         val data = response.data
         if (!response.isOk || data == null) {
-            pending.restore(acks)
-            eventSink.restore(bufferedEvents)
             throw CheckInException(response.message ?: "check-in rejected")
+        }
+        return data
+    }
+
+    private suspend fun cycle(onHandled: () -> Unit): Boolean {
+        wipeHold.expireIfDue()
+        val prepared = prepareCycle()
+        val data = prepared?.let { drainAndSendCheckIn(it) } ?: return false
+        val deviceId = prepared.deviceId
+
+        // Settle drained results/events IMMEDIATELY upon receiving the HTTP response inside NonCancellable,
+        // BEFORE any fallible post-response housekeeping (syncStatus, safetyStore, installIntegrity, dispatch)
+        // so downstream exceptions or cancellation can never leave PendingResults.inFlight out of sync.
+        withContext(NonCancellable) {
+            onHandled()
+            pending.delivered(data.resultsAccepted)
+            eventSink.delivered(data.eventsAccepted)
+            // A server that says how many events it took (protocol 1.12) takes up to the whole buffer; one that
+            // doesn't (an older one, or after a rollback) keeps only the first 100.
+            eventBatch = if (data.eventsAccepted != null) EventLog.CAP else EventLog.OLD_SERVER_EVENTS
         }
         // The server answered: recorded now, not after the commands (an app.install can download for minutes).
         syncStatus.recordSuccess()
-        pending.delivered(data.resultsAccepted)
-        eventSink.delivered(data.eventsAccepted)
-        // A server that says how many events it took (protocol 1.12) takes up to the whole buffer; one that doesn't (an
-        // older one, or after a rollback) keeps only the first 100.
-        eventBatch = if (data.eventsAccepted != null) EventLog.CAP else EventLog.OLD_SERVER_EVENTS
+        scheduleGate.recordCheckInSuccess(deviceId)
         // Before this batch runs: its installs are judged by what this server guarantees.
         installIntegrity.update(data.installIntegrity)
 

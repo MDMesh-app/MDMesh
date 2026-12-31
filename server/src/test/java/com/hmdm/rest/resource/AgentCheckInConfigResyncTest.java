@@ -143,12 +143,15 @@ public class AgentCheckInConfigResyncTest {
                     });
         }
 
-        /** The device exists: the kiosk-generation step locks its row first. */
+        /** The device exists: the kiosk-generation and enqueue steps lock its row first. */
         private static com.hmdm.persistence.mapper.AgentDeviceMapper presentDevices() {
             return (com.hmdm.persistence.mapper.AgentDeviceMapper) java.lang.reflect.Proxy.newProxyInstance(
                     com.hmdm.persistence.mapper.AgentDeviceMapper.class.getClassLoader(),
                     new Class[]{com.hmdm.persistence.mapper.AgentDeviceMapper.class}, (p, m, a) -> {
-                        if ("lockDeviceKeyShare".equals(m.getName())) return 1;
+                        if ("lockDeviceKeyShare".equals(m.getName()) || "lockDeviceShare".equals(m.getName())) return 1;
+                        if ("getScheduleRevokedAt".equals(m.getName()) || "getCapabilitiesUpdatedAt".equals(m.getName())) {
+                            return null;
+                        }
                         throw new AssertionError("unexpected AgentDeviceMapper." + m.getName());
                     });
         }
@@ -192,6 +195,57 @@ public class AgentCheckInConfigResyncTest {
         @Override public void updateAndroidVersion(String n, String v) { }
         @Override public void insertEvent(String n, String type, Long ts, String detail) { }
         @Override public void expireStale(String n, long pendingTtl, long deliveredTtl, java.util.Set<String> t) { }
+        @Override public void expireStale(String n, long pendingTtl, long deliveredTtl, java.util.Set<String> t, long now) { }
+        @Override public int extendPendingForScheduleActivation(String n, long now) { return 0; }
+        @Override public CheckInSnapshotResult applyCheckInSnapshot(String n, String capsJson, DeviceState row,
+                long receivedAt, boolean quietValidCandidate, boolean quietInSecZero,
+                Long quietFromCandidate, Long quietUntilCandidate, long pendingTtlMs, long deliveredTtlMs,
+                Runnable beforeActivationExtension) {
+            if (capsJson != null) updateDeviceCapabilities(n, capsJson);
+            java.util.Set<String> tokens = com.hmdm.util.AgentCapabilityTokens.flatten(capsJson != null ? capsJson : caps);
+            boolean capable = com.hmdm.util.AgentCapabilityTokens.isAllowed(
+                    DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY, tokens);
+            boolean quietAccepted = row != null && capable && quietValidCandidate;
+            if (row != null) {
+                row.setQuietFrom(quietAccepted ? quietFromCandidate : null);
+                row.setQuietUntil(quietAccepted ? quietUntilCandidate : null);
+                upsertState(row);
+            }
+            return new CheckInSnapshotResult(tokens, capable, true, false, quietAccepted && quietInSecZero, false, quietAccepted);
+        }
+        @Override public AgentCommand claimFreshConfigApply(Device fallbackDevice, AgentCommand candidate, long deliveredAt,
+                java.util.function.BiFunction<Device, AgentCommand, FreshConfigDecision> validator) {
+            Runnable hook = beforeClaim;
+            beforeClaim = null;
+            if (hook != null) hook.run();
+            AgentCommand live = commands.get(candidate.getId() - 1);
+            if (!"pending".equals(live.getStatus())) return null;
+            FreshConfigDecision decision = validator.apply(fallbackDevice, copy(live));
+            if (decision == null || decision.action == FreshConfigDecision.Action.HOLD) return null;
+            if (decision.action == FreshConfigDecision.Action.RETIRE) {
+                retirePending(fallbackDevice.getNumber(), live.getId(), deliveredAt, decision.retireDetail);
+                return null;
+            }
+            return claimConfigApplyForDelivery(live, decision.payload, decision.agentVersion, deliveredAt);
+        }
+        @Override public AgentCommand claimManagedInstall(Device fallbackDevice, AgentCommand candidate, long deliveredAt,
+                String staleDetail, java.util.function.BiFunction<Device, AgentCommand, ManagedInstallDeliveryDecision> validator) {
+            AgentCommand live = commands.get(candidate.getId() - 1);
+            if (!"pending".equals(live.getStatus())) return null;
+            ManagedInstallDeliveryDecision decision = validator.apply(fallbackDevice, copy(live));
+            if (decision == null || decision.action == ManagedInstallDeliveryDecision.Action.HOLD) return null;
+            if (decision.action == ManagedInstallDeliveryDecision.Action.RETIRE) {
+                retirePending(fallbackDevice.getNumber(), live.getId(), deliveredAt, staleDetail);
+                return null;
+            }
+            if (decision.action == ManagedInstallDeliveryDecision.Action.REPLACE_AND_CLAIM) {
+                retirePending(fallbackDevice.getNumber(), live.getId(), deliveredAt, staleDetail);
+                insert(decision.replacement);
+                return "pending".equals(decision.replacement.getStatus())
+                        ? claimForDelivery(decision.replacement.getId(), deliveredAt) : null;
+            }
+            return claimForDelivery(live.getId(), deliveredAt);
+        }
 
         @Override public void upsertState(DeviceState row) {
             if (state != null) {
@@ -272,6 +326,42 @@ public class AgentCheckInConfigResyncTest {
             c.setDeliveredAt(at);
             return copy(c);
         }
+        @Override public AgentCommand claimConfigApplyForDelivery(AgentCommand command, String payload,
+                                                                  String agentVersion, Long at) {
+            Runnable hook = beforeClaim;
+            beforeClaim = null;
+            if (hook != null) hook.run();
+            AgentCommand c = commands.get(command.getId() - 1);
+            if (!"pending".equals(c.getStatus())) return null;
+            c.setStatus("delivered");
+            c.setDeliveredAt(at);
+            c.setPayload(payload);
+            c.setAgentVersion(agentVersion);
+            kiosk[0]++;
+            kiosk[1] = -1L;
+            delivered.put(c.getId(), kiosk[0]);
+            return copy(c);
+        }
+        @Override public boolean retirePending(String n, Integer id, Long completedAt, String detail) {
+            AgentCommand c = commands.get(id - 1);
+            if (!"pending".equals(c.getStatus())) return false;
+            c.setStatus("expired");
+            c.setCompletedAt(completedAt);
+            c.setDetail(detail);
+            return true;
+        }
+        @Override public int retirePendingOfType(String n, String type, Long completedAt, String detail) {
+            int count = 0;
+            for (AgentCommand c : commands) {
+                if (type.equals(c.getType()) && "pending".equals(c.getStatus())) {
+                    c.setStatus("expired");
+                    c.setCompletedAt(completedAt);
+                    c.setDetail(detail);
+                    count++;
+                }
+            }
+            return count;
+        }
         @Override public AgentCommand findByDeviceAndId(String n, Integer id) {
             return id < 1 || id > commands.size() ? null : copy(commands.get(id - 1));
         }
@@ -318,6 +408,19 @@ public class AgentCheckInConfigResyncTest {
             for (AgentCommand c : commands) {
                 if (type.equals(c.getType()) && "pending".equals(c.getStatus()) && !payload.equals(c.getPayload())) {
                     c.setPayload(payload);
+                    changed = true;
+                }
+            }
+            return changed;
+        }
+        @Override public boolean refreshPendingConfig(String n, String payload, String agentVersion) {
+            boolean changed = false;
+            for (AgentCommand c : commands) {
+                if (DesiredConfigBuilder.COMMAND_TYPE.equals(c.getType()) && "pending".equals(c.getStatus())
+                        && (!java.util.Objects.equals(payload, c.getPayload())
+                            || !java.util.Objects.equals(agentVersion, c.getAgentVersion()))) {
+                    c.setPayload(payload);
+                    c.setAgentVersion(agentVersion);
                     changed = true;
                 }
             }

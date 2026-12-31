@@ -104,7 +104,18 @@ import {
   type SavedFleetView,
 } from '../data/useFleetViews';
 import { ChangeConfigurationModal, DeleteDevicesModal, RunActionModal } from '../ui/BulkModals';
-import { ISSUE_ORDER, ISSUE_REASON, checkedCount, countFleet, issueKind, type IssueKind, type Presence } from '../data/fleetHealth';
+import {
+  ISSUE_ORDER,
+  ISSUE_REASON,
+  checkedCount,
+  countFleet,
+  formatQuietOpeningTime,
+  isCurrentlyQuiet,
+  isInOpeningGrace,
+  issueKind,
+  type IssueKind,
+  type Presence,
+} from '../data/fleetHealth';
 import { useBulkSync } from '../data/useBulkSync';
 import { useSyncNow } from '../data/useSyncNow';
 import { useFleetSync } from '../data/useFleetSync';
@@ -184,10 +195,14 @@ const messages = defineMessages<{
   exportCsvCappedBody: { count: number; loaded: number; total: number };
   chipOnline: NoMessageValues;
   chipAttention: NoMessageValues;
+  chipOutsideSchedule: NoMessageValues;
   chipOffline: NoMessageValues;
   chipWiped: NoMessageValues;
   chipUnassigned: NoMessageValues;
   chipDupYes: NoMessageValues;
+  statusOutsideSchedule: NoMessageValues;
+  statusWaitingCheckIn: NoMessageValues;
+  statusOpensAt: { time: string };
 }>({
   reversed: { id: 'devices.sort.reversed', defaultMessage: '{sort}, reversed' },
   otherColumn: { id: 'devices.sort.otherColumn', defaultMessage: 'Another column' },
@@ -228,14 +243,18 @@ const messages = defineMessages<{
   },
   chipOnline: { id: 'devices.filter.chip.online', defaultMessage: 'Online' },
   chipAttention: { id: 'devices.filter.chip.attention', defaultMessage: 'Needs attention' },
+  chipOutsideSchedule: { id: 'devices.filter.chip.outsideSchedule', defaultMessage: 'Outside schedule' },
   chipOffline: { id: 'devices.filter.chip.offline', defaultMessage: 'Offline' },
   chipWiped: { id: 'devices.filter.chip.wiped', defaultMessage: 'Wiped' },
   chipUnassigned: { id: 'devices.filter.chip.unassigned', defaultMessage: 'Unassigned' },
   chipDupYes: { id: 'devices.filter.chip.dupYes', defaultMessage: 'yes' },
+  statusOutsideSchedule: { id: 'devices.status.outsideSchedule', defaultMessage: 'Outside schedule' },
+  statusWaitingCheckIn: { id: 'devices.status.waitingCheckIn', defaultMessage: 'Waiting for check-in' },
+  statusOpensAt: { id: 'devices.status.opensAt', defaultMessage: 'Opens around {time}' },
 });
 /** Table and cards: needs attention first, then the most recently seen. */
 const DEFAULT_SORT: Sort = { key: 'attention', dir: SORT_DEFAULT_DIR.attention };
-const PRESENCE_RANK: Record<Presence, number> = { attention: 0, online: 1, offline: 2, wiped: 3 };
+const PRESENCE_RANK: Record<Presence, number> = { attention: 0, online: 1, outsideSchedule: 2, offline: 3, wiped: 4 };
 const isCoreSort = (key: string): key is SortKey => (SORT_KEYS as readonly string[]).includes(key);
 
 /** What Devices saves (data/useSavedView.ts). `sort` null is the default; an extension column's key is checked at use. */
@@ -987,7 +1006,15 @@ export function DevicesPage() {
     const k = issueKind(syncOf(d));
     let reason: ReactNode;
     if (p === 'attention' && k) reason = ISSUE_REASON[k];
-    else if (p === 'offline' && !d.lastUpdate) reason = 'Never checked in';
+    else if (p === 'outsideSchedule') {
+      if (isInOpeningGrace(d.lastUpdate, d, now)) {
+        reason = intl.formatMessage(messages.statusWaitingCheckIn);
+      } else if (isCurrentlyQuiet(d, now) && typeof d.quietUntil === 'number') {
+        reason = intl.formatMessage(messages.statusOpensAt, {
+          time: formatQuietOpeningTime(intl, d.quietUntil, now),
+        });
+      }
+    } else if (p === 'offline' && !d.lastUpdate) reason = 'Never checked in';
     else if (p === 'wiped') reason = <RelativeTime value={d.wipedAt} prefix="Wiped " />;
     return { status: p, unchecked: syncOf(d) === undefined, reason };
   };
@@ -1097,16 +1124,32 @@ export function DevicesPage() {
         {/* A capped list (over 1000) counts only the loaded devices: say so next to the server total. */}
         {total > devices.length ? <>{mono(total)} devices; </> : null}
         {attentionText === null ? (
-          <FormattedMessage
-            id="devices.subtitle.offline"
-            defaultMessage="{offline} of {active} offline."
-            values={{ offline: mono(counts.offline), active: mono(active) }}
-          />
+          <>
+            <FormattedMessage
+              id="devices.subtitle.offline"
+              defaultMessage="{offline} of {active} offline."
+              values={{ offline: mono(counts.offline), active: mono(active) }}
+            />
+            {counts.outsideSchedule > 0 ? (
+              <FormattedMessage
+                id="devices.subtitle.outsideScheduleSuffix"
+                defaultMessage=" {count} outside schedule."
+                values={{ count: mono(counts.outsideSchedule) }}
+              />
+            ) : null}
+          </>
         ) : (
           <>
             {mono(checkedOf(counts.online))} of {total > devices.length ? 'the first ' : ''}
             {mono(active)} online now
             {counts.attention > 0 ? <>, {needAttention(mono(attentionText))}</> : null}
+            {counts.outsideSchedule > 0 ? (
+              <FormattedMessage
+                id="devices.subtitle.outsideSchedulePart"
+                defaultMessage=", {count} outside schedule"
+                values={{ count: mono(counts.outsideSchedule) }}
+              />
+            ) : null}
             {counts.offline > 0 ? <>, {mono(counts.offline)} offline</> : null}.
           </>
         )}
@@ -1193,9 +1236,11 @@ export function DevicesPage() {
           ? intl.formatMessage(messages.chipOnline)
           : status === 'attention'
             ? intl.formatMessage(messages.chipAttention)
-            : status === 'offline'
-              ? intl.formatMessage(messages.chipOffline)
-              : intl.formatMessage(messages.chipWiped);
+            : status === 'outsideSchedule'
+              ? intl.formatMessage(messages.chipOutsideSchedule)
+              : status === 'offline'
+                ? intl.formatMessage(messages.chipOffline)
+                : intl.formatMessage(messages.chipWiped);
       list.push({
         key: 'status',
         prefix: 'status',
@@ -1609,6 +1654,9 @@ export function DevicesPage() {
               statusOption('all', 'All', active),
               statusOption('online', 'Online', counts.online, true),
               statusOption('attention', 'Needs attention', counts.attention, true),
+              ...(counts.outsideSchedule > 0 || status === 'outsideSchedule'
+                ? [statusOption('outsideSchedule', intl.formatMessage(messages.statusOutsideSchedule), counts.outsideSchedule)]
+                : []),
               statusOption('offline', 'Offline', counts.offline),
               // Only once there is one (or a link asks for it), like Duplicates.
               ...(counts.wiped > 0 || status === 'wiped' ? [statusOption('wiped', 'Wiped', counts.wiped)] : []),

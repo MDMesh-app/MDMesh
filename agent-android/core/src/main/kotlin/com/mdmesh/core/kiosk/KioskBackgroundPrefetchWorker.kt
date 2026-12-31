@@ -32,7 +32,17 @@ class KioskBackgroundPrefetchWorker @AssistedInject constructor(
         val url = inputData.getString(KEY_URL)
         val sha = inputData.getString(KEY_SHA)
         if (url == null || sha == null) return Result.success()
-        return outcome(store.obtain(KioskBackgroundImageDto(url, sha)))
+        val image = KioskBackgroundImageDto(url, sha)
+        val got = store.obtain(image)
+        if (got is KioskBackgroundImageStore.Obtained.Deferred) {
+            enqueue(
+                applicationContext,
+                image,
+                initialDelayMs = got.inMs,
+                policy = ExistingWorkPolicy.APPEND_OR_REPLACE,
+            )
+        }
+        return outcome(got)
     }
 
     companion object {
@@ -41,9 +51,12 @@ class KioskBackgroundPrefetchWorker @AssistedInject constructor(
         private const val KEY_SHA = "sha256"
         private const val BACKOFF_SECONDS = 30L
 
-        /** Cached, or never going to work (bad URL or hash): done. A download that failed: WorkManager retries. */
+        /** Cached, deferred while closed, or invalid: done (no backoff). Failed download: WorkManager retries. */
         internal fun outcome(got: KioskBackgroundImageStore.Obtained): Result = when (got) {
-            is KioskBackgroundImageStore.Obtained.Ready, KioskBackgroundImageStore.Obtained.Invalid -> Result.success()
+            is KioskBackgroundImageStore.Obtained.Ready,
+            KioskBackgroundImageStore.Obtained.Invalid,
+            is KioskBackgroundImageStore.Obtained.Deferred,
+            -> Result.success()
             is KioskBackgroundImageStore.Obtained.Retry -> Result.retry()
         }
 
@@ -60,14 +73,21 @@ class KioskBackgroundPrefetchWorker @AssistedInject constructor(
             WorkManager.getInstance(context).cancelUniqueWork(NAME)
         }
 
-        /** Replaces any prefetch of an earlier image. */
-        fun enqueue(context: Context, image: KioskBackgroundImageDto) {
-            val request = OneTimeWorkRequestBuilder<KioskBackgroundPrefetchWorker>()
+        /** Replaces any prefetch of an earlier image (or schedules a delayed resume when deferred). */
+        fun enqueue(
+            context: Context,
+            image: KioskBackgroundImageDto,
+            initialDelayMs: Long = 0L,
+            policy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
+        ) {
+            val builder = OneTimeWorkRequestBuilder<KioskBackgroundPrefetchWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
                 .setInputData(workDataOf(KEY_URL to image.url, KEY_SHA to image.sha256))
-                .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.REPLACE, request)
+            if (initialDelayMs > 0L) {
+                builder.setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
+            }
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME, policy, builder.build())
         }
     }
 }

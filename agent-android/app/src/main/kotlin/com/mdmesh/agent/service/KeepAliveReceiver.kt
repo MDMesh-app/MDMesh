@@ -11,9 +11,13 @@ import com.mdmesh.core.di.AgentScope
 import com.mdmesh.core.install.InstallManager
 import com.mdmesh.core.kiosk.AndroidUserSetup
 import com.mdmesh.core.kiosk.SetupQuiet
+import com.mdmesh.core.schedule.ScheduleGate
+import com.mdmesh.core.store.DeviceIdStore
 import com.mdmesh.core.sync.CheckInCoordinator
 import com.mdmesh.core.sync.Heartbeat
+import com.mdmesh.core.sync.PendingResults
 import com.mdmesh.core.sync.SyncStatus
+import com.mdmesh.core.telemetry.EventSink
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +50,10 @@ class KeepAliveReceiver : BroadcastReceiver() {
     @Inject lateinit var installManager: InstallManager
     @Inject lateinit var userSetup: AndroidUserSetup
     @Inject lateinit var setupQuiet: SetupQuiet
+    @Inject lateinit var scheduleGate: ScheduleGate
+    @Inject lateinit var deviceIdStore: DeviceIdStore
+    @Inject lateinit var pendingResults: PendingResults
+    @Inject lateinit var eventSink: EventSink
     @Inject @AgentScope lateinit var scope: CoroutineScope
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -78,15 +86,30 @@ class KeepAliveReceiver : BroadcastReceiver() {
                 coordinator,
                 { Log.i(TAG, it) },
                 tidy = { installManager.sweepLeftoverDownloads(ifDue = true) },
+                shouldSkipCheckIn = {
+                    val id = runCatching { deviceIdStore.current() }.getOrNull() ?: deviceIdStore.cachedId
+                    scheduleGate.shouldSkipRedundantHeartbeat(id, pendingResults, eventSink)
+                },
             ) {
                 try {
-                    configApplier.selfHealWifiRadio { syncStatus.lastSuccessAtMs }
+                    // Resolve persisted device identity before computing self-heal schedule context so a
+                    // cold-start null cache is never misinterpreted as an overdue safety baseline.
+                    val resolvedId = runCatching { deviceIdStore.current() }.getOrNull() ?: deviceIdStore.cachedId
+                    val identityLoaded = deviceIdStore.isLoaded
+                    configApplier.selfHealWifiRadio(
+                        lastCheckInOkMs = { syncStatus.lastSuccessAtMs },
+                        scheduleContext = {
+                            scheduleGate.selfHealContext(resolvedId, identityLoaded = identityLoaded)
+                        },
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "wifi radio self-heal check failed", e)
                 }
             }
+            // Recompute next alarm delay after check-in / late wake so boundary or safety changes take effect.
+            runCatching { WakeKeepAlive.schedule(context) }
         }
     }
 

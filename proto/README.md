@@ -78,9 +78,19 @@ readers disagree, a reader's test fails.
 | `vectors/system-update-policy.json` | server `UpdatePoliciesTest`, agent `SystemUpdateControlTest`, console `systemUpdatePolicy.test.ts` |
 | `vectors/system-settings.json` | server `SystemPoliciesTest`, agent `ConfigCommandTest` and `SystemSettingsControlTest`, console `systemSettingsPolicy.test.ts` |
 | `vectors/private-dns.json` | server `PrivateDnsPoliciesTest`, agent `PrivateDnsControlTest`, console `privateDnsPolicy.test.ts` |
+| `vectors/checkin-schedule.json` | server `ConnectivitySchedulePoliciesTest`, agent `CheckInScheduleTest`, console `checkInSchedulePolicy.test.ts`, `tests/proto/test_proto_schemas.py` |
 
 The console's `configFields.test.ts` also reads `payloads/config-apply.schema.json`. The rules behind
 `kiosk-scrim.json` are in [docs/kiosk-background-scrim.md](../docs/kiosk-background-scrim.md).
+
+JSON Schema enforces structural shapes and per-field bounds only. Cross-field schedule semantics (`startMinute != endMinute`
+and `60..1380`-minute open duration in `vectors/checkin-schedule.json`) are enforced by all three runtime validators, while
+strict integer token syntax (rejecting zero-fraction/exponent JSON numbers like `1.0` and `1e0`) is enforced by the Java and
+Kotlin parsers (JSON Schema Draft 2020-12 and JavaScript `timeWindow.ts` treat `1.0`/`1e0` as integers, matching
+`vectors/daily-time-window.json`). On check-in `state`, the JSON schema enforces pairing and individual bounds
+(`0..691199` / `1..691200`), `AgentDeviceState` decodes representable integral values without coercion or request failure,
+and server-side semantic validation (`0 <= quietInSec < quietForSec <= 691200`) and persistence are deferred to the server
+runtime implementation. These boundaries are pinned in `tests/proto/test_proto_schemas.py`.
 
 ## Transport
 

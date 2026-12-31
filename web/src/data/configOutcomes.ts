@@ -20,6 +20,7 @@ const outcomeMessages = defineMessages<{
   systemKeepScreenOnLabel: NoMessageValues;
   passwordPolicyLabel: NoMessageValues;
   privateDnsLabel: NoMessageValues;
+  checkInScheduleLabel: NoMessageValues;
   deviceOwnerRequired: NoMessageValues;
   usbDebuggingAgent: NoMessageValues;
   organizationAgent: NoMessageValues;
@@ -61,6 +62,7 @@ const outcomeMessages = defineMessages<{
   systemKeepScreenOnLabel: { id: 'configOutcomes.system.keepScreenOn', defaultMessage: 'Keep screen on' },
   passwordPolicyLabel: { id: 'configOutcomes.passwordPolicy', defaultMessage: 'Password policy' },
   privateDnsLabel: { id: 'configOutcomes.privateDns', defaultMessage: 'Private DNS' },
+  checkInScheduleLabel: { id: 'configOutcomes.checkInSchedule', defaultMessage: 'Connectivity schedule' },
   deviceOwnerRequired: {
     id: 'device.config.unsupported.deviceOwnerRequired',
     defaultMessage: 'Requires Device Owner mode.',
@@ -190,6 +192,7 @@ export function outcomeKeyLabel(key: string): string {
   if (k === 'system.keepScreenOn') return defaultIntl.formatMessage(outcomeMessages.systemKeepScreenOnLabel);
   if (k === 'passwordPolicy') return defaultIntl.formatMessage(outcomeMessages.passwordPolicyLabel);
   if (k === 'privateDns') return defaultIntl.formatMessage(outcomeMessages.privateDnsLabel);
+  if (k === 'checkInSchedule') return defaultIntl.formatMessage(outcomeMessages.checkInScheduleLabel);
   const plugin = key.startsWith('policies.') ? PLUGIN_KEY.exec(k) : null;
   if (plugin) return `${plugin[1]}: ${words(plugin[2])}`;
   return FIELD_LABEL.get(k) ?? key;

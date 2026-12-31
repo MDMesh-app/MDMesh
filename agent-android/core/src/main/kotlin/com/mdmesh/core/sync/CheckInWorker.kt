@@ -14,9 +14,23 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.google.common.util.concurrent.ListenableFuture
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.UUID
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.suspendCoroutine
 
 /**
  * Periodic check-in driven by WorkManager so it survives reboots/process death and
@@ -30,19 +44,92 @@ class CheckInWorker @AssistedInject constructor(
     private val coordinator: CheckInCoordinator,
 ) : CoroutineWorker(appContext, params) {
 
-    override suspend fun doWork(): Result = runCatching {
-        coordinator.runOnce()
-    }.fold(
-        onSuccess = { Result.success() },
-        onFailure = { t ->
-            Log.w(TAG, "check-in failed", t)
-            // Terminal server rejections (burned/expired token, enrollment off) can never succeed
-            // by retrying — fail so WorkManager doesn't hammer the enroll endpoint. Everything else
-            // (IO/timeout/5xx, and "no enrollment code" — the token may be persisted
-            // milliseconds later by the compliance activity) retries with exponential backoff.
-            if (isTerminalEnrollmentRejection(t)) Result.failure() else Result.retry()
-        },
-    )
+    override suspend fun doWork(): Result {
+        val isStartup = inputData.getBoolean(KEY_IS_STARTUP, false)
+        if (!isStartup) {
+            return runCatching {
+                coordinator.runOnce()
+                Result.success()
+            }.fold(
+                onSuccess = { it },
+                onFailure = { t -> handleFailure(t, isStartup = false) },
+            )
+        }
+        return StartupWorkLocks.withLock(id) {
+            runCatching {
+                runStartupWork()
+            }.fold(
+                onSuccess = { it },
+                onFailure = { t -> handleFailure(t, isStartup = true) },
+            )
+        }
+    }
+
+    private suspend fun runStartupWork(): Result {
+        if (inputData.getBoolean(KEY_STARTUP_HANDLED, false) ||
+            HandledStartupWorkStore.isHandled(applicationContext, id)
+        ) {
+            return Result.success(workDataOf(KEY_STARTUP_HANDLED to true))
+        }
+        timedOutLoadingWithoutCheckIn.set(false)
+        val marked = AtomicBoolean(false)
+        val markHandledOnce = {
+            if (marked.compareAndSet(false, true)) HandledStartupWorkStore.markHandled(applicationContext, id)
+        }
+        var handled = false
+        var done = false
+        while (!done) {
+            val seenSeq = startupReconcileSeq.get()
+            if (coordinator.runStartup(startupLoadingWaitMs, markHandledOnce)) {
+                markHandledOnce() // Handled without an accepted check-in, e.g. a closed window.
+                handled = true
+                done = true
+            } else {
+                // Timed out while Loading: Dekker handoff with scheduleAfterStartupReconcile().
+                timedOutLoadingWithoutCheckIn.set(true)
+                val reconciled = startupReconcileSeq.get() != seenSeq || !coordinator.isScheduleLoading()
+                done = !reconciled || !timedOutLoadingWithoutCheckIn.compareAndSet(true, false)
+            }
+        }
+        return Result.success(workDataOf(KEY_STARTUP_HANDLED to handled))
+    }
+
+    private suspend fun handleFailure(t: Throwable, isStartup: Boolean): Result {
+        if (t is CancellationException) throw t
+        Log.w(TAG, "check-in failed", t)
+        if (isStartup && HandledStartupWorkStore.isHandled(applicationContext, id)) {
+            Log.i(TAG, "startup check-in was already accepted; not retrying")
+            return Result.success(workDataOf(KEY_STARTUP_HANDLED to true))
+        }
+        // Terminal server rejections (burned/expired token, enrollment off) can never succeed
+        // by retrying — fail so WorkManager doesn't hammer the enroll endpoint. Everything else
+        // (IO/timeout/5xx, and "no enrollment code" — the token may be persisted
+        // milliseconds later by the compliance activity) retries with exponential backoff.
+        return when {
+            isTerminalEnrollmentRejection(t) -> {
+                if (isStartup) HandledStartupWorkStore.markHandled(applicationContext, id)
+                Result.failure()
+            }
+            isStartup -> {
+                // Never let START_NAME enter WorkManager retry backoff on normal transient failures:
+                // durably hand off retry to NOW_NAME (KEEP, 30s delay) BEFORE marking this startup
+                // work ID handled. Run both inside NonCancellable so STOP_REASON_CONSTRAINT_CONNECTIVITY
+                // cannot abort awaiting the submitted NOW_NAME insert or skip marking handled once durable.
+                val handedOff = withContext(NonCancellable) {
+                    val ok = runCatching {
+                        WorkManagerQueue(applicationContext)
+                            .enqueueRetryHandoff(STARTUP_RETRY_HANDOFF_DELAY_SECONDS)
+                    }.onFailure { err ->
+                        Log.w(TAG, "startup retry hand-off failed", err)
+                    }.isSuccess
+                    if (ok) HandledStartupWorkStore.markHandled(applicationContext, id)
+                    ok
+                }
+                if (handedOff) Result.success(workDataOf(KEY_STARTUP_HANDLED to true)) else Result.retry()
+            }
+            else -> Result.retry()
+        }
+    }
 
     private fun isTerminalEnrollmentRejection(t: Throwable): Boolean {
         if (t !is EnrollmentException) return false
@@ -54,8 +141,23 @@ class CheckInWorker @AssistedInject constructor(
         private const val TAG = "CheckInWorker"
         private const val UNIQUE_NAME = "mdm-checkin"
         internal const val NOW_NAME = "$UNIQUE_NAME-now"
-        private const val LEGACY_START_NAME = "$UNIQUE_NAME-start"
+        internal const val START_NAME = "$UNIQUE_NAME-start"
+        internal const val KEY_IS_STARTUP = "mdm_is_startup"
+        internal const val KEY_STARTUP_HANDLED = "mdm_startup_handled"
+        internal const val STARTUP_RETRY_HANDOFF_DELAY_SECONDS = 30L
+        internal const val STARTUP_LOADING_WAIT_MS = 5_000L
         private const val INTERVAL_MINUTES = 15L
+
+        @Volatile
+        internal var startupLoadingWaitMs: Long = STARTUP_LOADING_WAIT_MS
+
+        internal val startupReconcileSeq = AtomicLong(0L)
+        internal val startupHandledSeq = AtomicLong(0L)
+        val currentStartupHandledSeq: Long get() = startupHandledSeq.get()
+        internal val timedOutLoadingWithoutCheckIn = AtomicBoolean(false)
+        @Volatile
+        internal var lastHandledStartupWorkId: UUID? = null
+        internal val startupQueueLock = Any()
 
         /** Server envelope messages (passed through [EnrollmentException]) that mean "never retry". */
         private val TERMINAL_ENROLL_MARKERS =
@@ -84,20 +186,75 @@ class CheckInWorker @AssistedInject constructor(
         /** Unique one-shot check-ins by name: a seam over WorkManager, so the policies can be tested. */
         internal interface CheckInQueue {
             fun enqueue(name: String, policy: ExistingWorkPolicy)
+            fun enqueueStartup(
+                policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP,
+                handledBeforeReconcile: Long? = null,
+            )
+            suspend fun enqueueRetryHandoff(delaySeconds: Long)
             fun cancel(name: String)
         }
 
-        private class WorkManagerQueue(private val workManager: WorkManager) : CheckInQueue {
+        private class WorkManagerQueue(context: Context) : CheckInQueue {
+            private val appContext = context.applicationContext ?: context
+            private val workManager = WorkManager.getInstance(appContext)
+
             override fun enqueue(name: String, policy: ExistingWorkPolicy) {
                 workManager.enqueueUniqueWork(name, policy, immediateRequest())
+            }
+
+            override fun enqueueStartup(policy: ExistingWorkPolicy, handledBeforeReconcile: Long?) {
+                synchronized(startupQueueLock) {
+                    val effectivePolicy = resolveStartupPolicy(policy, handledBeforeReconcile) ?: return
+                    workManager.enqueueUniqueWork(
+                        START_NAME,
+                        effectivePolicy,
+                        immediateRequest(isStartup = true),
+                    )
+                }
+            }
+
+            private fun resolveStartupPolicy(
+                policy: ExistingWorkPolicy,
+                handledBeforeReconcile: Long?,
+            ): ExistingWorkPolicy? {
+                val infos = runCatching { workManager.getWorkInfosForUniqueWork(START_NAME).get() }.getOrNull()
+                val handledDuringReconcile =
+                    handledBeforeReconcile != null && startupHandledSeq.get() != handledBeforeReconcile
+                return when {
+                    handledDuringReconcile -> null
+                    infos == null -> policy
+                    else -> resolveFromInfos(infos, policy)
+                }
+            }
+
+            private fun resolveFromInfos(infos: List<WorkInfo>, policy: ExistingWorkPolicy): ExistingWorkPolicy? {
+                val hasHandledWork = infos.any {
+                    (it.state == WorkInfo.State.SUCCEEDED && it.outputData.getBoolean(KEY_STARTUP_HANDLED, false)) ||
+                        HandledStartupWorkStore.isHandled(appContext, it.id)
+                }
+                val hasUnfinished = infos.any { !it.state.isFinished }
+                return when {
+                    hasHandledWork && hasUnfinished -> ExistingWorkPolicy.REPLACE
+                    policy == ExistingWorkPolicy.KEEP && hasUnfinished -> null
+                    policy != ExistingWorkPolicy.APPEND_OR_REPLACE -> policy
+                    infos.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED } -> null
+                    infos.none { it.state == WorkInfo.State.RUNNING } -> ExistingWorkPolicy.KEEP
+                    else -> ExistingWorkPolicy.APPEND_OR_REPLACE
+                }
+            }
+
+            override suspend fun enqueueRetryHandoff(delaySeconds: Long) {
+                workManager.enqueueUniqueWork(
+                    NOW_NAME,
+                    ExistingWorkPolicy.KEEP,
+                    immediateRequest(initialDelaySeconds = delaySeconds),
+                ).result.awaitResult()
             }
 
             override fun cancel(name: String) {
                 workManager.cancelUniqueWork(name)
             }
         }
-
-        private fun queue(context: Context): CheckInQueue = WorkManagerQueue(WorkManager.getInstance(context))
 
         /**
          * A prompt check-in for a process that just started (after an install, a reboot, or a kill), from
@@ -110,12 +267,48 @@ class CheckInWorker @AssistedInject constructor(
          * before any job is started on that same executor, so nothing of this name is running yet. The app has one
          * process. That reasoning holds only here: never call this from anywhere but `Application.onCreate`.
          */
-        fun scheduleOnProcessStart(context: Context) = scheduleOnProcessStart(queue(context))
+        fun scheduleOnProcessStart(context: Context) =
+            scheduleOnProcessStart(WorkManagerQueue(context))
 
         internal fun scheduleOnProcessStart(queue: CheckInQueue) {
             // Work an earlier build of this branch enqueued under its own name (never released): drop it.
-            queue.cancel(LEGACY_START_NAME)
+            queue.cancel(START_NAME)
             queue.enqueue(NOW_NAME, ExistingWorkPolicy.REPLACE)
+        }
+
+        /**
+         * Prompt startup check-in queued asynchronously after connectivity-schedule reconciliation finishes.
+         * Uses unique [START_NAME] with [ExistingWorkPolicy.KEEP] (`KEY_IS_STARTUP = true`) and never lets
+         * [START_NAME] enter `Result.retry()` backoff (transient failures hand off to [NOW_NAME] via `KEEP`
+         * and finish [START_NAME] cleanly):
+         * - repeated offline restarts coalesce to 1 pending [START_NAME] worker (never unbounded accumulation),
+         * - active/starting [NOW_NAME] or [START_NAME] enrollment workers are never cancelled,
+         * - 2-hour retry backoff on [NOW_NAME] never delays prompt startup contact, and
+         * - outage retries coalesce on [NOW_NAME] while subsequent startups execute with 0ms delay.
+         */
+        fun scheduleAfterStartupReconcile(
+            context: Context,
+            handledBeforeReconcile: Long? = null,
+        ) = scheduleAfterStartupReconcile(
+            WorkManagerQueue(context),
+            handledBeforeReconcile,
+        )
+
+        internal fun scheduleAfterStartupReconcile(
+            queue: CheckInQueue,
+            handledBeforeReconcile: Long? = null,
+        ) {
+            startupReconcileSeq.incrementAndGet()
+            if (handledBeforeReconcile != null && startupHandledSeq.get() != handledBeforeReconcile) {
+                timedOutLoadingWithoutCheckIn.set(false)
+                return
+            }
+            val policy = if (timedOutLoadingWithoutCheckIn.getAndSet(false)) {
+                ExistingWorkPolicy.APPEND_OR_REPLACE
+            } else {
+                ExistingWorkPolicy.KEEP
+            }
+            queue.enqueueStartup(policy, handledBeforeReconcile)
         }
 
         /** Run a single check-in as soon as the network allows — used right after
@@ -124,7 +317,7 @@ class CheckInWorker @AssistedInject constructor(
          *  starting the foreground service from a background receiver is blocked on Android 12+.
          *  A plain one-time job (no expedited) keeps it safe on minSdk 24 — WorkManager runs it
          *  promptly once the network constraint is met. */
-        fun scheduleNow(context: Context) = scheduleNow(queue(context))
+        fun scheduleNow(context: Context) = scheduleNow(WorkManagerQueue(context))
 
         internal fun scheduleNow(queue: CheckInQueue) {
             // KEEP, not REPLACE: replacing cancels an in-flight run, which can kill an enroll
@@ -160,13 +353,136 @@ class CheckInWorker @AssistedInject constructor(
             if (!waiting) scheduleAfterCurrent(context)
         }
 
-        /** A one-time check-in that waits for a network; shared by [scheduleNow] and [scheduleAfterCurrent]. */
-        private fun immediateRequest() = OneTimeWorkRequestBuilder<CheckInWorker>()
+        /** One-time check-in waiting for a network; shared by [scheduleNow], startup, and [scheduleAfterCurrent]. */
+        private fun immediateRequest(
+            isStartup: Boolean = false,
+            initialDelaySeconds: Long = 0L,
+        ) = OneTimeWorkRequestBuilder<CheckInWorker>()
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build(),
             )
+            .apply {
+                if (isStartup) {
+                    setInputData(workDataOf(KEY_IS_STARTUP to true))
+                    addTag(START_NAME)
+                }
+                if (initialDelaySeconds > 0L) {
+                    setInitialDelay(initialDelaySeconds, TimeUnit.SECONDS)
+                }
+            }
             .build()
+    }
+}
+
+/**
+ * Durable record of the last `START_NAME` work [UUID] that already handled startup (HTTP 200, 5xx hand-off,
+ * closed-window skip, or terminal enrollment rejection). Prevents WorkManager's connectivity-stop reset back
+ * to `ENQUEUED` from re-sending a duplicate POST on reconnect, while letting a fresh boot replace the dead
+ * handled work ID cleanly.
+ */
+internal object HandledStartupWorkStore {
+    internal const val PREFS_NAME = "mdm_checkin_startup_prefs"
+    private const val KEY_LAST_HANDLED_ID = "last_handled_startup_work_id"
+
+    @Volatile
+    internal var onBeforePersistForTest: (() -> Unit)? = null
+
+    fun markHandled(context: Context, workId: UUID) {
+        synchronized(CheckInWorker.startupQueueLock) {
+            CheckInWorker.startupHandledSeq.incrementAndGet()
+            CheckInWorker.lastHandledStartupWorkId = workId
+        }
+        persistHandled(context, workId)
+    }
+
+    private fun persistHandled(context: Context, workId: UUID) {
+        onBeforePersistForTest?.invoke()
+        runCatching {
+            (context.applicationContext ?: context)
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_LAST_HANDLED_ID, workId.toString())
+                .commit()
+        }
+    }
+
+    fun isHandled(context: Context, workId: UUID): Boolean =
+        CheckInWorker.lastHandledStartupWorkId == workId ||
+            runCatching {
+                (context.applicationContext ?: context)
+                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .getString(KEY_LAST_HANDLED_ID, null) == workId.toString()
+            }.getOrDefault(false)
+
+    fun clearForTest(context: Context) {
+        onBeforePersistForTest = null
+        CheckInWorker.lastHandledStartupWorkId = null
+        runCatching {
+            (context.applicationContext ?: context)
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit()
+        }
+    }
+}
+
+/**
+ * Ref-counted per-UUID suspending [Mutex] serializing concurrent executions of the same `START_NAME`
+ * work ID (for example, when `STOP_REASON_CONSTRAINT_CONNECTIVITY` resets a work ID to `ENQUEUED` and
+ * rapid reconnect starts execution #2 while execution #1 is still finishing its `NonCancellable` retry
+ * handoff and handled-ID publication).
+ */
+internal object StartupWorkLocks {
+    private class Entry(val mutex: Mutex = Mutex(), var refs: Int = 0)
+
+    private val guard = Any()
+    private val entries = HashMap<UUID, Entry>()
+
+    suspend fun <T> withLock(workId: UUID, block: suspend () -> T): T {
+        val entry = synchronized(guard) {
+            entries.getOrPut(workId) { Entry() }.also { it.refs++ }
+        }
+        return try {
+            entry.mutex.withLock { block() }
+        } finally {
+            synchronized(guard) {
+                entry.refs--
+                if (entry.refs == 0 && entries[workId] === entry) {
+                    entries.remove(workId)
+                }
+            }
+        }
+    }
+
+    internal fun activeCountForTest(): Int = synchronized(guard) { entries.size }
+}
+
+private suspend fun <T> ListenableFuture<T>.awaitResult(): T {
+    if (isDone) {
+        return try {
+            get()
+        } catch (e: ExecutionException) {
+            throw e.cause ?: e
+        }
+    }
+    return suspendCoroutine { cont ->
+        addListener(
+            {
+                try {
+                    cont.resume(get())
+                } catch (e: ExecutionException) {
+                    cont.resumeWithException(e.cause ?: e)
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    cont.resumeWithException(e)
+                } catch (e: CancellationException) {
+                    cont.resumeWithException(e)
+                }
+            },
+            { it.run() },
+        )
     }
 }

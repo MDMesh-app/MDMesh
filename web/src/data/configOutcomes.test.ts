@@ -221,4 +221,14 @@ describe('outcomeKeyLabel', () => {
     expect(deferredOutcomeReason('privateDns', 'host_not_serving'))
       .toBe('DNS-over-TLS host could not be reached. The agent retries automatically every 30 minutes.');
   });
+
+  it('labels checkInSchedule as Connectivity schedule', () => {
+    expect(outcomeKeyLabel('checkInSchedule')).toBe('Connectivity schedule');
+    expect(classifyOutcome('checkInSchedule', 'unsupported')).toMatchObject({
+      key: 'checkInSchedule',
+      label: 'Connectivity schedule',
+      kind: 'unsupported',
+      text: 'Not supported',
+    });
+  });
 });

@@ -164,7 +164,8 @@ public class AgentEventIngestPgTest {
     public void emptyTables() throws Exception {
         sql("TRUNCATE " + schema + ".device_event, " + schema + ".device_state, " + schema + ".device_location, "
                         + schema + ".agentCommand",
-                "UPDATE " + schema + ".devices SET lastUpdate = 0");
+                "UPDATE " + schema + ".devices SET lastUpdate = 0, agentCapabilities = NULL, "
+                        + "capabilitiesUpdatedAt = NULL, scheduleRevokedAt = NULL");
     }
 
     @AfterClass

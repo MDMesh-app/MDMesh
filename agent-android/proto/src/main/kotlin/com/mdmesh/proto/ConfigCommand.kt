@@ -6,10 +6,16 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 
 /**
  * Payload of `config.apply` (proto/payloads/config-apply.schema.json): the server-computed desired state of the
@@ -46,6 +52,8 @@ data class ConfigApplyPayload(
     val passwordPolicy: ConfigPasswordPolicy? = null,
     /** (1.14) Present = enforce global Private DNS mode and optional user lock (API 29+); null = not managed. */
     val privateDns: ConfigPrivateDns? = null,
+    /** (1.15) Present = enforce connectivity check-in schedule window; null = not managed. */
+    val checkInSchedule: ConfigCheckInSchedule? = null,
 )
 
 @Serializable
@@ -159,6 +167,78 @@ data class ConfigPrivateDns(
     @Serializable(with = StrictBooleanSerializer::class)
     val lock: Boolean? = null,
 )
+
+/**
+ * (1.15) Connectivity schedule section (`config.apply.checkInSchedule`).
+ *
+ * Uses [ConfigCheckInScheduleSerializer] so malformed schedule JSON never throws during
+ * [ConfigApplyPayload] deserialization and cannot block unrelated configuration sections.
+ */
+@Serializable(with = ConfigCheckInScheduleSerializer::class)
+data class ConfigCheckInSchedule(
+    val window: DailyTimeWindow? = null,
+    val malformed: Boolean = false,
+)
+
+internal object ConfigCheckInScheduleSerializer : KSerializer<ConfigCheckInSchedule> {
+    private val allowedTopKeys = setOf("window")
+    private val allowedWindowKeys = setOf("days", "startMinute", "endMinute")
+
+    override val descriptor: SerialDescriptor = buildClassSerialDescriptor(
+        "com.mdmesh.proto.ConfigCheckInSchedule",
+    ) {
+        element("window", DailyTimeWindow.serializer().descriptor, isOptional = true)
+    }
+
+    override fun serialize(encoder: Encoder, value: ConfigCheckInSchedule) {
+        if (encoder !is JsonEncoder) {
+            throw SerializationException("ConfigCheckInSchedule requires JSON encoding")
+        }
+        val payload = buildJsonObject {
+            if (!value.malformed) {
+                value.window?.let { w ->
+                    put("window", encoder.json.encodeToJsonElement(DailyTimeWindow.serializer(), w))
+                }
+            }
+        }
+        encoder.encodeJsonElement(payload)
+    }
+
+    override fun deserialize(decoder: Decoder): ConfigCheckInSchedule {
+        if (decoder !is JsonDecoder) {
+            throw SerializationException("ConfigCheckInSchedule requires JSON decoding")
+        }
+        return decodeElement(decoder.json, decoder.decodeJsonElement())
+    }
+
+    private fun decodeElement(json: Json, element: JsonElement): ConfigCheckInSchedule {
+        val obj = element as? JsonObject
+        val strict = !json.configuration.ignoreUnknownKeys
+        val windowObj = obj?.get("window") as? JsonObject
+        val hasDisallowedKeys = strict && (
+            (obj != null && obj.keys.any { it !in allowedTopKeys }) ||
+                (windowObj != null && windowObj.keys.any { it !in allowedWindowKeys })
+            )
+        val decodedWindow = if (windowObj != null && !hasDisallowedKeys) {
+            decodeWindowOrNull(json, windowObj)
+        } else {
+            null
+        }
+        return if (decodedWindow != null) {
+            ConfigCheckInSchedule(window = decodedWindow, malformed = false)
+        } else {
+            ConfigCheckInSchedule(window = null, malformed = true)
+        }
+    }
+
+    private fun decodeWindowOrNull(json: Json, windowObj: JsonObject): DailyTimeWindow? = try {
+        json.decodeFromJsonElement(DailyTimeWindow.serializer(), windowObj)
+    } catch (_: SerializationException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}
 
 /** JSON-encoded into `CommandResult.detail` (proto/payloads/config-apply-result.schema.json). */
 @Serializable

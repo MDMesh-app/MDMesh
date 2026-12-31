@@ -1094,16 +1094,24 @@ public class AgentAdminResource {
     }
 
     /**
-     * Whether a wake reaches the device now ({@code connected}: it holds the wake socket), and the connection mode it
-     * last reported ({@code powerMode}, left out when unknown): with {@code adaptive} (Battery-saver) the agent holds
-     * the socket only while its screen is on or it is charging, so the console can say why a wake went nowhere.
+     * Whether a wake reaches the device now ({@code connected}: it holds the wake socket), the connection mode it
+     * last reported ({@code powerMode}, left out when unknown), and its anchored scheduled quiet window
+     * ({@code quietFrom} and {@code quietUntil}, left out when unscheduled).
      */
     private Map<String, Object> reach(String deviceNumber) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("connected", wakeHub.isOnline(deviceNumber));
         DeviceState state = commandDAO.getState(deviceNumber);
-        if (state != null && state.getPowerMode() != null) {
-            body.put("powerMode", state.getPowerMode());
+        if (state != null) {
+            if (state.getPowerMode() != null) {
+                body.put("powerMode", state.getPowerMode());
+            }
+            if (state.getQuietFrom() != null) {
+                body.put("quietFrom", state.getQuietFrom());
+            }
+            if (state.getQuietUntil() != null) {
+                body.put("quietUntil", state.getQuietUntil());
+            }
         }
         return body;
     }

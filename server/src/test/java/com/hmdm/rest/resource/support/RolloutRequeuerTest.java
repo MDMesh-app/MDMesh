@@ -51,17 +51,21 @@ public class RolloutRequeuerTest {
         /** The device's commands as completeOpenInstalls sees them; it applies the WHERE that RolloutInstallSqlTest pins. */
         List<AgentCommand> stored = new ArrayList<>();
 
-        @Override public int completeOpenInstalls(String deviceNumber, String payload, long since, long now,
-                                                  String detail) {
+        @Override public int completeOpenInstalls(int rolloutId, int customerId, String deviceNumber, String payload,
+                                                  long since, long now, String detail) {
             calls.add("complete:" + deviceNumber + "@" + since);
             int n = 0;
             for (AgentCommand c : stored) {
+                boolean owns = Integer.valueOf(rolloutId).equals(c.getRolloutId());
                 if (deviceNumber.equals(c.getDeviceNumber()) && "app.install".equals(c.getType())
-                        && payload.equals(c.getPayload()) && c.getCreatedAt() >= since
+                        && payload.equals(c.getPayload()) && owns && c.getCreatedAt() >= since
                         && ("pending".equals(c.getStatus()) || "delivered".equals(c.getStatus())
-                            || ("expired".equals(c.getStatus()) && c.getDeliveredAt() != null && c.getDetail() == null
+                            || ("expired".equals(c.getStatus()) && c.getDeliveredAt() != null
+                                && c.getDetail() == null
+                                // Only rows past the guards above: those are this rollout's own, which have ids.
                                 && stored.stream().noneMatch(o -> o.getDeviceNumber().equals(c.getDeviceNumber())
-                                        && "app.install".equals(o.getType()) && c.getPayload().equals(o.getPayload())
+                                        && "app.install".equals(o.getType())
+                                        && Integer.valueOf(rolloutId).equals(o.getRolloutId())
                                         && o.getId() != null && o.getId() > c.getId())))) {
                     c.setStatus("done");
                     c.setCompletedAt(now);
@@ -137,6 +141,7 @@ public class RolloutRequeuerTest {
         assertEquals(1, inserted.size());
         assertTrue(inserted.get(0).getPayload().contains("\"packageName\":\"" + PKG + "\""));
         assertEquals("pending", inserted.get(0).getStatus());
+        assertEquals(rollout.getId(), inserted.get(0).getRolloutId());
     }
 
     @Test
@@ -191,6 +196,21 @@ public class RolloutRequeuerTest {
         installs();
         assertTrue(requeuer.requeue(device, CREATED + 100));
         assertTrue(rolloutDAO.calls.contains("installs:d1@" + CREATED));
+    }
+
+    @Test
+    public void failuresTaggedWithAnotherRolloutDoNotExhaustThisRollout() {
+        // A replacement rollout created in the same millisecond ignores rows tagged with an earlier rolloutId.
+        AgentCommand f1 = install(PKG, "failed", CREATED);
+        AgentCommand f2 = install(PKG, "failed", CREATED);
+        AgentCommand f3 = install(PKG, "failed", CREATED);
+        f1.setRolloutId(6);
+        f2.setRolloutId(6);
+        f3.setRolloutId(6);
+        installs(f1, f2, f3);
+        assertTrue(requeuer.requeue(device, CREATED + 100));
+        assertEquals(1, inserted.size());
+        assertEquals(rollout.getId(), inserted.get(0).getRolloutId());
     }
 
     @Test

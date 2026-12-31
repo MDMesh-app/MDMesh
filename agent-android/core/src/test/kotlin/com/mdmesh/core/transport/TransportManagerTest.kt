@@ -492,5 +492,42 @@ class TransportManagerTest {
         sockets.opened.last().fail()
         assertEquals(1_000L, lastBoundMs())
     }
+
+    @Test
+    fun `pending reconnects are blocked immediately before dialing when canConnect flips false`() {
+        var allowed = true
+        transport.start("dev-1", "sek", onWake = { wakes += it }, canConnect = { allowed })
+        assertEquals(1, sockets.opened.size)
+        sockets.opened[0].fail()
+        assertEquals("Backoff", transport.stateName)
+        val wait = lastRetryMs()
+
+        // Close boundary fires before backoff / network callback / server-reachable signal.
+        allowed = false
+        transport.onNetworkAvailable()
+        assertEquals("network callback must not dial while blocked", 1, sockets.opened.size)
+        assertEquals("Stopped", transport.stateName)
+
+        // Same check on backoff timer expiry and serverReachable emission.
+        allowed = true
+        transport.start("dev-1", "sek", onWake = { wakes += it }, canConnect = { allowed })
+        assertEquals(2, sockets.opened.size)
+        sockets.opened[1].fail()
+        val wait2 = lastRetryMs()
+        allowed = false
+        advance(wait2 + wait)
+        assertEquals("backoff expiry must not dial while blocked", 2, sockets.opened.size)
+        assertEquals("Stopped", transport.stateName)
+
+        allowed = true
+        transport.start("dev-1", "sek", onWake = { wakes += it }, canConnect = { allowed })
+        assertEquals(3, sockets.opened.size)
+        sockets.opened[2].fail()
+        allowed = false
+        checkInSucceeded.tryEmit(Unit)
+        scope.runCurrent()
+        assertEquals("serverReachable must not dial while blocked", 3, sockets.opened.size)
+        assertEquals("Stopped", transport.stateName)
+    }
 }
 

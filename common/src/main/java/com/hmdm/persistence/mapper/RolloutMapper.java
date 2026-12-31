@@ -75,12 +75,12 @@ public interface RolloutMapper {
     @Select({"SELECT customerId FROM devices WHERE number = #{deviceNumber} FOR SHARE"})
     Integer lockDeviceCustomerShare(@Param("deviceNumber") String deviceNumber);
 
-    /** Locks all listed devices still belonging to {@code customerId} in one deterministic {@code ORDER BY number}
+    /** Locks all listed devices still belonging to {@code customerId} in one deterministic {@code ORDER BY id}
      *  statement (FOR KEY SHARE) so batch rollout completion acquires every {@code devices} lock upfront before
      *  updating any {@code agentCommand} row. */
     @Select({"SELECT number FROM devices WHERE customerId = #{customerId} " +
             "AND number = ANY(#{deviceNumbers,typeHandler=org.apache.ibatis.type.ArrayTypeHandler}) " +
-            "ORDER BY number FOR KEY SHARE"})
+            "ORDER BY id FOR KEY SHARE"})
     List<String> lockCustomerDevicesKeyShare(@Param("customerId") int customerId,
                                              @Param("deviceNumbers") String[] deviceNumbers);
 

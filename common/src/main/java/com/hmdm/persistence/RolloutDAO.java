@@ -65,7 +65,7 @@ public class RolloutDAO {
     }
 
     /** Moves the rollout from {@code from} to {@code done}, locks all updated devices belonging to {@code customerId}
-     *  upfront in deterministic {@code ORDER BY number} order, records version-confirmed completion for those devices
+     *  upfront in deterministic {@code ORDER BY id} order, records version-confirmed completion for those devices
      *  before retiring remaining pending rows, and then atomically retires any still-pending commands owned by the
      *  rollout as {@link #ROLLOUT_COMPLETED}. Holding the {@code customers} (FOR KEY SHARE) and {@code agentRollout}
      *  (FOR NO KEY UPDATE) locks until all steps commit prevents any replacement rollout or manual install from

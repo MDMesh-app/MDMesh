@@ -57,9 +57,10 @@ class CapabilityCollectorTest {
     }
 
     @Test
-    fun `advertises configApply as a device action`() {
+    fun `advertises configApply and connectivitySchedule as device actions`() {
         val m = collector(deviceActionKeys = DeviceAction.ADVERTISED_KEYS) { true }.collect("dev-3")
         assertTrue(m.capabilities.device.contains(DeviceAction.CONFIG_APPLY_KEY))
+        assertTrue(m.capabilities.device.contains(DeviceAction.CONNECTIVITY_SCHEDULE_KEY))
     }
 
     @Test

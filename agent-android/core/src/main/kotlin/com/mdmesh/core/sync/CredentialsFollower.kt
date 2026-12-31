@@ -76,7 +76,11 @@ class CredentialsFollower(
             }
             return
         }
-        if (hot()) transport.start(saved.deviceId, saved.secret, onWake) else transport.stop()
+        if (hot()) {
+            transport.start(saved.deviceId, saved.secret, canConnect = hot, onWake = onWake)
+        } else {
+            transport.stop()
+        }
     }
 
     /**

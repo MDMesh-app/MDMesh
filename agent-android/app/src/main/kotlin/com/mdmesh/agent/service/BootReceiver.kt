@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import com.mdmesh.core.kiosk.KioskApplier
+import com.mdmesh.core.schedule.SafetyContactTracker
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -23,6 +24,15 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             runCatching { EventLog(context).record(EventType.BOOT) }
+        }
+        // Only real reboots mark a boot safety contact due; package updates must not trigger an outside-window contact.
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
+            intent.action == "android.intent.action.LOCKED_BOOT_COMPLETED"
+        ) {
+            runCatching {
+                EntryPointAccessors.fromApplication(context.applicationContext, Kiosk::class.java)
+                    .safetyContactTracker().markBootDue()
+            }
         }
         // First: replacing the agent ends the lock task its process held. The kiosk comes back now, not at the
         // re-apply below or when someone presses HOME.
@@ -60,10 +70,11 @@ class BootReceiver : BroadcastReceiver() {
                 .kioskApplier().returnToKiosk()
         }
 
-    /** The kiosk applier, for a receiver Hilt doesn't inject. */
+    /** Entry point for dependencies needed by this receiver (not Hilt-injected directly). */
     @EntryPoint
     @InstallIn(SingletonComponent::class)
     interface Kiosk {
         fun kioskApplier(): KioskApplier
+        fun safetyContactTracker(): SafetyContactTracker
     }
 }

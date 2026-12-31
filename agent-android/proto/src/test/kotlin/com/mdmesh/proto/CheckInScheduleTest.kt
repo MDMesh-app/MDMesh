@@ -163,9 +163,9 @@ class CheckInScheduleTest {
     }
 
     @Test
-    fun `connectivitySchedule capability is not advertised in PR 1`() {
-        assertFalse(
-            "PR 1 must not advertise connectivitySchedule before PR 2 enforcement lands",
+    fun `connectivitySchedule capability is advertised`() {
+        assertTrue(
+            "connectivitySchedule capability must be advertised once PR 2 enforcement is wired",
             DeviceAction.CONNECTIVITY_SCHEDULE_KEY in DeviceAction.ADVERTISED_KEYS,
         )
     }

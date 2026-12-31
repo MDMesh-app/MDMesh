@@ -22,6 +22,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import com.mdmesh.core.schedule.ScheduleGate
+import com.mdmesh.core.store.DeviceIdentity
 import com.mdmesh.core.store.KioskStateStore
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -49,7 +51,7 @@ import okhttp3.Request
  * - A download is bounded in time as a whole ([DOWNLOAD_TIMEOUT_MS]), not only per read.
  */
 @Singleton
-class KioskBackgroundImageStore internal constructor(
+class KioskBackgroundImageStore @Suppress("LongParameterList") internal constructor(
     private val dir: () -> File,
     private val fetch: (url: String) -> InputStream?,
     private val bounds: (File) -> Pair<Int, Int>?,
@@ -57,6 +59,8 @@ class KioskBackgroundImageStore internal constructor(
     private val clocks: Clocks,
     /** Whether an image hash is the one the saved kiosk shows now (production: the kiosk state). */
     private val isCurrent: suspend (hash: String) -> Boolean,
+    /** When non-null, remote fetches on a cache miss defer for this many milliseconds until the next opening. */
+    private val closedDeferMs: suspend () -> Long? = { null },
 ) {
     /** Time and chance, injected for tests. */
     class Clocks(
@@ -72,6 +76,8 @@ class KioskBackgroundImageStore internal constructor(
         @ApplicationContext context: Context,
         @DownloadHttpClient http: OkHttpClient,
         kiosk: KioskStateStore,
+        scheduleGate: ScheduleGate,
+        identity: DeviceIdentity,
     ) : this(
         dir = { File(context.filesDir, DIR) },
         fetch = HttpsFetch(http)::open,
@@ -79,6 +85,7 @@ class KioskBackgroundImageStore internal constructor(
         failures = PrefsFailureMemory(context),
         clocks = Clocks(SystemClock::elapsedRealtime, System::currentTimeMillis) { Random.nextDouble(-1.0, 1.0) },
         isCurrent = { hash -> kiosk.load()?.theme?.backgroundImage?.sha256?.trim()?.lowercase() == hash },
+        closedDeferMs = { deferWhileClosed(scheduleGate, identity) },
     )
 
     /** What [obtain] found. */
@@ -86,8 +93,11 @@ class KioskBackgroundImageStore internal constructor(
         /** The verified image, in the cache. */
         data class Ready(val file: File) : Obtained
 
-        /** Not now; try again in [inMs]. */
+        /** Not now (download failed or backing off); try again in [inMs]. */
         data class Retry(val inMs: Long) : Obtained
+
+        /** Deferred because the connectivity schedule is closed (not a failure); resume in [inMs]. */
+        data class Deferred(val inMs: Long) : Obtained
 
         /** Can never work (not HTTPS, no valid hash, or the verified image doesn't decode): don't retry. */
         data object Invalid : Obtained
@@ -159,15 +169,19 @@ class KioskBackgroundImageStore internal constructor(
             cachedAndIntact(target, request.hash) -> ready(dir, target, request.hash)
             wait > 0 -> Obtained.Retry(wait)
             else -> {
-                target.delete()
-                when (download(request, target)) {
-                    Download.Done -> ready(dir, target, request.hash)
-                    Download.Failed -> failed(request)
-                    Download.NeverValid -> {
-                        // The verified file is the image the server names, and it is over the caps (or has no size):
-                        // it can never be used, so it isn't fetched again either.
-                        failures.markInvalid(request.hash)
-                        Obtained.Invalid
+                val deferMs = closedDeferMs()
+                if (deferMs != null) {
+                    Obtained.Deferred(deferMs)
+                } else {
+                    target.delete()
+                    when (download(request, target)) {
+                        Download.Done -> ready(dir, target, request.hash)
+                        Download.Failed -> failed(request)
+                        Download.NeverValid -> {
+                            // Verified file exceeds caps (or has no size): never usable, so don't fetch again.
+                            failures.markInvalid(request.hash)
+                            Obtained.Invalid
+                        }
                     }
                 }
             }
@@ -368,6 +382,9 @@ internal fun pruneBackgroundCache(dir: File, keep: File, nowMs: Long) {
 
 /** A download takes seconds; one this old was abandoned. */
 internal const val STALE_DOWNLOAD_MS = 60L * 60 * 1000
+
+private suspend fun deferWhileClosed(scheduleGate: ScheduleGate, identity: DeviceIdentity): Long? =
+    scheduleGate.closedImageDeferMs(runCatching { identity.current() }.getOrNull())
 
 private fun validRequest(image: KioskBackgroundImageDto): KioskBackgroundImageStore.Companion.BackgroundRequest? {
     val url = image.url.trim()

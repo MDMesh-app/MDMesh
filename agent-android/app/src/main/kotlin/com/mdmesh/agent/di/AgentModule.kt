@@ -9,6 +9,7 @@ import android.os.UserManager
 import android.util.Log
 import com.mdmesh.agent.BuildConfig
 import com.mdmesh.agent.admin.AdminReceiver
+import com.mdmesh.agent.service.WakeKeepAlive
 import com.mdmesh.core.capability.CapabilityCollector
 import com.mdmesh.core.capability.CapabilitySource
 import com.mdmesh.core.command.CommandDispatcher
@@ -39,6 +40,10 @@ import com.mdmesh.core.config.PrivateDnsRetryScheduler
 import com.mdmesh.core.config.standardSections
 import com.mdmesh.core.location.LocationModeStore
 import com.mdmesh.core.power.PowerModeStore
+import com.mdmesh.core.schedule.CheckInScheduleStore
+import com.mdmesh.core.schedule.ClosedWorkFollowUp
+import com.mdmesh.core.schedule.SafetyContactTracker
+import com.mdmesh.core.schedule.ScheduleGate
 import com.mdmesh.core.command.handlers.KioskClearPinLockoutHandler
 import com.mdmesh.core.command.handlers.KioskEnterHandler
 import com.mdmesh.core.command.handlers.KioskExitHandler
@@ -645,6 +650,39 @@ object AgentModule {
 
     @Provides
     @Singleton
+    fun provideCheckInScheduleStore(
+        @ApplicationContext context: Context,
+        configStateStore: ConfigStateStore,
+        events: EventSink,
+    ): CheckInScheduleStore = CheckInScheduleStore(
+        context = context,
+        configStateStore = configStateStore,
+        events = events,
+        onChanged = { runCatching { WakeKeepAlive.schedule(context) } },
+    )
+
+    @Provides
+    @Singleton
+    fun provideSafetyContactTracker(@ApplicationContext context: Context): SafetyContactTracker =
+        SafetyContactTracker(context)
+
+    @Provides
+    @Singleton
+    fun provideScheduleGate(
+        scheduleStore: CheckInScheduleStore,
+        safetyContact: SafetyContactTracker,
+    ): ScheduleGate = ScheduleGate(scheduleStore, safetyContact)
+
+    @Provides
+    @Singleton
+    fun provideClosedWorkFollowUp(@ApplicationContext context: Context): ClosedWorkFollowUp =
+        ClosedWorkFollowUp {
+            runCatching { CheckInWorker.scheduleAfterCurrentOnce(context) }
+            runCatching { WakeKeepAlive.schedule(context) }
+        }
+
+    @Provides
+    @Singleton
     @Suppress("LongParameterList") // Hilt's explicit configuration-section bindings make this wiring auditable.
     fun provideConfigApplier(
         @ApplicationContext context: Context,
@@ -662,6 +700,7 @@ object AgentModule {
         systemSettings: SystemSettingsControl,
         passwordPolicy: PasswordPolicyControl,
         privateDns: PrivateDnsControl,
+        checkInSchedule: CheckInScheduleStore,
     ): ConfigApplier = ConfigApplier(
         registry::togglePolicies,
         kiosk,
@@ -678,6 +717,7 @@ object AgentModule {
             systemSettings,
             passwordPolicy,
             privateDns,
+            checkInSchedule,
         ),
         userSetup,
         privateDnsRetry = object : PrivateDnsRetryScheduler {

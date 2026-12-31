@@ -11,6 +11,7 @@ import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.privatedns.PrivateDnsControl
 import com.mdmesh.policy.safeboot.SafeBootPolicy
 import com.mdmesh.policy.unknownsources.InstallUnknownSourcesPolicy
+import com.mdmesh.policy.wifi.ScheduleSelfHealContext
 import com.mdmesh.policy.wifi.WifiRadioPolicy
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigApplyResult
@@ -433,11 +434,14 @@ class ConfigApplier(
      *
      * @param lastCheckInOkMs when a check-in last reached the server (wall clock), null when never.
      */
-    suspend fun selfHealWifiRadio(lastCheckInOkMs: () -> Long?): Boolean = locked {
+    suspend fun selfHealWifiRadio(
+        scheduleContext: () -> ScheduleSelfHealContext? = { null },
+        lastCheckInOkMs: () -> Long?,
+    ): Boolean = locked {
         // Null also when its check threw: this heartbeat is skipped and the next one checks again.
         val radio = toggles().wifiRadio() ?: return@locked false
         // Read under the lock, not before waiting for it.
-        if (!radio.selfHeal(lastCheckInOkMs())) return@locked false
+        if (!radio.selfHeal(lastCheckInOkMs(), scheduleContext())) return@locked false
         store.markStale()
         true
     }

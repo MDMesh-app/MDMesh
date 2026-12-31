@@ -77,8 +77,15 @@ class ConfigApplyHandlerTest {
         assertEquals("applied", nullParsed.outcomes["policies.wifi"])
         assertFalse(nullParsed.outcomes.containsKey("checkInSchedule"))
 
-        val presentCases: List<Pair<String, String>> = listOf(
-            "valid" to """{"window":{"days":[1,2,3,4,5],"startMinute":435,"endMinute":945}}""",
+        val validRaw = """{"revision":"r-valid","configurationId":1,"policies":{"wifi":true},""" +
+            """"checkInSchedule":{"window":{"days":[1,2,3,4,5],"startMinute":435,"endMinute":945}}}"""
+        val validResult = handler(PolicyOutcome.Applied).handle(cmd(Json.parseToJsonElement(validRaw).jsonObject))
+        assertEquals("valid: handler should finish DONE", CommandStatus.DONE, validResult.status)
+        val validParsed = ProtocolJson.json.decodeFromString(ConfigApplyResult.serializer(), validResult.detail!!)
+        assertEquals("applied", validParsed.outcomes["policies.wifi"])
+        assertEquals("applied", validParsed.outcomes["checkInSchedule"])
+
+        val invalidCases: List<Pair<String, String>> = listOf(
             "empty-window" to """{"window":{}}""",
             "day-float" to """{"window":{"days":[1.5],"startMinute":420,"endMinute":480}}""",
             "day-null" to """{"window":{"days":[null],"startMinute":420,"endMinute":480}}""",
@@ -88,18 +95,19 @@ class ConfigApplyHandlerTest {
             "non-object-string" to "\"bad\"",
             "non-object-array" to "[]",
         )
-        for ((label, scheduleJson) in presentCases) {
+        for ((label, scheduleJson) in invalidCases) {
             val raw = """{"revision":"r-$label","configurationId":1,"policies":{"wifi":true},""" +
                 """"checkInSchedule":$scheduleJson}"""
             val payload: JsonObject = Json.parseToJsonElement(raw).jsonObject
             val result = handler(PolicyOutcome.Applied).handle(cmd(payload))
-            assertEquals("$label: handler should finish DONE", CommandStatus.DONE, result.status)
+            assertEquals("$label: handler should report FAILED", CommandStatus.FAILED, result.status)
             val parsed = ProtocolJson.json.decodeFromString(ConfigApplyResult.serializer(), result.detail!!)
             assertEquals("$label: wifi policy must still apply", "applied", parsed.outcomes["policies.wifi"])
+            val outcome = parsed.outcomes["checkInSchedule"].orEmpty()
             assertEquals(
-                "$label: checkInSchedule stub reports unsupported",
-                "unsupported",
-                parsed.outcomes["checkInSchedule"],
+                "$label: invalid checkInSchedule must fail section ($outcome)",
+                true,
+                outcome.startsWith("failed: "),
             )
         }
     }

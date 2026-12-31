@@ -23,6 +23,12 @@ interface EventSink {
      * The rest go out again on the next check-in.
      */
     fun delivered(accepted: Int? = null) {}
+
+    /**
+     * Non-draining process-locked check for urgent kiosk lifecycle events (`kioskPinLockout`, `kioskExit`,
+     * `kioskReturn`) across both queued and in-flight buffers.
+     */
+    fun hasUrgentKioskEvent(): Boolean = false
 }
 
 /**
@@ -113,6 +119,10 @@ class EventLog internal constructor(private val store: Store) : EventSink {
         store.flush()
     }
 
+    override fun hasUrgentKioskEvent(): Boolean = synchronized(LOCK) {
+        (load(IN_FLIGHT) + load(KEY)).any { it.type in URGENT_KIOSK_EVENT_TYPES }
+    }
+
     /** Everything kept, in flight included, oldest first; for tests, which must not take a batch away. */
     @VisibleForTesting
     fun buffered(): List<TelemetryEventDto> = synchronized(LOCK) { load(IN_FLIGHT) + load(KEY) }
@@ -131,6 +141,8 @@ class EventLog internal constructor(private val store: Store) : EventSink {
         private const val IN_FLIGHT = "events_in_flight"
         /** Events waiting, the [EventType.EVENTS_DROPPED] marker included; also the most a check-in sends. */
         const val CAP = 500
+        /** Kiosk lifecycle events permitted to bypass a closed connectivity schedule window. */
+        val URGENT_KIOSK_EVENT_TYPES: Set<String> = setOf("kioskPinLockout", "kioskExit", "kioskReturn")
         /**
          * What a server before protocol 1.12 keeps of a check-in's events: the first 100, the rest dropped without a
          * word. So the agent sends at most this many until a response carries `eventsAccepted`.

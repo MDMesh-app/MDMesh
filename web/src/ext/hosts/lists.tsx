@@ -310,11 +310,17 @@ export function useDeviceActionHelpers(refresh: () => void): DeviceActionHelpers
         if (devices.length === 1) {
           const [device] = devices;
           const res = await queueCommand(device.number, request);
-          if (res?.missingCapability) toast.push('warn', `${label} queued`, capabilityWaitText(intl));
+          if (res?.missingCapability) toast.push('warn', `${label} queued`, capabilityWaitText(intl, undefined, res.expiresAt));
           else toast.push('ok', `${label} queued`, device.number);
           const nudge = await forceSync(device.number).catch(() => undefined); // nudge, as on the device page
           if (nudge?.connected === false)
-            toast.push('warn', ...notConnected(intl, device.number, 'command', nudge.powerMode));
+            toast.push(
+              'warn',
+              ...notConnected(intl, device.number, 'command', nudge.powerMode, nudge, Date.now(), {
+                type: request.type,
+                expiresAt: res?.expiresAt,
+              }),
+            );
         } else {
           const res = await bulkQueueCommand(
             devices.map((d) => d.id),

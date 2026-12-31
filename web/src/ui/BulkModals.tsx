@@ -8,16 +8,23 @@ import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 
 import { listApplications, type Application } from '../api/applications';
 import {
   ACTION_TEMPLATES,
+  EPHEMERAL_COMMAND_TTL_MS,
   bulkInstall,
   bulkQueueCommand,
   bulkToast,
   commandErrorText,
   isBulkForbidden,
+  isEphemeralCommandType,
   mayHaveBeenQueued,
   requiresActionDialog,
   type AppInstallSpec,
   type CommandTemplateExt,
 } from '../api/commands';
+import {
+  isCurrentlyQuiet,
+  isInOpeningGrace,
+  nextScheduleBoundaryMs,
+} from '../data/fleetHealth';
 import {
   getConfigurationApps,
   getConfigurations,
@@ -307,6 +314,10 @@ function useLibrary(enabled: boolean) {
 const bulkModalMessages = defineMessages<{
   partlySent: { queued: number; skipped: number; rest: number; reason: string };
   partlyUnconfirmed: { queued: number; skipped: number; unconfirmed: number; rest: number; reason: string };
+  quietSelected: { count: number; total: number };
+  quietGraceSelected: { count: number; total: number };
+  quietSelectedExpires: { count: number; expiring: number };
+  quietInstallSelected: { count: number; total: number };
 }>({
   partlySent: {
     id: 'devices.bulk.partlySent',
@@ -322,18 +333,66 @@ const bulkModalMessages = defineMessages<{
     description:
       'A send to several devices whose answer was lost part-way: queued, skipped by the server, sent but not confirmed (the server may have queued it), and not sent; reason is the lost answer',
   },
+  quietSelected: {
+    id: 'devices.bulk.quietSelected',
+    defaultMessage:
+      '{count, plural, one {# of {total} selected devices is} other {# of {total} selected devices are}} outside their connectivity schedule and will wait until their window opens (or next safety check-in).',
+  },
+  quietGraceSelected: {
+    id: 'devices.bulk.quietGraceSelected',
+    defaultMessage:
+      '{count, plural, one {# of {total} selected devices is} other {# of {total} selected devices are}} waiting for check-in after their connectivity window opened.',
+  },
+  quietSelectedExpires: {
+    id: 'devices.bulk.quietSelectedExpires',
+    defaultMessage:
+      '{count, plural, one {# selected device is} other {# selected devices are}} outside their connectivity schedule. This command expires after 60 minutes, before the window opens for {expiring, plural, one {# device} other {# devices}}.',
+  },
+  quietInstallSelected: {
+    id: 'devices.bulk.quietInstallSelected',
+    defaultMessage:
+      '{count, plural, one {# of {total} selected devices is} other {# of {total} selected devices are}} outside their connectivity schedule. APK downloads and installs wait until their connectivity window opens.',
+  },
 });
+
+function bulkScheduleCounts(list: ReadonlyArray<BulkActionDevice>, ts: number, commandType?: string) {
+  let quietCount = 0;
+  let graceCount = 0;
+  let expiringCount = 0;
+  const ephemeral = Boolean(commandType && isEphemeralCommandType(commandType));
+  for (const d of list) {
+    if (isCurrentlyQuiet(d, ts)) {
+      quietCount += 1;
+      if (ephemeral && typeof d.quietUntil === 'number' && ts + EPHEMERAL_COMMAND_TTL_MS < d.quietUntil) {
+        expiringCount += 1;
+      }
+    } else if (isInOpeningGrace(d.lastUpdate, d, ts)) {
+      graceCount += 1;
+    }
+  }
+  return { quietCount, graceCount, expiringCount };
+}
+
+export interface BulkActionDevice {
+  id: number;
+  configurationId?: number;
+  quietFrom?: number | null;
+  quietUntil?: number | null;
+  lastUpdate?: number;
+}
 
 export function RunActionModal({
   open = true,
   deviceIds,
   devices,
+  now,
   onClose,
   onDone,
 }: {
   open?: boolean;
   deviceIds: number[];
-  devices: ReadonlyArray<{ id: number; configurationId?: number }>;
+  devices: ReadonlyArray<BulkActionDevice>;
+  now?: number;
   onClose: () => void;
   /** After a command was queued (clears the selection). */
   onDone: () => void;
@@ -341,7 +400,38 @@ export function RunActionModal({
   const toast = useToast();
   const intl = useIntl();
   const n = deviceIds.length;
+  const [clockNow, setClockNow] = useState<number>(() => Date.now());
   const [step, setStep] = useState<Step>({ kind: 'catalog' });
+  const selectedDevices = useMemo(() => {
+    const idSet = new Set(deviceIds);
+    return devices.filter((d) => idSet.has(d.id));
+  }, [deviceIds, devices]);
+
+  const activeCommandType = step.kind === 'params' ? step.t.request.type : undefined;
+
+  useEffect(() => {
+    if (!open || now !== undefined) return;
+    setClockNow(Date.now());
+  }, [open, now, selectedDevices]);
+
+  useEffect(() => {
+    if (!open || now !== undefined) return;
+    const boundary = nextScheduleBoundaryMs(selectedDevices, clockNow, activeCommandType);
+    if (boundary === null) return;
+    const waitMs = Math.max(10, boundary - Date.now() + 25);
+    const id = window.setTimeout(() => setClockNow(Date.now()), waitMs);
+    return () => window.clearTimeout(id);
+  }, [open, now, clockNow, selectedDevices, activeCommandType]);
+
+  const effectiveNow = now ?? clockNow;
+  const quietDevices = useMemo(
+    () => selectedDevices.filter((d) => isCurrentlyQuiet(d, effectiveNow)),
+    [selectedDevices, effectiveNow],
+  );
+  const graceDevices = useMemo(
+    () => selectedDevices.filter((d) => !isCurrentlyQuiet(d, effectiveNow) && isInOpeningGrace(d.lastUpdate, d, effectiveNow)),
+    [selectedDevices, effectiveNow],
+  );
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [appQuery, setAppQuery] = useState('');
@@ -382,7 +472,24 @@ export function RunActionModal({
     onClose();
   };
 
-  async function run(t: CommandTemplateExt, vals: Record<string, string>) {
+  function scheduleWorsened(commandType?: string): boolean {
+    if (now !== undefined) return false;
+    const freshNow = Date.now();
+    const rendered = bulkScheduleCounts(selectedDevices, effectiveNow, commandType);
+    const fresh = bulkScheduleCounts(selectedDevices, freshNow, commandType);
+    if (
+      fresh.quietCount > rendered.quietCount ||
+      fresh.expiringCount > rendered.expiringCount ||
+      fresh.quietCount + fresh.graceCount > rendered.quietCount + rendered.graceCount
+    ) {
+      setClockNow(freshNow);
+      return true;
+    }
+    return false;
+  }
+
+  async function run(t: CommandTemplateExt, vals: Record<string, string>, skipReCheck = false) {
+    if (!skipReCheck && scheduleWorsened(t.request.type)) return;
     setBusy(true);
     try {
       const req = t.build ? t.build(vals) : t.request;
@@ -399,6 +506,7 @@ export function RunActionModal({
   }
 
   async function runInstall(app: Application) {
+    if (scheduleWorsened('app.install')) return;
     const spec = specForApp(app);
     if (!spec) {
       toast.push('err', 'Not installable', `${app.name} has no hosted APK.`);
@@ -416,6 +524,7 @@ export function RunActionModal({
   }
 
   async function enterKiosk() {
+    if (scheduleWorsened('kiosk.enter')) return;
     setBusy(true);
     try {
       const choice: KioskChoice = { mode, packages: Array.from(pkgs), exitMode, password };
@@ -466,6 +575,7 @@ export function RunActionModal({
   /** One `kiosk.enter` for the devices whose configuration has a kiosk; the server fills in each one's own. */
   async function returnToConfiguredKiosk() {
     if (!groups) return;
+    if (scheduleWorsened('kiosk.enter')) return;
     setBusy(true);
     setSendErr(null);
     const ready = groups.filter((g) => g.kiosk).flatMap((g) => g.ids);
@@ -490,13 +600,17 @@ export function RunActionModal({
   }
 
   function pick(t: CommandTemplateExt) {
-    // Inputs or a confirmation first; everything else queues at once.
-    if (requiresActionDialog(t)) {
+    // Inputs, confirmations, or any selected device currently in quiet hours or opening grace show the review step
+    // first so the operator sees schedule delay / 60-minute expiry warnings before dispatch; everything else queues at once.
+    const freshNow = now ?? Date.now();
+    const fresh = bulkScheduleCounts(selectedDevices, freshNow, t.request.type);
+    if (requiresActionDialog(t) || fresh.quietCount > 0 || fresh.graceCount > 0) {
+      if (now === undefined) setClockNow(freshNow);
       setValues({});
       setStep({ kind: 'params', t });
       return;
     }
-    void run(t, {});
+    void run(t, {}, true);
   }
 
   function togglePkg(pkg: string) {
@@ -602,6 +716,11 @@ export function RunActionModal({
   } else if (step.kind === 'params') {
     const t = step.t;
     const missing = t.params?.find((p) => p.required && !values[p.key]);
+    const expiringCount = isEphemeralCommandType(t.request.type)
+      ? quietDevices.filter(
+          (d) => typeof d.quietUntil === 'number' && effectiveNow + EPHEMERAL_COMMAND_TTL_MS < d.quietUntil,
+        ).length
+      : 0;
     title = t.titleMessage ? intl.formatMessage(t.titleMessage) : (t.title ?? t.label);
     description = t.description;
     body = (
@@ -609,6 +728,26 @@ export function RunActionModal({
         <p className="v2-bulkmodal__text">
           This will run on <strong>{plural(n)}</strong>.
         </p>
+        {quietDevices.length > 0 ? (
+          <Callout tone="warn" role="alert" icon={<IconWarning size={16} />}>
+            {expiringCount > 0
+              ? intl.formatMessage(bulkModalMessages.quietSelectedExpires, {
+                  count: quietDevices.length,
+                  expiring: expiringCount,
+                })
+              : intl.formatMessage(bulkModalMessages.quietSelected, {
+                  count: quietDevices.length,
+                  total: n,
+                })}
+          </Callout>
+        ) : graceDevices.length > 0 ? (
+          <Callout tone="warn" role="alert" icon={<IconWarning size={16} />}>
+            {intl.formatMessage(bulkModalMessages.quietGraceSelected, {
+              count: graceDevices.length,
+              total: n,
+            })}
+          </Callout>
+        ) : null}
         {t.params?.map((p) =>
           p.kind === 'password' ? (
             <Field key={p.key} label={p.label}>
@@ -658,6 +797,11 @@ export function RunActionModal({
     title = `Install app on ${plural(n)}`;
     body = (
       <>
+        {quietDevices.length > 0 ? (
+          <Callout tone="warn" icon={<IconWarning size={16} />}>
+            {intl.formatMessage(bulkModalMessages.quietInstallSelected, { count: quietDevices.length, total: n })}
+          </Callout>
+        ) : null}
         <SearchInput aria-label="Filter apps" placeholder="Filter apps" value={appQuery} onChange={setAppQuery} />
         <LibraryState apps={library.apps} err={library.err} empty={filteredApps.length === 0} />
         {filteredApps.length > 0 ? (
@@ -690,6 +834,11 @@ export function RunActionModal({
     description = 'Each device goes back into the kiosk its configuration defines. Devices without one are skipped.';
     body = (
       <>
+        {quietDevices.length > 0 ? (
+          <Callout tone="warn" icon={<IconWarning size={16} />}>
+            {intl.formatMessage(bulkModalMessages.quietSelected, { count: quietDevices.length, total: n })}
+          </Callout>
+        ) : null}
         {groupsErr ? (
           <ErrorState thing="the configurations’ kiosks" detail={groupsErr} onRetry={() => setGroupsAttempt((k) => k + 1)} />
         ) : !groups ? (
@@ -763,6 +912,11 @@ export function RunActionModal({
     description = 'A one-time kiosk with apps you pick now. The devices’ configurations don’t define it.';
     body = (
       <>
+        {quietDevices.length > 0 ? (
+          <Callout tone="warn" icon={<IconWarning size={16} />}>
+            {intl.formatMessage(bulkModalMessages.quietSelected, { count: quietDevices.length, total: n })}
+          </Callout>
+        ) : null}
         <Segmented
           aria-label="Kiosk mode"
           value={mode}

@@ -18,6 +18,8 @@ export interface QueuedCommand {
   id?: number | string;
   type?: string;
   status?: string;
+  /** Server-computed pending expiry deadline (epoch ms, serialized from CommandHistoryView.expiresAt). */
+  expiresAt?: number;
   /** The requiresCapability the device's agent doesn't report yet: the command waits for it. */
   missingCapability?: string;
   [key: string]: unknown;
@@ -68,25 +70,51 @@ export interface BulkCommandResult {
   withoutCapability?: number[];
 }
 
-const capabilityMessages = defineMessages<{ waits: NoMessageValues; someWait: { count: number } }>({
+const capabilityMessages = defineMessages<{
+  waits: NoMessageValues;
+  waitsUntil: { until: string };
+  someWait: { count: number };
+}>({
   waits: {
     id: 'device.command.waitsForCapability',
-    defaultMessage: 'The device’s agent doesn’t report that it can do this yet. The command waits up to an hour for it.',
+    defaultMessage: 'The device’s agent doesn’t report that it can do this yet. The command stays queued until it expires.',
+  },
+  waitsUntil: {
+    id: 'device.command.waitsForCapabilityUntil',
+    defaultMessage: 'The device’s agent doesn’t report that it can do this yet. The command stays queued until {until}.',
   },
   someWait: {
     id: 'device.command.someWaitForCapability',
     defaultMessage:
-      '{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command waits up to an hour for them.',
+      '{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command stays queued for them until it expires.',
   },
 });
+
+function formatCapabilityExpiry(intl: IntlShape, expiresAt: number, now: number): string {
+  const target = new Date(expiresAt);
+  const current = new Date(now);
+  const sameDay =
+    target.getFullYear() === current.getFullYear() &&
+    target.getMonth() === current.getMonth() &&
+    target.getDate() === current.getDate();
+  if (sameDay) {
+    return intl.formatTime(target, { hour: 'numeric', minute: '2-digit' });
+  }
+  return intl.formatDate(target, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 /**
  * What the console says when a queued command waits for a capability the device's agent doesn't report yet: for one
- * device, or with `count`, for that many of several.
+ * device (using the server-returned `expiresAt` deadline when present), or with `count`, for that many of several.
  */
-export function capabilityWaitText(intl: IntlShape, count?: number): string {
-  return count === undefined
-    ? intl.formatMessage(capabilityMessages.waits)
-    : intl.formatMessage(capabilityMessages.someWait, { count });
+export function capabilityWaitText(intl: IntlShape, count?: number, expiresAt?: number, now: number = Date.now()): string {
+  if (count !== undefined) return intl.formatMessage(capabilityMessages.someWait, { count });
+  if (typeof expiresAt === 'number' && Number.isFinite(expiresAt) && expiresAt > now) {
+    return intl.formatMessage(capabilityMessages.waitsUntil, {
+      until: formatCapabilityExpiry(intl, expiresAt, now),
+    });
+  }
+  return intl.formatMessage(capabilityMessages.waits);
 }
 
 /**
@@ -118,6 +146,19 @@ export function bulkToast(
   if (waiting > 0) return ['warn', `${action} queued`, `${text} ${capabilityWaitText(intl, waiting)}`];
   return [notQueued > 0 ? 'warn' : 'ok', `${action} queued`, text];
 }
+
+/** Command types with a 60-minute pending TTL on the server (reboot/ring/ringStop/alert). */
+export const EPHEMERAL_COMMAND_TTL_MS = 60 * 60 * 1000;
+
+export const EPHEMERAL_COMMAND_TYPES: ReadonlySet<string> = new Set([
+  'device.reboot',
+  'device.ring',
+  'device.ringStop',
+  'device.alert',
+]);
+
+/** Whether a command type expires after 60 minutes while pending (instead of 7 days). */
+export const isEphemeralCommandType = (type: string): boolean => EPHEMERAL_COMMAND_TYPES.has(type);
 
 /**
  * What the bulk endpoint refuses (AdminCommandPolicy.BULK_FORBIDDEN_TYPES), lowercase: wipe, passcode reset, and an
@@ -254,7 +295,7 @@ export const ACTION_TEMPLATES: CommandTemplateExt[] = [
   },
   {
     key: 'lock', label: 'Lock', title: 'Lock device?', group: 'disruptive', danger: true,
-    description: 'Locks the screen now.', confirm: 'simple',
+    description: 'Locks the screen when the device receives the command.', confirm: 'simple',
     request: { type: 'device.lock', requiresCapability: 'device.lock' },
   },
   {
@@ -287,7 +328,7 @@ export const ACTION_TEMPLATES: CommandTemplateExt[] = [
   },
   {
     key: 'power-always', label: 'Connectivity: Always-on', group: 'safe',
-    description: 'Keep the live connection up 24/7 for constant instant connectivity (higher battery use).',
+    description: 'Keep the live connection up during active hours for instant connectivity (higher battery use).',
     request: {
       type: 'device.powerMode', requiresCapability: 'device.powerMode',
       payload: JSON.stringify({ mode: 'alwaysOn' }),
@@ -347,6 +388,10 @@ export interface DeviceState {
   kioskReturnGeneration?: number | null;
   /** Whether the device holds an open wake WebSocket right now (computed per request; absent on older servers). */
   wsConnected?: boolean;
+  /** Start of the device's current or most recent quiet window (epoch ms), or null/absent when not quiet. */
+  quietFrom?: number | null;
+  /** Estimated opening time of that quiet window (epoch ms), or null/absent when not quiet. */
+  quietUntil?: number | null;
 }
 
 export interface CommandHistoryItem {
@@ -392,17 +437,24 @@ export async function cancelCommand(
 /**
  * Whether a wake reaches the device now. `connected` is false when it has no live connection, so the wake goes
  * nowhere and it picks its commands up at its next check-in; `powerMode` is the connection mode it last reported
- * ('adaptive' is Battery-saver). Each is undefined when the server does not say (an older one, or not known).
+ * ('adaptive' is Battery-saver). `quietFrom`/`quietUntil` report the current quiet window when a connectivity
+ * schedule is active. Each is undefined when the server does not say (an older one, or not known).
  */
 export interface Reach {
   connected?: boolean;
   powerMode?: string;
+  quietFrom?: number;
+  quietUntil?: number;
 }
 
-function reachOf(res: { connected?: unknown; powerMode?: unknown } | null): Reach {
+function reachOf(
+  res: { connected?: unknown; powerMode?: unknown; quietFrom?: unknown; quietUntil?: unknown } | null,
+): Reach {
   return {
     connected: typeof res?.connected === 'boolean' ? res.connected : undefined,
     powerMode: typeof res?.powerMode === 'string' ? res.powerMode : undefined,
+    quietFrom: typeof res?.quietFrom === 'number' && Number.isFinite(res.quietFrom) ? res.quietFrom : undefined,
+    quietUntil: typeof res?.quietUntil === 'number' && Number.isFinite(res.quietUntil) ? res.quietUntil : undefined,
   };
 }
 
@@ -427,7 +479,9 @@ export async function forceSync(
   mode: SyncMode = 'commands',
 ): Promise<Reach> {
   const query = mode === 'interactive' ? '?mode=interactive' : '';
-  return reachOf(await apiClient.post<{ connected?: unknown; powerMode?: unknown } | null>(
+  return reachOf(await apiClient.post<{
+    connected?: unknown; powerMode?: unknown; quietFrom?: unknown; quietUntil?: unknown;
+  } | null>(
     `/private/agent/v1/devices/${deviceId}/sync${query}`,
     {},
   ));
@@ -462,7 +516,9 @@ export type RetryConfigResult =
 export async function retryConfigApply(
   deviceId: number | string,
 ): Promise<{ result?: RetryConfigResult } & Reach> {
-  const res = await apiClient.post<{ result?: unknown; connected?: unknown; powerMode?: unknown } | null>(
+  const res = await apiClient.post<{
+    result?: unknown; connected?: unknown; powerMode?: unknown; quietFrom?: unknown; quietUntil?: unknown;
+  } | null>(
     `/private/agent/v1/devices/${deviceId}/retryConfig`,
     {},
   );

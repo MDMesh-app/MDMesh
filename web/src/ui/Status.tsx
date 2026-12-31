@@ -1,16 +1,22 @@
 import type { ReactNode } from 'react';
+import { defineMessages, useIntl, type MessageDescriptor, type NoMessageValues } from 'react-intl';
 import { cx } from './cx';
 import './Status.css';
 
+const statusMessages = defineMessages<Record<'outsideSchedule', NoMessageValues>>({
+  outsideSchedule: { id: 'ui.status.outsideSchedule', defaultMessage: 'Outside schedule' },
+});
+
 export type StatusTone = 'ok' | 'warn' | 'alert' | 'idle';
 /** Shape coding keeps status readable without colour: never drop it. */
-export type StatusShape = 'circle' | 'diamond' | 'square' | 'ring';
+export type StatusShape = 'circle' | 'diamond' | 'square' | 'ring' | 'half';
 
 export type StatusKind =
   // device presence
   | 'online'
   | 'onlineUnchecked'
   | 'attention'
+  | 'outsideSchedule'
   | 'offline'
   | 'wiped'
   // configuration sync (Devices sync column, device page outcomes)
@@ -32,6 +38,7 @@ interface StatusMeta {
   tone: StatusTone;
   shape: StatusShape;
   label: string;
+  message?: MessageDescriptor;
 }
 
 const ONLINE: StatusMeta = { tone: 'ok', shape: 'circle', label: 'Online' };
@@ -42,6 +49,12 @@ export const STATUS_META: Record<StatusKind, StatusMeta> = {
   // Checked in, but its configuration check hasn't answered: filled, so not Offline's ring, and not green.
   onlineUnchecked: { ...ONLINE, tone: 'idle' },
   attention: { tone: 'warn', shape: 'diamond', label: 'Needs attention' },
+  outsideSchedule: {
+    tone: 'idle',
+    shape: 'half',
+    label: statusMessages.outsideSchedule.defaultMessage as string,
+    message: statusMessages.outsideSchedule,
+  },
   offline: { tone: 'idle', shape: 'ring', label: 'Offline' },
   // Grey as offline (it no longer reports), but a filled square: an end state, not a phone that may come back.
   wiped: { tone: 'idle', shape: 'square', label: 'Wiped' },
@@ -96,11 +109,13 @@ export interface StatusPillProps {
 
 /** Soft pill with the shape mark: 2×10, r999, 12.5/500, soft fill + line + ink. */
 export function StatusPill({ status, label, dot = true, className }: StatusPillProps) {
+  const intl = useIntl();
   const m = STATUS_META[status];
+  const text = label ?? (m.message ? intl.formatMessage(m.message) : m.label);
   return (
     <span className={cx('v2-spill', `v2-spill--${m.tone}`, !dot && 'v2-spill--nodot', className)}>
       {dot ? <StatusDot tone={m.tone} shape={m.shape} /> : null}
-      {label ?? m.label}
+      {text}
     </span>
   );
 }
@@ -122,13 +137,15 @@ export interface StatusTextProps {
 
 /** Inline status: mark + text coloured by tone (no pill). */
 export function StatusText({ status, tone, shape, variant = 'sync', children, className }: StatusTextProps) {
+  const intl = useIntl();
   const m = status ? STATUS_META[status] : undefined;
   const t = tone ?? m?.tone ?? 'idle';
   const s = variant === 'sync' ? 'circle' : (shape ?? m?.shape ?? TONE_SHAPE[t]);
+  const text = children ?? (m?.message ? intl.formatMessage(m.message) : m?.label);
   return (
     <span className={cx('v2-stext', `v2-stext--${variant}`, `v2-stext--${t}`, className)}>
       <StatusDot tone={t} shape={s} size={variant === 'sync' ? 6 : 7} />
-      {children ?? m?.label}
+      {text}
     </span>
   );
 }

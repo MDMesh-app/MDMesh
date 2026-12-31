@@ -123,6 +123,21 @@
   "api.error.permissionDenied": {
     "defaultMessage": "You don’t have permission to do this."
   },
+  "api.error.policiesCheckInScheduleDaysRequired": {
+    "defaultMessage": "Select at least one day of the week for the connectivity schedule."
+  },
+  "api.error.policiesCheckInScheduleDurationInvalid": {
+    "defaultMessage": "The active window must be at least 1 hour open and at least 1 hour closed."
+  },
+  "api.error.policiesCheckInScheduleInvalid": {
+    "defaultMessage": "Connectivity schedule is not valid."
+  },
+  "api.error.policiesCheckInScheduleWindowInvalid": {
+    "defaultMessage": "Choose valid opening and closing times and at least one day of the week."
+  },
+  "api.error.policiesCheckInScheduleWindowRequired": {
+    "defaultMessage": "Connectivity schedule requires an active time window."
+  },
   "api.error.policiesInvalidValue": {
     "defaultMessage": "Configuration policies contain an invalid policy value."
   },
@@ -404,7 +419,7 @@
     "defaultMessage": "Updated v{version} of {name}."
   },
   "apps.deploy.added": {
-    "defaultMessage": "{name}: devices with a live connection get it within seconds, the others at their next check-in, usually within 10 minutes."
+    "defaultMessage": "{name}: devices with a live connection get it within seconds; others install it at their next check-in (usually within 10 minutes, or when their connectivity window opens if in quiet hours)."
   },
   "apps.deploy.blocked.configuration": {
     "defaultMessage": "Pick a configuration."
@@ -413,7 +428,7 @@
     "defaultMessage": "Pick at least one device."
   },
   "apps.deploy.configuration.help": {
-    "defaultMessage": "Devices on it with a live connection install the app within seconds, the others at their next check-in, usually within 10 minutes."
+    "defaultMessage": "Devices on it with a live connection install the app within seconds; others install it at their next check-in (usually within 10 minutes, or when their connectivity window opens if in quiet hours)."
   },
   "apps.deploy.installOnce": {
     "defaultMessage": "Install once"
@@ -423,6 +438,9 @@
   },
   "apps.deploy.pending": {
     "defaultMessage": "Deploying"
+  },
+  "apps.deploy.quietWait": {
+    "defaultMessage": "{count, plural, one {# selected device is} other {# selected devices are}} outside their connectivity schedule. APK downloads and installs wait until their connectivity window opens."
   },
   "apps.deploy.version": {
     "defaultMessage": "· version {name}"
@@ -983,6 +1001,153 @@
   "configEditor.restrictions.usbDebugging.on": {
     "defaultMessage": "On"
   },
+  "configEditor.schedule.activeBadge": {
+    "defaultMessage": "Active"
+  },
+  "configEditor.schedule.clear": {
+    "defaultMessage": "Clear schedule"
+  },
+  "configEditor.schedule.closes.label": {
+    "defaultMessage": "Window closes"
+  },
+  "configEditor.schedule.day.fri.full": {
+    "defaultMessage": "Friday"
+  },
+  "configEditor.schedule.day.fri.short": {
+    "defaultMessage": "Fri"
+  },
+  "configEditor.schedule.day.mon.full": {
+    "defaultMessage": "Monday"
+  },
+  "configEditor.schedule.day.mon.short": {
+    "defaultMessage": "Mon"
+  },
+  "configEditor.schedule.day.sat.full": {
+    "defaultMessage": "Saturday"
+  },
+  "configEditor.schedule.day.sat.short": {
+    "defaultMessage": "Sat"
+  },
+  "configEditor.schedule.day.sun.full": {
+    "defaultMessage": "Sunday"
+  },
+  "configEditor.schedule.day.sun.short": {
+    "defaultMessage": "Sun"
+  },
+  "configEditor.schedule.day.thu.full": {
+    "defaultMessage": "Thursday"
+  },
+  "configEditor.schedule.day.thu.short": {
+    "defaultMessage": "Thu"
+  },
+  "configEditor.schedule.day.tue.full": {
+    "defaultMessage": "Tuesday"
+  },
+  "configEditor.schedule.day.tue.short": {
+    "defaultMessage": "Tue"
+  },
+  "configEditor.schedule.day.wed.full": {
+    "defaultMessage": "Wednesday"
+  },
+  "configEditor.schedule.day.wed.short": {
+    "defaultMessage": "Wed"
+  },
+  "configEditor.schedule.days.help": {
+    "defaultMessage": "Days when the active window opens (device local time)."
+  },
+  "configEditor.schedule.days.label": {
+    "defaultMessage": "Allowed days"
+  },
+  "configEditor.schedule.duration.h": {
+    "defaultMessage": "{hours}h"
+  },
+  "configEditor.schedule.duration.hm": {
+    "defaultMessage": "{hours}h {minutes}m"
+  },
+  "configEditor.schedule.duration.m": {
+    "defaultMessage": "{minutes}m"
+  },
+  "configEditor.schedule.enable.help": {
+    "defaultMessage": "Limit live connections and routine check-ins to specific days and device-local hours."
+  },
+  "configEditor.schedule.enable.label": {
+    "defaultMessage": "Scheduled connectivity window"
+  },
+  "configEditor.schedule.enable.more": {
+    "defaultMessage": "Outside the window, devices pause their live wake connection and routine check-ins. Commands queued during quiet hours wait until the window opens, except reboot, ring, stop ringing and alert which expire after 60 minutes."
+  },
+  "configEditor.schedule.enrolledWarningCount": {
+    "defaultMessage": "{count, plural, one {# enrolled device uses} other {# enrolled devices use}} this configuration. Quiet hours take effect at the next check-in, and commands sent during quiet hours wait until the window opens."
+  },
+  "configEditor.schedule.enrolledWarningUnknown": {
+    "defaultMessage": "Devices using this configuration apply the new quiet hours at their next check-in. Commands sent during quiet hours wait until the window opens."
+  },
+  "configEditor.schedule.error.daysRequired": {
+    "defaultMessage": "Select at least one day of the week."
+  },
+  "configEditor.schedule.error.duration": {
+    "defaultMessage": "The active window must stay open for at least 1 hour and quiet for at least 1 hour."
+  },
+  "configEditor.schedule.error.invalid": {
+    "defaultMessage": "Check the selected days and active window times before saving."
+  },
+  "configEditor.schedule.error.windowInvalid": {
+    "defaultMessage": "Choose valid opening and closing times that differ by at least 1 hour."
+  },
+  "configEditor.schedule.group": {
+    "defaultMessage": "Connectivity schedule"
+  },
+  "configEditor.schedule.invalidBody": {
+    "defaultMessage": "Fix the connectivity schedule days or active window before saving."
+  },
+  "configEditor.schedule.invalidTitle": {
+    "defaultMessage": "Check connectivity schedule"
+  },
+  "configEditor.schedule.legend.active": {
+    "defaultMessage": "Active window"
+  },
+  "configEditor.schedule.legend.quiet": {
+    "defaultMessage": "Quiet hours"
+  },
+  "configEditor.schedule.malformedAlert": {
+    "defaultMessage": "The stored connectivity schedule is malformed and blocks saving this configuration. Clear it or replace it with the default schedule."
+  },
+  "configEditor.schedule.malformedReadOnly": {
+    "defaultMessage": "The stored connectivity schedule is malformed."
+  },
+  "configEditor.schedule.navInvalid": {
+    "defaultMessage": "Invalid"
+  },
+  "configEditor.schedule.offNote": {
+    "defaultMessage": "No quiet hours configured. Devices stay reachable on their normal connectivity mode."
+  },
+  "configEditor.schedule.opens.label": {
+    "defaultMessage": "Window opens"
+  },
+  "configEditor.schedule.overnight": {
+    "defaultMessage": "Overnight (crosses midnight)"
+  },
+  "configEditor.schedule.replaceDefault": {
+    "defaultMessage": "Replace with default schedule"
+  },
+  "configEditor.schedule.saveBarEnrolledCount": {
+    "defaultMessage": "Connectivity schedule changes on {count, plural, one {# device} other {# devices}} at the next check-in."
+  },
+  "configEditor.schedule.saveBarEnrolledUnknown": {
+    "defaultMessage": "Connectivity schedule changes on devices using this configuration at their next check-in."
+  },
+  "configEditor.schedule.staggerNote": {
+    "defaultMessage": "Devices use their own local time zone, stagger wake-up over 0–5 minutes when the window opens, and still attempt a safety check-in after boot or 24 hours since the last successful server contact."
+  },
+  "configEditor.schedule.timeline.aria": {
+    "defaultMessage": "24-hour connectivity window from {opens} to {closes}"
+  },
+  "configEditor.schedule.timeline.duration": {
+    "defaultMessage": "{active} active · {quiet} quiet"
+  },
+  "configEditor.schedule.timeline.title": {
+    "defaultMessage": "Daily active and quiet hours"
+  },
   "configEditor.system.autoBrightness.help": {
     "defaultMessage": "Let Android adjust screen brightness automatically. Requires Android 9 or later."
   },
@@ -1496,13 +1661,13 @@
     "defaultMessage": "Live device preview"
   },
   "configuration.editor.reach": {
-    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
+    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds; others apply them at their next check-in (usually within 10 minutes, or at the next open window or safety check-in if in quiet hours)."
   },
   "configuration.editor.reachExcept": {
-    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes, except {count, plural, one {# device that has an agent} other {# devices that have agents}} too old for configuration sync."
+    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds; others apply them at their next check-in (usually within 10 minutes, or at the next open window or safety check-in if in quiet hours), except {count, plural, one {# device that has an agent} other {# devices that have agents}} too old for configuration sync."
   },
   "configuration.saved.reach": {
-    "defaultMessage": "{name}: devices with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
+    "defaultMessage": "{name}: devices with a live connection get the changes within seconds; others apply them at their next check-in (usually within 10 minutes, or at the next open window or safety check-in if in quiet hours)."
   },
   "configurations.delete.codes": {
     "defaultMessage": "{codes, plural, one {# enrollment code} other {# enrollment codes}} for this configuration still {codes, plural, one {works} other {work}}, until {until}."
@@ -1547,7 +1712,7 @@
     "defaultMessage": "Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end."
   },
   "configurations.subtitle": {
-    "defaultMessage": "The apps, kiosk rules and restrictions a device follows. Devices with a live connection pick up a change within seconds, the others usually within 10 minutes."
+    "defaultMessage": "The apps, kiosk rules and restrictions a device follows. Devices with a live connection pick up a change within seconds; others at their next check-in (usually within 10 minutes, or when their connectivity window opens if in quiet hours)."
   },
   "connection.down": {
     "defaultMessage": "Can’t reach the server."
@@ -1567,11 +1732,17 @@
   "device.actions.cancelRingTip": {
     "defaultMessage": "Cancels the queued ring command before the device plays it."
   },
+  "device.actions.installConfigAppsQuietTip": {
+    "defaultMessage": "Sends every app the configuration marks Install again. App installs wait until the next scheduled connectivity window opens (quiet-hours safety check-ins skip app installs)."
+  },
   "device.command.someWaitForCapability": {
-    "defaultMessage": "{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command waits up to an hour for them."
+    "defaultMessage": "{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command stays queued for them until it expires."
   },
   "device.command.waitsForCapability": {
-    "defaultMessage": "The device’s agent doesn’t report that it can do this yet. The command waits up to an hour for it."
+    "defaultMessage": "The device’s agent doesn’t report that it can do this yet. The command stays queued until it expires."
+  },
+  "device.command.waitsForCapabilityUntil": {
+    "defaultMessage": "The device’s agent doesn’t report that it can do this yet. The command stays queued until {until}."
   },
   "device.commands.actions": {
     "defaultMessage": "Actions"
@@ -1678,14 +1849,29 @@
     "defaultMessage": "{failed, plural, one {# app wasn’t queued} other {# apps weren’t queued}}: the device’s Activity tab or the server log says why.",
     "description": "Install configuration apps: apps that got no install command (no SHA-256, or a server error)"
   },
+  "device.configApps.queuedGrace": {
+    "defaultMessage": "Waiting for check-in: the connectivity window just opened and app installs will start once the device connects."
+  },
+  "device.configApps.queuedQuiet": {
+    "defaultMessage": "Outside connectivity schedule: app installs wait until the window opens around {time} (quiet-hours safety check-ins skip app installs)."
+  },
   "device.configApps.someNotQueued": {
     "defaultMessage": "Some configuration apps weren’t queued"
+  },
+  "device.connection.appInstallQuiet": {
+    "defaultMessage": "It is outside its connectivity schedule. App installs wait until its window opens around {time} (quiet-hours safety check-ins skip app installs)."
+  },
+  "device.connection.commandExpiresQuiet": {
+    "defaultMessage": "It is outside its connectivity schedule. This command expires after 60 minutes, before the window opens around {time}, unless the device runs a safety check-in first."
   },
   "device.connection.commandNext": {
     "defaultMessage": "It gets the command at its next check-in."
   },
   "device.connection.commandNextBatterySaver": {
     "defaultMessage": "Its connection is set to Battery-saver: it connects only while its screen is on or it’s charging. It gets the command at its next check-in, usually within 10 minutes. Always-on keeps it reachable."
+  },
+  "device.connection.commandNextQuiet": {
+    "defaultMessage": "It is outside its connectivity schedule. It will pick up the command when its window opens around {time}, or at its next safety check-in."
   },
   "device.connection.notConnected": {
     "defaultMessage": "{number} isn’t connected right now"
@@ -1695,6 +1881,9 @@
   },
   "device.connection.syncsNextBatterySaver": {
     "defaultMessage": "Its connection is set to Battery-saver: it connects only while its screen is on or it’s charging. It syncs at its next check-in, usually within 10 minutes. Always-on keeps it reachable."
+  },
+  "device.connection.syncsNextQuiet": {
+    "defaultMessage": "It is outside its connectivity schedule. It will sync when its window opens around {time}, or at its next safety check-in."
   },
   "device.kiosk.blocked.themeLoading": {
     "defaultMessage": "The configuration’s kiosk look is still loading."
@@ -1767,8 +1956,14 @@
   "device.locationMap.oldestAt": {
     "defaultMessage": "Oldest {time}"
   },
+  "device.presence.opensAt": {
+    "defaultMessage": "Opens around {time}"
+  },
   "device.presence.syncUnchecked": {
     "defaultMessage": "configuration sync could not be checked"
+  },
+  "device.presence.waitingCheckIn": {
+    "defaultMessage": "Waiting for check-in"
   },
   "device.retryApply.appPermissionsUnsupported": {
     "defaultMessage": "The device applied all but the app permission rules, which its agent can’t apply. Sending it again changes nothing."
@@ -2103,6 +2298,18 @@
   "devices.bulk.picker.returnKioskDesc": {
     "defaultMessage": "Puts each device back into the kiosk its configuration defines."
   },
+  "devices.bulk.quietGraceSelected": {
+    "defaultMessage": "{count, plural, one {# of {total} selected devices is} other {# of {total} selected devices are}} waiting for check-in after their connectivity window opened."
+  },
+  "devices.bulk.quietInstallSelected": {
+    "defaultMessage": "{count, plural, one {# of {total} selected devices is} other {# of {total} selected devices are}} outside their connectivity schedule. APK downloads and installs wait until their connectivity window opens."
+  },
+  "devices.bulk.quietSelected": {
+    "defaultMessage": "{count, plural, one {# of {total} selected devices is} other {# of {total} selected devices are}} outside their connectivity schedule and will wait until their window opens (or next safety check-in)."
+  },
+  "devices.bulk.quietSelectedExpires": {
+    "defaultMessage": "{count, plural, one {# selected device is} other {# selected devices are}} outside their connectivity schedule. This command expires after 60 minutes, before the window opens for {expiring, plural, one {# device} other {# devices}}."
+  },
   "devices.bulk.returnKiosk": {
     "defaultMessage": "Return to configured kiosk"
   },
@@ -2183,6 +2390,9 @@
   },
   "devices.filter.chip.online": {
     "defaultMessage": "Online"
+  },
+  "devices.filter.chip.outsideSchedule": {
+    "defaultMessage": "Outside schedule"
   },
   "devices.filter.chip.unassigned": {
     "defaultMessage": "Unassigned"
@@ -2290,7 +2500,7 @@
     "defaultMessage": "device group"
   },
   "devices.filterBar.hint.status": {
-    "defaultMessage": "online, offline, attention"
+    "defaultMessage": "online, offline, outsideSchedule, attention"
   },
   "devices.filterBar.hint.type": {
     "defaultMessage": "kiosk, phone, tablet, scanner"
@@ -2318,6 +2528,9 @@
   },
   "devices.filterBar.status.online": {
     "defaultMessage": "Online"
+  },
+  "devices.filterBar.status.outsideSchedule": {
+    "defaultMessage": "Outside schedule"
   },
   "devices.filterBar.status.wiped": {
     "defaultMessage": "Wiped"
@@ -2361,8 +2574,23 @@
   "devices.state.notChecked": {
     "defaultMessage": "Not checked"
   },
+  "devices.status.opensAt": {
+    "defaultMessage": "Opens around {time}"
+  },
+  "devices.status.outsideSchedule": {
+    "defaultMessage": "Outside schedule"
+  },
+  "devices.status.waitingCheckIn": {
+    "defaultMessage": "Waiting for check-in"
+  },
   "devices.subtitle.offline": {
     "defaultMessage": "{offline} of {active} offline."
+  },
+  "devices.subtitle.outsideSchedulePart": {
+    "defaultMessage": ", {count} outside schedule"
+  },
+  "devices.subtitle.outsideScheduleSuffix": {
+    "defaultMessage": "{count} outside schedule."
   },
   "devices.views.applyFirstPlaceholder": {
     "defaultMessage": "Apply a filter first"
@@ -2597,6 +2825,9 @@
   "nav.users": {
     "defaultMessage": "Users & roles"
   },
+  "overview.attention.allClearTitle": {
+    "defaultMessage": "All clear"
+  },
   "overview.attention.allOnline": {
     "defaultMessage": "Every device is online."
   },
@@ -2609,8 +2840,17 @@
   "overview.attention.found": {
     "defaultMessage": "{count, plural, one {{shown} online needs attention} other {{shown} online need attention}}"
   },
+  "overview.attention.noIssuesLoadedTitle": {
+    "defaultMessage": "No issues in loaded devices"
+  },
+  "overview.attention.noIssuesTitle": {
+    "defaultMessage": "No issues found"
+  },
   "overview.attention.none": {
     "defaultMessage": "No online device needs attention"
+  },
+  "overview.attention.outsideScheduleTitle": {
+    "defaultMessage": "Outside schedule"
   },
   "overview.attention.partly": {
     "defaultMessage": "Not all online devices were checked"
@@ -2623,6 +2863,9 @@
   },
   "overview.byConfiguration.checking": {
     "defaultMessage": "Checking sync"
+  },
+  "overview.fleet.outsideSchedule": {
+    "defaultMessage": "Outside schedule"
   },
   "overview.fresh.check": {
     "defaultMessage": "Configuration check",
@@ -2704,6 +2947,45 @@
   "overview.server.updatesUnavailable": {
     "defaultMessage": "Supervisor status unavailable"
   },
+  "overview.subtitle.allOnlineCappedChecking": {
+    "defaultMessage": "All {shown} loaded devices are online ({total} enrolled). Checking configuration sync"
+  },
+  "overview.subtitle.allOnlineCappedComplete": {
+    "defaultMessage": "All {shown} loaded devices are online and in sync ({total} enrolled)."
+  },
+  "overview.subtitle.allOnlineCappedFailed": {
+    "defaultMessage": "All {shown} loaded devices are online ({total} enrolled). Configuration sync could not be checked."
+  },
+  "overview.subtitle.allOnlineCappedLate": {
+    "defaultMessage": "All {shown} loaded devices are online ({total} enrolled)."
+  },
+  "overview.subtitle.allOnlineCappedPartly": {
+    "defaultMessage": "All {shown} loaded devices are online ({total} enrolled). Configuration sync was only partly checked."
+  },
+  "overview.subtitle.allOutsideSchedule": {
+    "defaultMessage": "{count, plural, one {# device is outside its connectivity schedule.} other {All # devices are outside their connectivity schedule.}}"
+  },
+  "overview.subtitle.allOutsideScheduleCapped": {
+    "defaultMessage": "All {count} loaded devices are outside their connectivity schedule (of {total} enrolled)."
+  },
+  "overview.subtitle.cappedSuffix": {
+    "defaultMessage": "among the first {loaded} of {total} enrolled"
+  },
+  "overview.subtitle.mixedOnlineAndQuiet": {
+    "defaultMessage": "{online} online and in sync, {quiet} outside schedule."
+  },
+  "overview.subtitle.mixedOnlineAndQuietCapped": {
+    "defaultMessage": "{online} online and {quiet} outside schedule among the first loaded of {total} enrolled."
+  },
+  "overview.subtitle.mixedOnlineAndQuietChecking": {
+    "defaultMessage": "{online} online, {quiet} outside schedule. Checking configuration sync"
+  },
+  "overview.subtitle.mixedOnlineAndQuietFailed": {
+    "defaultMessage": "{online} online, {quiet} outside schedule. Configuration sync could not be checked."
+  },
+  "overview.subtitle.mixedOnlineAndQuietPartly": {
+    "defaultMessage": "{online} online, {quiet} outside schedule. Configuration sync was only partly checked."
+  },
   "overview.subtitle.offlineCheckFailed": {
     "defaultMessage": "{count, plural, one {# device is} other {# devices are}} offline. Configuration sync could not be checked."
   },
@@ -2712,6 +2994,9 @@
   },
   "overview.subtitle.offlinePartly": {
     "defaultMessage": "{count, plural, one {# device is} other {# devices are}} offline. Configuration sync was only partly checked."
+  },
+  "overview.subtitle.outsideScheduleSuffix": {
+    "defaultMessage": ", and {count} outside schedule"
   },
   "overview.sync.all": {
     "defaultMessage": "All in sync"
@@ -2955,6 +3240,15 @@
   "ui.actionDialog.interruptsWarning": {
     "defaultMessage": "This interrupts whoever is using the device."
   },
+  "ui.actionDialog.scheduleDelay": {
+    "defaultMessage": "Outside connectivity schedule: this device will not pick up the command until its window opens around {time}, or at its next safety check-in."
+  },
+  "ui.actionDialog.scheduleExpiresBeforeOpen": {
+    "defaultMessage": "This command expires after 60 minutes, before the connectivity window opens around {time}. It will expire undelivered unless the device checks in early."
+  },
+  "ui.actionDialog.scheduleOpeningGrace": {
+    "defaultMessage": "Waiting for check-in: the connectivity window just opened and this device has not checked in yet. It will pick up the command once it connects."
+  },
   "ui.actionDialog.send": {
     "defaultMessage": "Send"
   },
@@ -2984,6 +3278,12 @@
   },
   "ui.commandPalette.act.offlineMeta": {
     "defaultMessage": "Filter Devices list by offline status"
+  },
+  "ui.commandPalette.act.outsideSchedule": {
+    "defaultMessage": "View devices outside schedule"
+  },
+  "ui.commandPalette.act.outsideScheduleMeta": {
+    "defaultMessage": "Filter Devices list by quiet hours"
   },
   "ui.commandPalette.act.themeMeta": {
     "defaultMessage": "Toggle console appearance"
@@ -3243,6 +3543,9 @@
   "ui.deviceInspector.openFullPage": {
     "defaultMessage": "Open full page ↗"
   },
+  "ui.deviceInspector.opensAt": {
+    "defaultMessage": "Opens around {time}"
+  },
   "ui.deviceInspector.prevDevice": {
     "defaultMessage": "Previous device"
   },
@@ -3309,6 +3612,9 @@
   "ui.deviceInspector.vitals.label": {
     "defaultMessage": "Device vitals"
   },
+  "ui.deviceInspector.waitingCheckIn": {
+    "defaultMessage": "Waiting for check-in"
+  },
   "ui.discard.dialog.description": {
     "defaultMessage": "What you entered in this dialog will be lost."
   },
@@ -3374,6 +3680,9 @@
   },
   "ui.policyHazard.usb": {
     "defaultMessage": "Blocking USB data signaling cuts off wired file transfer, ADB, and USB peripherals until lifted from the console (charging continues)."
+  },
+  "ui.status.outsideSchedule": {
+    "defaultMessage": "Outside schedule"
   },
   "ui.steps.done": {
     "defaultMessage": "Done"

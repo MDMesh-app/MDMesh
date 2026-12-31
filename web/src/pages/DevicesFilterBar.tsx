@@ -58,6 +58,7 @@ const filterBarMessages = defineMessages<
     | 'duplicatesYes'
     | 'statusOnline'
     | 'statusAttention'
+    | 'statusOutsideSchedule'
     | 'statusOffline'
     | 'statusWiped'
     | 'sortLabel'
@@ -113,11 +114,12 @@ const filterBarMessages = defineMessages<
   duplicatesYes: { id: 'devices.filterBar.value.dupYes', defaultMessage: 'Yes' },
   statusOnline: { id: 'devices.filterBar.status.online', defaultMessage: 'Online' },
   statusAttention: { id: 'devices.filterBar.status.attention', defaultMessage: 'Needs attention' },
+  statusOutsideSchedule: { id: 'devices.filterBar.status.outsideSchedule', defaultMessage: 'Outside schedule' },
   statusOffline: { id: 'devices.filterBar.status.offline', defaultMessage: 'Offline' },
   statusWiped: { id: 'devices.filterBar.status.wiped', defaultMessage: 'Wiped' },
   batteryUnder: { id: 'devices.filterBar.value.batteryUnder', defaultMessage: '< {max}%' },
   batteryUnderHint: { id: 'devices.filterBar.hint.batteryUnder', defaultMessage: 'Under {max}%' },
-  hintStatus: { id: 'devices.filterBar.hint.status', defaultMessage: 'online, offline, attention' },
+  hintStatus: { id: 'devices.filterBar.hint.status', defaultMessage: 'online, offline, outsideSchedule, attention' },
   hintConfig: { id: 'devices.filterBar.hint.config', defaultMessage: 'configuration name' },
   hintGroup: { id: 'devices.filterBar.hint.group', defaultMessage: 'device group' },
   hintAgent: { id: 'devices.filterBar.hint.agent', defaultMessage: 'agent version' },
@@ -162,6 +164,7 @@ export function DevicesTokenSearch({
     () => ({
       online: intl.formatMessage(filterBarMessages.statusOnline),
       attention: intl.formatMessage(filterBarMessages.statusAttention),
+      outsideSchedule: intl.formatMessage(filterBarMessages.statusOutsideSchedule),
       offline: intl.formatMessage(filterBarMessages.statusOffline),
       wiped: intl.formatMessage(filterBarMessages.statusWiped),
     }),

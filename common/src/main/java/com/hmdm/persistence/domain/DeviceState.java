@@ -40,6 +40,10 @@ public class DeviceState implements Serializable {
      * null for a device enrolled since, until its first check-in has decided its whole set.
      */
     private String appsRevision;
+    /** Server-clock epoch ms when the current or next scheduled quiet window starts (null when unscheduled). */
+    private Long quietFrom;
+    /** Server-clock epoch ms when the current or next scheduled quiet window ends (null when unscheduled). */
+    private Long quietUntil;
 
     public String getDeviceNumber() { return deviceNumber; }
     public void setDeviceNumber(String v) { this.deviceNumber = v; }
@@ -79,4 +83,8 @@ public class DeviceState implements Serializable {
     public void setConfigAgentVersion(String v) { this.configAgentVersion = v; }
     public String getAppsRevision() { return appsRevision; }
     public void setAppsRevision(String v) { this.appsRevision = v; }
+    public Long getQuietFrom() { return quietFrom; }
+    public void setQuietFrom(Long v) { this.quietFrom = v; }
+    public Long getQuietUntil() { return quietUntil; }
+    public void setQuietUntil(Long v) { this.quietUntil = v; }
 }

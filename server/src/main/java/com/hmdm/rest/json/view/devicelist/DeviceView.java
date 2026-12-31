@@ -171,6 +171,16 @@ public class DeviceView {
         return device.getAgentVersion();
     }
 
+    @ApiModelProperty("Server-clock epoch ms when the current or next scheduled quiet window starts")
+    public Long getQuietFrom() {
+        return device.getQuietFrom();
+    }
+
+    @ApiModelProperty("Server-clock epoch ms when the current or next scheduled quiet window ends")
+    public Long getQuietUntil() {
+        return device.getQuietUntil();
+    }
+
     @ApiModelProperty("Date and time of the device enrollment")
     public Long getEnrollTime() {
         return device.getEnrollTime();

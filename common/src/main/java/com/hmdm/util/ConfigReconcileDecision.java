@@ -19,6 +19,10 @@ public final class ConfigReconcileDecision {
      * agent restarted mid-apply or never got the response. A late result from the device still overwrites it.
      */
     public static final String ABANDONED_DETAIL = "no result: the agent checked in again without finishing it";
+    /** Detail of a pending config.apply retired before delivery because the device already matches the current config. */
+    public static final String REDUNDANT_DETAIL = "superseded: device already matches current configuration";
+    /** Detail of a pending config.apply retired before delivery because the device has no assigned configuration. */
+    public static final String NO_CONFIG_DETAIL = "superseded: device has no assigned configuration";
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private ConfigReconcileDecision() {}
@@ -55,7 +59,8 @@ public final class ConfigReconcileDecision {
         if (hasOpenCommand) return Action.NONE;
         boolean doneByOldAgent = agentChanged && latest != null && "done".equals(latest.getStatus());
         boolean firstAbandoned = abandoned(latest) && !(abandoned(previous) && currentRevision.equals(revisionOf(previous)));
-        if (latest != null && currentRevision.equals(revisionOf(latest)) && !doneByOldAgent && !firstAbandoned) {
+        if (latest != null && currentRevision.equals(revisionOf(latest)) && !doneByOldAgent && !firstAbandoned
+                && !superseded(latest)) {
             Long done = latest.getCompletedAt();
             long ref = done != null ? done : (latest.getCreatedAt() == null ? 0L : latest.getCreatedAt());
             if (now - ref < RETRY_BACKOFF_MS) return Action.NONE;
@@ -80,6 +85,12 @@ public final class ConfigReconcileDecision {
     /** True when the server ended this command because the device checked in without its result. */
     public static boolean abandoned(AgentCommand cmd) {
         return cmd != null && "expired".equals(cmd.getStatus()) && ABANDONED_DETAIL.equals(cmd.getDetail());
+    }
+
+    /** True when the server retired this pending command before delivery as redundant or unassigned. */
+    public static boolean superseded(AgentCommand cmd) {
+        return cmd != null && "expired".equals(cmd.getStatus())
+                && (REDUNDANT_DETAIL.equals(cmd.getDetail()) || NO_CONFIG_DETAIL.equals(cmd.getDetail()));
     }
 
     /** True when both versions are known and differ; an unknown baseline is recorded, never treated as a change. */

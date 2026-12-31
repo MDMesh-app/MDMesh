@@ -66,12 +66,7 @@ public final class CorePolicies {
     public static final String KEY_PASSWORD_POLICY = "passwordPolicy";
     /** Structured policy key for global Private DNS ({@link PrivateDnsPolicies}). */
     public static final String KEY_PRIVATE_DNS = "privateDns";
-    /**
-     * Structured policy key for connectivity schedule ({@link ConnectivitySchedulePolicies}).
-     *
-     * <p>PR 1 contract scaffold: intentionally NOT registered in {@link #STRUCTURED_VALIDATORS} yet so
-     * console/API writes remain refused ({@link #ERROR_UNKNOWN_KEY}) until PR 3/4 ships write &amp; UI support.</p>
-     */
+    /** Structured policy key for connectivity schedule ({@link ConnectivitySchedulePolicies}). */
     public static final String KEY_CHECK_IN_SCHEDULE = "checkInSchedule";
 
     /** Structured policy key for device system and display settings ({@link SystemPolicies}). */
@@ -91,7 +86,7 @@ public final class CorePolicies {
         validators.put(KEY_SYSTEM, SystemPolicies::validateSystem);
         validators.put(KEY_PASSWORD_POLICY, PasswordPolicies::validatePasswordPolicy);
         validators.put(KEY_PRIVATE_DNS, PrivateDnsPolicies::validatePrivateDns);
-        // PR 1 scaffold: KEY_CHECK_IN_SCHEDULE stays unregistered here until PR 3/4 enables schedule writes.
+        validators.put(KEY_CHECK_IN_SCHEDULE, ConnectivitySchedulePolicies::validateCheckInSchedule);
         STRUCTURED_VALIDATORS = Collections.unmodifiableMap(validators);
     }
 

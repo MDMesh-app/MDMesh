@@ -153,6 +153,22 @@ public class CommandHistoryViewTest {
         assertNull(CommandHistoryView.from(c, false).getExpiresAt());
     }
 
+    @Test public void pending_row_prefers_explicit_pendingExpiresAt_over_default_ttl() throws Exception {
+        AgentCommand c = cmd("device.lock", "{}");
+        c.setStatus("pending");
+        c.setCreatedAt(1_700_000_000_000L);
+        long sevenDayExpiry = 1_700_000_000_000L + AgentCommandDAO.SCHEDULED_PENDING_TTL_MS;
+        c.setPendingExpiresAt(sevenDayExpiry);
+        c.setDeliveredAt(null);
+        c.setCompletedAt(null);
+        c.setDetail(null);
+
+        CommandHistoryView v = CommandHistoryView.from(c, false);
+        assertEquals(Long.valueOf(sevenDayExpiry), v.getExpiresAt());
+        String json = new ObjectMapper().writeValueAsString(v);
+        assertTrue(json, json.contains("\"expiresAt\":" + sevenDayExpiry));
+    }
+
     @Test public void non_pending_rows_omit_expiresAt() throws Exception {
         for (String status : Arrays.asList("delivered", "accepted", "done", "failed", "expired", "unsupported")) {
             AgentCommand c = cmd("device.lock", "{}");

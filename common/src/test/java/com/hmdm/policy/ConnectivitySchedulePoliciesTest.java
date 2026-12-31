@@ -133,15 +133,38 @@ public class ConnectivitySchedulePoliciesTest {
     }
 
     @Test
-    public void corePoliciesKeepsCheckInScheduleWritesDisabledInPr1() throws Exception {
+    public void corePoliciesAcceptsCanonicalCheckInScheduleAndRejectsInvalidWrites() throws Exception {
         ObjectNode raw = MAPPER.createObjectNode();
         raw.set(CorePolicies.KEY_CHECK_IN_SCHEDULE,
-                MAPPER.readTree("{\"window\":{\"days\":[1,2,3,4,5],\"startMinute\":435,\"endMinute\":945}}"));
+                MAPPER.readTree("{\"window\":{\"days\":[5,3,1,4,2],\"startMinute\":435,\"endMinute\":945}}"));
+        ObjectNode normalized = CorePolicies.validateAndNormalize(raw, new Configuration());
+        assertEquals(
+                MAPPER.readTree("{\"window\":{\"days\":[1,2,3,4,5],\"startMinute\":435,\"endMinute\":945}}"),
+                normalized.get(CorePolicies.KEY_CHECK_IN_SCHEDULE));
+
+        ObjectNode cleared = MAPPER.createObjectNode();
+        cleared.putNull(CorePolicies.KEY_CHECK_IN_SCHEDULE);
+        assertFalse(CorePolicies.validateAndNormalize(cleared, new Configuration())
+                .has(CorePolicies.KEY_CHECK_IN_SCHEDULE));
+
+        ObjectNode invalidDuration = MAPPER.createObjectNode();
+        invalidDuration.set(CorePolicies.KEY_CHECK_IN_SCHEDULE,
+                MAPPER.readTree("{\"window\":{\"days\":[1],\"startMinute\":420,\"endMinute\":479}}"));
         try {
-            CorePolicies.validateAndNormalize(raw, new Configuration());
-            fail("PR 1 must keep checkInSchedule writes rejected by CorePolicies");
+            CorePolicies.validateAndNormalize(invalidDuration, new Configuration());
+            fail("Expected ValidationException for short window");
         } catch (ValidationException e) {
-            assertEquals(CorePolicies.ERROR_UNKNOWN_KEY, e.getErrorKey());
+            assertEquals(ConnectivitySchedulePolicies.ERROR_DURATION_INVALID, e.getErrorKey());
+        }
+
+        ObjectNode missingDays = MAPPER.createObjectNode();
+        missingDays.set(CorePolicies.KEY_CHECK_IN_SCHEDULE,
+                MAPPER.readTree("{\"window\":{\"days\":[],\"startMinute\":420,\"endMinute\":480}}"));
+        try {
+            CorePolicies.validateAndNormalize(missingDays, new Configuration());
+            fail("Expected ValidationException for empty days");
+        } catch (ValidationException e) {
+            assertEquals(ConnectivitySchedulePolicies.ERROR_DAYS_REQUIRED, e.getErrorKey());
         }
     }
 

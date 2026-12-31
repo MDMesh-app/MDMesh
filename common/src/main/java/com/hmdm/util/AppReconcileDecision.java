@@ -61,6 +61,8 @@ public final class AppReconcileDecision {
     public static final long FIRST_RETRY_MS = 15L * 60L * 1000L;
     /** Attempts older than this don't count: a day, far longer than the retry ladder. */
     public static final long ATTEMPT_WINDOW_MS = 24L * 60L * 60L * 1000L;
+    /** Detail of a pending managed configuration app.install retired before delivery because the app was removed or replaced. */
+    public static final String STALE_MANAGED_INSTALL_DETAIL = "superseded: app is no longer in the device's configuration";
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -173,10 +175,15 @@ public final class AppReconcileDecision {
             }
             if ("done".equals(e.status) && (versionCode <= 0 || e.versionCode >= versionCode)) return State.INSTALLED;
             if (versionCode > 0 && e.versionCode != versionCode) continue;
-            if (e.createdAt != null && now - e.createdAt > ATTEMPT_WINDOW_MS) continue;
+            // Bounded open rows (pending, delivered — covered by pendingExpiresAt and the 6 h delivered TTL) are
+            // checked BEFORE age filtering so a scheduled pending install waiting >24 h (up to 7 d) still reads as
+            // IN_FLIGHT. Accepted rows are not covered by lazy expiry and must still age under ATTEMPT_WINDOW_MS.
+            if (latest == null && openBounded(e.status)) return State.IN_FLIGHT;
+            Long activityAt = attemptActivityTime(e);
+            if (activityAt != null && now - activityAt > ATTEMPT_WINDOW_MS) continue;
+            if (latest == null && "accepted".equals(e.status)) return State.IN_FLIGHT;
             if (latest == null) {
                 latest = e;
-                if (inFlight(e.status)) return State.IN_FLIGHT;
             }
             if (e.deliveredAt != null && !"done".equals(e.status)) attempts++;
         }
@@ -190,9 +197,16 @@ public final class AppReconcileDecision {
         return now - ref < backoffMs(attempts) ? State.BACK_OFF : State.QUEUE;
     }
 
-    /** Still on its way or running: pending, delivered, or accepted by the agent. */
-    static boolean inFlight(String status) {
-        return "pending".equals(status) || "delivered".equals(status) || "accepted".equals(status);
+    /** When an install attempt actually occurred for {@link #ATTEMPT_WINDOW_MS}: completion, else delivery, else creation. */
+    private static Long attemptActivityTime(Entry e) {
+        if (e.completedAt != null) return e.completedAt;
+        if (e.deliveredAt != null) return e.deliveredAt;
+        return e.createdAt;
+    }
+
+    /** Open rows bounded by server-side lazy expiry (pendingExpiresAt / 6 h delivered TTL). */
+    static boolean openBounded(String status) {
+        return "pending".equals(status) || "delivered".equals(status);
     }
 
     /** The wait after {@code attempts} failed attempts: 15 min after the first, 1 h after the second. */

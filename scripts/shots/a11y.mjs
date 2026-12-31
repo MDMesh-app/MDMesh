@@ -259,7 +259,7 @@ const STATES = [
   { name: 'config-editor', route: '/configurations/4' },
   {
     name: 'config-editor-legacy',
-    route: '/configurations/5',
+    route: '/configurations/5#headwind',
     setup: async (p) => {
       await click(p, 'button', 'Show settings');
       await p.locator('.v2-cfged-hw__body .v2-cfged-hw__replaced-link').first().waitFor({ timeout: 5000 });
@@ -269,7 +269,7 @@ const STATES = [
   // default) as a phone; the preview as a landscape tablet; and the uploaded-images dialog.
   {
     name: 'config-editor-kiosk-image',
-    route: '/configurations/5',
+    route: '/configurations/5#kiosk',
     ...KIOSK_IMAGE,
     setup: async (p) => {
       await p.getByRole('img', { name: /^Current kiosk background: lobby\.png/ }).waitFor({ timeout: 8000 });
@@ -279,7 +279,7 @@ const STATES = [
   },
   {
     name: 'config-editor-kiosk-preview',
-    route: '/configurations/5',
+    route: '/configurations/5#kiosk',
     ...KIOSK_IMAGE,
     setup: async (p) => {
       // The preview is open by default: show it as a tablet, turned to landscape, measured (the readout says the
@@ -295,7 +295,7 @@ const STATES = [
   },
   {
     name: 'config-editor-kiosk-gallery',
-    route: '/configurations/5',
+    route: '/configurations/5#kiosk',
     ...KIOSK_IMAGE,
     setup: async (p) => {
       await click(p, 'button', 'Choose from uploaded');
@@ -304,7 +304,7 @@ const STATES = [
   },
   {
     name: 'config-editor-dirty',
-    route: '/configurations/4',
+    route: '/configurations/4#network',
     setup: async (p) => {
       await p.getByRole('radiogroup', { name: 'Bluetooth', exact: true }).getByRole('radio', { name: 'Block' }).click();
       await p.getByRole('region', { name: 'Unsaved changes' }).waitFor({ timeout: 5000 });
@@ -312,12 +312,12 @@ const STATES = [
   },
   {
     name: 'config-editor-add-apps',
-    route: '/configurations/4',
+    route: '/configurations/4#apps',
     setup: (p) => click(p, 'button', 'Add apps'),
   },
   {
     name: 'config-editor-leave-guard',
-    route: '/configurations/4',
+    route: '/configurations/4#network',
     mobile: false,
     setup: async (p) => {
       await p.getByRole('radiogroup', { name: 'Bluetooth', exact: true }).getByRole('radio', { name: 'Block' }).click();
@@ -633,7 +633,7 @@ async function keyboardWalk(browser, base) {
     ['device', '/devices/WH-SCAN-07', fx.user],
     ['configurations', '/configurations', fx.user],
     ['config-editor', '/configurations/4', fx.user],
-    ['config-editor-kiosk', '/configurations/5', fx.user, KIOSK_IMAGE],
+    ['config-editor-kiosk', '/configurations/5#kiosk', fx.user, KIOSK_IMAGE],
     ['apps', '/apps', fx.user],
     ['enroll', '/enroll', fx.user],
     ['settings', '/settings', fx.user],
@@ -716,7 +716,7 @@ async function keyboardWalk(browser, base) {
     ['/apps', 'button', 'Deploy Chrome'],
     ['/enroll', 'button', 'Full screen'],
     ['/settings', 'button', /Change password/],
-    ['/configurations/5', 'button', 'Choose from uploaded', POPUP, KIOSK_IMAGE],
+    ['/configurations/5#kiosk', 'button', 'Choose from uploaded', POPUP, KIOSK_IMAGE],
     // A menu item that opens a dialog: closing the dialog (Escape, or its Cancel) returns focus to the menu's trigger.
     ['/devices', 'button', 'More actions for KIOSK-FRONT', DIALOG, {}, { item: 'Change configuration' }],
     ['/configurations', 'button', 'More for Default', DIALOG, {}, { item: 'Delete', close: 'Cancel' }],

@@ -45,7 +45,11 @@ function openEditor({
 
 const saveBar = () => screen.queryByRole('region', { name: 'Unsaved changes' });
 const navEntry = (label: string) =>
-  within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', { name: new RegExp(`^${label}`) });
+  within(screen.getByRole('tablist', { name: 'Sections' })).getByRole('tab', { name: new RegExp(`^${label}`) });
+async function openTab(label: string) {
+  const nav = await screen.findByRole('tablist', { name: 'Sections' });
+  fireEvent.click(within(nav).getByRole('tab', { name: new RegExp(`^${label}`) }));
+}
 
 describe('Configuration editor: Follow latest app versions (autoUpdate)', () => {
   it('renders enabled in the Apps section even when kiosk mode is off, toggles dirty, and saves autoUpdate: true', async () => {
@@ -53,6 +57,7 @@ describe('Configuration editor: Follow latest app versions (autoUpdate)', () => 
       config: { id: 7, name: 'Warehouse', kioskMode: false, autoUpdate: false, extensions: {} },
     });
 
+    await openTab('Apps');
     const appsHeading = await screen.findByRole('heading', { name: 'Apps', level: 2 });
     await settled();
     const appsCard = within(appsHeading.closest('section')!);
@@ -89,6 +94,7 @@ describe('Configuration editor: Follow latest app versions (autoUpdate)', () => 
       config: { id: 7, name: 'Warehouse', kioskMode: false, extensions: {} },
     });
 
+    await openTab('Apps');
     const appsHeading = await screen.findByRole('heading', { name: 'Apps', level: 2 });
     await settled();
     const toggle = within(appsHeading.closest('section')!).getByRole<HTMLButtonElement>('switch', {
@@ -111,6 +117,7 @@ describe('Configuration editor: Follow latest app versions (autoUpdate)', () => 
       config: { id: 7, name: 'Warehouse', kioskMode: false, autoUpdate: true, extensions: {} },
     });
 
+    await openTab('Apps');
     const appsHeading = await screen.findByRole('heading', { name: 'Apps', level: 2 });
     await settled();
     const toggle = within(appsHeading.closest('section')!).getByRole<HTMLButtonElement>('switch', {
@@ -136,15 +143,15 @@ describe('Configuration editor: Follow latest app versions (autoUpdate)', () => 
   it('defaults autoUpdate to false on a new configuration and saves autoUpdate: true when enabled', async () => {
     const { puts } = openEditor({ path: '/configurations/new' });
 
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Auto Rollout' } });
+    await openTab('Apps');
     const appsHeading = await screen.findByRole('heading', { name: 'Apps', level: 2 });
     await settled();
     const toggle = within(appsHeading.closest('section')!).getByRole<HTMLButtonElement>('switch', {
       name: 'Follow latest app versions',
     });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(saveBar()).toBeNull();
 
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Auto Rollout' } });
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-checked')).toBe('true');
 
@@ -159,6 +166,7 @@ describe('Configuration editor: Follow latest app versions (autoUpdate)', () => 
       config: { id: 7, name: 'Warehouse', kioskMode: true, password: '482139', autoUpdate: false, extensions: {} },
     });
 
+    await openTab('Apps');
     const appsHeading = await screen.findByRole('heading', { name: 'Apps', level: 2 });
     await settled();
     const toggle = within(appsHeading.closest('section')!).getByRole<HTMLButtonElement>('switch', {
@@ -183,6 +191,7 @@ describe('Configuration editor: Follow latest app versions (autoUpdate)', () => 
       config: { id: 1, name: 'Managed Launcher', kioskMode: false, autoUpdate: false, extensions: {} },
     });
 
+    await openTab('Apps');
     const appsHeading = await screen.findByRole('heading', { name: 'Apps', level: 2 });
     await settled();
     const toggle = within(appsHeading.closest('section')!).getByRole<HTMLButtonElement>('switch', {
@@ -198,6 +207,7 @@ describe('Configuration editor: OS updates (policies.systemUpdate)', () => {
       config: { id: 7, name: 'Warehouse', kioskMode: false, extensions: {} },
     });
 
+    await openTab('Updates');
     const updatesHeading = await screen.findByRole('heading', { name: 'Updates', level: 2 });
     await settled();
     const updatesCard = within(updatesHeading.closest('section')!);
@@ -241,6 +251,7 @@ describe('Configuration editor: cellular and connectivity policies', () => {
       config: { id: 7, name: 'Field', kioskMode: false, policies: { tethering: false }, extensions: {} },
     });
 
+    await openTab('Network');
     const networkHeading = await screen.findByRole('heading', { name: 'Network', level: 2 });
     await settled();
     const networkCard = within(networkHeading.closest('section')!);
@@ -279,6 +290,7 @@ describe('Configuration editor: USB debugging (policies.usbDebugging)', () => {
       config: { id: 7, name: 'Warehouse', kioskMode: false, policies: {}, extensions: {} },
     });
 
+    await openTab('Security');
     const securityHeading = await screen.findByRole('heading', { name: 'Security and restrictions', level: 2 });
     await settled();
     const securityCard = within(securityHeading.closest('section')!);
@@ -309,6 +321,7 @@ describe('Configuration editor: USB debugging (policies.usbDebugging)', () => {
       config: { id: 7, name: 'Warehouse', kioskMode: false, policies: { usbDebugging: false }, extensions: {} },
     });
 
+    await openTab('Security');
     const securityHeading = await screen.findByRole('heading', { name: 'Security and restrictions', level: 2 });
     await settled();
     const securityCard = within(securityHeading.closest('section')!);
@@ -334,6 +347,7 @@ describe('Configuration editor: USB debugging (policies.usbDebugging)', () => {
       config: { id: 7, name: 'Kiosk', kioskMode: true, password: '482139', policies: {}, extensions: {} },
     });
 
+    await openTab('Security');
     const securityHeading = await screen.findByRole('heading', { name: 'Security and restrictions', level: 2 });
     await settled();
     const securityCard = within(securityHeading.closest('section')!);
@@ -363,6 +377,7 @@ describe('Configuration editor: USB debugging (policies.usbDebugging)', () => {
       config: { id: 7, name: 'Test Bench', kioskMode: false, policies: { usbDebugging: true }, extensions: {} },
     });
 
+    await openTab('Security');
     const securityHeading = await screen.findByRole('heading', { name: 'Security and restrictions', level: 2 });
     await settled();
     const securityCard = within(securityHeading.closest('section')!);
@@ -380,6 +395,7 @@ describe('Configuration editor: app and hardware lockdown policies', () => {
       config: { id: 7, name: 'Hardened', kioskMode: false, policies: { uninstallApps: false }, extensions: {} },
     });
 
+    await openTab('Security');
     const securityHeading = await screen.findByRole('heading', { name: 'Security and restrictions', level: 2 });
     await settled();
     const securityCard = within(securityHeading.closest('section')!);
@@ -498,6 +514,7 @@ describe('Configuration editor: Organization, lock-screen text, and kiosk title'
       config: { id: 7, name: 'POS', kioskMode: true, password: '482139', policies: {}, extensions: {} },
     });
 
+    await openTab('Kiosk');
     const kioskHeading = await screen.findByRole('heading', { name: 'Kiosk', level: 2 });
     await settled();
     const kioskCard = within(kioskHeading.closest('section')!);
@@ -527,6 +544,7 @@ describe('Configuration editor: Organization, lock-screen text, and kiosk title'
       config: { id: 7, name: 'POS', kioskMode: true, password: '482139', policies: {}, extensions: {} },
     });
 
+    await openTab('Kiosk');
     const kioskHeading = await screen.findByRole('heading', { name: 'Kiosk', level: 2 });
     await settled();
     const kioskCard = within(kioskHeading.closest('section')!);
@@ -564,6 +582,7 @@ describe('Configuration editor: Organization, lock-screen text, and kiosk title'
       config: { id: 7, name: 'POS', kioskMode: true, password: '482139', policies: {}, extensions: {} },
     });
 
+    await openTab('Kiosk');
     const kioskHeading = await screen.findByRole('heading', { name: 'Kiosk', level: 2 });
     await settled();
     const kioskSection = kioskHeading.closest('section')!;
@@ -602,6 +621,7 @@ describe('Configuration editor: password policy and Private DNS', () => {
       config: { id: 7, name: 'Locked', kioskMode: false, policies: { keyguard: false }, extensions: {} },
     });
 
+    await openTab('Security');
     const securityHeading = await screen.findByRole('heading', { name: 'Security and restrictions', level: 2 });
     await settled();
     const securityCard = within(securityHeading.closest('section')!);
@@ -642,6 +662,7 @@ describe('Configuration editor: password policy and Private DNS', () => {
       config: { id: 7, name: 'DNS Fleet', kioskMode: false, extensions: {} },
     });
 
+    await openTab('Network');
     const networkHeading = await screen.findByRole('heading', { name: 'Network', level: 2 });
     await settled();
     const networkCard = within(networkHeading.closest('section')!);
@@ -692,6 +713,7 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
       },
     });
 
+    await openTab('Legacy');
     const hwHeading = await screen.findByRole('heading', { name: /Legacy launcher settings/, level: 2 });
     await settled();
     const hwCard = within(hwHeading.closest('section')!);
@@ -716,6 +738,7 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
     expect(hwCard.getByRole('link', { name: 'Mobile network settings' }).getAttribute('href')).toBe('#network');
 
     // Make an unrelated edit and save: stored false values on unread fields must round-trip unchanged.
+    await openTab('Identity');
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Updated note' } });
     const saveBtn = within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: 'Save and apply' });
     await waitFor(() => expect(saveBtn.disabled).toBe(false));
@@ -739,6 +762,7 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
       },
     });
 
+    await openTab('Kiosk');
     const kioskHeading = await screen.findByRole('heading', { name: 'Kiosk', level: 2 });
     await settled();
     const kioskCard = within(kioskHeading.closest('section')!);
@@ -751,11 +775,13 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
     ).toBeTruthy();
 
     // Ensure backgroundImageUrl is no longer under Legacy launcher settings.
+    await openTab('Legacy');
     const hwCard = within(screen.getByRole('heading', { name: /Legacy launcher settings/, level: 2 }).closest('section')!);
     fireEvent.click(hwCard.getByRole('button', { name: 'Show settings' }));
     expect(hwCard.queryByRole('textbox', { name: /Background image URL|Image address/ })).toBeNull();
 
     // Editing Image address on a kiosk config with devices marks Kiosk dirty and triggers KioskConfirmModal.
+    await openTab('Kiosk');
     fireEvent.change(imageAddr, { target: { value: 'https://mdm.example/files/new-bg.png' } });
     expect(navEntry('Kiosk').textContent).toContain('1 changed');
 
@@ -781,22 +807,24 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
       },
     });
 
+    await openTab('Legacy');
     const hwHeading = await screen.findByRole('heading', { name: /Legacy launcher settings/, level: 2 });
     await settled();
     const hwCard = within(hwHeading.closest('section')!);
     fireEvent.click(hwCard.getByRole('button', { name: 'Show settings' }));
 
-    // Clicking a non-kiosk field link focuses the active control in that field row.
+    // Clicking a non-kiosk field link switches to the Network tab and focuses the active control in that field row.
     fireEvent.click(hwCard.getByRole('link', { name: 'Mobile network settings' }));
+    expect(navEntry('Network').getAttribute('aria-selected')).toBe('true');
     const mobileGroup = screen.getByRole('radiogroup', { name: 'Mobile network settings' });
     expect(mobileGroup.contains(document.activeElement)).toBe(true);
 
-    // Kiosk is folded when kioskMode is off; clicking a Kiosk replacedBy link expands Kiosk and moves focus there.
-    const kioskToggle = screen.getByRole('button', { name: 'Show them' });
-    expect(kioskToggle.getAttribute('aria-expanded')).toBe('false');
+    // Kiosk is folded when kioskMode is off; clicking a Kiosk replacedBy link switches to Kiosk, expands it, and moves focus there.
+    await openTab('Legacy');
     fireEvent.click(hwCard.getAllByRole('link', { name: 'Kiosk title' })[0]);
 
     await waitFor(() => {
+      expect(navEntry('Kiosk').getAttribute('aria-selected')).toBe('true');
       expect(screen.getByRole('button', { name: 'Hide them' }).getAttribute('aria-expanded')).toBe('true');
       const kioskCard = screen.getByRole('heading', { name: 'Kiosk', level: 2 }).closest('section')!;
       const kioskTitleRow = within(kioskCard).getByText('Kiosk title').closest('.v2-fieldrow');
@@ -832,6 +860,7 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
       backgroundImageInfo: bgInfo,
     });
 
+    await openTab('Kiosk');
     const kioskHeading = await screen.findByRole('heading', { name: 'Kiosk', level: 2 });
     await settled();
     const kioskCard = within(kioskHeading.closest('section')!);
@@ -895,6 +924,7 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
       },
     });
 
+    await openTab('Kiosk');
     const kioskHeading = await screen.findByRole('heading', { name: 'Kiosk', level: 2 });
     await settled();
     const kioskCard = within(kioskHeading.closest('section')!);
@@ -911,5 +941,96 @@ describe('Configuration editor: T8 legacy field hygiene', () => {
     expect(puts[0].backgroundImageFileId).toBeNull();
     expect(puts[0].backgroundImageSha256).toBeNull();
     await settled();
+  });
+});
+
+describe('Configuration editor: horizontal section tabs and policy filters', () => {
+  it('opens directly to a #hash section, links tab to tabpanel, supports arrow keys, and resets when hash clears', async () => {
+    const prevHref = window.location.href;
+    window.history.replaceState(null, '', '/configurations/7#network');
+    try {
+      openEditor({
+        config: { id: 7, name: 'Warehouse', kioskMode: false, wifi: false, extensions: {} },
+        path: '/configurations/7#network',
+      });
+
+      const networkHeading = await screen.findByRole('heading', { name: 'Network', level: 2 });
+      await settled();
+      const networkTab = navEntry('Network');
+      const networkPanel = networkHeading.closest('[role="tabpanel"]');
+      expect(networkTab.getAttribute('aria-selected')).toBe('true');
+      expect(networkPanel).not.toBeNull();
+      expect(networkTab.getAttribute('aria-controls')).toBe(networkPanel?.id);
+      expect(networkPanel?.getAttribute('aria-labelledby')).toBe(networkTab.id);
+      expect(networkPanel?.hasAttribute('hidden')).toBe(false);
+      expect(document.getElementById('identity')?.closest('.v2-cfged-panel')?.hasAttribute('hidden')).toBe(true);
+      expect(document.getElementById('security')?.closest('.v2-cfged-panel')?.hasAttribute('hidden')).toBe(true);
+
+      // Arrow keys switch tabs and move roving focus.
+      networkTab.focus();
+      fireEvent.keyDown(networkTab, { key: 'ArrowRight' });
+      expect(navEntry('Security').getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(navEntry('Security'));
+      fireEvent.keyDown(navEntry('Security'), { key: 'Home' });
+      expect(navEntry('Identity').getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(navEntry('Identity'));
+      fireEvent.keyDown(navEntry('Identity'), { key: 'End' });
+      expect(navEntry('Legacy').getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(navEntry('Legacy'));
+
+      // Clearing the URL fragment via hashchange returns to Identity.
+      window.history.replaceState(null, '', '/configurations/7');
+      fireEvent(window, new HashChangeEvent('hashchange'));
+      await waitFor(() => expect(navEntry('Identity').getAttribute('aria-selected')).toBe('true'));
+      expect(document.getElementById('identity')?.closest('.v2-cfged-panel')?.hasAttribute('hidden')).toBe(false);
+    } finally {
+      window.history.replaceState(null, '', prevHref);
+    }
+  });
+
+  it('filters Network and Security down to configured policies and offers Show all when empty', async () => {
+    openEditor({
+      config: { id: 7, name: 'Warehouse', kioskMode: false, wifi: false, camera: false, extensions: {} },
+      path: '/configurations/7#network',
+    });
+
+    const networkHeading = await screen.findByRole('heading', { name: 'Network', level: 2 });
+    await settled();
+    const networkCard = within(networkHeading.closest('section')!);
+    const filter = networkCard.getByRole('radiogroup', { name: 'Filter network policies' });
+
+    // Only Wi-Fi is configured on Network; switching to Configured hides unmanaged rows like Bluetooth.
+    expect(networkCard.getByRole('radiogroup', { name: 'Bluetooth' })).toBeTruthy();
+    fireEvent.click(within(filter).getByRole('radio', { name: /Configured/ }));
+    expect(networkCard.getByRole('radiogroup', { name: 'Wi-Fi settings' })).toBeTruthy();
+    expect(networkCard.queryByRole('radiogroup', { name: 'Bluetooth' })).toBeNull();
+
+    // Switching to Security shows grouped sections and filters down to Camera.
+    await openTab('Security');
+    const securityCard = within(screen.getByRole('heading', { name: 'Security and restrictions', level: 2 }).closest('section')!);
+    expect(securityCard.getByRole('heading', { name: 'Hardware and USB', level: 3 })).toBeTruthy();
+    expect(securityCard.getByRole('heading', { name: 'App installs and accounts', level: 3 })).toBeTruthy();
+    expect(securityCard.getByRole('heading', { name: 'Device locks', level: 3 })).toBeTruthy();
+
+    const secFilter = securityCard.getByRole('radiogroup', { name: 'Filter security policies' });
+    fireEvent.click(within(secFilter).getByRole('radio', { name: /Configured/ }));
+    expect(securityCard.getByRole('radiogroup', { name: 'Camera' })).toBeTruthy();
+    expect(securityCard.queryByRole('radiogroup', { name: 'Accounts' })).toBeNull();
+  });
+
+  it('shows a clean empty filter state with Show all when no policies are configured', async () => {
+    openEditor({
+      config: { id: 7, name: 'Clean', kioskMode: false, extensions: {} },
+      path: '/configurations/7#network',
+    });
+
+    const networkHeading = await screen.findByRole('heading', { name: 'Network', level: 2 });
+    await settled();
+    const networkCard = within(networkHeading.closest('section')!);
+    const filter = networkCard.getByRole('radiogroup', { name: 'Filter network policies' });
+    fireEvent.click(within(filter).getByRole('radio', { name: /Configured/ }));
+    expect(networkCard.getByText(/No network policies are set yet/)).toBeTruthy();
+    fireEvent.click(networkCard.getByRole('button', { name: 'Show all' }));
+    expect(networkCard.getByRole('radiogroup', { name: 'Wi-Fi settings' })).toBeTruthy();
   });
 });

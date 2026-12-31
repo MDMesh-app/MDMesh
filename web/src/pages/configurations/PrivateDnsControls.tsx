@@ -7,13 +7,12 @@ import {
 } from '../../data/privateDnsPolicy';
 import {
   ChangedChip,
-  Eyebrow,
   FieldRow,
   Input,
   Segmented,
   Toggle,
 } from '../../ui';
-import { AgentTag, FieldMore, MinApiTag } from './controls';
+import { AgentTag, FieldMore, MinApiTag, PolicyGroup } from './controls';
 
 type ModeSelection = 'unmanaged' | PrivateDnsMode;
 
@@ -118,11 +117,7 @@ export function PrivateDnsControls({
   const modeLabel = intl.formatMessage(messages.modeLabel);
 
   return (
-    <>
-      <div className="v2-cfged-eyebrow">
-        <Eyebrow as="h3">{intl.formatMessage(messages.groupHeading)}</Eyebrow>
-      </div>
-
+    <PolicyGroup title={intl.formatMessage(messages.groupHeading)}>
       <FieldRow
         id={`${ids}-privateDns-mode`}
         label={modeLabel}
@@ -203,6 +198,6 @@ export function PrivateDnsControls({
           )}
         </FieldRow>
       ) : null}
-    </>
+    </PolicyGroup>
   );
 }

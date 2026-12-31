@@ -10,8 +10,8 @@ import {
   validateSystemSettingsPolicy,
   type SystemSettingsPolicyConfig,
 } from '../../data/systemSettingsPolicy';
-import { Button, ChangedChip, Eyebrow, FieldRow, Input, TriState } from '../../ui';
-import { AgentTag, FieldMore, MinApiTag } from './controls';
+import { Button, ChangedChip, FieldRow, Input, TriState } from '../../ui';
+import { AgentTag, FieldMore, MinApiTag, PolicyGroup } from './controls';
 
 const messages = defineMessages({
   dateTimeGroup: { id: 'configEditor.system.group.dateTime', defaultMessage: 'Date and time' },
@@ -194,11 +194,8 @@ export function SystemSettingsControls({
 
   return (
     <>
-      <div className="v2-cfged-eyebrow">
-        <Eyebrow as="h3">{intl.formatMessage(messages.dateTimeGroup)}</Eyebrow>
-      </div>
-
-      {dateTimeRow}
+      <PolicyGroup title={intl.formatMessage(messages.dateTimeGroup)}>
+        {dateTimeRow}
 
       <FieldRow
         id={`${ids}-autoTime`}
@@ -276,12 +273,10 @@ export function SystemSettingsControls({
           </div>
         )}
       </FieldRow>
+      </PolicyGroup>
 
-      <div className="v2-cfged-eyebrow">
-        <Eyebrow as="h3">{intl.formatMessage(messages.displayGroup)}</Eyebrow>
-      </div>
-
-      <FieldRow
+      <PolicyGroup title={intl.formatMessage(messages.displayGroup)}>
+        <FieldRow
         id={`${ids}-screenTimeout`}
         label={screenTimeoutLabel}
         help={intl.formatMessage(messages.screenTimeoutHelp)}
@@ -477,6 +472,7 @@ export function SystemSettingsControls({
           </div>
         )}
       </FieldRow>
+      </PolicyGroup>
     </>
   );
 }

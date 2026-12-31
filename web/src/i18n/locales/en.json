@@ -515,6 +515,12 @@
     "defaultMessage": "{column}, {app}",
     "description": "The name of a control in an app's row: its column header, then the app, e.g. \"On devices, Chrome\"."
   },
+  "configEditor.apps.group.assigned": {
+    "defaultMessage": "Assigned apps"
+  },
+  "configEditor.apps.group.delivery": {
+    "defaultMessage": "App delivery"
+  },
   "configEditor.apps.kioskColumn": {
     "defaultMessage": "Show in kiosk"
   },
@@ -683,6 +689,9 @@
   "configEditor.legacy.volume.help": {
     "defaultMessage": "Legacy launcher system volume 0–100% (when managed)."
   },
+  "configEditor.nav.legacy": {
+    "defaultMessage": "Legacy"
+  },
   "configEditor.network.airplaneMode.help": {
     "defaultMessage": "Block prevents turning on airplane mode. Requires Android 9 or later."
   },
@@ -710,11 +719,20 @@
   "configEditor.network.dataRoaming.more": {
     "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
   },
+  "configEditor.network.filterAria": {
+    "defaultMessage": "Filter network policies"
+  },
+  "configEditor.network.filterEmpty": {
+    "defaultMessage": "No network policies are set yet. Everything is currently Not managed."
+  },
   "configEditor.network.group.cellular": {
     "defaultMessage": "Cellular and calling"
   },
   "configEditor.network.group.locationAndConnectivity": {
     "defaultMessage": "Location and connectivity"
+  },
+  "configEditor.network.group.radios": {
+    "defaultMessage": "Wi-Fi and Bluetooth"
   },
   "configEditor.network.mobileNetworks.help": {
     "defaultMessage": "Block locks cellular and APN settings so users can’t change them."
@@ -751,6 +769,9 @@
   },
   "configEditor.network.sms.more": {
     "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.network.subtitle": {
+    "defaultMessage": "Radios, cellular, location, and connectivity."
   },
   "configEditor.network.tethering.help": {
     "defaultMessage": "Block disables portable hotspots and USB or Bluetooth tethering."
@@ -883,6 +904,18 @@
   },
   "configEditor.passwordPolicy.navInvalid": {
     "defaultMessage": "Check security"
+  },
+  "configEditor.policies.filterAll": {
+    "defaultMessage": "All"
+  },
+  "configEditor.policies.filterConfigured": {
+    "defaultMessage": "Configured"
+  },
+  "configEditor.policies.notManagedSummary": {
+    "defaultMessage": "How “Not managed” works"
+  },
+  "configEditor.policies.showAll": {
+    "defaultMessage": "Show all"
   },
   "configEditor.privateDns.group": {
     "defaultMessage": "Private DNS"
@@ -1147,6 +1180,24 @@
   },
   "configEditor.schedule.timeline.title": {
     "defaultMessage": "Daily active and quiet hours"
+  },
+  "configEditor.security.filterAria": {
+    "defaultMessage": "Filter security policies"
+  },
+  "configEditor.security.filterEmpty": {
+    "defaultMessage": "No security policies are set yet. Everything is currently Not managed."
+  },
+  "configEditor.security.group.appsAccounts": {
+    "defaultMessage": "App installs and accounts"
+  },
+  "configEditor.security.group.deviceLocks": {
+    "defaultMessage": "Device locks"
+  },
+  "configEditor.security.group.hardwareUsb": {
+    "defaultMessage": "Hardware and USB"
+  },
+  "configEditor.security.subtitle": {
+    "defaultMessage": "Hardware, app installs, device locks, and system policies."
   },
   "configEditor.system.autoBrightness.help": {
     "defaultMessage": "Let Android adjust screen brightness automatically. Requires Android 9 or later."

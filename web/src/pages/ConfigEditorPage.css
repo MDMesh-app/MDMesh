@@ -1,5 +1,130 @@
-/* Configuration editor: a single column of section cards (SectionLayout's --grid-gap between them), setting rows
-   (ui/Field FieldRow) inside, help on one line with a quiet `?` Toggletip next to the label for longer notes. */
+/* Configuration editor: focused horizontal section tabs above a single active section card (capped at a calm reading
+   measure), quiet inline requirement tags, and restrained visual contrast between unmanaged and enforced controls. */
+.v2 .v2-cfged-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.v2 .v2-cfged-tabs {
+  margin-top: calc(var(--space-2) * -1);
+}
+.v2 .v2-cfged-tabmeta {
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+.v2 .v2-cfged-tabmeta.is-warn {
+  color: var(--warn-ink);
+}
+.v2 .v2-cfged-tabmeta.is-alert {
+  color: var(--alert-ink);
+}
+.v2 .v2-cfged-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--grid-gap);
+  width: 100%;
+  max-width: 980px;
+}
+.v2 .v2-cfged-panel[hidden] {
+  display: none;
+}
+
+/* Tab section stack: unboxed heading bar on --app above separate sibling group cards */
+.v2 .v2-cfged-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.v2 .v2-cfged-panel [id] {
+  scroll-margin-top: var(--space-6);
+}
+.v2 .v2-cfged-panel [id][tabindex='-1']:focus {
+  outline: none;
+}
+.v2 .v2-cfged-sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: calc(var(--space-2) * -1);
+  padding: 0 var(--space-1);
+}
+.v2 .v2-cfged-sec-head__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.v2 .v2-cfged-sec-head__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-title);
+  line-height: var(--lh-title);
+  font-weight: var(--weight-semibold);
+}
+.v2 .v2-cfged-sec-head__sub {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+  text-wrap: pretty;
+}
+.v2 .v2-cfged-sec-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.v2 .v2-cfged-section__note {
+  padding: 0 var(--space-1);
+}
+
+/* Logical policy group: crisp outside-the-card h3 heading above its own grounded Card */
+.v2 .v2-cfged-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.v2 .v2-cfged-group__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+}
+.v2 .v2-cfged-group__titleline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.v2 .v2-cfged-group__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-ui);
+  line-height: var(--lh-ui);
+  font-weight: var(--weight-semibold);
+}
+.v2 .v2-cfged-group__sub {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+  text-wrap: pretty;
+}
+.v2 .v2-cfged-group__card--rows {
+  padding: var(--space-1) var(--card-pad);
+}
+.v2 .v2-cfged-group__card--rows > .v2-fieldrow:first-child,
+.v2 .v2-cfged-group__card--rows > .v2-fieldrow--divider:first-child,
+.v2 .v2-cfged-group__card--rows > .v2-cfged-appsbar:first-child,
+.v2 .v2-cfged-group__card--rows > .v2-cfged-apps:first-child,
+.v2 .v2-cfged-group__card--rows > .v2-cfged-apps__loading:first-child {
+  border-top: none;
+}
+
 .v2 .v2-cfged-h2 {
   margin: 0;
   font-size: var(--text-title);
@@ -38,7 +163,7 @@
 }
 .v2 .v2-cfged-org {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   align-items: start;
   gap: var(--space-4);
 }
@@ -51,8 +176,78 @@
 
 /* Sub-group heading row inside a section card */
 .v2 .v2-cfged-eyebrow {
-  padding: var(--space-4) 0 var(--space-1);
+  margin-top: var(--space-2);
+  padding: var(--space-5) 0 var(--space-2);
   border-top: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-cfged-eyebrow--first {
+  margin-top: 0;
+  padding-top: var(--space-3);
+}
+
+/* Quiet inline requirement tag (replaces bordered Agent / Android capsule pills) */
+.v2 .v2-cfged-reqtag {
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  font-weight: var(--weight-regular);
+  color: var(--secondary);
+  transition: color var(--dur-micro) var(--ease);
+}
+.v2 .v2-cfged-reqtag:hover,
+.v2 .v2-cfged-reqtag[data-state='open'] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Tri-state policy rows: untouched "Not managed" rows visually recede; active Allow/Block choices read crisply. */
+.v2 .v2-cfged-tri.is-unset .v2-seg {
+  background: var(--surface-sunken);
+}
+.v2 .v2-cfged-tri.is-unset .v2-seg__thumb {
+  background: var(--surface);
+  box-shadow: none;
+  border: var(--hairline) solid var(--line-soft);
+}
+.v2 .v2-cfged-tri.is-unset .v2-seg__opt.is-selected {
+  color: var(--text-2);
+  font-weight: var(--weight-regular);
+}
+.v2 .v2-cfged-tri.is-set.is-block .v2-seg__thumb {
+  background: var(--alert-soft);
+  box-shadow: none;
+}
+.v2 .v2-cfged-tri.is-set.is-block .v2-seg__opt.is-selected {
+  color: var(--alert-ink);
+}
+.v2 .v2-cfged-tri.is-set.is-block .v2-seg:not([data-indicator]) .v2-seg__opt.is-selected {
+  background: var(--alert-soft);
+  box-shadow: none;
+}
+
+/* Policy filter empty state card inside Network / Security */
+.v2 .v2-cfged-filter-empty {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.v2 .v2-cfged-filter-empty p {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+
+@media (forced-colors: active) {
+  .v2 .v2-cfged-tri.is-unset .v2-seg__opt.is-selected,
+  .v2 .v2-cfged-tri.is-set.is-block .v2-seg__opt.is-selected,
+  .v2 .v2-cfged-tri.is-set.is-block .v2-seg:not([data-indicator]) .v2-seg__opt.is-selected {
+    background: Highlight;
+    color: Canvas;
+  }
 }
 
 /* Kiosk mode off: the kiosk rows fold into one line. Two grid-rows wrappers move together, the line closing as the
@@ -73,6 +268,13 @@
 .v2 .v2-cfged-grow__in {
   min-height: 0;
   overflow: hidden;
+}
+.v2 .v2-cfged-kx > .v2-cfged-grow__in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--hairline);
+  margin: calc(var(--hairline) * -1);
 }
 .v2 .v2-cfged-fold .v2-cfged-grow__in {
   opacity: 0;

@@ -8,13 +8,12 @@ import {
 import {
   Callout,
   ChangedChip,
-  Eyebrow,
   FieldRow,
   IconWarning,
   Input,
   Segmented,
 } from '../../ui';
-import { AgentTag, FieldMore, MinApiTag } from './controls';
+import { AgentTag, FieldMore, MinApiTag, PolicyGroup } from './controls';
 
 type ComplexitySelection = 'unmanaged' | PasswordComplexity;
 
@@ -134,11 +133,7 @@ export function PasswordPolicyControls({
   const timeoutLabel = intl.formatMessage(messages.timeoutLabel);
 
   return (
-    <>
-      <div className="v2-cfged-eyebrow">
-        <Eyebrow as="h3">{intl.formatMessage(messages.groupHeading)}</Eyebrow>
-      </div>
-
+    <PolicyGroup title={intl.formatMessage(messages.groupHeading)}>
       <FieldRow
         id={`${ids}-passwordPolicy-complexity`}
         label={complexityLabel}
@@ -212,6 +207,6 @@ export function PasswordPolicyControls({
           />
         )}
       </FieldRow>
-    </>
+    </PolicyGroup>
   );
 }

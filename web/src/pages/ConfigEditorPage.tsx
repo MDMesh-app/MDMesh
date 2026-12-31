@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { defineMessage, defineMessages, FormattedMessage, useIntl, type IntlShape, type MessageDescriptor, type NoMessageValues } from 'react-intl';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import {
   configReachMessages,
   extensionErrorsOf,
@@ -53,7 +54,6 @@ import {
   ButtonLink,
   Callout,
   Card,
-  CardHeader,
   ChangedChip,
   Disclosure,
   EmptyState,
@@ -72,18 +72,22 @@ import {
   Input,
   PageHeader,
   PolicyHazardBanner,
-  SectionLayout,
-  SectionNav,
   Segmented,
   Select,
   Skeleton,
   SkeletonFacts,
   StickySaveBar,
+  tabIds,
   Textarea,
   useAttempt,
   useLeaveGuard,
   useToast,
+  type SectionNavItem,
 } from '../ui';
+import { cx } from '../ui/cx';
+import { keepInPlace } from '../ui/keepInPlace';
+import { useKeepCurrentInView, useOverflowFade } from '../ui/useOverflowFade';
+import '../ui/Tabs.css';
 import { FOCUSABLE } from '../ui/focusPlace';
 import { revealAndFocus, scrollToProblem } from '../ui/scrollToProblem';
 import { CORE_ACTION_ACCESS, CORE_PAGE_ACCESS } from '../ext/core/access';
@@ -152,7 +156,7 @@ import { LiveKioskPolicyPreview } from './configurations/LiveKioskPolicyPreview'
 import { kioskColours, type FitMode } from '../data/kioskScrim';
 import { KioskPlacement } from './configurations/KioskPlacement';
 import { KioskGallery } from './configurations/KioskGallery';
-import { AgentTag, AppSelect, FieldControl, FieldMore, MinApiTag } from './configurations/controls';
+import { AgentTag, AppSelect, FieldControl, FieldMore, MinApiTag, PolicyGroup } from './configurations/controls';
 import {
   extrasUnchecked,
   parseExtraQrParameters,
@@ -383,11 +387,53 @@ const usbDebuggingKioskWarn = defineMessage({
     'On with kiosk mode: a computer this device trusted before kiosk started can leave the kiosk. In lock task, new computers can only be trusted during setup or after a PIN exit.',
 });
 const networkGroupMessages = defineMessages({
+  radios: { id: 'configEditor.network.group.radios', defaultMessage: 'Wi-Fi and Bluetooth' },
   cellular: { id: 'configEditor.network.group.cellular', defaultMessage: 'Cellular and calling' },
   locationAndConnectivity: {
     id: 'configEditor.network.group.locationAndConnectivity',
     defaultMessage: 'Location and connectivity',
   },
+});
+const securityGroupMessages = defineMessages({
+  hardwareUsb: { id: 'configEditor.security.group.hardwareUsb', defaultMessage: 'Hardware and USB' },
+  appsAccounts: { id: 'configEditor.security.group.appsAccounts', defaultMessage: 'App installs and accounts' },
+  deviceLocks: { id: 'configEditor.security.group.deviceLocks', defaultMessage: 'Device locks' },
+});
+const editorChromeMessages = defineMessages({
+  legacyNavLabel: { id: 'configEditor.nav.legacy', defaultMessage: 'Legacy' },
+  networkSubtitle: {
+    id: 'configEditor.network.subtitle',
+    defaultMessage: 'Radios, cellular, location, and connectivity.',
+  },
+  securitySubtitle: {
+    id: 'configEditor.security.subtitle',
+    defaultMessage: 'Hardware, app installs, device locks, and system policies.',
+  },
+  notManagedSummary: {
+    id: 'configEditor.policies.notManagedSummary',
+    defaultMessage: 'How “Not managed” works',
+  },
+  filterAriaNetwork: {
+    id: 'configEditor.network.filterAria',
+    defaultMessage: 'Filter network policies',
+  },
+  filterAriaSecurity: {
+    id: 'configEditor.security.filterAria',
+    defaultMessage: 'Filter security policies',
+  },
+  filterAll: { id: 'configEditor.policies.filterAll', defaultMessage: 'All' },
+  filterConfigured: { id: 'configEditor.policies.filterConfigured', defaultMessage: 'Configured' },
+  filterEmptyNetwork: {
+    id: 'configEditor.network.filterEmpty',
+    defaultMessage: 'No network policies are set yet. Everything is currently Not managed.',
+  },
+  filterEmptySecurity: {
+    id: 'configEditor.security.filterEmpty',
+    defaultMessage: 'No security policies are set yet. Everything is currently Not managed.',
+  },
+  filterShowAll: { id: 'configEditor.policies.showAll', defaultMessage: 'Show all' },
+  appsDeliveryGroup: { id: 'configEditor.apps.group.delivery', defaultMessage: 'App delivery' },
+  appsAssignedGroup: { id: 'configEditor.apps.group.assigned', defaultMessage: 'Assigned apps' },
 });
 const legacyCardMessages = defineMessages({
   subtitle: {
@@ -611,6 +657,7 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = 
     'iconSize',
   ],
   network: [
+    { eyebrowMessage: networkGroupMessages.radios },
     'wifi',
     'wifiRadio',
     'bluetooth',
@@ -629,13 +676,16 @@ const LAYOUT: Record<'kiosk' | 'network' | 'security' | 'enrollment', Item[]> = 
     'connectivityMode',
   ],
   security: [
+    { eyebrowMessage: securityGroupMessages.hardwareUsb },
     'camera',
-    'modifyAccounts',
-    'installUnknownSources',
-    'uninstallApps',
     'usbStorage',
     'usbDataSignaling',
     'usbDebugging',
+    { eyebrowMessage: securityGroupMessages.appsAccounts },
+    'modifyAccounts',
+    'installUnknownSources',
+    'uninstallApps',
+    { eyebrowMessage: securityGroupMessages.deviceLocks },
     'keyguard',
     'disableScreenshots',
     'disableFactoryReset',
@@ -667,8 +717,6 @@ const HELP: Record<string, string> = {
 
 const SECTION_SUB = {
   kiosk: 'Lock the screen to the apps marked “Show in kiosk”.',
-  network: `Radios, location and connectivity. ${GROUP_NOTES.Network ?? ''}`.trim(),
-  security: `What people on the device can change. ${GROUP_NOTES.Restrictions ?? ''}`.trim(),
   enrollment: GROUP_NOTES.Enrollment ?? '',
 };
 
@@ -743,6 +791,111 @@ function syncMessage(row: ConfigSyncSummary, intl: IntlShape): string {
   return intl.formatMessage(configReachMessages.editorReachExcept, { count: old });
 }
 
+type PolicyFilter = 'all' | 'configured';
+
+/** Horizontal underline section tabs for the configuration editor, reusing the shared `.v2-tabs` system. */
+function SectionTabs({
+  items,
+  idBase,
+  active,
+  onSelect,
+}: {
+  items: readonly SectionNavItem[];
+  idBase: string;
+  active: string;
+  onSelect: (id: string) => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const place = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    let frame = 0;
+    place.current = () => {
+      const on = el.querySelector<HTMLElement>('.v2-tabs__tab.is-selected');
+      if (!on) {
+        el.removeAttribute('data-indicator');
+        return;
+      }
+      const style = getComputedStyle(on);
+      const left = parseFloat(style.paddingLeft) || 0;
+      const right = parseFloat(style.paddingRight) || 0;
+      el.style.setProperty('--tab-x', `${on.offsetLeft + left}px`);
+      el.style.setProperty('--tab-w', `${on.offsetWidth - left - right}px`);
+      if (!el.hasAttribute('data-indicator')) {
+        el.setAttribute('data-indicator', 'placed');
+        frame = requestAnimationFrame(() => el.setAttribute('data-indicator', 'ready'));
+      }
+    };
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => place.current());
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  useLayoutEffect(() => place.current());
+  useOverflowFade(list);
+  useKeepCurrentInView(list, '.v2-tabs__tab.is-selected');
+
+  const current = items.findIndex((it) => it.id === active);
+  const focusable = current >= 0 ? current : 0;
+
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    if (!items.length) return;
+    let next = -1;
+    if (e.key === 'ArrowRight') next = (i + 1) % items.length;
+    else if (e.key === 'ArrowLeft') next = (i - 1 + items.length) % items.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = items.length - 1;
+    if (next < 0) return;
+    e.preventDefault();
+    refs.current[next]?.focus();
+    keepInPlace(list.current);
+    onSelect(items[next].id);
+  };
+
+  return (
+    <div ref={list} role="tablist" aria-label="Sections" className="v2-tabs v2-tabs--tab v2-cfged-tabs">
+      {items.map((it, i) => {
+        const on = i === current;
+        const tone = it.metaTone ?? 'default';
+        const { tab: tabId, panel: panelId } = tabIds(idBase, it.id);
+        return (
+          <button
+            key={it.id}
+            ref={(el) => {
+              refs.current[i] = el;
+            }}
+            id={tabId}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            aria-controls={panelId}
+            tabIndex={i === focusable ? 0 : -1}
+            className={cx('v2-tabs__tab', on && 'is-selected')}
+            onClick={() => {
+              keepInPlace(list.current);
+              onSelect(it.id);
+            }}
+            onKeyDown={(e) => onKeyDown(e, i)}
+          >
+            {it.label}
+            {it.meta ? (
+              tone === 'default' ? (
+                <span className="v2-tabs__count">{it.meta}</span>
+              ) : (
+                <span className={cx('v2-cfged-tabmeta', `is-${tone}`)}>{it.meta}</span>
+              )
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 // ---- editor ------------------------------------------------------------------------------------------------------
 
 function Editor({
@@ -766,6 +919,34 @@ function Editor({
   const toast = useToast();
   const saving = useAttempt(`config-save:${initial.id ?? 'new'}`);
   const intl = useIntl();
+  const location = useLocation();
+  const [selectedSection, setSelectedSection] = useState<string>(
+    () => location.hash.replace(/^#/, '') || 'identity',
+  );
+  const [networkFilter, setNetworkFilter] = useState<PolicyFilter>('all');
+  const [securityFilter, setSecurityFilter] = useState<PolicyFilter>('all');
+  const syncUrlHash = useCallback(
+    (sectionId: string) => {
+      if (
+        window.location.pathname.endsWith(location.pathname) &&
+        window.location.hash !== `#${sectionId}`
+      ) {
+        window.history.replaceState(window.history.state, '', `#${sectionId}`);
+      }
+    },
+    [location.pathname],
+  );
+  useEffect(() => {
+    setSelectedSection(location.hash.replace(/^#/, '') || 'identity');
+  }, [location.hash]);
+  useEffect(() => {
+    const onHashChange = () => {
+      if (!window.location.pathname.endsWith(location.pathname)) return;
+      setSelectedSection(window.location.hash.replace(/^#/, '') || 'identity');
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [location.pathname]);
   const apps = useMemo(() => (Array.isArray(library) ? library : []), [library]);
   const libraryReady = Array.isArray(library);
   const isNew = initial.id == null;
@@ -1067,10 +1248,46 @@ function Editor({
       metaTone: passwordPolicyInvalid || systemSettingsInvalid ? 'alert' : 'default',
     },
     enrollment: { meta: changedLabel(changedIn('enrollment')) },
-    headwind: { meta: hwChanged ? changedLabel(hwChanged) : String(LEGACY_FIELDS.length) },
+    headwind: {
+      label: intl.formatMessage(editorChromeMessages.legacyNavLabel),
+      meta: hwChanged ? changedLabel(hwChanged) : '',
+    },
   };
   // Extension sections: their namespaces of `extensions`, read only when the template is or the role may not save.
-  const host = useConfigSections({ draft, baseline, setDraft, readOnly: readOnly || !canSave, coreMeta, idBase: ids });
+  const host = useConfigSections({
+    draft,
+    baseline,
+    setDraft,
+    readOnly: readOnly || !canSave,
+    coreMeta,
+    idBase: ids,
+    activeSection: selectedSection,
+  });
+  const activeSection = host.activeSection ?? 'identity';
+  const selectSection = useCallback(
+    (sectionId: string) => {
+      setSelectedSection(sectionId);
+      syncUrlHash(sectionId);
+    },
+    [syncUrlHash],
+  );
+  const focusSection = useCallback(
+    (sectionId: string, getTarget: () => HTMLElement | null) => {
+      const needsSwitch = activeSection !== sectionId;
+      const needsNetworkUnfilter = sectionId === 'network' && networkFilter !== 'all';
+      const needsSecurityUnfilter = sectionId === 'security' && securityFilter !== 'all';
+      if (needsSwitch || needsNetworkUnfilter || needsSecurityUnfilter) {
+        flushSync(() => {
+          if (needsSwitch) setSelectedSection(sectionId);
+          if (needsNetworkUnfilter) setNetworkFilter('all');
+          if (needsSecurityUnfilter) setSecurityFilter('all');
+        });
+        if (needsSwitch) syncUrlHash(sectionId);
+      }
+      scrollToProblem(getTarget());
+    },
+    [activeSection, networkFilter, securityFilter, syncUrlHash],
+  );
   const count = readOnly ? 0 : changed.size + host.count;
   const guard = useLeaveGuard(count > 0, count);
 
@@ -1131,7 +1348,7 @@ function Editor({
     if (!trimName(String(draft.name ?? ''))) {
       setNameError('Give the configuration a name.');
       saving.fail('Name required', 'Give the configuration a name.');
-      scrollToProblem(nameRef.current);
+      focusSection('identity', () => nameRef.current);
       return;
     }
     if (!appsReady) {
@@ -1143,12 +1360,15 @@ function Editor({
         intl.formatMessage(organizationMessages.toastTitle),
         intl.formatMessage(organizationMessages.toastBody),
       );
-      scrollToProblem(document.getElementById('identity'));
+      focusSection('identity', () => document.getElementById('identity'));
       return;
     }
     if (pinProblem) {
       saving.fail('Check the exit PIN', pinProblem);
-      scrollToProblem(document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-password"]`) ?? document.getElementById('kiosk'));
+      focusSection(
+        'kiosk',
+        () => document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-password"]`) ?? document.getElementById('kiosk'),
+      );
       return;
     }
     if (!kioskTitleValidation.valid) {
@@ -1159,15 +1379,17 @@ function Editor({
             ? intl.formatMessage(kioskTitleMessages.tooLong)
             : intl.formatMessage(kioskTitleMessages.invalid);
       saving.fail(intl.formatMessage(kioskTitleMessages.toastTitle), msg);
-      scrollToProblem(
-        document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-kioskTitle"]`) ??
+      focusSection(
+        'kiosk',
+        () =>
+          document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-kioskTitle"]`) ??
           document.getElementById('kiosk'),
       );
       return;
     }
     if (!systemUpdateValidation.valid) {
       saving.fail(intl.formatMessage(updatesInvalid.toastTitle), intl.formatMessage(updatesInvalid.toastBody));
-      scrollToProblem(document.getElementById('updates'));
+      focusSection('updates', () => document.getElementById('updates'));
       return;
     }
     if (checkInScheduleInvalid) {
@@ -1175,15 +1397,15 @@ function Editor({
         intl.formatMessage(scheduleInvalidMsg.toastTitle),
         intl.formatMessage(scheduleInvalidMsg.toastBody),
       );
-      scrollToProblem(
-        document.getElementById(`${ids}-checkInSchedule`) ?? document.getElementById('network'),
-      );
+      focusSection('network', () => document.getElementById(`${ids}-checkInSchedule`) ?? document.getElementById('network'));
       return;
     }
     if (privateDnsInvalid) {
       saving.fail(intl.formatMessage(privateDnsInvalidMsg.toastTitle), intl.formatMessage(privateDnsInvalidMsg.toastBody));
-      scrollToProblem(
-        document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-privateDns-host"]`) ??
+      focusSection(
+        'network',
+        () =>
+          document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-privateDns-host"]`) ??
           document.getElementById('network'),
       );
       return;
@@ -1193,8 +1415,10 @@ function Editor({
         intl.formatMessage(passwordPolicyInvalidMsg.conflictTitle),
         intl.formatMessage(passwordPolicyInvalidMsg.conflictBody),
       );
-      scrollToProblem(
-        document.querySelector<HTMLElement>(`[aria-labelledby="${ids}-passwordPolicy-complexity"]`) ??
+      focusSection(
+        'security',
+        () =>
+          document.querySelector<HTMLElement>(`[aria-labelledby="${ids}-passwordPolicy-complexity"]`) ??
           document.getElementById('security'),
       );
       return;
@@ -1204,29 +1428,34 @@ function Editor({
         intl.formatMessage(passwordPolicyInvalidMsg.toastTitle),
         intl.formatMessage(passwordPolicyInvalidMsg.toastBody),
       );
-      scrollToProblem(
-        document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-passwordPolicy-maxTimeToLockSec"]`) ??
+      focusSection(
+        'security',
+        () =>
+          document.querySelector<HTMLInputElement>(`[aria-labelledby="${ids}-passwordPolicy-maxTimeToLockSec"]`) ??
           document.getElementById('security'),
       );
       return;
     }
     if (!systemSettingsValidation.valid) {
       saving.fail(intl.formatMessage(systemInvalid.toastTitle), intl.formatMessage(systemInvalid.toastBody));
-      scrollToProblem(document.getElementById('security'));
+      focusSection('security', () => document.getElementById('security'));
       return;
     }
     // The Extra QR parameters are stored as one JSON object: typed text that can't be read as one isn't saved.
     if (qrEdited && storedQrParameters(draft.qrParameters) == null) {
       saving.fail(intl.formatMessage(qrInvalid.toastTitle), intl.formatMessage(qrInvalid.toastBody));
-      scrollToProblem(
-        document.querySelector<HTMLTextAreaElement>(`[aria-labelledby="${ids}-qrParameters"]`) ?? document.getElementById('enrollment'),
+      focusSection(
+        'enrollment',
+        () =>
+          document.querySelector<HTMLTextAreaElement>(`[aria-labelledby="${ids}-qrParameters"]`) ??
+          document.getElementById('enrollment'),
       );
       return;
     }
     const invalid = host.validate();
     if (invalid) {
       saving.fail(`Fix ${plural(invalid.problems, 'problem')} before saving`, `${invalid.title}: ${invalid.message}`);
-      scrollToProblem(document.getElementById(invalid.anchor));
+      focusSection(invalid.anchor, () => document.getElementById(invalid.anchor));
       return;
     }
     // deviceCount null = unknown -> confirm anyway (fail closed); 0 = no device will re-apply.
@@ -1447,9 +1676,21 @@ function Editor({
                 onClick={(e) => {
                   e.preventDefault();
                   if (replaced.section === 'kiosk' && !kioskOn && !kioskShown) {
+                    selectSection(replaced.section);
                     setKioskShown(true);
                     setPendingJump({ target: replaced, seq: ++jumpSeqRef.current });
                   } else {
+                    const needsSwitch = activeSection !== replaced.section;
+                    const needsNetworkUnfilter = replaced.section === 'network' && networkFilter !== 'all';
+                    const needsSecurityUnfilter = replaced.section === 'security' && securityFilter !== 'all';
+                    if (needsSwitch || needsNetworkUnfilter || needsSecurityUnfilter) {
+                      flushSync(() => {
+                        if (needsSwitch) setSelectedSection(replaced.section);
+                        if (needsNetworkUnfilter) setNetworkFilter('all');
+                        if (needsSecurityUnfilter) setSecurityFilter('all');
+                      });
+                      if (needsSwitch) syncUrlHash(replaced.section);
+                    }
                     jumpToReplacement(replaced);
                   }
                 }}
@@ -1474,6 +1715,19 @@ function Editor({
         {intl.formatMessage(usbDebuggingKioskWarn)}
       </Callout>
     ) : null;
+    const triSegment = def.type === 'tri' ? def.segments?.find((s) => s.value === fieldValue) : undefined;
+    const isBlockSegment =
+      def.type === 'tri' &&
+      fieldValue != null &&
+      (triSegment ? triSegment.label === 'Block' || triSegment.label === 'Off' : fieldValue === false);
+    const triClass =
+      def.type === 'tri'
+        ? fieldValue == null
+          ? 'v2-cfged-tri is-unset'
+          : isBlockSegment
+            ? 'v2-cfged-tri is-set is-block'
+            : 'v2-cfged-tri is-set is-allow'
+        : undefined;
     return (
       <FieldRow
         key={key}
@@ -1492,7 +1746,10 @@ function Editor({
         }
         disabled={off}
         divider={opts.divider}
-        className={def.type === 'textarea' ? 'v2-cfged-row--wide' : UNDER_LABEL.has(key) ? 'v2-cfged-row--under' : undefined}
+        className={cx(
+          def.type === 'textarea' ? 'v2-cfged-row--wide' : UNDER_LABEL.has(key) ? 'v2-cfged-row--under' : undefined,
+          triClass,
+        )}
         below={
           below || showHazard || replacedNote ? (
             <>
@@ -1672,17 +1929,71 @@ function Editor({
     />
   ) : null;
 
-  const renderItems = (items: Item[]) =>
-    items.map((it) => {
-      if (typeof it === 'string') return row(it);
-      const text = 'eyebrowMessage' in it ? intl.formatMessage(it.eyebrowMessage) : it.eyebrow;
-      const key = 'eyebrowMessage' in it ? it.eyebrowMessage.id : it.eyebrow;
-      return (
-        <div key={key} className="v2-cfged-eyebrow">
-          <Eyebrow as="h3">{text}</Eyebrow>
-        </div>
-      );
-    });
+  const isFieldConfigured = (key: string): boolean => {
+    if (changed.has(key)) return true;
+    const def = FIELD[key];
+    if (!def) return false;
+    const v = readConfigField(draft, def);
+    return def.type === 'switch' ? v === true : v != null;
+  };
+
+  const filterItems = (items: Item[], onlyConfigured: boolean): Item[] => {
+    if (!onlyConfigured) return items;
+    const out: Item[] = [];
+    let pendingEyebrow: Item | null = null;
+    for (const it of items) {
+      if (typeof it !== 'string') {
+        pendingEyebrow = it;
+        continue;
+      }
+      if (!isFieldConfigured(it)) continue;
+      if (pendingEyebrow) {
+        out.push(pendingEyebrow);
+        pendingEyebrow = null;
+      }
+      out.push(it);
+    }
+    return out;
+  };
+
+  const renderGroups = (items: Item[], tail?: ReactNode) => {
+    const groups: Array<{ key: string; title?: string; fields: string[] }> = [];
+    for (const it of items) {
+      if (typeof it !== 'string') {
+        const title = 'eyebrowMessage' in it ? intl.formatMessage(it.eyebrowMessage) : it.eyebrow;
+        const key = 'eyebrowMessage' in it ? String(it.eyebrowMessage.id ?? title) : it.eyebrow;
+        groups.push({ key, title, fields: [] });
+      } else {
+        if (groups.length === 0) groups.push({ key: 'default', fields: [] });
+        groups[groups.length - 1].fields.push(it);
+      }
+    }
+    const nonEmpty = groups.filter((g) => g.fields.length > 0);
+    if (nonEmpty.length === 0 && tail) {
+      return <PolicyGroup>{tail}</PolicyGroup>;
+    }
+    return nonEmpty.map((g, idx) => (
+      <PolicyGroup key={g.key} title={g.title}>
+        {g.fields.map((f) => row(f))}
+        {idx === nonEmpty.length - 1 ? tail : null}
+      </PolicyGroup>
+    ));
+  };
+
+  const networkScheduleActive = checkInScheduleDraft != null || checkInScheduleInvalid || changed.has('checkInSchedule');
+  const networkDnsActive = privateDnsDraft != null || privateDnsInvalid || changed.has('privateDns');
+  const networkConfiguredCount =
+    LAYOUT.network.filter((it): it is string => typeof it === 'string' && isFieldConfigured(it)).length +
+    (networkScheduleActive ? 1 : 0) +
+    (networkDnsActive ? 1 : 0);
+
+  const securityPasswordActive = passwordPolicyDraft != null || passwordPolicyInvalid || changed.has('passwordPolicy');
+  const securitySystemActive =
+    systemSettingsDraft != null || systemSettingsInvalid || changed.has('system') || isFieldConfigured('dateTime');
+  const securityConfiguredCount =
+    LAYOUT.security.filter((it): it is string => typeof it === 'string' && isFieldConfigured(it)).length +
+    (securityPasswordActive ? 1 : 0) +
+    (securitySystemActive ? 1 : 0);
 
   // Kiosk mode off: the kiosk rows fold into one line. Both wrappers move at once, the line closing as the rows open.
   const kioskRows = LAYOUT.kiosk.filter(
@@ -1691,124 +2002,236 @@ function Editor({
   const kioskSwitch = () => document.querySelector<HTMLElement>(`[aria-labelledby="${ids}-kioskMode"]`);
   const kioskBody = (
     <>
-      {row('kioskMode')}
-      {pinOut ? row('password') : null}
-      {titleOut ? row('kioskTitle') : null}
-      <div className={`v2-cfged-grow v2-cfged-fold${kioskOn ? '' : ' is-open'}`} inert={kioskOn}>
-        <div className="v2-cfged-grow__in">
-          <div className="v2-cfged-fold__line">
-            <span className="v2-cfged-fold__text">
-              {intl.formatMessage(kioskFolded, { count: kioskRows.filter((it) => typeof it === 'string').length + 1 })}
-            </span>
-            {readOnly ? null : (
+      <PolicyGroup>
+        {row('kioskMode')}
+        {pinOut ? row('password') : null}
+        {titleOut ? row('kioskTitle') : null}
+        <div className={`v2-cfged-grow v2-cfged-fold${kioskOn ? '' : ' is-open'}`} inert={kioskOn}>
+          <div className="v2-cfged-grow__in">
+            <div className="v2-cfged-fold__line">
+              <span className="v2-cfged-fold__text">
+                {intl.formatMessage(kioskFolded, { count: kioskRows.filter((it) => typeof it === 'string').length + 1 })}
+              </span>
+              {readOnly ? null : (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    set('kioskMode', true);
+                    kioskSwitch()?.focus();
+                  }}
+                >
+                  {intl.formatMessage(kioskFold.turnOn)}
+                </Button>
+              )}
               <Button
                 size="sm"
-                onClick={() => {
-                  set('kioskMode', true);
-                  kioskSwitch()?.focus();
-                }}
+                aria-expanded={kioskShown}
+                aria-controls={`${ids}-kioskrows`}
+                onClick={() => setKioskShown(!kioskShown)}
               >
-                {intl.formatMessage(kioskFold.turnOn)}
+                {intl.formatMessage(kioskShown ? kioskFold.hide : kioskFold.show)}
               </Button>
-            )}
-            <Button
-              size="sm"
-              aria-expanded={kioskShown}
-              aria-controls={`${ids}-kioskrows`}
-              onClick={() => setKioskShown(!kioskShown)}
-            >
-              {intl.formatMessage(kioskShown ? kioskFold.hide : kioskFold.show)}
-            </Button>
+            </div>
           </div>
         </div>
-      </div>
+        {kioskOn ? (
+          <LiveKioskPolicyPreview
+            draft={draft as Configuration}
+            colours={kioskColours(draft.backgroundColor as string | undefined, draft.textColor as string | undefined)}
+            appNames={kioskAppNames}
+            pinned={pinnedApp}
+            image={
+              backgroundInfo.info
+                ? {
+                    src: hostedPath(backgroundInfo.info.url),
+                    width: backgroundInfo.info.width,
+                    height: backgroundInfo.info.height,
+                    fit: imageFitMode,
+                    focal: imageFocal,
+                  }
+                : null
+            }
+          />
+        ) : null}
+      </PolicyGroup>
       <div
         id={`${ids}-kioskrows`}
         className={`v2-cfged-grow v2-cfged-kx${kioskOpen ? ' is-open' : ''}`}
         inert={!kioskOpen}
       >
         <div className="v2-cfged-grow__in">
-          {kioskOn ? (
-            <LiveKioskPolicyPreview
-              draft={draft as Configuration}
-              colours={kioskColours(draft.backgroundColor as string | undefined, draft.textColor as string | undefined)}
-              appNames={kioskAppNames}
-              pinned={pinnedApp}
-              image={
-                backgroundInfo.info
-                  ? {
-                      src: hostedPath(backgroundInfo.info.url),
-                      width: backgroundInfo.info.width,
-                      height: backgroundInfo.info.height,
-                      fit: imageFitMode,
-                      focal: imageFocal,
-                    }
-                  : null
-              }
-            />
-          ) : null}
-          {renderItems(kioskRows)}
-          {backgroundImageRow}
-          {row('backgroundImageUrl')}
+          {renderGroups(
+            kioskRows,
+            <>
+              {backgroundImageRow}
+              {row('backgroundImageUrl')}
+            </>,
+          )}
           {gallery}
         </div>
       </div>
     </>
   );
 
-  const section = (id: 'kiosk' | 'network' | 'security' | 'enrollment', title: string) => (
-    <Card as="section" id={id} padding="rows" aria-labelledby={`${ids}-${id}-h`}>
-      <CardHeader titleId={`${ids}-${id}-h`} title={title} subtitle={SECTION_SUB[id]} spacing={12} />
-      {id === 'kiosk' ? (
-        kioskBody
-      ) : id === 'network' ? (
-        <>
-          {renderItems(LAYOUT.network)}
-          <ConnectivityScheduleControls
-            idPrefix={ids}
-            value={checkInScheduleDraft}
-            rawValue={draft.policies?.checkInSchedule}
-            changed={changed.has('checkInSchedule')}
-            readOnly={readOnly}
-            isNew={isNew}
-            enrolledCount={deviceCount}
-            onChange={(next) => setDraft((d) => writeCheckInSchedulePolicy(d, next))}
-          />
-          <PrivateDnsControls
-            idPrefix={ids}
-            value={privateDnsDraft}
-            rawValue={draft.policies?.privateDns}
-            changed={changed.has('privateDns')}
-            readOnly={readOnly}
-            onChange={(next) => setDraft((d) => writePrivateDnsPolicy(d, next))}
-          />
-        </>
+  const section = (id: 'kiosk' | 'network' | 'security' | 'enrollment', title: string) => {
+    const sub =
+      id === 'network'
+        ? intl.formatMessage(editorChromeMessages.networkSubtitle)
+        : id === 'security'
+          ? intl.formatMessage(editorChromeMessages.securitySubtitle)
+          : SECTION_SUB[id];
+    const headerActions =
+      id === 'network' ? (
+        <Segmented<PolicyFilter>
+          size="sm"
+          aria-label={intl.formatMessage(editorChromeMessages.filterAriaNetwork)}
+          value={networkFilter}
+          onChange={setNetworkFilter}
+          options={[
+            { value: 'all', label: intl.formatMessage(editorChromeMessages.filterAll) },
+            {
+              value: 'configured',
+              label: intl.formatMessage(editorChromeMessages.filterConfigured),
+              count: networkConfiguredCount,
+            },
+          ]}
+        />
       ) : id === 'security' ? (
-        <>
-          {renderItems(LAYOUT.security)}
-          <PasswordPolicyControls
-            idPrefix={ids}
-            value={passwordPolicyDraft}
-            rawValue={draft.policies?.passwordPolicy}
-            changed={changed.has('passwordPolicy')}
-            keyguardConflict={passwordKeyguardConflict}
-            readOnly={readOnly}
-            resetKey={discards}
-            onChange={(next) => setDraft((d) => writePasswordPolicy(d, next))}
-          />
-          <SystemSettingsControls
-            value={systemSettingsDraft}
-            baseline={systemSettingsBaseline}
-            readOnly={readOnly}
-            dateTimeRow={row('dateTime')}
-            onChange={(next) => setDraft((d) => writeSystemSettingsPolicy(d, next))}
-          />
-        </>
-      ) : (
-        renderItems(LAYOUT[id])
-      )}
-    </Card>
-  );
+        <Segmented<PolicyFilter>
+          size="sm"
+          aria-label={intl.formatMessage(editorChromeMessages.filterAriaSecurity)}
+          value={securityFilter}
+          onChange={setSecurityFilter}
+          options={[
+            { value: 'all', label: intl.formatMessage(editorChromeMessages.filterAll) },
+            {
+              value: 'configured',
+              label: intl.formatMessage(editorChromeMessages.filterConfigured),
+              count: securityConfiguredCount,
+            },
+          ]}
+        />
+      ) : undefined;
+    const networkOnlyConfigured = networkFilter === 'configured';
+    const securityOnlyConfigured = securityFilter === 'configured';
+    const networkItems = id === 'network' ? filterItems(LAYOUT.network, networkOnlyConfigured) : [];
+    const securityItems = id === 'security' ? filterItems(LAYOUT.security, securityOnlyConfigured) : [];
+    const showNetworkSchedule = !networkOnlyConfigured || networkScheduleActive;
+    const showNetworkDns = !networkOnlyConfigured || networkDnsActive;
+    const showSecurityPassword = !securityOnlyConfigured || securityPasswordActive;
+    const showSecuritySystem = !securityOnlyConfigured || securitySystemActive;
+    const networkEmpty = networkOnlyConfigured && networkItems.length === 0 && !showNetworkSchedule && !showNetworkDns;
+    const securityEmpty =
+      securityOnlyConfigured && securityItems.length === 0 && !showSecurityPassword && !showSecuritySystem;
+
+    return (
+      <section id={id} aria-labelledby={`${ids}-${id}-h`} className="v2-cfged-section">
+        <div className="v2-cfged-sec-head">
+          <div className="v2-cfged-sec-head__text">
+            <h2 id={`${ids}-${id}-h`} className="v2-cfged-sec-head__title">
+              {title}
+            </h2>
+            {sub ? <p className="v2-cfged-sec-head__sub">{sub}</p> : null}
+          </div>
+          {headerActions ? <div className="v2-cfged-sec-head__actions">{headerActions}</div> : null}
+        </div>
+        {id === 'kiosk' ? (
+          kioskBody
+        ) : id === 'network' ? (
+          <>
+            {networkEmpty ? (
+              <Card as="div" className="v2-cfged-filter-empty">
+                <p>{intl.formatMessage(editorChromeMessages.filterEmptyNetwork)}</p>
+                <Button size="sm" onClick={() => setNetworkFilter('all')}>
+                  {intl.formatMessage(editorChromeMessages.filterShowAll)}
+                </Button>
+              </Card>
+            ) : (
+              <>
+                {renderGroups(networkItems)}
+                {showNetworkSchedule ? (
+                  <ConnectivityScheduleControls
+                    idPrefix={ids}
+                    value={checkInScheduleDraft}
+                    rawValue={draft.policies?.checkInSchedule}
+                    changed={changed.has('checkInSchedule')}
+                    readOnly={readOnly}
+                    isNew={isNew}
+                    enrolledCount={deviceCount}
+                    onChange={(next) => setDraft((d) => writeCheckInSchedulePolicy(d, next))}
+                  />
+                ) : null}
+                {showNetworkDns ? (
+                  <PrivateDnsControls
+                    idPrefix={ids}
+                    value={privateDnsDraft}
+                    rawValue={draft.policies?.privateDns}
+                    changed={changed.has('privateDns')}
+                    readOnly={readOnly}
+                    onChange={(next) => setDraft((d) => writePrivateDnsPolicy(d, next))}
+                  />
+                ) : null}
+              </>
+            )}
+            {GROUP_NOTES.Network ? (
+              <Disclosure
+                className="v2-cfged-section__note"
+                summary={intl.formatMessage(editorChromeMessages.notManagedSummary)}
+              >
+                <p>{GROUP_NOTES.Network}</p>
+              </Disclosure>
+            ) : null}
+          </>
+        ) : id === 'security' ? (
+          <>
+            {securityEmpty ? (
+              <Card as="div" className="v2-cfged-filter-empty">
+                <p>{intl.formatMessage(editorChromeMessages.filterEmptySecurity)}</p>
+                <Button size="sm" onClick={() => setSecurityFilter('all')}>
+                  {intl.formatMessage(editorChromeMessages.filterShowAll)}
+                </Button>
+              </Card>
+            ) : (
+              <>
+                {renderGroups(securityItems)}
+                {showSecurityPassword ? (
+                  <PasswordPolicyControls
+                    idPrefix={ids}
+                    value={passwordPolicyDraft}
+                    rawValue={draft.policies?.passwordPolicy}
+                    changed={changed.has('passwordPolicy')}
+                    keyguardConflict={passwordKeyguardConflict}
+                    readOnly={readOnly}
+                    resetKey={discards}
+                    onChange={(next) => setDraft((d) => writePasswordPolicy(d, next))}
+                  />
+                ) : null}
+                {showSecuritySystem ? (
+                  <SystemSettingsControls
+                    value={systemSettingsDraft}
+                    baseline={systemSettingsBaseline}
+                    readOnly={readOnly}
+                    dateTimeRow={row('dateTime')}
+                    onChange={(next) => setDraft((d) => writeSystemSettingsPolicy(d, next))}
+                  />
+                ) : null}
+              </>
+            )}
+            {GROUP_NOTES.Restrictions ? (
+              <Disclosure
+                className="v2-cfged-section__note"
+                summary={intl.formatMessage(editorChromeMessages.notManagedSummary)}
+              >
+                <p>{GROUP_NOTES.Restrictions}</p>
+              </Disclosure>
+            ) : null}
+          </>
+        ) : (
+          renderGroups(LAYOUT[id])
+        )}
+      </section>
+    );
+  };
 
   const legacyGroups = GROUP_ORDER.map((g) => ({ group: g, fields: LEGACY_FIELDS.filter((f) => f.group === g) })).filter(
     (x) => x.fields.length > 0,
@@ -1911,239 +2334,250 @@ function Editor({
   // Core's cards, which its contributions render among the extensions' sections (ext/core/config.tsx).
   const coreParts: Record<CoreConfigSection, ReactNode> = {
     identity: (
-      <Card as="section" id="identity" aria-labelledby={`${ids}-identity-h`} gap={14}>
-        <h2 id={`${ids}-identity-h`} className="v2-cfged-h2">
-          Identity
-        </h2>
-        <div className="v2-cfged-identity">
-          <Field
-            label={
-              <span className="v2-cfged-labelline">
-                {FIELD.name.label}
-                {changed.has('name') && !readOnly ? <ChangedChip /> : null}
-              </span>
-            }
-            error={nameError}
-          >
-            <Input
-              ref={nameRef}
-              value={draft.name == null ? '' : String(draft.name)}
-              disabled={readOnly}
-              required
-              onChange={(e) => {
-                set('name', e.target.value);
-                if (nameError) setNameError(null);
-              }}
-            />
-          </Field>
-          <Field
-            label={
-              <span className="v2-cfged-labelline">
-                {FIELD.description.label}
-                {changed.has('description') && !readOnly ? <ChangedChip /> : null}
-              </span>
-            }
-          >
-            <Textarea
-              rows={3}
-              value={draft.description == null ? '' : String(draft.description)}
-              disabled={readOnly}
-              onChange={(e) =>
-                set('description', e.target.value === '' && baseline.description == null ? baseline.description : e.target.value)
-              }
-            />
-          </Field>
-        </div>
-
-        <div className="v2-cfged-org-head">
-          <div className="v2-cfged-labelline">
-            <Eyebrow as="h3">{intl.formatMessage(organizationMessages.eyebrow)}</Eyebrow>
-            <AgentTag version="0.7.0" />
+      <section id="identity" aria-labelledby={`${ids}-identity-h`} className="v2-cfged-section">
+        <div className="v2-cfged-sec-head">
+          <div className="v2-cfged-sec-head__text">
+            <h2 id={`${ids}-identity-h`} className="v2-cfged-sec-head__title">
+              Identity
+            </h2>
           </div>
-          <p className="v2-cfged-org-sub">{intl.formatMessage(organizationMessages.subtitle)}</p>
         </div>
-
-        <div className="v2-cfged-org">
-          {(() => {
-            const nameErrorMsg = orgFieldError('name', organizationValidation.fields.name);
-            const nameId = `${ids}-org-name`;
-            const nameHelpId = `${nameId}-help`;
-            const nameErrId = nameErrorMsg ? `${nameId}-err` : undefined;
-            return (
-              <div className="v2-field">
-                <div className="v2-cfged-labelline">
-                  <label className="v2-field__label" htmlFor={nameId}>
-                    {intl.formatMessage(organizationMessages.nameLabel)}
-                  </label>
-                  <MinApiTag api={26} />
-                  {organizationFieldChanged(baseline, draft, 'name') && !readOnly ? <ChangedChip /> : null}
-                </div>
-                <Input
-                  id={nameId}
-                  aria-describedby={[nameHelpId, nameErrId].filter(Boolean).join(' ')}
-                  aria-invalid={nameErrorMsg ? true : undefined}
-                  tone={nameErrorMsg ? 'invalid' : undefined}
-                  value={organizationDraft?.name ?? ''}
-                  disabled={readOnly}
-                  onChange={(e) => setDraft((d) => writeOrganizationField(d, 'name', e.target.value))}
-                />
-                <span id={nameHelpId} className="v2-field__help">
-                  {intl.formatMessage(organizationMessages.nameHelp)}
+        <PolicyGroup padding="default">
+          <div className="v2-cfged-identity">
+            <Field
+              label={
+                <span className="v2-cfged-labelline">
+                  {FIELD.name.label}
+                  {changed.has('name') && !readOnly ? <ChangedChip /> : null}
                 </span>
-                {nameErrorMsg ? (
-                  <span id={nameErrId} className="v2-field__error">
-                    {nameErrorMsg}
+              }
+              error={nameError}
+            >
+              <Input
+                ref={nameRef}
+                value={draft.name == null ? '' : String(draft.name)}
+                disabled={readOnly}
+                required
+                onChange={(e) => {
+                  set('name', e.target.value);
+                  if (nameError) setNameError(null);
+                }}
+              />
+            </Field>
+            <Field
+              label={
+                <span className="v2-cfged-labelline">
+                  {FIELD.description.label}
+                  {changed.has('description') && !readOnly ? <ChangedChip /> : null}
+                </span>
+              }
+            >
+              <Textarea
+                rows={2}
+                value={draft.description == null ? '' : String(draft.description)}
+                disabled={readOnly}
+                onChange={(e) =>
+                  set('description', e.target.value === '' && baseline.description == null ? baseline.description : e.target.value)
+                }
+              />
+            </Field>
+          </div>
+        </PolicyGroup>
+
+        <PolicyGroup
+          padding="default"
+          title={intl.formatMessage(organizationMessages.eyebrow)}
+          titleAdornment={<AgentTag version="0.7.0" />}
+          subtitle={intl.formatMessage(organizationMessages.subtitle)}
+        >
+          <div className="v2-cfged-org">
+            {(() => {
+              const nameErrorMsg = orgFieldError('name', organizationValidation.fields.name);
+              const nameId = `${ids}-org-name`;
+              const nameHelpId = `${nameId}-help`;
+              const nameErrId = nameErrorMsg ? `${nameId}-err` : undefined;
+              return (
+                <div className="v2-field">
+                  <div className="v2-cfged-labelline">
+                    <label className="v2-field__label" htmlFor={nameId}>
+                      {intl.formatMessage(organizationMessages.nameLabel)}
+                    </label>
+                    <MinApiTag api={26} />
+                    {organizationFieldChanged(baseline, draft, 'name') && !readOnly ? <ChangedChip /> : null}
+                  </div>
+                  <Input
+                    id={nameId}
+                    aria-describedby={[nameHelpId, nameErrId].filter(Boolean).join(' ')}
+                    aria-invalid={nameErrorMsg ? true : undefined}
+                    tone={nameErrorMsg ? 'invalid' : undefined}
+                    value={organizationDraft?.name ?? ''}
+                    disabled={readOnly}
+                    onChange={(e) => setDraft((d) => writeOrganizationField(d, 'name', e.target.value))}
+                  />
+                  <span id={nameHelpId} className="v2-field__help">
+                    {intl.formatMessage(organizationMessages.nameHelp)}
                   </span>
-                ) : null}
-              </div>
-            );
-          })()}
-          <Field
-            label={
-              <span className="v2-cfged-labelline">
-                {intl.formatMessage(organizationMessages.lockScreenLabel)}
-                {organizationFieldChanged(baseline, draft, 'lockScreenInfo') && !readOnly ? <ChangedChip /> : null}
-              </span>
-            }
-            help={intl.formatMessage(organizationMessages.lockScreenHelp)}
-            error={orgFieldError('lockScreenInfo', organizationValidation.fields.lockScreenInfo)}
-          >
-            <Textarea
-              rows={2}
-              value={organizationDraft?.lockScreenInfo ?? ''}
-              disabled={readOnly}
-              onChange={(e) => setDraft((d) => writeOrganizationField(d, 'lockScreenInfo', e.target.value))}
-            />
-          </Field>
-          <Field
-            label={
-              <span className="v2-cfged-labelline">
-                {intl.formatMessage(organizationMessages.shortSupportLabel)}
-                {organizationFieldChanged(baseline, draft, 'shortSupportMessage') && !readOnly ? <ChangedChip /> : null}
-              </span>
-            }
-            help={intl.formatMessage(organizationMessages.shortSupportHelp)}
-            error={orgFieldError('shortSupportMessage', organizationValidation.fields.shortSupportMessage)}
-          >
-            <Textarea
-              rows={2}
-              value={organizationDraft?.shortSupportMessage ?? ''}
-              disabled={readOnly}
-              onChange={(e) => setDraft((d) => writeOrganizationField(d, 'shortSupportMessage', e.target.value))}
-            />
-          </Field>
-          <Field
-            label={
-              <span className="v2-cfged-labelline">
-                {intl.formatMessage(organizationMessages.longSupportLabel)}
-                {organizationFieldChanged(baseline, draft, 'longSupportMessage') && !readOnly ? <ChangedChip /> : null}
-              </span>
-            }
-            help={intl.formatMessage(organizationMessages.longSupportHelp)}
-            error={orgFieldError('longSupportMessage', organizationValidation.fields.longSupportMessage)}
-          >
-            <Textarea
-              rows={3}
-              value={organizationDraft?.longSupportMessage ?? ''}
-              disabled={readOnly}
-              onChange={(e) => setDraft((d) => writeOrganizationField(d, 'longSupportMessage', e.target.value))}
-            />
-          </Field>
-        </div>
-      </Card>
+                  {nameErrorMsg ? (
+                    <span id={nameErrId} className="v2-field__error">
+                      {nameErrorMsg}
+                    </span>
+                  ) : null}
+                </div>
+              );
+            })()}
+            <Field
+              label={
+                <span className="v2-cfged-labelline">
+                  {intl.formatMessage(organizationMessages.lockScreenLabel)}
+                  {organizationFieldChanged(baseline, draft, 'lockScreenInfo') && !readOnly ? <ChangedChip /> : null}
+                </span>
+              }
+              help={intl.formatMessage(organizationMessages.lockScreenHelp)}
+              error={orgFieldError('lockScreenInfo', organizationValidation.fields.lockScreenInfo)}
+            >
+              <Textarea
+                rows={2}
+                value={organizationDraft?.lockScreenInfo ?? ''}
+                disabled={readOnly}
+                onChange={(e) => setDraft((d) => writeOrganizationField(d, 'lockScreenInfo', e.target.value))}
+              />
+            </Field>
+            <Field
+              label={
+                <span className="v2-cfged-labelline">
+                  {intl.formatMessage(organizationMessages.shortSupportLabel)}
+                  {organizationFieldChanged(baseline, draft, 'shortSupportMessage') && !readOnly ? <ChangedChip /> : null}
+                </span>
+              }
+              help={intl.formatMessage(organizationMessages.shortSupportHelp)}
+              error={orgFieldError('shortSupportMessage', organizationValidation.fields.shortSupportMessage)}
+            >
+              <Textarea
+                rows={2}
+                value={organizationDraft?.shortSupportMessage ?? ''}
+                disabled={readOnly}
+                onChange={(e) => setDraft((d) => writeOrganizationField(d, 'shortSupportMessage', e.target.value))}
+              />
+            </Field>
+            <Field
+              label={
+                <span className="v2-cfged-labelline">
+                  {intl.formatMessage(organizationMessages.longSupportLabel)}
+                  {organizationFieldChanged(baseline, draft, 'longSupportMessage') && !readOnly ? <ChangedChip /> : null}
+                </span>
+              }
+              help={intl.formatMessage(organizationMessages.longSupportHelp)}
+              error={orgFieldError('longSupportMessage', organizationValidation.fields.longSupportMessage)}
+            >
+              <Textarea
+                rows={2}
+                value={organizationDraft?.longSupportMessage ?? ''}
+                disabled={readOnly}
+                onChange={(e) => setDraft((d) => writeOrganizationField(d, 'longSupportMessage', e.target.value))}
+              />
+            </Field>
+          </div>
+        </PolicyGroup>
+      </section>
     ),
     apps: (
-      <Card as="section" id="apps" padding="rows" aria-labelledby={`${ids}-apps-h`}>
-        <CardHeader
-          titleId={`${ids}-apps-h`}
-          title="Apps"
-          subtitle="What gets installed, and which apps the kiosk shows."
-          spacing={12}
-          actions={
-            readOnly ? undefined : (
+      <section id="apps" aria-labelledby={`${ids}-apps-h`} className="v2-cfged-section">
+        <div className="v2-cfged-sec-head">
+          <div className="v2-cfged-sec-head__text">
+            <h2 id={`${ids}-apps-h`} className="v2-cfged-sec-head__title">
+              Apps
+            </h2>
+            <p className="v2-cfged-sec-head__sub">What gets installed, and which apps the kiosk shows.</p>
+          </div>
+          {readOnly ? null : (
+            <div className="v2-cfged-sec-head__actions">
               <Button size="sm" icon={<IconPlus />} onClick={() => setPickerOpen(true)} disabled={!appsReady || !libraryReady}>
                 Add apps
               </Button>
-            )
-          }
-        />
+            </div>
+          )}
+        </div>
         {library === 'error' ? (
           <div className="v2-cfged-libnote">
             <ErrorState thing="the app library" detail="Apps can’t be added until it loads." onRetry={onRetryLibrary} />
           </div>
         ) : null}
-        {row('autoUpdate')}
-        <FieldRow
-          id={`${ids}-mainAppId`}
-          label={FIELD.mainAppId.label}
-          help={kioskOn ? FIELD.mainAppId.help : 'The app the kiosk opens. Turn kiosk mode on to choose one.'}
-          adornment={
-            kioskOn || (changed.has('mainAppId') && !readOnly) ? (
-              <>
-                {kioskOn ? (
-                  <FieldMore
-                    label={FIELD.mainAppId.label}
-                    more="Only apps set to Install and shown in kiosk can be chosen."
-                  />
-                ) : null}
-                {changed.has('mainAppId') && !readOnly ? <ChangedChip /> : null}
-              </>
-            ) : undefined
-          }
-          disabled={!kioskOn}
-          className="v2-cfged-row--under"
-        >
-          {({ labelId, helpId }) => (
-            <AppSelect
-              aria-labelledby={labelId}
-              aria-describedby={helpId}
-              value={draft.mainAppId}
-              apps={mainAppChoices}
-              assigned={allowed}
-              disabled={readOnly}
-              onChange={(v) => set('mainAppId', v)}
-            />
-          )}
-        </FieldRow>
-        <AssignedApps
-          apps={allowed}
-          ready={appsReady}
-          error={appsError}
-          readOnly={readOnly}
-          kioskColumn={kioskOn}
-          onAction={setAppAction}
-          onKioskVisibility={setAppKioskVisibility}
-          onRemove={removeApp}
-          resetKey={discards}
-          renderAppDetails={(app) => {
-            if ((app.action ?? 1) !== 1) return null;
-            const configured = (Array.isArray(draft.managedAppPermissions) ? draft.managedAppPermissions : [])
-              .filter((rule): rule is Record<string, unknown> => !!rule && typeof rule === 'object')
-              .filter((rule) => rule.applicationId === app.id && typeof rule.permission === 'string')
-              .map((rule) => String(rule.permission));
-            const permissions = manageableAppPermissions(app.requestedPermissions, configured);
-            if (permissions.length === 0) return null;
-            return (
-              <details className="v2-cfged-permission-app">
-                <summary>Permissions · {permissions.length} available</summary>
-                <p>Each device applies what its Android and the app support. Default lifts the override.</p>
-                {permissions.map((permission) => (
-                  <label className="v2-cfged-permission-app__row" key={permission}>
-                    <span>{managedAppPermissionLabel(permission)}</span>
-                    {/* The shared Select: the 3:1 input border every select has (componentEdges.test.ts). */}
-                    <Select size="sm" aria-label={managedAppPermissionLabel(permission)} value={appPermissionState(app.id, permission)} disabled={readOnly} onChange={(e) => setAppPermission(app.id, permission, e.target.value)}>
-                      <option value="default">Default</option><option value="grant">Grant</option><option value="deny">Deny</option>
-                    </Select>
-                  </label>
-                ))}
-              </details>
-            );
-          }}
-        />
-        <Disclosure className="v2-cfged-apps__note" summary="What On devices does">
+        <PolicyGroup title={intl.formatMessage(editorChromeMessages.appsDeliveryGroup)}>
+          {row('autoUpdate')}
+          <FieldRow
+            id={`${ids}-mainAppId`}
+            label={FIELD.mainAppId.label}
+            help={kioskOn ? FIELD.mainAppId.help : 'The app the kiosk opens. Turn kiosk mode on to choose one.'}
+            adornment={
+              kioskOn || (changed.has('mainAppId') && !readOnly) ? (
+                <>
+                  {kioskOn ? (
+                    <FieldMore
+                      label={FIELD.mainAppId.label}
+                      more="Only apps set to Install and shown in kiosk can be chosen."
+                    />
+                  ) : null}
+                  {changed.has('mainAppId') && !readOnly ? <ChangedChip /> : null}
+                </>
+              ) : undefined
+            }
+            disabled={!kioskOn}
+            className="v2-cfged-row--under"
+          >
+            {({ labelId, helpId }) => (
+              <AppSelect
+                aria-labelledby={labelId}
+                aria-describedby={helpId}
+                value={draft.mainAppId}
+                apps={mainAppChoices}
+                assigned={allowed}
+                disabled={readOnly}
+                onChange={(v) => set('mainAppId', v)}
+              />
+            )}
+          </FieldRow>
+        </PolicyGroup>
+        <PolicyGroup title={intl.formatMessage(editorChromeMessages.appsAssignedGroup)}>
+          <AssignedApps
+            apps={allowed}
+            ready={appsReady}
+            error={appsError}
+            readOnly={readOnly}
+            kioskColumn={kioskOn}
+            onAction={setAppAction}
+            onKioskVisibility={setAppKioskVisibility}
+            onRemove={removeApp}
+            resetKey={discards}
+            renderAppDetails={(app) => {
+              if ((app.action ?? 1) !== 1) return null;
+              const configured = (Array.isArray(draft.managedAppPermissions) ? draft.managedAppPermissions : [])
+                .filter((rule): rule is Record<string, unknown> => !!rule && typeof rule === 'object')
+                .filter((rule) => rule.applicationId === app.id && typeof rule.permission === 'string')
+                .map((rule) => String(rule.permission));
+              const permissions = manageableAppPermissions(app.requestedPermissions, configured);
+              if (permissions.length === 0) return null;
+              return (
+                <details className="v2-cfged-permission-app">
+                  <summary>Permissions · {permissions.length} available</summary>
+                  <p>Each device applies what its Android and the app support. Default lifts the override.</p>
+                  {permissions.map((permission) => (
+                    <label className="v2-cfged-permission-app__row" key={permission}>
+                      <span>{managedAppPermissionLabel(permission)}</span>
+                      {/* The shared Select: the 3:1 input border every select has (componentEdges.test.ts). */}
+                      <Select size="sm" aria-label={managedAppPermissionLabel(permission)} value={appPermissionState(app.id, permission)} disabled={readOnly} onChange={(e) => setAppPermission(app.id, permission, e.target.value)}>
+                        <option value="default">Default</option><option value="grant">Grant</option><option value="deny">Deny</option>
+                      </Select>
+                    </label>
+                  ))}
+                </details>
+              );
+            }}
+          />
+        </PolicyGroup>
+        <Disclosure className="v2-cfged-section__note" summary="What On devices does">
           <p>{intl.formatMessage(kioskOn ? legacyCardMessages.appsRemoveNoteKiosk : legacyCardMessages.appsRemoveNote)}</p>
         </Disclosure>
-      </Card>
+      </section>
     ),
     updates: (
       <SystemUpdateSection
@@ -2230,23 +2664,26 @@ function Editor({
         />
       ) : null}
 
-      <SectionLayout nav={<SectionNav aria-label="Sections" items={host.nav} />}>
-        <CoreConfigProvider parts={coreParts}>{host.sections}</CoreConfigProvider>
+      <div className="v2-cfged-shell">
+        <SectionTabs items={host.nav} idBase={ids} active={activeSection} onSelect={selectSection} />
+        <div className="v2-cfged-stage">
+          <CoreConfigProvider parts={coreParts}>{host.sections}</CoreConfigProvider>
 
-        {readOnly ? null : (
-          <StickySaveBar
-            count={count}
-            message={message}
-            onDiscard={discard}
-            onSave={requestSave}
-            saveLabel={isNew ? 'Create configuration' : 'Save and apply'}
-            busy={busy}
-            busyLabel={isNew ? 'Creating' : 'Saving'}
-            saveDisabled={!appsReady || backgroundUploading}
-            saveDisabledReason={saveBlocked}
-          />
-        )}
-      </SectionLayout>
+          {readOnly ? null : (
+            <StickySaveBar
+              count={count}
+              message={message}
+              onDiscard={discard}
+              onSave={requestSave}
+              saveLabel={isNew ? 'Create configuration' : 'Save and apply'}
+              busy={busy}
+              busyLabel={isNew ? 'Creating' : 'Saving'}
+              saveDisabled={!appsReady || backgroundUploading}
+              saveDisabledReason={saveBlocked}
+            />
+          )}
+        </div>
+      </div>
 
       <AppPickerModal
         open={pickerOpen}

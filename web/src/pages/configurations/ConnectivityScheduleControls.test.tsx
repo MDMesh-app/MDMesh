@@ -38,7 +38,7 @@ function openEditor(config: Partial<Configuration>, enrolledTotal = 3) {
     }
     return null;
   });
-  renderInConsole(<AppRoutes />, { path: `/configurations/${stored.id}`, user: ROLES.superAdmin });
+  renderInConsole(<AppRoutes />, { path: `/configurations/${stored.id}#network`, user: ROLES.superAdmin });
   return { puts };
 }
 
@@ -217,15 +217,18 @@ describe('ConfigEditorPage connectivity schedule integration', () => {
     const malformedAlert = netSection.getByTestId('connectivity-schedule-malformed');
     expect(within(malformedAlert).getByRole('alert').textContent).toContain('malformed');
     expect(netSection.queryByText('Active')).toBeNull();
-    const nav = screen.getByRole('navigation', { name: 'Sections' });
+    const nav = screen.getByRole('tablist', { name: 'Sections' });
     expect(within(nav).getByText('Invalid')).toBeTruthy();
 
-    // Unrelated edit (renaming configuration) is blocked until malformed schedule is cleared or replaced.
+    // Unrelated edit (renaming configuration on Identity tab) is blocked until malformed schedule is cleared or replaced.
+    fireEvent.click(within(nav).getByRole('tab', { name: /^Identity/ }));
     const nameInput = screen.getByRole('textbox', { name: /^Name$/i });
     fireEvent.change(nameInput, { target: { value: 'Warehouse West' } });
     fireEvent.click(within(screen.getByRole('region', { name: 'Unsaved changes' })).getByRole('button', { name: 'Save and apply' }));
     await settled();
     expect(puts).toHaveLength(0);
+    // Validation auto-switched back to the Network tab so the malformed recovery alert is visible right away.
+    expect(netSection.getByTestId('connectivity-schedule-malformed')).toBeTruthy();
 
     // One-click Clear schedule removes the malformed key, hides the alert, and unlocks Save with policies: {}.
     fireEvent.click(within(malformedAlert).getByRole('button', { name: 'Clear schedule' }));

@@ -13,8 +13,6 @@ import {
 } from '../../data/systemUpdatePolicy';
 import {
   Button,
-  Card,
-  CardHeader,
   ChangedChip,
   FieldRow,
   IconPlus,
@@ -23,7 +21,7 @@ import {
   Segmented,
   TimeWindowInput,
 } from '../../ui';
-import { AgentTag, FieldMore } from './controls';
+import { AgentTag, FieldMore, PolicyGroup } from './controls';
 
 type PolicySelection = 'unmanaged' | SystemUpdatePolicyMode;
 
@@ -161,15 +159,18 @@ export function SystemUpdateSection({ value, changed, readOnly, onChange }: Syst
   const policyLabel = intl.formatMessage(messages.policyLabel);
 
   return (
-    <Card as="section" id="updates" padding="rows" aria-labelledby={`${ids}-h`}>
-      <CardHeader
-        titleId={`${ids}-h`}
-        title={intl.formatMessage(messages.sectionTitle)}
-        subtitle={intl.formatMessage(messages.sectionSubtitle)}
-        spacing={12}
-      />
+    <section id="updates" aria-labelledby={`${ids}-h`} className="v2-cfged-section">
+      <div className="v2-cfged-sec-head">
+        <div className="v2-cfged-sec-head__text">
+          <h2 id={`${ids}-h`} className="v2-cfged-sec-head__title">
+            {intl.formatMessage(messages.sectionTitle)}
+          </h2>
+          <p className="v2-cfged-sec-head__sub">{intl.formatMessage(messages.sectionSubtitle)}</p>
+        </div>
+      </div>
 
-      <FieldRow
+      <PolicyGroup>
+        <FieldRow
         id={`${ids}-policy`}
         label={policyLabel}
         help={intl.formatMessage(messages.policyHelp)}
@@ -339,6 +340,7 @@ export function SystemUpdateSection({ value, changed, readOnly, onChange }: Syst
           )}
         </FieldRow>
       ) : null}
-    </Card>
+      </PolicyGroup>
+    </section>
   );
 }

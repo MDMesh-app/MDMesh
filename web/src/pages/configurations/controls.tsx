@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import type { Application } from '../../api/applications';
 import type { ConfigApp } from '../../api/configurations';
 import { DEFAULT_SEGMENTS, flagOffValue, type FieldDef } from '../../data/configFields';
 import { appNameForVersionId, versionIdForApp } from '../../data/configurationRules';
 import {
-  Badge,
   Button,
+  Card,
   ColourInput,
   IconEye,
   IconEyeOff,
@@ -21,6 +21,7 @@ import {
   TwoState,
   type InputTone,
 } from '../../ui';
+import { cx } from '../../ui/cx';
 
 const helpMessages = defineMessages<{ moreAbout: { label: string } }>({
   moreAbout: {
@@ -368,18 +369,20 @@ const ANDROID_VERSION_BY_API: Readonly<Record<number, string>> = {
   34: '14',
 };
 
-/** The agent version a setting needs, as a small tag that explains itself on a tap: "Agent 0.5+" for 0.5.0. */
+/** The agent version a setting needs, as quiet inline metadata that explains itself on hover or tap. */
 export function AgentTag({ version }: { version: string }) {
   return (
-    <Toggletip content={`Needs agent ${version} or later. Older agents ignore it.`}>
-      <Badge tone="outline" size="xs">
-        Agent {version.replace(/\.0$/, '')}+
-      </Badge>
+    <Toggletip
+      hover
+      content={`Needs agent ${version} or later. Older agents ignore it.`}
+      className="v2-cfged-reqtag"
+    >
+      Agent {version.replace(/\.0$/, '')}+
     </Toggletip>
   );
 }
 
-/** The minimum Android OS/API level a setting needs, as a compact badge with a plain explanation. */
+/** The minimum Android OS/API level a setting needs, as quiet inline metadata with a plain explanation. */
 export function MinApiTag({ api }: { api: number }) {
   const intl = useIntl();
   const version = ANDROID_VERSION_BY_API[api];
@@ -390,10 +393,49 @@ export function MinApiTag({ api }: { api: number }) {
     ? intl.formatMessage(minApiMessages.androidTip, { version, api })
     : intl.formatMessage(minApiMessages.apiTip, { api });
   return (
-    <Toggletip content={tip}>
-      <Badge tone="outline" size="xs">
-        {label}
-      </Badge>
+    <Toggletip hover content={tip} className="v2-cfged-reqtag">
+      {label}
     </Toggletip>
+  );
+}
+
+/** One logical group of settings inside a configuration tab: a crisp heading on the page canvas above its own card. */
+export function PolicyGroup({
+  title,
+  titleAdornment,
+  subtitle,
+  padding = 'rows',
+  gap,
+  className,
+  children,
+}: {
+  title?: ReactNode;
+  titleAdornment?: ReactNode;
+  subtitle?: ReactNode;
+  padding?: 'rows' | 'default';
+  gap?: number;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cx('v2-cfged-group', className)}>
+      {title ? (
+        <div className="v2-cfged-group__head">
+          <div className="v2-cfged-group__titleline">
+            <h3 className="v2-cfged-group__title">{title}</h3>
+            {titleAdornment}
+          </div>
+          {subtitle ? <p className="v2-cfged-group__sub">{subtitle}</p> : null}
+        </div>
+      ) : null}
+      <Card
+        as="div"
+        padding={padding}
+        gap={gap}
+        className={cx('v2-cfged-group__card', padding === 'rows' && 'v2-cfged-group__card--rows')}
+      >
+        {children}
+      </Card>
+    </div>
   );
 }

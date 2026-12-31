@@ -14,8 +14,8 @@ import {
   type CheckInScheduleDraft,
 } from '../../data/checkInSchedulePolicy';
 import { formatMinute, ISO_WEEKDAYS, parseTimeValue } from '../../data/timeWindow';
-import { Badge, Button, Callout, ChangedChip, Eyebrow, FieldRow, IconWarning, Input, Toggle } from '../../ui';
-import { AgentTag, FieldMore } from './controls';
+import { Badge, Button, Callout, ChangedChip, FieldRow, IconWarning, Input, Toggle } from '../../ui';
+import { AgentTag, FieldMore, PolicyGroup } from './controls';
 import './ConnectivityScheduleControls.css';
 
 type PlainKey =
@@ -311,16 +311,10 @@ export function ConnectivityScheduleControls({
   const enableLabel = intl.formatMessage(messages.enableLabel);
 
   return (
-    <>
-      <div className="v2-cfged-eyebrow">
-        <div className="v2-sched-head">
-          <Eyebrow as="h3">{intl.formatMessage(messages.groupHeading)}</Eyebrow>
-          {showActiveBadge ? (
-            <Badge tone="ok">{intl.formatMessage(messages.activeBadge)}</Badge>
-          ) : null}
-        </div>
-      </div>
-
+    <PolicyGroup
+      title={intl.formatMessage(messages.groupHeading)}
+      titleAdornment={showActiveBadge ? <Badge tone="ok">{intl.formatMessage(messages.activeBadge)}</Badge> : undefined}
+    >
       <FieldRow
         id={`${ids}-checkInSchedule`}
         label={enableLabel}
@@ -517,6 +511,6 @@ export function ConnectivityScheduleControls({
           ) : null}
         </div>
       ) : null}
-    </>
+    </PolicyGroup>
   );
 }

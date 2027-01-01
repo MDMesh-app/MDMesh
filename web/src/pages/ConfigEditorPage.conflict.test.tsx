@@ -16,6 +16,7 @@ function setupServer(initial: Configuration) {
   let current: Configuration = { ...initial };
   let currentApps: Array<Record<string, unknown>> = [];
   const puts: Record<string, unknown>[] = [];
+  const reads: string[] = [];
   let configGets = 0;
   let appGets = 0;
 
@@ -44,6 +45,9 @@ function setupServer(initial: Configuration) {
     }
     if (p === `/private/configurations/${current.id}`) {
       configGets++;
+      reads.push('configuration');
+      await new Promise((r) => setTimeout(r));
+      reads.push('configuration answered');
       return new Response(JSON.stringify({ status: 'OK', message: null, data: current }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -51,6 +55,7 @@ function setupServer(initial: Configuration) {
     }
     if (p === `/private/configurations/applications/${current.id}`) {
       appGets++;
+      reads.push('apps');
       return new Response(JSON.stringify({ status: 'OK', message: null, data: currentApps }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -82,6 +87,7 @@ function setupServer(initial: Configuration) {
 
   return {
     puts,
+    reads,
     get configGets() {
       return configGets;
     },
@@ -154,5 +160,50 @@ describe('ConfigEditorPage optimistic-lock conflicts', () => {
     fireEvent.click(within(saveBarAfter).getByRole('button', { name: 'Save and apply' }));
     await waitFor(() => expect(server.puts).toHaveLength(3));
     expect(server.puts[2].version).toBe(4);
+  });
+
+  it('reloads the kiosk title mode with the rest of the configuration', async () => {
+    const server = setupServer({
+      id: 7,
+      name: 'Warehouse',
+      kioskMode: true,
+      version: 3,
+      extensions: {},
+      policies: { kioskTitle: 'Old title' },
+    });
+    renderInConsole(<AppRoutes />, { path: '/configurations/7#kiosk', user: ROLES.superAdmin });
+    const title = (await screen.findByDisplayValue('Old title')) as HTMLInputElement;
+    server.advanceRemote({ version: 4, policies: { kioskTitle: 'New title' } });
+
+    fireEvent.change(title, { target: { value: 'Stale title' } });
+    const saveBar = await screen.findByRole('region', { name: 'Unsaved changes' });
+    const save = within(saveBar).getByRole('button', { name: 'Save and apply' }) as HTMLButtonElement;
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.click(save);
+    // A kiosk change is confirmed first when the device count isn't known to be 0.
+    const confirm = screen.queryByRole('dialog');
+    if (confirm) fireEvent.click(within(confirm).getAllByRole('button', { name: /save/i })[0]);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reload latest' }));
+    expect(await screen.findByDisplayValue('New title')).toBeTruthy();
+    expect(screen.queryByDisplayValue('Stale title')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull());
+  });
+
+  it('reads the configuration before its apps on reload, so a change between the two conflicts on the next save', async () => {
+    const server = setupServer({ id: 7, name: 'Warehouse', kioskMode: false, version: 3, extensions: {} });
+    renderInConsole(<AppRoutes />, { path: '/configurations/7', user: ROLES.superAdmin });
+    const nameInput = (await screen.findByLabelText(/^Name/)) as HTMLInputElement;
+    await waitFor(() => expect(server.appGets).toBe(1));
+    server.advanceRemote({ version: 4 });
+    fireEvent.change(nameInput, { target: { value: 'Stale' } });
+    const saveBar = await screen.findByRole('region', { name: 'Unsaved changes' });
+    const save = within(saveBar).getByRole('button', { name: 'Save and apply' }) as HTMLButtonElement;
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.click(save);
+    const reload = await screen.findByRole('button', { name: 'Reload latest' });
+    server.reads.length = 0;
+    fireEvent.click(reload);
+    await waitFor(() => expect(server.reads).toEqual(['configuration', 'configuration answered', 'apps']));
   });
 });

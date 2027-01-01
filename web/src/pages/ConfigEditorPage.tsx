@@ -1559,17 +1559,15 @@ function Editor({
     if (configId == null || reloading) return;
     setReloading(true);
     try {
-      const [fresh, assigned] = await Promise.all([getConfiguration(configId), getConfigurationApps(configId)]);
-      const nextBaseline: Configuration = { ...fresh, applications: assigned.map((a) => ({ ...a })) };
-      const nextDraft: Configuration = { ...fresh, applications: assigned.map((a) => ({ ...a })) };
-      setBaseline(nextBaseline);
-      setDraft(nextDraft);
-      setDiscards((n) => n + 1);
-      setNameError(null);
+      // The configuration before its apps: an app change between the two reads then leaves the older version here, and
+      // the next save conflicts instead of overwriting it.
+      const fresh = await getConfiguration(configId);
+      const assigned = await getConfigurationApps(configId);
+      const latest: Configuration = { ...fresh, applications: assigned.map((a) => ({ ...a })) };
+      setBaseline(latest);
       setAppsError(false);
       setAppsReady(true);
-      host.reset();
-      setConflict(false);
+      resetTo(latest);
     } catch (e) {
       toast.push('err', intl.formatMessage(conflictMessages.reloadFailedTitle), apiErrorText(e));
     } finally {
@@ -1577,17 +1575,21 @@ function Editor({
     }
   }
 
-  function discard() {
-    // Back to the loaded values; the leave guard then drops its extra history entry by itself.
-    const baseMode = readKioskTitleMode(baseline);
-    setDraft(baseline);
-    setKioskTitleMode(baseMode);
-    setCustomKioskTitle(baseMode === 'custom' ? (readKioskTitle(baseline) ?? '') : '');
+  function resetTo(saved: Configuration) {
+    const savedMode = readKioskTitleMode(saved);
+    setDraft(saved);
+    setKioskTitleMode(savedMode);
+    setCustomKioskTitle(savedMode === 'custom' ? (readKioskTitle(saved) ?? '') : '');
     setTitleKept(false);
     setDiscards((n) => n + 1);
     setNameError(null);
     setConflict(false);
     host.reset();
+  }
+
+  function discard() {
+    // Back to the loaded values; the leave guard then drops its extra history entry by itself.
+    resetTo(baseline);
   }
 
   // ---- rows ----

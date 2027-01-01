@@ -763,7 +763,12 @@
   color: var(--secondary);
 }
 
-/* Stale-save conflict banner, above the save bar */
+/* Stale-save conflict banner: sticks right above the save bar, so a save pressed from the middle of a long tab shows it. */
+.v2 .v2-cfged-conflict {
+  position: sticky;
+  bottom: calc(var(--space-4) + var(--v2-savebar-offset, 0px));
+  z-index: var(--z-sticky);
+}
 .v2 .v2-cfged-conflict__body {
   display: flex;
   flex-wrap: wrap;

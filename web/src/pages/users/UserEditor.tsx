@@ -56,6 +56,8 @@ export function AccessPicker({
   onSelect: (items: AccessItem[]) => void;
 }) {
   const intl = useIntl();
+  const titleId = useId();
+  const countId = useId();
   // Keep a selected item even if a list no longer returns it; editing a name must not silently broaden access.
   const choices = [...items, ...selected.filter((s) => !items.some((i) => i.id === s.id))];
   const allDisabled = allLocked && !all && !allStored;
@@ -73,13 +75,13 @@ export function AccessPicker({
         ? intl.formatMessage(userEditorMessages.scopeNoneHelp)
         : null;
   return (
-    <fieldset className="v2-users-scope">
-      <legend className="v2-users-scope__head">
-        <span className="v2-users-scope__title">
+    <fieldset className="v2-users-scope" aria-labelledby={titleId} aria-describedby={countId}>
+      <legend>
+        <span id={titleId} className="v2-users-scope__title">
           {icon}
           <span>{label}</span>
         </span>
-        <Badge tone={badgeTone} size="xs" className="v2-users-scope__badge" aria-hidden="true">
+        <Badge id={countId} tone={badgeTone} size="xs" className="v2-users-scope__badge">
           {badgeLabel}
         </Badge>
       </legend>

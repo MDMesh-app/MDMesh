@@ -106,10 +106,13 @@ describe('focus > hover precedence in Input.css', () => {
   it('replaces browser-native number spinners, autofill washes, Firefox scrollbars, and range slider chrome', () => {
     expect(INPUT_CSS).toContain(".v2 .v2-input[type='number']::-webkit-inner-spin-button");
     expect(INPUT_CSS).toContain(".v2 .v2-input[type='time']::-webkit-calendar-picker-indicator");
-    expect(TOKENS_CSS).toContain('.v2 .v2-input:-webkit-autofill');
+    expect(TOKENS_CSS).toContain('.v2 .v2-input:not(:disabled, [data-disabled], [readonly]):-webkit-autofill');
     expect(TOKENS_CSS).toContain('scrollbar-width: thin;');
     expect(CONFIG_EDITOR_CSS).toContain('.v2 .v2-cfged-sys__slider::-webkit-slider-thumb');
     expect(CONFIG_EDITOR_CSS).toContain('.v2 .v2-cfged-sys__slider::-moz-range-thumb');
+    expect(CONFIG_EDITOR_CSS).toMatch(
+      /@media \(forced-colors: active\)[\s\S]*?\.v2 \.v2-cfged-sys__slider:focus-visible\s*\{[\s\S]*?outline:/,
+    );
   });
 });
 

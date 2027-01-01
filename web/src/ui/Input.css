@@ -21,14 +21,12 @@
 .v2 .v2-input--sm {
   height: var(--control-sm);
   padding-inline: var(--input-pad-sm);
-  font-size: var(--text-input);
 }
 .v2 .v2-input--lg {
   height: var(--control-lg);
 }
 .v2 .v2-input--mono {
   font-family: var(--font-mono);
-  font-size: var(--text-input);
 }
 @media (hover: hover) {
   .v2 .v2-input:hover:where(:not(:disabled, [readonly], [data-disabled], :focus-visible)) {

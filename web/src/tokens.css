@@ -556,20 +556,20 @@ body,
   color: var(--placeholder);
   opacity: 1;
 }
-/* Keep browser/password-manager autofill on the console's own field surfaces instead of native blue/yellow fills. */
-.v2 .v2-input:-webkit-autofill,
-.v2 .v2-input:-webkit-autofill:hover {
+/* Keep browser/password-manager autofill on the console's own editable field surfaces instead of native blue/yellow fills. */
+.v2 .v2-input:not(:disabled, [data-disabled], [readonly]):-webkit-autofill,
+.v2 .v2-input:not(:disabled, [data-disabled], [readonly]):-webkit-autofill:hover {
   -webkit-text-fill-color: var(--text);
   caret-color: var(--text);
   box-shadow: inset 0 0 0 1000px var(--field), var(--elev-field);
   transition: background-color 99999s ease-out;
 }
-.v2 .v2-input:-webkit-autofill:focus-visible {
+.v2 .v2-input:not(:disabled, [data-disabled], [readonly]):-webkit-autofill:focus-visible {
   -webkit-text-fill-color: var(--text);
   caret-color: var(--text);
   box-shadow: inset 0 0 0 1000px var(--surface), var(--elev-field-focus);
 }
-.v2 .v2-input:autofill {
+.v2 .v2-input:not(:disabled, [data-disabled], [readonly]):autofill {
   color: var(--text);
   background-color: var(--field);
   filter: none;

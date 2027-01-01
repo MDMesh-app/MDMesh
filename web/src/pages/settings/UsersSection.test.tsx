@@ -666,4 +666,25 @@ describe('Users & roles administration', () => {
     release();
     await settled();
   });
+
+  it('exposes the live AccessPicker selection count as an accessible description on a stable group name', async () => {
+    open();
+    await clickNewUser();
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'New user' }));
+    const group = await dialog.findByRole('group', { name: 'Device groups' });
+    const descId = group.getAttribute('aria-describedby');
+    expect(descId).toBeTruthy();
+    const badge = document.getElementById(descId!);
+    expect(badge?.getAttribute('aria-hidden')).toBeNull();
+    expect(badge?.textContent).toBe('None');
+
+    fireEvent.click(within(group).getByRole('checkbox', { name: 'Warehouse' }));
+    expect(badge?.textContent).toBe('1 selected');
+
+    fireEvent.click(within(group).getByRole('checkbox', { name: 'All device groups' }));
+    expect(badge?.textContent).toBe('All');
+    expect(dialog.getByRole('group', { name: 'Device groups' })).toBe(group);
+    await settled();
+  });
 });

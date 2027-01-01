@@ -518,11 +518,18 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
         }}
         type="search"
         className="v2-search__input"
+        data-search-clearable={canClear ? 'true' : undefined}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
+          const wasPrevented = e.defaultPrevented;
           onKeyDown?.(e);
-          if (!e.defaultPrevented && e.key === 'Escape' && canClear) {
+          if (
+            e.defaultPrevented === wasPrevented &&
+            e.key === 'Escape' &&
+            canClear &&
+            !e.currentTarget.matches(':disabled')
+          ) {
             e.preventDefault();
             e.stopPropagation();
             onChange('');

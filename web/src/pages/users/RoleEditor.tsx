@@ -87,7 +87,7 @@ export function RoleEditor({
             />
           </Field>
           <fieldset className="v2-users-scope">
-            <legend className="v2-users-scope__head">
+            <legend>
               <span className="v2-users-scope__title">
                 <IconKey size={14} />
                 <span>Permissions ({draft.permissions.length} selected)</span>

@@ -861,6 +861,10 @@
   .v2 .v2-cfged-sys__slider {
     appearance: auto;
   }
+  .v2 .v2-cfged-sys__slider:focus-visible {
+    outline: var(--indicator) solid Highlight;
+    outline-offset: var(--indicator);
+  }
 }
 .v2 .v2-cfged-sys__error {
   margin: 0;

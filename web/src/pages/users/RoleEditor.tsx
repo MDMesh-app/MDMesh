@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { managementError, saveRole, type Permission, type UserRole } from '../../api/users';
-import { Button, Callout, Checkbox, cx, Field, Input, Modal, SearchInput, Textarea } from '../../ui';
+import { Button, Callout, Checkbox, cx, Field, IconKey, Input, Modal, SearchInput, Textarea } from '../../ui';
 
 export function RoleEditor({
   open = true,
@@ -88,7 +88,10 @@ export function RoleEditor({
           </Field>
           <fieldset className="v2-users-scope">
             <legend className="v2-users-scope__head">
-              <span className="v2-users-scope__title">Permissions ({draft.permissions.length} selected)</span>
+              <span className="v2-users-scope__title">
+                <IconKey size={14} />
+                <span>Permissions ({draft.permissions.length} selected)</span>
+              </span>
             </legend>
             <div className="v2-users-scope__search">
               <SearchInput value={q} onChange={setQ} placeholder="Filter permissions" aria-label="Filter permissions" />

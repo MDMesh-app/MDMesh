@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
 import { fetchCurrentUser } from '../../api/auth';
 import {
@@ -18,6 +18,8 @@ import {
   Checkbox,
   Field,
   IconCheckSmall,
+  IconConfigurations,
+  IconDevices,
   IconLock,
   Input,
   Modal,
@@ -32,6 +34,7 @@ import { MIN_LENGTH } from '../settings/ChangePasswordModal';
 
 export function AccessPicker({
   label,
+  icon,
   all,
   allLocked = false,
   allStored = false,
@@ -41,6 +44,7 @@ export function AccessPicker({
   onSelect,
 }: {
   label: string;
+  icon?: ReactNode;
   all: boolean;
   /** The caller doesn't reach all of these themselves, so the server would refuse to grant it. */
   allLocked?: boolean;
@@ -71,7 +75,10 @@ export function AccessPicker({
   return (
     <fieldset className="v2-users-scope">
       <legend className="v2-users-scope__head">
-        <span className="v2-users-scope__title">{label}</span>
+        <span className="v2-users-scope__title">
+          {icon}
+          <span>{label}</span>
+        </span>
         <Badge tone={badgeTone} size="xs" className="v2-users-scope__badge" aria-hidden="true">
           {badgeLabel}
         </Badge>
@@ -478,6 +485,7 @@ export function UserEditor({
               <div className="v2-user-scopes">
                 <AccessPicker
                   label="Device groups"
+                  icon={<IconDevices size={14} />}
                   all={draft.allDevicesAvailable}
                   allLocked={callerLimited.devices}
                   allStored={storedAll.devices}
@@ -488,6 +496,7 @@ export function UserEditor({
                 />
                 <AccessPicker
                   label="Configurations"
+                  icon={<IconConfigurations size={14} />}
                   all={draft.allConfigAvailable}
                   allLocked={callerLimited.configs}
                   allStored={storedAll.configs}

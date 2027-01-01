@@ -20,10 +20,15 @@ import {
   type TextareaHTMLAttributes,
 } from 'react';
 import * as RSelect from '@radix-ui/react-select';
+import { defineMessages, useIntl } from 'react-intl';
 import { cx } from './cx';
 import { useFieldControl } from './Field';
-import { IconCheck, IconChevronDown, IconSearch } from './icons';
+import { IconCheck, IconChevronDown, IconClose, IconSearch } from './icons';
 import './Input.css';
+
+const inputMessages = defineMessages({
+  clearSearch: { id: 'ui.search.clear', defaultMessage: 'Clear search' },
+});
 
 /** Height (the control scale): `sm` (PIN, compact rows) · `md` (default) · `lg` (sign-in, prominent forms). */
 export type InputSize = 'sm' | 'md' | 'lg';
@@ -494,22 +499,51 @@ export interface SearchInputProps extends Omit<InputHTMLAttributes<HTMLInputElem
   className?: string;
 }
 
-/** Search box at the 32px height: leading icon, focus ring on the box. */
+/** Search box at the 32px height: leading icon, instant clear button, focus ring on the box. */
 export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(function SearchInput(
-  { value, onChange, className, ...rest },
-  ref,
+  { value, onChange, onKeyDown, className, ...rest },
+  forwarded,
 ) {
+  const intl = useIntl();
+  const local = useRef<HTMLInputElement | null>(null);
+  const canClear = value.length > 0 && !rest.disabled && !rest.readOnly;
   return (
-    <label className={cx('v2-search', className)}>
-      <IconSearch />
+    <label className={cx('v2-search', canClear && 'has-value', className)}>
+      <IconSearch className="v2-search__icon" />
       <input
-        ref={ref}
+        ref={(el) => {
+          local.current = el;
+          if (typeof forwarded === 'function') forwarded(el);
+          else if (forwarded) forwarded.current = el;
+        }}
         type="search"
         className="v2-search__input"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          onKeyDown?.(e);
+          if (!e.defaultPrevented && e.key === 'Escape' && canClear) {
+            e.preventDefault();
+            e.stopPropagation();
+            onChange('');
+          }
+        }}
         {...rest}
       />
+      {canClear ? (
+        <button
+          type="button"
+          className="v2-search__clear"
+          aria-label={intl.formatMessage(inputMessages.clearSearch)}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            onChange('');
+            local.current?.focus();
+          }}
+        >
+          <IconClose size={13} />
+        </button>
+      ) : null}
     </label>
   );
 });

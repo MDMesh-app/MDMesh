@@ -3741,6 +3741,9 @@
   "ui.policyHazard.usb": {
     "defaultMessage": "Blocking USB data signaling cuts off wired file transfer, ADB, and USB peripherals until lifted from the console (charging continues)."
   },
+  "ui.search.clear": {
+    "defaultMessage": "Clear search"
+  },
   "ui.status.outsideSchedule": {
     "defaultMessage": "Outside schedule"
   },

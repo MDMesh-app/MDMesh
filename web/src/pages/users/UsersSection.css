@@ -303,7 +303,14 @@
   clear: left;
 }
 .v2 .v2-users-scope__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
+}
+.v2 .v2-users-scope__title > svg {
+  flex: 0 0 auto;
+  color: var(--secondary);
 }
 .v2 .v2-users-scope__badge {
   flex: 0 0 auto;

@@ -96,6 +96,11 @@ describe('focus > hover precedence in Input.css', () => {
     expect(USERS_CSS).toContain('box-shadow: var(--elev-select-hover);');
     expect(USERS_CSS).toContain('box-shadow: var(--elev-select-active);');
   });
+
+  it('bumps --text-input to 16px on mobile/touch viewports to prevent iOS Safari focus auto-zoom', () => {
+    expect(TOKENS_CSS).toMatch(/@media \(max-width: 860px\), \(hover: none\) and \(pointer: coarse\)[\s\S]*?--text-input:\s*16px;/);
+    expect(INPUT_CSS).toMatch(/\.v2 \.v2-search__input\s*\{[\s\S]*?font-size:\s*var\(--text-input\);/);
+  });
 });
 
 describe('box-shadow slot parity for smooth focus transitions', () => {

@@ -19,6 +19,7 @@ import com.hmdm.security.Actor;
 import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.DesiredConfigBuilder;
 
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -26,6 +27,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.BiFunction;
 import org.mybatis.guice.transactional.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * <p>DAO for the opaque agent v1 command queue and the device capability column. The server never
@@ -33,6 +36,11 @@ import org.mybatis.guice.transactional.Transactional;
  */
 @Singleton
 public class AgentCommandDAO {
+
+    private static final Logger log = LoggerFactory.getLogger(AgentCommandDAO.class);
+
+    /** How far ahead of the server's clock a stored report may be stamped and still order the next ones. */
+    static final long CLOCK_SKEW_TOLERANCE_MS = 60_000L;
 
     /** The event type whose row comes with kiosk-return evidence (see {@link #recordKioskReturn}). */
     public static final String KIOSK_RETURN = "kioskReturn";
@@ -369,6 +377,7 @@ public class AgentCommandDAO {
         if (deviceMapper.lockDeviceNoKeyUpdate(deviceNumber) == null) {
             throw new DeviceGoneException(deviceNumber, null);
         }
+        rewindFutureReports(deviceNumber, receivedAt);
         DeviceState priorState = stateMapper.findByDeviceNumber(deviceNumber);
         Long priorStateTs = priorState == null ? null : priorState.getUpdatedAt();
         Long priorCapsTs = deviceMapper.getCapabilitiesUpdatedAt(deviceNumber);
@@ -435,6 +444,29 @@ public class AgentCommandDAO {
         boolean closedWindowCheckIn = quietAccepted && quietInSecZero;
         return new CheckInSnapshotResult(effectiveTokens, scheduleCapable, applied, olderReport,
                 closedWindowCheckIn, scheduleActivated, quietAccepted);
+    }
+
+    /**
+     * Reports are ordered by the server's own clock. One stamped later than that clock shows now came from a clock that
+     * ran ahead and was corrected since, and every new check-in would count as older until the time caught up. Such
+     * stamps are set to just before this check-in. Compared with the clock and not with {@code receivedAt}, so a
+     * check-in that was held up still counts as older than the ones after it.
+     */
+    private void rewindFutureReports(String deviceNumber, long receivedAt) {
+        DeviceState state = stateMapper.findByDeviceNumber(deviceNumber);
+        Long last = maxNullable(state == null ? null : state.getUpdatedAt(),
+                maxNullable(deviceMapper.getCapabilitiesUpdatedAt(deviceNumber),
+                        deviceMapper.getScheduleRevokedAt(deviceNumber)));
+        long latest = System.currentTimeMillis() + CLOCK_SKEW_TOLERANCE_MS;
+        if (last == null || last <= latest) {
+            return;
+        }
+        log.warn("Device {} has a report from {}, which is in the future: the server's clock ran ahead. Its new "
+                + "reports count again", deviceNumber, Instant.ofEpochMilli(last));
+        long before = receivedAt - 1;
+        stateMapper.rewindUpdatedAt(deviceNumber, latest, before);
+        deviceMapper.rewindReportTimes(deviceNumber, latest, before);
+        deviceMapper.rewindLocations(deviceNumber, latest, before);
     }
 
     private static Long maxNullable(Long a, Long b) {

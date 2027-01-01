@@ -10,6 +10,6 @@
     { "name": "system", "since": "0.7.0", "capability": "policy.systemSettings", "label": "configSection.system" },
     { "name": "passwordPolicy", "since": "0.7.0", "capability": "policy.password", "label": "configSection.passwordPolicy" },
     { "name": "privateDns", "since": "0.7.0", "capability": "network.privateDns", "label": "configSection.privateDns" },
-    { "name": "checkInSchedule", "since": "0.7.1", "capability": "device.connectivitySchedule", "label": "configSection.checkInSchedule" }
+    { "name": "checkInSchedule", "since": "0.7.0", "capability": "device.connectivitySchedule", "label": "configSection.checkInSchedule" }
   ]
 }

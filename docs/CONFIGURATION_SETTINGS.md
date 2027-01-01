@@ -40,7 +40,7 @@ Most of these settings have three states:
 
 | Section | Settings |
 |---------|----------|
-| Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Bluetooth**, **Bluetooth sharing** (agent 0.7.0, Android 8.0+), **Mobile network settings**, **Data roaming**, **Airplane mode** (Android 9+), **Tethering and hotspot**, **Outgoing calls**, **SMS**, **Network reset** (agent 0.7.0), **Location services** (agent 0.5.0, Android 11 or later), **Location reporting**, **Connectivity** (agent 0.4.0), **Connectivity schedule** (agent 0.7.1), **Private DNS** (agent 0.7.0, Android 10+) |
+| Network | **Wi-Fi settings**, **Wi-Fi radio** (agent 0.3.4), **Bluetooth**, **Bluetooth sharing** (agent 0.7.0, Android 8.0+), **Mobile network settings**, **Data roaming**, **Airplane mode** (Android 9+), **Tethering and hotspot**, **Outgoing calls**, **SMS**, **Network reset** (agent 0.7.0), **Location services** (agent 0.5.0, Android 11 or later), **Location reporting**, **Connectivity** (agent 0.4.0), **Connectivity schedule** (agent 0.7.0), **Private DNS** (agent 0.7.0, Android 10+) |
 | Security | **Camera**, **Accounts** (agent 0.7.0), **Install unknown apps** (agent 0.7.0), **App uninstalls** (agent 0.7.0), **USB storage**, **USB data signaling** (agent 0.7.0, Android 12+), **USB debugging** (agent 0.7.0), **Device lock screen** (agent 0.7.0), **Passcode complexity** (agent 0.7.0, Android 12+), **Auto-lock timeout** (agent 0.7.0), **Screenshots**, **Factory reset**, **Safe Mode**, **Date and time settings** (agent 0.7.0, Android 9+), **Automatic time** (agent 0.7.0), **Time zone** (agent 0.7.0, Android 9+), **Screen timeout** (agent 0.7.0, Android 9+), **Keep screen on while plugged in** (agent 0.7.0), **Adaptive brightness** (agent 0.7.0, Android 9+), **Screen brightness** (agent 0.7.0, Android 9+) |
 
 ### Lift a block
@@ -159,7 +159,7 @@ is active, Always-on stays open during the scheduled window and closes during qu
 
 ### Connectivity schedule
 
-On agent 0.7.1 or later, **Network → Connectivity schedule** limits live connections and routine check-ins to selected
+On agent 0.7.0 or later, **Network → Connectivity schedule** limits live connections and routine check-ins to selected
 days and device-local active hours.
 
 To configure a schedule:
@@ -191,7 +191,7 @@ Operational caveats:
 
 - If a fleet boots together during quiet hours, devices still run their post-boot safety check-in at once and create a
   check-in burst.
-- When an agent is older than 0.7.1 and does not advertise connectivity-schedule support, the server withholds the
+- When an agent is older than 0.7.0 and does not advertise connectivity-schedule support, the server withholds the
   unsupported section. After the agent applies the remaining configuration revision, the console shows **Some
   configuration sections not applied** and names **Connectivity schedule**.
 

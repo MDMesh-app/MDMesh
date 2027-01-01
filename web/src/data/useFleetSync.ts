@@ -14,6 +14,7 @@ import {
   ATTENTION_PROBE_CAP,
   isCleanSummary,
   isConfigIssue,
+  isOutsideSchedule,
   presenceOf as presenceFor,
   suspectDevices,
   type Presence,
@@ -188,14 +189,16 @@ export function useFleetSync(devices: DeviceView[], loading: boolean, visible: D
 
   const presenceOf = useCallback(
     (d: DeviceView, now: number): Presence => {
-      return presenceFor(d.lastUpdate, isConfigIssue(syncOf(d)), now, d.wipedAt);
+      return presenceFor(d.lastUpdate, isConfigIssue(syncOf(d)), now, d.wipedAt, d);
     },
     [syncOf],
   );
 
   const check: SyncCheck = useMemo(() => {
     if (loading && devices.length === 0) return 'pending';
-    const online = devices.filter((d) => d.wipedAt == null && isOnline(d.lastUpdate));
+    const online = devices.filter(
+      (d) => d.wipedAt == null && !isOutsideSchedule(d.lastUpdate, d) && isOnline(d.lastUpdate),
+    );
     const unknown = online.filter((d) => syncOf(d) === undefined).length;
     if (unknown === 0) return 'complete';
     const none = unknown === online.length;

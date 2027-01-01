@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 import { createHash } from 'node:crypto';
 import { fx, newContext, startServer } from '../harness.mjs';
-import { dist, outDir as out } from './lib.mjs';
+import { dist, outDir as out, routeApi } from './lib.mjs';
 
 const md5u = (s) => createHash('md5').update(s).digest('hex').toUpperCase();
 const ok = (data) => JSON.stringify({ status: 'OK', message: null, data });
@@ -65,7 +65,7 @@ for (const theme of ['light', 'dark']) {
   const { c, page, errors } = await ctx(null);
   const posts = [];
   let mode = 'wrong';
-  await c.route('**/rest/public/auth/login', async (r) => {
+  await routeApi(c, 'POST', '/rest/public/auth/login', async (r) => {
     posts.push(JSON.parse(r.request().postData()));
     if (mode === 'down') return r.abort();
     if (mode === 'wrong') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'ERROR', message: null, data: null }) });
@@ -199,13 +199,14 @@ for (const [from, want] of cases) {
   const { c, page } = await ctx(fx.user);
   await page.goto(base + '/');
   await page.waitForSelector('.v2-shell'); await settle(page);
-  await c.route('**/rest/**', (r) => r.fulfill({ status: 401, body: '' }));
+  const isRest = (u) => u.pathname.startsWith('/rest/');
+  const expireSession = (r) => r.fulfill({ status: 401, body: '' });
+  await c.route(isRest, expireSession);
   await page.goto(base + '/devices');
   await page.waitForURL('**/login**', { timeout: 8000 }).catch(() => {});
   check(path(page) === '/login?from=%2Fdevices', `expiry → ${path(page)}`);
   check(await page.getByText('Your session expired. Sign in again to pick up where you left off.').waitFor({ timeout: 5000 }).then(() => true, () => false), 'expiry notice shown');
-  await c.unroute('**/rest/**');
-  await c.route('**/rest/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: ok(fx.user) }));
+  await c.unroute(isRest, expireSession);
   await page.fill('input[autocomplete="username"]', 'admin');
   await page.fill('input[autocomplete="current-password"]', 'pw');
   await page.click('button[type=submit]');
@@ -217,7 +218,7 @@ for (const [from, want] of cases) {
 {
   const { c, page } = await ctx(fx.user);
   let loggedOut = false;
-  await c.route('**/rest/public/auth/logout', (r) => { loggedOut = true; return r.fulfill({ status: 200, body: '' }); });
+  await routeApi(c, 'POST', '/rest/public/auth/logout', (r) => { loggedOut = true; return r.fulfill({ status: 200, body: '' }); });
   await page.goto(base + '/apps');
   await page.waitForSelector('.v2-shell');
   // Sign out sits in the account menu (Radix DropdownMenu) under the user's row.
@@ -233,9 +234,9 @@ for (const [from, want] of cases) {
 {
   const { c, page, errors } = await ctx(null);
   const resets = []; let logouts = 0; let resetMode = 'fail';
-  await c.route('**/rest/public/auth/login', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: ok(resetUser) }));
-  await c.route('**/rest/public/auth/logout', (r) => { logouts++; return r.fulfill({ status: 200, body: '' }); });
-  await c.route('**/rest/public/passwordReset/reset', (r) => {
+  await routeApi(c, 'POST', '/rest/public/auth/login', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: ok(resetUser) }));
+  await routeApi(c, 'POST', '/rest/public/auth/logout', (r) => { logouts++; return r.fulfill({ status: 200, body: '' }); });
+  await routeApi(c, 'POST', '/rest/public/passwordReset/reset', (r) => {
     resets.push(JSON.parse(r.request().postData()));
     // A plain server error. (error.user.not.found is the refused reset token since v0.3.8: its own check below.)
     return resetMode === 'fail'
@@ -282,8 +283,8 @@ for (const [from, want] of cases) {
 {
   const { c, page } = await ctx(resetUser);
   const resets = []; let logouts = 0;
-  await c.route('**/rest/public/auth/logout', (r) => { logouts++; return r.fulfill({ status: 200, body: '' }); });
-  await c.route('**/rest/public/passwordReset/reset', (r) => {
+  await routeApi(c, 'POST', '/rest/public/auth/logout', (r) => { logouts++; return r.fulfill({ status: 200, body: '' }); });
+  await routeApi(c, 'POST', '/rest/public/passwordReset/reset', (r) => {
     resets.push(JSON.parse(r.request().postData()));
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'ERROR', message: 'error.user.not.found', data: null }) });
   });
@@ -315,7 +316,7 @@ for (const [from, want] of cases) {
     const stored = JSON.parse(await page.evaluate(() => localStorage.getItem('hmdm.admin.user')) ?? 'null');
     check(stored?.passwordReset === true && !('passwordResetToken' in stored), 'a stored reset token is honoured once, then scrubbed');
   }
-  await c.route('**/rest/public/auth/logout', (r) => { logouts++; return r.fulfill({ status: 200, body: '' }); });
+  await routeApi(c, 'POST', '/rest/public/auth/logout', (r) => { logouts++; return r.fulfill({ status: 200, body: '' }); });
   await page.goto(base + '/set-password');
   await page.getByRole('link', { name: 'Back to sign in' }).click();
   await page.waitForURL('**/login');
@@ -325,8 +326,8 @@ for (const [from, want] of cases) {
 // footer: server unreachable
 {
   const { c, page } = await ctx(null);
-  await c.route('**/rest/public/auth/options', (r) => r.abort());
-  await c.route('**/update/**', (r) => r.abort());
+  await routeApi(c, 'GET', '/rest/public/auth/options', (r) => r.abort());
+  await c.route((u) => u.pathname.startsWith('/update/'), (r) => r.abort());
   await page.goto(base + '/login');
   await page.waitForSelector('.v2-auth-conn__dot.is-down');
   check(await page.getByText('Can’t reach the server').isVisible(), 'footer shows unreachable');

@@ -79,14 +79,34 @@ factory-reset). Then:
 # 1. Install the agent.
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 
-# 2. Bind it as Device Owner (note the .debug applicationIdSuffix on debug builds).
+# 2. Bind it as Device Owner (note the .debug applicationIdSuffix on debug builds;
+#    always pass the full component class name).
 adb shell dpm set-device-owner com.mdmesh.agent.debug/com.mdmesh.agent.admin.AdminReceiver
-#   release build would be:
+#   release build:
 #   adb shell dpm set-device-owner com.mdmesh.agent/com.mdmesh.agent.admin.AdminReceiver
 
-# 3. Confirm.
+# 3. Hand the agent its server URL and single-use enrollment token (--include-stopped-packages
+#    delivers to a freshly installed package that has not yet been launched).
+adb shell am broadcast --include-stopped-packages \
+  -a com.mdmesh.agent.action.ADB_ENROLL \
+  -n com.mdmesh.agent.debug/com.mdmesh.agent.provisioning.AdbEnrollReceiver \
+  --es com.mdmesh.SERVER_URL https://mdm.example.com \
+  --es com.mdmesh.ENROLL_TOKEN <token>
+#   release build:
+#   adb shell am broadcast --include-stopped-packages \
+#     -a com.mdmesh.agent.action.ADB_ENROLL \
+#     -n com.mdmesh.agent/com.mdmesh.agent.provisioning.AdbEnrollReceiver \
+#     --es com.mdmesh.SERVER_URL https://mdm.example.com \
+#     --es com.mdmesh.ENROLL_TOKEN <token>
+
+# 4. Confirm Device Owner binding.
 adb shell dumpsys device_policy | grep -i "Device Owner"
 ```
+
+`am broadcast` prints `result=-1, data="enrolling"` when accepted (`result=0` with no `data=` means
+the receiver never ran — check `--include-stopped-packages` and the full component name; error codes
+are `2` `not_device_owner`, `3` invalid/missing args, `4` `already_enrolled`, `5` `busy`). On real
+devices, turn USB debugging off after enrolling until the `usbDebugging` policy is configured.
 
 If `set-device-owner` fails with "Not allowed to set the device owner because
 there are already some accounts" — remove all accounts, or factory reset.

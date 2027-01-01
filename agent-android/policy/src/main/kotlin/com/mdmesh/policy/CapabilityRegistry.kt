@@ -1,18 +1,45 @@
 package com.mdmesh.policy
 
 import android.util.Log
+import java.util.concurrent.ConcurrentHashMap
 import com.mdmesh.policy.camera.CameraPolicy
 import com.mdmesh.policy.camera.CameraPolicyFactory
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetKioskHold
 import com.mdmesh.policy.factoryreset.FactoryResetPolicyFactory
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
+import com.mdmesh.policy.keyguard.KeyguardControl
+import com.mdmesh.policy.keyguard.KeyguardPolicy
+import com.mdmesh.policy.keyguard.KeyguardPolicyFactory
 import com.mdmesh.policy.location.LocationServicesPolicy
 import com.mdmesh.policy.location.LocationServicesPolicyFactory
+import com.mdmesh.policy.organization.DpmOrganizationControl
+import com.mdmesh.policy.organization.OrganizationControl
+import com.mdmesh.policy.password.DpmPasswordPolicyControl
+import com.mdmesh.policy.password.PasswordPolicyControl
+import com.mdmesh.policy.privatedns.DpmPrivateDnsControl
+import com.mdmesh.policy.privatedns.PrivateDnsControl
 import com.mdmesh.policy.safeboot.SafeBootPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicyFactory
 import com.mdmesh.policy.screenshots.ScreenshotsPolicy
 import com.mdmesh.policy.screenshots.ScreenshotsPolicyFactory
+import com.mdmesh.policy.systemsettings.SystemSettingsControl
+import com.mdmesh.policy.systemsettings.UnsupportedSystemSettingsControl
+import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
+import com.mdmesh.policy.systemupdate.SystemUpdateControl
+import com.mdmesh.policy.uninstallapps.UninstallAppsHold
+import com.mdmesh.policy.uninstallapps.UninstallAppsPolicy
+import com.mdmesh.policy.uninstallapps.UninstallAppsPolicyFactory
+import com.mdmesh.policy.unknownsources.InstallUnknownSourcesPolicy
+import com.mdmesh.policy.unknownsources.InstallUnknownSourcesPolicyFactory
+import com.mdmesh.policy.unknownsources.UnknownSourcesKioskHold
+import com.mdmesh.policy.usbdata.DpmUsbDataSignalingControl
+import com.mdmesh.policy.usbdata.UsbDataSignalingControl
+import com.mdmesh.policy.usbdata.UsbDataSignalingPolicy
+import com.mdmesh.policy.usbdata.UsbDataSignalingPolicyFactory
+import com.mdmesh.policy.usbdebugging.UsbDebuggingPolicy
+import com.mdmesh.policy.usbdebugging.UsbDebuggingPolicyFactory
+import com.mdmesh.policy.usbdebugging.UsbDebuggingSettings
 import com.mdmesh.policy.wifi.DpmHandle
 import com.mdmesh.policy.wifi.WifiPolicy
 import com.mdmesh.policy.wifi.WifiPolicyFactory
@@ -36,6 +63,7 @@ import com.mdmesh.policy.wifi.WifiRadioPolicyFactory
  * its factory probe here. The `:core` module wraps this together with app-mgmt,
  * remote-control, and OEM probes to build the full matrix.
  */
+@Suppress("LongParameterList") // One optional surface per policy family keeps CapabilityRegistry testable.
 class CapabilityRegistry(
     private val handle: DpmHandle,
     /** For the [UserRestrictionToggle]s; shared with `device.wipe`. */
@@ -48,7 +76,29 @@ class CapabilityRegistry(
     private val wipeHold: FactoryResetWipeHold = FactoryResetWipeHold(),
     /** Holds Factory reset: Block on while the device is in kiosk (the kiosk guard). */
     private val kioskHold: FactoryResetKioskHold = FactoryResetKioskHold.None,
+    /** OS system update policy surface (`config.apply.systemUpdate`). */
+    private val systemUpdate: SystemUpdateControl = DpmSystemUpdateControl(handle),
+    /** Organization identity, lock-screen text, and support messages (`config.apply.organization`). */
+    private val organization: OrganizationControl = DpmOrganizationControl(handle),
+    /** System and display settings surface (`config.apply.system`). */
+    private val systemSettings: SystemSettingsControl = UnsupportedSystemSettingsControl,
+    /** Global settings surface for `usbDebugging`; null leaves that key unadvertised. */
+    private val usbDebuggingSettings: UsbDebuggingSettings? = null,
+    /** Holds Install unknown apps: Block on while the device is in kiosk (the kiosk guard). */
+    private val unknownSourcesKioskHold: UnknownSourcesKioskHold = UnknownSourcesKioskHold.None,
+    /** Holds App uninstalls: Block off while an MDMesh-initiated `app.uninstall` runs. */
+    private val uninstallAppsHold: UninstallAppsHold = UninstallAppsHold(),
+    /** Platform surface for `usbDataSignaling` (API 31+ with USB HAL 1.3). */
+    private val usbDataSignalingControl: UsbDataSignalingControl = DpmUsbDataSignalingControl(handle),
+    /** Platform surface for `keyguard`; null leaves that key unadvertised. */
+    private val keyguardControl: KeyguardControl? = null,
+    /** Screen-lock password policy surface (`config.apply.passwordPolicy`). */
+    private val passwordPolicy: PasswordPolicyControl = DpmPasswordPolicyControl(handle),
+    /** Global Private DNS policy surface (`config.apply.privateDns`). */
+    private val privateDns: PrivateDnsControl = DpmPrivateDnsControl(handle, restrictions),
 ) {
+    /** Capability keys that probed supported at least once, so transient probe errors stay advertised. */
+    private val stickySupported = ConcurrentHashMap.newKeySet<String>()
 
     /** Probe errors, logged once per key and error class per interval, plus the recovery. */
     private val probeLog = ProbeErrorLog { message, error ->
@@ -73,6 +123,30 @@ class CapabilityRegistry(
             FactoryResetPolicy.CAPABILITY_KEY to { FactoryResetPolicyFactory.create(handle, wipeHold, kioskHold) },
             SafeBootPolicy.CAPABILITY_KEY to { SafeBootPolicyFactory.create(handle) },
             restrictionToggle("modifyAccounts"),
+            restrictionToggle("mobileNetworks"),
+            restrictionToggle("dataRoaming"),
+            restrictionToggle("airplaneMode"),
+            restrictionToggle("tethering"),
+            restrictionToggle("outgoingCalls"),
+            restrictionToggle("sms"),
+            restrictionToggle("networkReset"),
+            restrictionToggle("bluetoothSharing"),
+            restrictionToggle("dateTime"),
+            UsbDebuggingPolicy.CAPABILITY_KEY to {
+                UsbDebuggingPolicyFactory.create(restrictions, usbDebuggingSettings)
+            },
+            InstallUnknownSourcesPolicy.CAPABILITY_KEY to {
+                InstallUnknownSourcesPolicyFactory.create(restrictions, unknownSourcesKioskHold)
+            },
+            UninstallAppsPolicy.CAPABILITY_KEY to {
+                UninstallAppsPolicyFactory.create(restrictions, uninstallAppsHold)
+            },
+            UsbDataSignalingPolicy.CAPABILITY_KEY to {
+                UsbDataSignalingPolicyFactory.create(usbDataSignalingControl)
+            },
+            KeyguardPolicy.CAPABILITY_KEY to {
+                KeyguardPolicyFactory.create(keyguardControl)
+            },
             WifiRadioPolicy.CAPABILITY_KEY to { WifiRadioPolicyFactory.create(handle, wifiRadio, wifiRadioState) },
         ),
         onProbeError = probeLog::failed,
@@ -98,7 +172,50 @@ class CapabilityRegistry(
      * server keeps sending it and the agent keeps retrying); see [ResolvedToggles.advertisedKeys].
      * Each entry corresponds to a row in `proto/registry.md` § policy.
      */
-    fun supportedPolicyKeys(): List<String> = togglePolicies().advertisedKeys
+    fun supportedPolicyKeys(): List<String> = buildList {
+        addAll(togglePolicies().advertisedKeys)
+        if (probeStickySupport(SystemUpdateControl.CAPABILITY_KEY, systemUpdate::isSupported)) {
+            add(SystemUpdateControl.CAPABILITY_KEY)
+        }
+        if (probeStickySupport(SystemSettingsControl.CAPABILITY_KEY, systemSettings::isSupported)) {
+            add(SystemSettingsControl.CAPABILITY_KEY)
+        }
+        if (probeStickySupport(PasswordPolicyControl.CAPABILITY_KEY, passwordPolicy::isSupported)) {
+            add(PasswordPolicyControl.CAPABILITY_KEY)
+        }
+    }
+
+    /**
+     * Network policy capability keys supported on this device, emitted in `capabilities.network` and flattened
+     * server-side to `network.<key>` (see `proto/registry.md` § network).
+     */
+    fun supportedNetworkKeys(): List<String> = buildList {
+        if (probeStickySupport(PrivateDnsControl.CAPABILITY_KEY, privateDns::isSupported)) {
+            add(PrivateDnsControl.CAPABILITY_KEY)
+        }
+    }
+
+    /**
+     * Dynamically probed `capabilities.device` keys (flattened to `device.<key>` by the server).
+     * Each entry corresponds to a row in `proto/registry.md` § device.
+     */
+    fun supportedDeviceKeys(): List<String> = buildList {
+        if (probeStickySupport(OrganizationControl.CAPABILITY_KEY, organization::isSupported)) {
+            add(OrganizationControl.CAPABILITY_KEY)
+        }
+    }
+
+    private fun probeStickySupport(key: String, probe: () -> Boolean): Boolean = runCatching(probe).fold(
+        onSuccess = { supported ->
+            probeLog.recovered(key)
+            if (supported) stickySupported.add(key)
+            supported
+        },
+        onFailure = { error ->
+            probeLog.failed(key, error)
+            stickySupported.contains(key)
+        },
+    )
 
     private fun restrictionToggle(key: String): Pair<String, () -> TogglePolicy?> =
         key to { UserRestrictionToggle.create(key, restrictions) }

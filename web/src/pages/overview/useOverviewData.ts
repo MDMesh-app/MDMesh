@@ -18,7 +18,7 @@ import { searchDevices, type ConfigurationLookup, type DeviceView } from '../../
 import { getEvents, type DeviceEvent } from '../../api/events';
 import { getActiveRollout, type ActiveRollout } from '../../api/rollout';
 import type { UpdateStatus } from '../../api/updates';
-import { ATTENTION_PROBE_CAP, isConfigIssue, suspectDevices, type SyncCheck } from '../../data/fleetHealth';
+import { ATTENTION_PROBE_CAP, isConfigIssue, isOutsideSchedule, suspectDevices, type SyncCheck } from '../../data/fleetHealth';
 import { isOnline } from '../../data/presence';
 import { rolloutActive } from '../../data/rollout';
 import { useSupervisor } from '../../data/useSupervisor';
@@ -67,7 +67,7 @@ export interface OverviewData {
   /** Supervisor status; null when it is unreachable (no supervisor in dev / source installs without it). */
   update: UpdateStatus | null;
   rollout: ActiveRollout | null;
-  refresh: () => void;
+  refresh: () => Promise<void>;
 }
 
 /** Same wording as the classic useDevices hook. */
@@ -272,7 +272,15 @@ export function useOverviewData(): OverviewData {
     }
     setIssues(next);
     const unanswered = new Set(suspects.filter((d) => !cache.has(d.id) || !probe.includes(d)).map((d) => d.id));
-    setChecked(new Map(list.flatMap((d) => (d.configurationId != null && isOnline(d.lastUpdate) && !unanswered.has(d.id) ? [[d.id, d.configurationId]] : []))));
+    setChecked(
+      new Map(
+        list.flatMap((d) =>
+          d.configurationId != null && !isOutsideSchedule(d.lastUpdate, d) && isOnline(d.lastUpdate) && !unanswered.has(d.id)
+            ? [[d.id, d.configurationId]]
+            : [],
+        ),
+      ),
+    );
     setSyncCheck(suspects.length > probe.length || failed > 0 ? 'partial' : 'complete');
   }, []);
 
@@ -357,6 +365,6 @@ export function useOverviewData(): OverviewData {
     appNames,
     update,
     rollout,
-    refresh: () => void refresh(true),
+    refresh: () => refresh(true),
   };
 }

@@ -83,14 +83,21 @@ function open(
 const ext = (id: string, contributions: Contribution[], extra: { requires?: { serverPlugin: string } } = {}) =>
   defineExtension({ id, apiVersion: 1, title: id[0].toUpperCase() + id.slice(1), contributions, ...extra });
 
-const demoLabel = () => screen.findByLabelText('Demo label') as Promise<HTMLInputElement>;
+const navEntry = (label: string) =>
+  within(screen.getByRole('tablist', { name: 'Sections' })).getByRole('tab', { name: new RegExp(`^${label}`) });
+async function openTab(label: string) {
+  const nav = await screen.findByRole('tablist', { name: 'Sections' });
+  fireEvent.click(within(nav).getByRole('tab', { name: new RegExp(`^${label}`) }));
+}
+const demoLabel = async () => {
+  await openTab('Demo');
+  return (await screen.findByLabelText('Demo label')) as HTMLInputElement;
+};
 const saveBar = () => screen.queryByRole('region', { name: 'Unsaved changes' });
 const navLabels = () =>
-  within(screen.getByRole('navigation', { name: 'Sections' }))
-    .getAllByRole('link')
+  within(screen.getByRole('tablist', { name: 'Sections' }))
+    .getAllByRole('tab')
     .map((a) => a.textContent);
-const navEntry = (label: string) =>
-  within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', { name: new RegExp(`^${label}`) });
 /** Save from the save bar, once it lets you (the assigned apps load first). */
 async function save() {
   const button = () => within(saveBar()!).getByRole<HTMLButtonElement>('button', { name: /^(Save and apply|Create configuration)$/ });
@@ -123,6 +130,7 @@ function recordToasts() {
 }
 
 async function typeDescription(text: string) {
+  await openTab('Identity');
   const area = (await screen.findByText('Description')).closest('.v2-field')?.querySelector('textarea');
   if (!area) throw new Error('no description field');
   fireEvent.change(area, { target: { value: text } });
@@ -133,22 +141,22 @@ describe('configuration sections: the host', () => {
     open();
     await demoLabel();
     expect(navLabels().map((l) => l?.replace(/\d.*$/, '').trim())).toEqual([
-      'Identity', 'Apps', 'Kiosk', 'Network', 'Demo', 'Security', 'Enrollment', 'Legacy launcher settings',
+      'Identity', 'Apps', 'Updates', 'Kiosk', 'Network', 'Demo', 'Security', 'Enrollment', 'Legacy',
     ]);
     const card = document.getElementById('x-demo-demo');
     expect(card?.tagName).toBe('SECTION');
     expect(within(card!).getByRole('heading', { name: 'Demo' })).toBeTruthy();
     expect(within(card!).getByText('Saved under extensions.demo.')).toBeTruthy();
     // Sections follow one another in the page in the nav's order.
-    const ids = [...document.querySelectorAll('.v2-seclayout__content > section[id]')].map((s) => s.id);
-    expect(ids).toEqual(['identity', 'apps', 'kiosk', 'network', 'x-demo-demo', 'security', 'enrollment', 'headwind']);
+    const ids = [...document.querySelectorAll('.v2-cfged-stage section[id]')].map((s) => s.id);
+    expect(ids).toEqual(['identity', 'apps', 'updates', 'kiosk', 'network', 'x-demo-demo', 'security', 'enrollment', 'headwind']);
   });
 
   it('with no extension, shows core’s sections only, as before', async () => {
     open({}, { registry: registryOf() });
     await screen.findByText('Description');
     expect(navLabels().map((l) => l?.replace(/\d.*$/, '').trim())).toEqual([
-      'Identity', 'Apps', 'Kiosk', 'Network', 'Security', 'Enrollment', 'Legacy launcher settings',
+      'Identity', 'Apps', 'Updates', 'Kiosk', 'Network', 'Security', 'Enrollment', 'Legacy',
     ]);
   });
 
@@ -212,6 +220,7 @@ describe('configuration sections: changes', () => {
       }),
     ]);
     open({ config: { extensions: { reorder: { a: 1, b: 2 } } } }, { registry: registryOf(reorder) });
+    await openTab('Reorder');
     fireEvent.click(await screen.findByRole('button', { name: 'Rewrite' }));
     expect(saveBar()).toBeNull();
   });
@@ -229,8 +238,8 @@ describe('configuration sections: changes', () => {
     await waitFor(() => expect(toastText()).toContain('Configuration saved'));
     // When its devices get the change (AgentConfigUpdatedListener's wake, the agent's 10-minute heartbeat).
     expect(toastText()).toContain(
-      'Warehouse: devices with a live connection get the changes within seconds, the others at their next check-in, '
-        + 'usually within 10 minutes.',
+      'Warehouse: devices with a live connection get the changes within seconds; others apply them at their next check-in '
+        + '(usually within 10 minutes, or at the next open window or safety check-in if in quiet hours).',
     );
   });
 
@@ -240,6 +249,7 @@ describe('configuration sections: changes', () => {
     { stored: false, pick: 'Not managed', saved: null },
   ])('saves Accounts $pick as $saved', async ({ stored, pick, saved }) => {
     const { puts } = open({ config: { modifyAccounts: stored } });
+    await openTab('Security');
     const accounts = await screen.findByRole('radiogroup', { name: 'Accounts' });
     fireEvent.click(within(accounts).getByRole('radio', { name: pick }));
     await save();
@@ -269,6 +279,7 @@ describe('configuration sections: changes', () => {
     const kiosk = { kioskMode: true, password: '4931', extensions: { demo: { on: false, label: 'Front' } } };
     const { puts } = open({ config: kiosk });
     fireEvent.change(await demoLabel(), { target: { value: 'Back' } });
+    await openTab('Kiosk');
     fireEvent.click(screen.getByRole('switch', { name: 'Kiosk mode' }));
     await save();
     const confirm = await screen.findByRole('dialog', { name: 'Change kiosk on 2 devices?' });
@@ -286,6 +297,7 @@ describe('configuration sections: problems', () => {
     await demoLabel();
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Demo on' }));
+    await openTab('Kiosk');
     fireEvent.click(screen.getByRole('switch', { name: 'Kiosk mode' }));
     await save();
     await waitFor(() => expect(toastText()).toContain('Fix 1 problem before saving'));
@@ -393,6 +405,7 @@ describe('configuration sections: problems', () => {
     ]);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { puts } = open({ config: { extensions: { fragile: { kept: true } } } }, { registry: registryOf(demo, fragile) });
+    await openTab('Fragile');
     fireEvent.click(await screen.findByRole('button', { name: 'Break' }));
     const card = document.getElementById('x-fragile-fragile')!;
     expect(within(card).getByRole('alert').textContent).toContain(
@@ -443,6 +456,7 @@ describe('configuration sections: problems', () => {
     try {
       // Configuration A: the namespace is not stored, so the section gets the defaults.
       open({}, { registry });
+      await openTab('Hosts');
       fireEvent.click(await screen.findByRole('button', { name: 'Add host' }));
       expect(thrown.some((e) => e instanceof TypeError)).toBe(true);
       expect(screen.getByText('Hosts: none')).toBeTruthy();
@@ -451,6 +465,7 @@ describe('configuration sections: problems', () => {
 
       // Configuration B, in the same session, has none either.
       const { puts } = open({ config: { id: 8, name: 'Office' } }, { registry });
+      await openTab('Hosts');
       expect(await screen.findByText('Hosts: none')).toBeTruthy();
       await typeDescription('Front room');
       await save();
@@ -477,6 +492,7 @@ describe('configuration sections: problems', () => {
     ]);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { puts } = open({ config: { extensions: { tagger: { tags: ['a'] } } } }, { registry: registryOf(tagger) });
+    await openTab('Tagger');
     const card = await waitFor(() => {
       const c = document.getElementById('x-tagger-tagger')!;
       expect(within(c).getByRole('alert').textContent).toContain('The “Tagger” extension ran into a problem.');
@@ -516,6 +532,7 @@ describe('configuration sections: problems', () => {
     window.addEventListener('error', onError);
     try {
       const { puts } = open({}, { registry: registryOf(hosts) });
+      await openTab('Hosts');
       fireEvent.click(await screen.findByRole('button', { name: 'Add h1' }));
       expect(screen.getByText('Hosts: h1')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Push h2' }));
@@ -530,7 +547,7 @@ describe('configuration sections: problems', () => {
 
   it('keeps a stored value it cannot read, and says so', async () => {
     const { puts } = open({ config: { extensions: { demo: ['not', 'an', 'object'] } } });
-    await screen.findByText('Description');
+    await openTab('Demo');
     const card = document.getElementById('x-demo-demo')!;
     expect(within(card).getByRole('alert').textContent).toContain('can’t be read here, so saving keeps them as they are');
     expect(screen.queryByLabelText('Demo label')).toBeNull();
@@ -557,6 +574,7 @@ describe('configuration sections: new configurations', () => {
   it('creates a blank one with the edited namespace only', async () => {
     const { puts } = open({}, { path: '/configurations/new' });
     fireEvent.change(await demoLabel(), { target: { value: 'Back' } });
+    await openTab('Identity');
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Office' } });
     await save();
     await waitFor(() => expect(puts).toHaveLength(1));
@@ -566,7 +584,7 @@ describe('configuration sections: new configurations', () => {
 
   it('says a template’s unreadable value stops the new configuration, whose namespaces the server all checks', async () => {
     open({ config: { extensions: { demo: ['not', 'an', 'object'] } } }, { path: '/configurations/new?from=7' });
-    await screen.findByText('Description');
+    await openTab('Demo');
     expect(within(document.getElementById('x-demo-demo')!).getByRole('alert').textContent).toBe(
       'The template’s “Demo” settings can’t be read here, and the server won’t create a configuration with them. ' +
         'Duplicate the template instead.',
@@ -579,7 +597,7 @@ describe('configuration sections: new configurations', () => {
       userRole: { ...ROLES.admin.userRole!, permissions: ROLES.admin.userRole!.permissions!.filter((p) => p.name !== 'copy_config') },
     };
     open({ config: { extensions: { demo: ['not', 'an', 'object'] } } }, { path: '/configurations/new?from=7', user: noCopy });
-    await screen.findByText('Description');
+    await openTab('Demo');
     expect(within(document.getElementById('x-demo-demo')!).getByRole('alert').textContent).toBe(
       'The template’s “Demo” settings can’t be read here, and the server won’t create a configuration with them. ' +
         'Someone whose role may duplicate configurations can duplicate the template instead.',
@@ -617,6 +635,7 @@ describe('configuration sections: edge cases', () => {
     ]);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { puts } = open({}, { registry: registryOf(flaky) });
+    await openTab('Flaky');
     fireEvent.click(await screen.findByRole('button', { name: 'Break' }));
     const card = document.getElementById('x-flaky-flaky')!;
     expect(within(card).getByRole('alert')).toBeTruthy();
@@ -646,6 +665,7 @@ describe('configuration sections: edge cases', () => {
       }),
     ]);
     open({}, { registry: registryOf(bump) });
+    await openTab('Bump');
     fireEvent.click(await screen.findByRole('button', { name: 'Bump' }));
     expect(within(saveBar()!).getByText('1 unsaved change')).toBeTruthy();
     expect(navEntry('Bump').textContent).toContain('1 changed');
@@ -666,6 +686,7 @@ describe('configuration sections: edge cases', () => {
     ]);
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { puts } = open({}, { registry: registryOf(lister) });
+    await openTab('Lister');
     fireEvent.click(await screen.findByRole('button', { name: 'List' }));
     expect(saveBar()).toBeNull();
     expect(logged.mock.calls.some(([m]) => String(m).includes('not a plain JSON object'))).toBe(true);
@@ -705,6 +726,7 @@ describe('configuration sections: edge cases', () => {
     const withVpn = { ...ROLES.admin, userRole: { ...ROLES.admin.userRole!, permissions: [...ROLES.admin.userRole!.permissions!, { name: 'plugin_vpn_edit' }] } };
     let current: AuthUser = withVpn;
     const { puts } = open({ ...kept, currentUser: () => current }, { registry: registryOf(demo, vpn), user: withVpn });
+    await openTab('VPN');
     fireEvent.click(await screen.findByRole('button', { name: 'Turn on' }));
     expect(within(saveBar()!).getByText('1 unsaved change')).toBeTruthy();
 
@@ -720,6 +742,7 @@ describe('configuration sections: edge cases', () => {
       // The role gets the permission back: the section shows its stored value, so the edit really left the draft.
       current = withVpn;
       act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      await openTab('VPN');
       expect(await screen.findByText('VPN is off')).toBeTruthy();
       expect(saveBar()).toBeNull();
       expect(dropped()).toHaveLength(1);
@@ -753,6 +776,7 @@ describe('configuration sections: edge cases', () => {
     let current: AuthUser = withFlaky;
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { puts } = open({ currentUser: () => current }, { registry: registryOf(flaky), user: withFlaky });
+    await openTab('Flaky');
     fireEvent.click(await screen.findByRole('button', { name: 'Break' }));
     const callout = within(document.getElementById('x-flaky-flaky')!).getByRole('alert');
     expect(callout.textContent).toContain('Changes made here aren’t saved.');
@@ -767,6 +791,7 @@ describe('configuration sections: edge cases', () => {
     explode = false;
     current = withFlaky;
     act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await openTab('Flaky');
     expect(await screen.findByRole('button', { name: 'Break' })).toBeTruthy();
     expect(saveBar()).toBeNull();
     await typeDescription('Back room');
@@ -817,6 +842,8 @@ describe('configuration sections: who sees and edits them', () => {
       { requires: { serverPlugin: 'netaccess' } },
     );
     open({ plugins: ['netaccess'] }, { registry: registryOf(netaccess) });
+    await waitFor(() => expect(navEntry('VPN')).toBeTruthy());
+    await openTab('VPN');
     expect(await screen.findByText('VPN body')).toBeTruthy();
   });
 
@@ -841,7 +868,10 @@ describe('configuration sections: who sees and edits them', () => {
 });
 
 describe('configuration editor: the exit PIN', () => {
-  const pinField = async () => (await screen.findByLabelText('Kiosk exit PIN')) as HTMLInputElement;
+  const pinField = async () => {
+    await openTab('Kiosk');
+    return (await screen.findByLabelText('Kiosk exit PIN')) as HTMLInputElement;
+  };
   const kioskCard = () => document.getElementById('kiosk')!;
 
   it('keeps a PIN saved before the digits rule saveable, and asks for a new one', async () => {
@@ -912,16 +942,19 @@ describe('configuration editor: the exit PIN', () => {
 
 describe('configuration editor: kiosk mode off', () => {
   const kioskCard = () => document.getElementById('kiosk')!;
-  const foldLine = () => screen.findByText(/^Kiosk mode is off, so \d+ kiosk settings don’t apply$/);
+  const foldLine = async () => {
+    await openTab('Kiosk');
+    return screen.findByText(/^Kiosk mode is off, so \d+ kiosk settings don’t apply$/);
+  };
   const kioskSwitch = () => within(kioskCard()).getByRole('switch', { name: 'Kiosk mode' });
   const homeRow = () => within(kioskCard()).getByText('Home button').closest('.v2-fieldrow')!;
   /** Folded: inside a wrapper that keyboard and screen reader skip. */
   const folded = (el: Element) => el.closest('[inert]') != null;
   const button = (name: string) => within(kioskCard()).getByRole('button', { name });
 
-  it('folds the 12 kiosk rows into one line, said once, and Show them opens them disabled', async () => {
+  it('folds the 14 kiosk rows into one line, said once, and Show them opens them disabled', async () => {
     open();
-    expect((await foldLine()).textContent).toContain('12 kiosk settings');
+    expect((await foldLine()).textContent).toContain('14 kiosk settings');
     expect(within(kioskCard()).queryByText(/Turn on kiosk mode to change|Only applies in kiosk mode/)).toBeNull();
     expect(folded(homeRow())).toBe(true);
     expect(folded(kioskSwitch())).toBe(false);
@@ -973,18 +1006,19 @@ describe('configuration editor: kiosk mode off', () => {
 
   it('keeps a PIN that stops the save out of the fold, and there once it is fixed', async () => {
     open({ config: { kioskMode: false, password: '4931' } }, { path: '/configurations/new?from=7' });
-    expect((await foldLine()).textContent).toContain('11 kiosk settings');
+    expect((await foldLine()).textContent).toContain('13 kiosk settings');
     const field = (await screen.findByLabelText('Kiosk exit PIN')) as HTMLInputElement;
     expect(folded(field)).toBe(false);
     fireEvent.change(field, { target: { value: '' } });
     expect(folded(field)).toBe(false);
-    expect((await foldLine()).textContent).toContain('11 kiosk settings');
+    expect((await foldLine()).textContent).toContain('13 kiosk settings');
   });
 });
 
 describe('configuration editor: typing an exit PIN with kiosk mode off', () => {
   it('keeps the field editable and focused key by key, past the 6 digits that make it valid', async () => {
     open({ config: { kioskMode: false, password: '12' } }, { path: '/configurations/new?from=7' });
+    await openTab('Kiosk');
     const field = (await screen.findByLabelText('Kiosk exit PIN')) as HTMLInputElement;
     field.focus();
     for (const typed of ['123', '1234', '12345', '123456', '1234567', '12345678']) {
@@ -1037,7 +1071,10 @@ describe('configuration editor: back on the list after a save', () => {
 
 describe('Extra QR parameters', () => {
   const LOCALE = '"android.app.extra.PROVISIONING_LOCALE"';
-  const field = async () => (await screen.findByRole('textbox', { name: 'Extra QR parameters' })) as HTMLTextAreaElement;
+  const field = async () => {
+    await openTab('Enrollment');
+    return (await screen.findByRole('textbox', { name: 'Extra QR parameters' })) as HTMLTextAreaElement;
+  };
 
   it('saves what was typed as one JSON object, from the members form too', async () => {
     const { puts } = open({ config: { qrParameters: null } });
@@ -1063,6 +1100,7 @@ describe('Extra QR parameters', () => {
   it('keeps stored text it cannot read as it is when something else is saved, and does not say the save is stopped', async () => {
     const stored = `${LOCALE}: fr_FR`;
     const { puts } = open({ config: { qrParameters: stored } });
+    await openTab('Enrollment');
     expect(await screen.findByText(/Not one JSON object, so the Enroll page's code leaves it out\. It is kept as it is/)).toBeTruthy();
     expect(screen.queryByText(/Fix it to save/)).toBeNull();
     await typeDescription('Back room');
@@ -1100,6 +1138,7 @@ describe('Extra QR parameters', () => {
 
   it('says on a built-in template, which cannot be edited, that unreadable text is left out, not to fix it', async () => {
     open({ config: { id: 1, name: 'Managed Launcher', qrParameters: `${LOCALE}: fr_FR` } });
+    await openTab('Enrollment');
     expect(await screen.findByText(/Not one JSON object, so the Enroll page's code leaves it out/)).toBeTruthy();
     expect(screen.queryByText(/Fix it to save/)).toBeNull();
     expect((await field()).disabled).toBe(true);
@@ -1119,6 +1158,7 @@ describe('Extra QR parameters', () => {
         qrParameters: '{"android.app.extra.PROVISIONING_WIFI_SSID": "other", "x.y": 1, "android.app.extra.PROVISIONING_FUTURE": true}',
       },
     });
+    await openTab('Enrollment');
     expect(await screen.findByText(/PROVISIONING_WIFI_SSID: left out of the Enroll page's code\. Wi-Fi comes from the setup Wi-Fi above/)).toBeTruthy();
     expect(screen.getByText(/x\.y: left out of the Enroll page's code\. A provisioning entry is named android\.app\.extra\.NAME, in capitals\./)).toBeTruthy();
     expect(screen.getByText(/PROVISIONING_FUTURE: added to the code as typed\. MDMesh doesn't know these entries/)).toBeTruthy();
@@ -1132,6 +1172,7 @@ describe('Extra QR parameters', () => {
           '{"android.app.extra.PROVISIONING_ADMIN_EXTRAS_BUNDLE": {}, "android.app.extra.PROVISIONING_DEVICE_ADMIN_MINIMUM_VERSION_CODE": 1, "android.app.extra.PROVISIONING_LOCALE": "fr-FR"}',
       },
     });
+    await openTab('Enrollment');
     expect(
       await screen.findByText(/PROVISIONING_ADMIN_EXTRAS_BUNDLE, PROVISIONING_DEVICE_ADMIN_MINIMUM_VERSION_CODE: left out of the Enroll page's code\. MDMesh decides these itself/),
     ).toBeTruthy();
@@ -1140,6 +1181,7 @@ describe('Extra QR parameters', () => {
 
   it('opens a configuration whose field holds keys named like object members, and leaves them out', async () => {
     open({ config: { qrParameters: '"android.app.extra.__proto__": "x",\n"android.app.extra.constructor": 1' } });
+    await openTab('Enrollment');
     expect(
       await screen.findByText(/android\.app\.extra\.__proto__, android\.app\.extra\.constructor: left out of the Enroll page's code/),
     ).toBeTruthy();

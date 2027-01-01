@@ -3,24 +3,40 @@ import { createPortal } from 'react-dom';
 import { defineMessages, useIntl, type IntlShape, type MessageDescriptor, type NoMessageValues } from 'react-intl';
 import { Link } from 'react-router';
 import {
+  ACTION_TEMPLATES,
+  cancelCommand,
+  capabilityWaitText,
+  commandErrorText,
+  forceSync,
   getDeviceState,
   listCommandHistory,
   queueCommand,
   type CommandHistoryItem,
+  type CommandTemplateExt,
   type DeviceState,
 } from '../api/commands';
 import type { ConfigurationSummary } from '../api/configurations';
 import { bulkSetConfiguration, type DeviceView } from '../api/devices';
 import { getTelemetry, type TelemetrySnapshot } from '../api/telemetry';
 import { apiErrorText } from '../api/errorText';
-import { isOnline } from '../data/presence';
-import type { Presence } from '../data/fleetHealth';
+import { notConnected } from '../data/presence';
+import {
+  effectiveQuietWindow,
+  formatQuietOpeningTime,
+  isCurrentlyQuiet,
+  isInOpeningGrace,
+  presenceOf,
+  scheduleDelayFor,
+  type Presence,
+} from '../data/fleetHealth';
+import { useNow } from '../data/useNow';
 import { useSyncNow } from '../data/useSyncNow';
 import { CORE_PAGE_ACCESS } from '../ext/core/access';
 import { usePermission } from '../ext/permissions';
 import { paths } from '../routes';
+import { ActionDialog } from './ActionDialog';
 import { ProgressBar, batteryTone } from './Bars';
-import { Button, IconButton } from './Button';
+import { Button, IconButton, LinkButton } from './Button';
 import { cx } from './cx';
 import { DeviceTile, deriveDeviceKind } from './DeviceGlyph';
 import { PresenceStatus } from './DeviceCells';
@@ -33,6 +49,7 @@ import {
   IconLock,
   IconPower,
   IconRing,
+  IconStopRing,
   IconSync,
 } from './icons';
 import { Select } from './Input';
@@ -116,21 +133,27 @@ const inspectorMessages = defineMessages<
     | 'syncNow'
     | 'ringing'
     | 'ring'
+    | 'stopRinging'
+    | 'stopping'
+    | 'cancelRing'
+    | 'cancelling'
     | 'lock'
     | 'reboot'
     | 'cancel'
-    | 'lockNow'
-    | 'rebootNow'
+    | 'cancelFailed'
     | 'commandStreamLabel'
     | 'commandStreamTitle'
     | 'updating'
     | 'loadingCommands'
     | 'noRecentCommands'
-    | 'openFullPage',
+    | 'openFullPage'
+    | 'waitingCheckIn',
     NoMessageValues
   > & {
     waitingCapability: { capability: string };
+    actionQueued: { action: string };
     actionFailed: { action: string };
+    cmdCancelled: { action: string };
     configNumberFallback: { id: number };
     movedTitle: { number: string; name: string };
     movedDetail: { name: string };
@@ -140,8 +163,7 @@ const inspectorMessages = defineMessages<
     assignedDetail: { number: string };
     inspectLabel: { title: string };
     agentVersion: { version: string };
-    confirmLock: { number: string };
-    confirmReboot: { number: string };
+    opensAt: { time: string };
   }
 >({
   cmdSync: { id: 'ui.deviceInspector.cmd.sync', defaultMessage: 'Sync configuration' },
@@ -164,7 +186,10 @@ const inspectorMessages = defineMessages<
   syncNextCheckIn: { id: 'ui.deviceInspector.sync.nextCheckIn', defaultMessage: 'Will apply at next check-in.' },
   syncWakeLive: { id: 'ui.deviceInspector.sync.wakeLive', defaultMessage: 'Wake delivered to live connection.' },
   waitingCapability: { id: 'ui.deviceInspector.cmd.waitingCapability', defaultMessage: 'Waiting for capability {capability}' },
+  actionQueued: { id: 'ui.deviceInspector.cmd.queued', defaultMessage: '{action} queued' },
   actionFailed: { id: 'ui.deviceInspector.cmd.failed', defaultMessage: '{action} failed' },
+  cmdCancelled: { id: 'ui.deviceInspector.cmd.cancelled', defaultMessage: '{action} cancelled' },
+  cancelFailed: { id: 'ui.deviceInspector.cmd.cancelFailed', defaultMessage: 'Couldn’t cancel command' },
   configNumberFallback: { id: 'ui.deviceInspector.config.numberFallback', defaultMessage: 'Configuration #{id}' },
   unassigned: { id: 'ui.deviceInspector.config.unassigned', defaultMessage: 'Unassigned' },
   movedTitle: { id: 'ui.deviceInspector.config.movedTitle', defaultMessage: 'Moved {number} to {name}' },
@@ -196,29 +221,13 @@ const inspectorMessages = defineMessages<
   syncNow: { id: 'ui.deviceInspector.actions.syncNow', defaultMessage: 'Sync now' },
   ringing: { id: 'ui.deviceInspector.actions.ringing', defaultMessage: 'Ringing' },
   ring: { id: 'ui.deviceInspector.actions.ring', defaultMessage: 'Ring' },
+  stopRinging: { id: 'ui.deviceInspector.actions.stopRinging', defaultMessage: 'Stop ringing' },
+  stopping: { id: 'ui.deviceInspector.actions.stopping', defaultMessage: 'Stopping' },
+  cancelRing: { id: 'ui.deviceInspector.actions.cancelRing', defaultMessage: 'Cancel ring' },
+  cancelling: { id: 'ui.deviceInspector.actions.cancelling', defaultMessage: 'Cancelling' },
   lock: { id: 'ui.deviceInspector.actions.lock', defaultMessage: 'Lock' },
   reboot: { id: 'ui.deviceInspector.actions.reboot', defaultMessage: 'Reboot' },
-  confirmLock: {
-    id: 'ui.deviceInspector.actions.confirmLock',
-    defaultMessage: 'Lock {number}’s screen now?',
-    description: 'DESTRUCTIVE: confirmation prompt before locking a device screen',
-  },
-  confirmReboot: {
-    id: 'ui.deviceInspector.actions.confirmReboot',
-    defaultMessage: 'Restart {number}? It will be offline for ~1 minute.',
-    description: 'DESTRUCTIVE: confirmation prompt before rebooting a device',
-  },
   cancel: { id: 'ui.deviceInspector.actions.cancel', defaultMessage: 'Cancel' },
-  lockNow: {
-    id: 'ui.deviceInspector.actions.lockNow',
-    defaultMessage: 'Lock now',
-    description: 'DESTRUCTIVE: confirm button to lock a device screen',
-  },
-  rebootNow: {
-    id: 'ui.deviceInspector.actions.rebootNow',
-    defaultMessage: 'Reboot now',
-    description: 'DESTRUCTIVE: confirm button to reboot a device',
-  },
   commandStreamLabel: { id: 'ui.deviceInspector.stream.label', defaultMessage: 'Command stream' },
   commandStreamTitle: { id: 'ui.deviceInspector.stream.title', defaultMessage: 'Live command stream' },
   updating: { id: 'ui.deviceInspector.stream.updating', defaultMessage: 'Updating' },
@@ -228,6 +237,8 @@ const inspectorMessages = defineMessages<
     defaultMessage: 'No recent commands queued for this device.',
   },
   openFullPage: { id: 'ui.deviceInspector.openFullPage', defaultMessage: 'Open full page ↗' },
+  waitingCheckIn: { id: 'ui.deviceInspector.waitingCheckIn', defaultMessage: 'Waiting for check-in' },
+  opensAt: { id: 'ui.deviceInspector.opensAt', defaultMessage: 'Opens around {time}' },
 });
 
 const COMMAND_LABEL_MESSAGES: Record<string, MessageDescriptor> = {
@@ -269,6 +280,23 @@ function stateLabelForCommand(intl: IntlShape, status: string): string {
   if (s === 'queued' || s === 'pending') return intl.formatMessage(inspectorMessages.stateQueued);
   if (s === 'expired') return intl.formatMessage(inspectorMessages.stateExpired);
   return status;
+}
+
+const DRAWER_TEMPLATE: Record<string, CommandTemplateExt> = Object.fromEntries(
+  ACTION_TEMPLATES.map((t) => [t.key, t]),
+);
+
+const RING_RECENT_WINDOW_MS = 60_000;
+
+function isPendingCancellable(cmd: StreamItem): boolean {
+  if (cmd.local) return false;
+  const s = cmd.status.toLowerCase();
+  return s === 'pending' || s === 'queued';
+}
+
+function isDeliveredOrDone(status: string): boolean {
+  const s = status.toLowerCase();
+  return s === 'done' || s === 'completed' || s === 'acked' || s === 'success' || s === 'delivered' || s === 'running';
 }
 
 function isInFlight(status: string): boolean {
@@ -380,13 +408,16 @@ export function DeviceInspectorDrawer({
   const { spinning: syncSpinning, sync: triggerSync } = useSyncNow();
 
   const [state, setState] = useState<DeviceState | null>(null);
+  const [stateLoaded, setStateLoaded] = useState(false);
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot | null>(null);
   const [commands, setCommands] = useState<StreamItem[]>([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [expandedCmd, setExpandedCmd] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [confirmAction, setConfirmAction] = useState<'lock' | 'reboot' | null>(null);
+  const [confirmAction, setConfirmAction] = useState<'ring' | 'ring-stop' | 'lock' | 'reboot' | null>(null);
   const shownConfirm = useStickyValue(confirmAction);
+  const [cancellingIds, setCancellingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const cancellingRef = useRef<Set<string>>(new Set());
   const [localCfgId, setLocalCfgId] = useState<string>(device?.configurationId != null ? String(device.configurationId) : '');
   const [movingCfg, setMovingCfg] = useState(false);
 
@@ -439,6 +470,7 @@ export function DeviceInspectorDrawer({
     const ctl = new AbortController();
     setLoadingDetail(true);
     setState(null);
+    setStateLoaded(false);
     setTelemetry(null);
     setCommands([]);
     void Promise.allSettled([
@@ -447,7 +479,10 @@ export function DeviceInspectorDrawer({
       loadHistory(deviceNumber, deviceId, ctl.signal),
     ]).then(([stRes, telRes]) => {
       if (ctl.signal.aborted || activeDeviceIdRef.current !== deviceId) return;
-      if (stRes.status === 'fulfilled') setState(stRes.value);
+      if (stRes.status === 'fulfilled') {
+        setState(stRes.value);
+        setStateLoaded(true);
+      }
       if (telRes.status === 'fulfilled') setTelemetry(telRes.value);
       setLoadingDetail(false);
     });
@@ -468,49 +503,90 @@ export function DeviceInspectorDrawer({
     };
   }, [deviceId, deviceNumber, isOpen, hasInFlight, loadHistory]);
 
-  // Escape closes the drawer.
+  // Clear any open confirmation dialog whenever the drawer closes so it never floats detached.
+  useEffect(() => {
+    if (!isOpen) setConfirmAction(null);
+  }, [isOpen]);
+
+  // Escape closes the drawer. When a confirmation dialog is open, ActionDialog/Modal owns Escape
+  // so it honors `busy` instead of force-closing mid-flight.
   useEffect(() => {
     if (deviceId === null || !isOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
-        if (confirmAction) {
-          e.preventDefault();
-          setConfirmAction(null);
-        } else {
-          e.preventDefault();
-          onClose();
-        }
+        if (confirmAction) return;
+        e.preventDefault();
+        onClose();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [deviceId, isOpen, confirmAction, onClose]);
 
+  const latestDeliveredRing = useMemo(
+    () => commands.find((c) => c.type === 'device.ring' && isDeliveredOrDone(c.status)) ?? null,
+    [commands],
+  );
+  const ringClock = useNow(5_000, isOpen && latestDeliveredRing !== null);
+  const clock = useNow(30_000, isOpen);
+
   if (!device) return null;
 
   const title = device.description?.trim() || device.number;
   const kind = deriveDeviceKind({ kioskMode: device.kioskMode || state?.kioskActive, name: title });
+  const lastSeen = Math.max(device.lastUpdate ?? 0, state?.updatedAt ?? 0) || undefined;
+  const effectiveQuiet = effectiveQuietWindow(device, state, stateLoaded);
+  const currentlyQuiet = isCurrentlyQuiet(effectiveQuiet, clock);
   const resolvedPresence: Presence =
-    presence ?? (device.wipedAt != null ? 'wiped' : isOnline(device.lastUpdate) ? 'online' : 'offline');
+    stateLoaded && state != null
+      ? presenceOf(lastSeen, presence === 'attention', clock, device.wipedAt, effectiveQuiet)
+      : (presence ?? presenceOf(lastSeen, false, clock, device.wipedAt, effectiveQuiet));
+  const scheduleReason =
+    resolvedPresence === 'outsideSchedule'
+      ? isInOpeningGrace(lastSeen, effectiveQuiet, clock)
+        ? intl.formatMessage(inspectorMessages.waitingCheckIn)
+        : currentlyQuiet && typeof effectiveQuiet?.quietUntil === 'number'
+          ? intl.formatMessage(inspectorMessages.opensAt, {
+              time: formatQuietOpeningTime(intl, effectiveQuiet.quietUntil, clock),
+            })
+          : undefined
+      : undefined;
+  const effectiveDevice = {
+    ...device,
+    lastUpdate: lastSeen,
+    quietFrom: effectiveQuiet?.quietFrom ?? undefined,
+    quietUntil: effectiveQuiet?.quietUntil ?? undefined,
+  };
   const wiped = resolvedPresence === 'wiped';
   const battery = readBattery(state, telemetry);
   const model = readModel(telemetry);
   const androidVer = state?.androidRelease || device.androidVersion;
 
-  const pushLocalCommand = (targetId: number, type: string, detail?: string) => {
+  const pushLocalCommand = (targetId: number, type: string, detail?: string, serverId?: number | string, status = 'queued') => {
     if (activeDeviceIdRef.current !== targetId) return;
     const entry: StreamItem = {
-      id: `local-${Date.now()}`,
+      id: serverId != null ? String(serverId) : `local-${Date.now()}`,
       type,
-      status: 'queued',
+      status,
       detail,
       createdAt: Date.now(),
-      local: true,
+      local: serverId == null,
     };
-    setCommands((prev) => [entry, ...prev].slice(0, 8));
+    setCommands((prev) => [entry, ...prev.filter((c) => c.id !== entry.id)].slice(0, 8));
   };
 
   const isSyncing = syncSpinning(device.number);
+
+  const pendingRing = commands.find((c) => c.type === 'device.ring' && isPendingCancellable(c));
+  const recentRingDelivered = (() => {
+    if (!latestDeliveredRing) return false;
+    const ringAt = latestDeliveredRing.completedAt ?? latestDeliveredRing.createdAt ?? 0;
+    if (ringClock - ringAt > RING_RECENT_WINDOW_MS) return false;
+    const newerStop = commands.find(
+      (c) => c.type === 'device.ringStop' && (c.completedAt ?? c.createdAt ?? 0) >= ringAt,
+    );
+    return !newerStop;
+  })();
 
   const runSync = async () => {
     if (busyActionRef.current !== null || isSyncing) return;
@@ -519,7 +595,16 @@ export function DeviceInspectorDrawer({
     const reach = await triggerSync(targetNumber, { mode: 'interactive' });
     if (!reach || activeDeviceIdRef.current !== targetId) return;
     if (typeof reach.connected === 'boolean') {
-      setState((prev) => (prev ? { ...prev, wsConnected: reach.connected } : prev));
+      setState((prev) =>
+        prev
+          ? {
+              ...prev,
+              wsConnected: reach.connected,
+              quietFrom: reach.quietFrom ?? null,
+              quietUntil: reach.quietUntil ?? null,
+            }
+          : prev,
+      );
     }
     pushLocalCommand(
       targetId,
@@ -529,42 +614,102 @@ export function DeviceInspectorDrawer({
     void loadHistory(targetNumber, targetId);
   };
 
-  const runQueuedAction = async (key: 'ring' | 'lock' | 'reboot') => {
+  const runQueuedAction = async (key: 'ring' | 'ring-stop' | 'lock' | 'reboot') => {
     const now = Date.now();
-    if (busyActionRef.current !== null || now < actionCooldownRef.current) return;
+    // Exempt `ring-stop` from the post-action cooldown so an operator can silence a ring immediately.
+    if (busyActionRef.current !== null || (key !== 'ring-stop' && now < actionCooldownRef.current)) return;
+    const tpl = DRAWER_TEMPLATE[key];
+    if (!tpl) return;
     const targetId = device.id;
     const targetNumber = device.number;
     busyActionRef.current = key;
     setBusyAction(key);
-    setConfirmAction(null);
-    const req =
-      key === 'ring'
-        ? { type: 'device.ring', requiresCapability: 'device.ring', payload: JSON.stringify({ durationMs: 30000 }) }
-        : key === 'lock'
-          ? { type: 'device.lock', requiresCapability: 'device.lock' }
-          : { type: 'device.reboot', requiresCapability: 'device.reboot' };
+    const req = tpl.request;
+    const label = labelForCommand(intl, req.type);
     try {
       const queued = await queueCommand(targetNumber, req);
       actionCooldownRef.current = Date.now() + 900;
+      setConfirmAction(null);
+      if (queued?.missingCapability) {
+        toast.push(
+          'warn',
+          intl.formatMessage(inspectorMessages.actionQueued, { action: label }),
+          capabilityWaitText(intl, undefined, queued.expiresAt),
+        );
+      }
       if (activeDeviceIdRef.current === targetId) {
         pushLocalCommand(
           targetId,
           req.type,
-          queued.missingCapability
+          queued?.missingCapability
             ? intl.formatMessage(inspectorMessages.waitingCapability, { capability: queued.missingCapability })
             : undefined,
+          queued?.id,
+          queued?.status || 'pending',
         );
+      }
+      const nudge = await forceSync(targetNumber).catch(() => undefined);
+      if (nudge?.connected === false) {
+        toast.push(
+          'warn',
+          ...notConnected(intl, targetNumber, 'command', nudge.powerMode, nudge, Date.now(), {
+            type: req.type,
+            expiresAt: queued?.expiresAt,
+          }),
+        );
+      }
+      if (activeDeviceIdRef.current === targetId) {
+        if (typeof nudge?.connected === 'boolean') {
+          setState((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  wsConnected: nudge.connected,
+                  quietFrom: nudge.quietFrom ?? null,
+                  quietUntil: nudge.quietUntil ?? null,
+                }
+              : prev,
+          );
+        }
         void loadHistory(targetNumber, targetId);
       }
     } catch (e) {
       toast.push(
         'err',
-        intl.formatMessage(inspectorMessages.actionFailed, { action: labelForCommand(intl, req.type) }),
-        apiErrorText(e),
+        intl.formatMessage(inspectorMessages.actionFailed, { action: label }),
+        commandErrorText(e),
       );
     } finally {
       busyActionRef.current = null;
       setBusyAction(null);
+    }
+  };
+
+  const cancelStreamCommand = async (cmd: StreamItem) => {
+    if (cancellingRef.current.has(cmd.id)) return;
+    const targetId = device.id;
+    const targetNumber = device.number;
+    cancellingRef.current.add(cmd.id);
+    setCancellingIds((prev) => new Set(prev).add(cmd.id));
+    try {
+      await cancelCommand(targetNumber, cmd.id);
+      toast.push(
+        'ok',
+        intl.formatMessage(inspectorMessages.cmdCancelled, { action: labelForCommand(intl, cmd.type) }),
+        '',
+      );
+      if (activeDeviceIdRef.current === targetId) {
+        await loadHistory(targetNumber, targetId);
+      }
+    } catch (e) {
+      toast.push('err', intl.formatMessage(inspectorMessages.cancelFailed), commandErrorText(e));
+    } finally {
+      cancellingRef.current.delete(cmd.id);
+      setCancellingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(cmd.id);
+        return next;
+      });
     }
   };
 
@@ -634,9 +779,9 @@ export function DeviceInspectorDrawer({
         placement === 'container' && 'v2-inspector--container',
         placement === 'docked' && 'v2-inspector--docked',
       )}
-      role="dialog"
-      aria-modal="false"
-      aria-label={intl.formatMessage(inspectorMessages.inspectLabel, { title })}
+      role={isOpen ? 'dialog' : undefined}
+      aria-modal={isOpen ? 'false' : undefined}
+      aria-label={isOpen ? intl.formatMessage(inspectorMessages.inspectLabel, { title }) : undefined}
     >
         <header className="v2-inspector__head">
           <div className="v2-inspector__identity">
@@ -680,13 +825,18 @@ export function DeviceInspectorDrawer({
           {/* Status + presence banner */}
           <div className="v2-inspector__statusband">
             <div className="v2-inspector__statusmain">
-              <PresenceStatus status={resolvedPresence} reason={syncReason} layout="inline" />
+              <PresenceStatus status={resolvedPresence} reason={syncReason ?? scheduleReason} layout="inline" />
               {!wiped && typeof state?.wsConnected === 'boolean' ? (
-                <LiveChannelBadge wsConnected={state.wsConnected} powerMode={state.powerMode} variant="pill" />
+                <LiveChannelBadge
+                  wsConnected={state.wsConnected}
+                  powerMode={state.powerMode}
+                  outsideSchedule={currentlyQuiet}
+                  variant="pill"
+                />
               ) : null}
             </div>
             <span className="v2-inspector__seen">
-              <RelativeTime value={device.lastUpdate} prefix={intl.formatMessage(inspectorMessages.seenPrefix)} />
+              <RelativeTime value={lastSeen} prefix={intl.formatMessage(inspectorMessages.seenPrefix)} />
             </span>
           </div>
 
@@ -781,11 +931,43 @@ export function DeviceInspectorDrawer({
                   icon={<IconRing size={14} />}
                   pending={busyAction === 'ring'}
                   pendingLabel={intl.formatMessage(inspectorMessages.ringing)}
-                  disabled={busyAction !== null}
-                  onClick={() => void runQueuedAction('ring')}
+                  disabled={busyAction !== null && busyAction !== 'ring'}
+                  onClick={() => {
+                    const d = scheduleDelayFor(effectiveDevice, DRAWER_TEMPLATE.ring.request.type, Date.now());
+                    if (d !== null) setConfirmAction('ring');
+                    else void runQueuedAction('ring');
+                  }}
                 >
                   {intl.formatMessage(inspectorMessages.ring)}
                 </Button>
+                {pendingRing ? (
+                  <Button
+                    size="sm"
+                    icon={<IconStopRing size={14} />}
+                    pending={cancellingIds.has(pendingRing.id)}
+                    pendingLabel={intl.formatMessage(inspectorMessages.cancelling)}
+                    disabled={busyAction !== null}
+                    onClick={() => void cancelStreamCommand(pendingRing)}
+                  >
+                    {intl.formatMessage(inspectorMessages.cancelRing)}
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant={recentRingDelivered ? 'primary' : 'secondary'}
+                    icon={<IconStopRing size={14} />}
+                    pending={busyAction === 'ring-stop'}
+                    pendingLabel={intl.formatMessage(inspectorMessages.stopping)}
+                    disabled={busyAction !== null && busyAction !== 'ring-stop'}
+                    onClick={() => {
+                      const d = scheduleDelayFor(effectiveDevice, DRAWER_TEMPLATE['ring-stop'].request.type, Date.now());
+                      if (d !== null) setConfirmAction('ring-stop');
+                      else void runQueuedAction('ring-stop');
+                    }}
+                  >
+                    {intl.formatMessage(inspectorMessages.stopRinging)}
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   icon={<IconLock size={14} />}
@@ -803,28 +985,6 @@ export function DeviceInspectorDrawer({
                   {intl.formatMessage(inspectorMessages.reboot)}
                 </Button>
               </div>
-              <Reveal open={confirmAction !== null}>
-                <div className="v2-inspector__confirm">
-                  <span className="v2-inspector__confirmtext">
-                    {shownConfirm === 'lock'
-                      ? intl.formatMessage(inspectorMessages.confirmLock, { number: device.number })
-                      : intl.formatMessage(inspectorMessages.confirmReboot, { number: device.number })}
-                  </span>
-                  <div className="v2-inspector__confirmbtns">
-                    <Button size="sm" variant="ghost" onClick={() => setConfirmAction(null)}>
-                      {intl.formatMessage(inspectorMessages.cancel)}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      pending={confirmAction !== null && busyAction === confirmAction}
-                      onClick={() => confirmAction && void runQueuedAction(confirmAction)}
-                    >
-                      {intl.formatMessage(shownConfirm === 'lock' ? inspectorMessages.lockNow : inspectorMessages.rebootNow)}
-                    </Button>
-                  </div>
-                </div>
-              </Reveal>
             </section>
           ) : null}
 
@@ -843,25 +1003,39 @@ export function DeviceInspectorDrawer({
                 {commands.map((cmd) => {
                   const hasDetail = !!(cmd.detail || cmd.subject);
                   const open = expandedCmd === cmd.id;
+                  const cancellable = canEdit && !wiped && isPendingCancellable(cmd);
+                  const cmdLabel = labelForCommand(intl, cmd.type);
                   return (
                     <li key={cmd.id} className="v2-stream__item">
-                      <button
-                        type="button"
-                        className={cx('v2-stream__row', hasDetail && 'is-clickable')}
-                        onClick={() => hasDetail && setExpandedCmd((cur) => (cur === cmd.id ? null : cmd.id))}
-                        aria-expanded={hasDetail ? open : undefined}
-                      >
-                        <span className="v2-stream__main">
-                          <span className="v2-stream__label">{labelForCommand(intl, cmd.type)}</span>
-                          <span className="v2-stream__time">
-                            <RelativeTime value={cmd.completedAt ?? cmd.createdAt} />
+                      <div className="v2-stream__itemrow">
+                        <button
+                          type="button"
+                          className={cx('v2-stream__row', hasDetail && 'is-clickable')}
+                          onClick={() => hasDetail && setExpandedCmd((cur) => (cur === cmd.id ? null : cmd.id))}
+                          aria-expanded={hasDetail ? open : undefined}
+                        >
+                          <span className="v2-stream__main">
+                            <span className="v2-stream__label">{cmdLabel}</span>
+                            <span className="v2-stream__time">
+                              <RelativeTime value={cmd.completedAt ?? cmd.createdAt} />
+                            </span>
                           </span>
-                        </span>
-                        <StatusPill
-                          status={statusKindForCommand(cmd.status)}
-                          label={stateLabelForCommand(intl, cmd.status)}
-                        />
-                      </button>
+                          <StatusPill
+                            status={statusKindForCommand(cmd.status)}
+                            label={stateLabelForCommand(intl, cmd.status)}
+                          />
+                        </button>
+                        {cancellable ? (
+                          <LinkButton
+                            className="v2-stream__cancel"
+                            disabled={cancellingIds.has(cmd.id)}
+                            onClick={() => void cancelStreamCommand(cmd)}
+                          >
+                            {intl.formatMessage(inspectorMessages.cancel)}{' '}
+                            <span className="v2-visually-hidden">{cmdLabel}</span>
+                          </LinkButton>
+                        ) : null}
+                      </div>
                       {hasDetail ? (
                         <Reveal open={open}>
                           <div className="v2-stream__detail">
@@ -886,7 +1060,28 @@ export function DeviceInspectorDrawer({
       </aside>
   );
 
-  if (placement === 'docked') return panel;
+  const confirmDialog = shownConfirm ? (
+    <ActionDialog
+      key={shownConfirm}
+      open={isOpen && confirmAction !== null}
+      template={DRAWER_TEMPLATE[shownConfirm]}
+      device={effectiveDevice}
+      busy={confirmAction !== null && busyAction === confirmAction}
+      onCancel={() => setConfirmAction(null)}
+      onSend={() => {
+        if (isOpen && confirmAction) void runQueuedAction(confirmAction);
+      }}
+    />
+  ) : null;
+
+  if (placement === 'docked') {
+    return (
+      <>
+        {panel}
+        {confirmDialog}
+      </>
+    );
+  }
 
   const drawer = (
     <div
@@ -900,5 +1095,10 @@ export function DeviceInspectorDrawer({
     </div>
   );
 
-  return placement === 'container' ? drawer : createPortal(drawer, document.body);
+  return (
+    <>
+      {placement === 'container' ? drawer : createPortal(drawer, document.body)}
+      {confirmDialog}
+    </>
+  );
 }

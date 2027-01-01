@@ -5,6 +5,7 @@ import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.core.store.InMemoryConfigStateStore
 import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.core.testing.noKiosk
+import com.mdmesh.core.testing.protoFile
 import com.mdmesh.policy.AppPermissionOutcome
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
@@ -17,6 +18,9 @@ import com.mdmesh.proto.DeviceAction
 import com.mdmesh.proto.KioskApplyPayload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -92,9 +96,32 @@ class ConfigSectionContractTest {
         assertEquals(rules(camera, sms, mic), store.activeAppPermissions)
     }
 
-    @Test fun `the sections run as location, connectivity, then app permissions`() {
+    @Test fun `the sections run in the proto ledger order`() {
         val sections = standardSections({}, {}, store, permissions, PermissionGrantLock(), PendingInstalls())
-        assertEquals(listOf("location", "connectivity", "appPermissions"), sections.map { it.name })
+        assertEquals(
+            listOf(
+                "location",
+                "connectivity",
+                "appPermissions",
+                "systemUpdate",
+                "organization",
+                "system",
+                "passwordPolicy",
+                "privateDns",
+                "checkInSchedule",
+            ),
+            sections.map { it.name },
+        )
+    }
+
+    @Test fun `standardSections order matches proto config-sections ledger after policies and kiosk`() {
+        val ledger = protoFile("config-sections.json")
+            .getValue("sections")
+            .jsonArray
+            .map { it.jsonObject.getValue("name").jsonPrimitive.content }
+        assertEquals(listOf("policies", "kiosk"), ledger.take(2))
+        val sections = standardSections({}, {}, store, permissions, PermissionGrantLock(), PendingInstalls())
+        assertEquals(ledger.drop(2), sections.map { it.name })
     }
 
     @Test fun `the sections run after the kiosk`() = runTest {

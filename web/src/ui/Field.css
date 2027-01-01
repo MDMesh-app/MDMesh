@@ -82,6 +82,9 @@
   display: flex;
 }
 .v2 .v2-fieldrow__below {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
   flex: 1 1 100%;
 }
 @container v2-fieldrow (width < 480px) {

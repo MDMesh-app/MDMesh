@@ -23,10 +23,6 @@ android {
             ?: System.getenv("MDM_BASE_URL")
             ?: "https://mdm.example.com/"
         buildConfigField("String", "MDM_BASE_URL", "\"$mdmBaseUrl\"")
-
-        // Dev/CI fallback enrollment token for ADB enrollment (no QR provisioning
-        // bundle). Empty in production builds — real tokens come from the QR bundle.
-        buildConfigField("String", "DEV_ENROLL_TOKEN", "\"\"")
     }
 
     buildFeatures {
@@ -49,6 +45,8 @@ android {
             it.inputs.file(rootProject.file("../proto/vectors/server-addresses.json"))
             it.inputs.file(rootProject.file("../proto/vectors/wake-signal.json"))
             it.inputs.file(rootProject.file("../proto/vectors/network-telemetry.json"))
+            it.inputs.file(rootProject.file("../proto/vectors/checkin-schedule.json"))
+            it.inputs.file(rootProject.file("../proto/config-sections.json"))
         }
     }
 }

@@ -114,6 +114,10 @@ public class Device implements CustomerData, Serializable {
     private String[] reportedImeis;
     @ApiModelProperty(hidden = true)
     private String agentVersion;
+    @ApiModelProperty(hidden = true)
+    private Long quietFrom;
+    @ApiModelProperty(hidden = true)
+    private Long quietUntil;
 
     public Device() {
     }
@@ -124,6 +128,22 @@ public class Device implements CustomerData, Serializable {
 
     public void setAgentVersion(String agentVersion) {
         this.agentVersion = agentVersion;
+    }
+
+    public Long getQuietFrom() {
+        return this.quietFrom;
+    }
+
+    public void setQuietFrom(Long quietFrom) {
+        this.quietFrom = quietFrom;
+    }
+
+    public Long getQuietUntil() {
+        return this.quietUntil;
+    }
+
+    public void setQuietUntil(Long quietUntil) {
+        this.quietUntil = quietUntil;
     }
 
     public String[] getReportedImeis() {

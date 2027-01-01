@@ -11,8 +11,6 @@ import com.mdmesh.proto.AgentEnrollResponse
 import com.mdmesh.proto.EventType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
@@ -21,9 +19,9 @@ import javax.inject.Singleton
 
 /**
  * Owns the one-time enrollment handshake. Idempotent: once a server-issued device id is
- * stored, [ensureEnrolled] returns it without contacting the server. A singleton mutex
- * makes the handshake single-flight — the enroll token is single-use, so concurrent
- * callers must never each POST it.
+ * stored, [ensureEnrolled] returns it without contacting the server. A process-wide
+ * [EnrollmentLock] makes the handshake single-flight — the enroll token is single-use, so
+ * concurrent callers must never each POST it.
  *
  * Enrollment posts the capability matrix + the enroll token; the server mints and returns the opaque device id, which
  * becomes the agent's permanent identity. It is resumable: the attempt id stored before the request lets a retry whose
@@ -38,8 +36,6 @@ class EnrollmentManager @Inject constructor(
     private val eventSink: EventSink,
     private val environment: EnrollmentEnvironment = EnrollmentEnvironment(),
 ) {
-
-    private val mutex = Mutex()
 
     /** Recoveries this process made (see [credentialsRejectedBeforeFirstCheckIn]); bounded so it can't loop. */
     @Volatile private var recoveries = 0
@@ -66,7 +62,7 @@ class EnrollmentManager @Inject constructor(
                 return id
             }
         }
-        return mutex.withLock {
+        return environment.lock.withLock {
             // Re-check inside the lock: a racing caller may have enrolled (or recovered) while we waited.
             val id = identity.current()?.takeIf { it.isNotBlank() }
             when {
@@ -240,17 +236,19 @@ class EnrollmentEnvironment(
     val serverAddress: ServerAddress,
     val syncStatus: SyncStatus,
     val log: EnrollmentLog,
+    val lock: EnrollmentLock = EnrollmentLock.Process,
 ) {
     @Inject
     constructor(hardwareIdSource: HardwareIdSource, serverAddress: ServerAddress, syncStatus: SyncStatus) :
-        this(hardwareIdSource, serverAddress, syncStatus, AndroidEnrollmentLog)
+        this(hardwareIdSource, serverAddress, syncStatus, AndroidEnrollmentLog, EnrollmentLock.Process)
 
-    /** Tests: no hardware id; the address, the sync status and the log only when a test needs them. */
+    /** Tests: no hardware id; the address, the sync status, the log and the lock only when a test needs them. */
     constructor(
         serverAddress: ServerAddress = ServerAddress { "" },
         syncStatus: SyncStatus = SyncStatus(),
         log: EnrollmentLog = EnrollmentLog { _, _ -> },
-    ) : this(HardwareIdSource { null }, serverAddress, syncStatus, log)
+        lock: EnrollmentLock = EnrollmentLock.Process,
+    ) : this(HardwareIdSource { null }, serverAddress, syncStatus, log, lock)
 }
 
 /**

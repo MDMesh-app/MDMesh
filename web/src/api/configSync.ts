@@ -11,6 +11,7 @@ export type ConfigSyncState =
   | 'applying'
   | 'apply_failed'
   | 'app_permissions_unsupported'
+  | 'sections_unsupported'
   | 'device_reset'
   | 'out_of_sync'
   | 'never_seen';
@@ -29,6 +30,8 @@ export interface ConfigStatus {
    * older servers). It stays out of sync, and sending the configuration again changes nothing.
    */
   appPermissionsUnsupported?: boolean;
+  /** Non-empty sections withheld because the device's agent lacks their capability (absent when none). */
+  unsupportedSections?: string[];
   lastCommand?: { id: number; status: string; detail?: string | null; createdAt?: number; completedAt?: number } | null;
   /**
    * The kiosk background image the device's configuration specifies (absent without one, and on older servers). Not
@@ -144,6 +147,11 @@ export function effectiveState(s: ConfigStatus | null): ConfigSyncState {
   if (s.inSync) {
     return hasDeferred ? 'in_sync_deferred' : 'in_sync';
   }
+  if (s.unsupportedSections && s.unsupportedSections.length > 0) {
+    return s.unsupportedSections.length === 1 && s.unsupportedSections[0] === 'appPermissions'
+      ? 'app_permissions_unsupported'
+      : 'sections_unsupported';
+  }
   if (s.appPermissionsUnsupported) return 'app_permissions_unsupported';
   if (s.appliedRevision === DEVICE_RESET_REVISION) return 'device_reset';
   if (s.appliedRevision || st === 'expired') return 'out_of_sync';
@@ -176,6 +184,7 @@ export function summarizeStatus(s: ConfigStatus | null): { tone: 'ok' | 'warn' |
     case 'device_reset':
       return withState({ tone: 'warn', label: DEVICE_RESET_LABEL });
     case 'app_permissions_unsupported':
+    case 'sections_unsupported':
     case 'out_of_sync':
       return withState({ tone: 'warn', label: 'Out of sync' });
     case 'never_seen':

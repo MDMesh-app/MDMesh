@@ -36,7 +36,10 @@ With the [settings above](#buttons-and-system-screens) at their defaults (Home b
 on **Block**), on stock Android, the bars hold nothing but Back, and Back can't leave the kiosk:
 
 - The notification shade doesn't open, and there is no Home or Recents button.
-- Back goes to the app first. If the app closes on it, the kiosk opens the app again, as it does after any close.
+- Back goes to the app first. If the app closes on it in a one-app kiosk, the kiosk opens the app again, as it does
+  after any close. Four returns within 60 seconds pause automatic reopening on **Automatic reopening paused**
+  (**App closed** on earlier agents) while staying in kiosk; tap **Open again** to continue
+  ([When the pinned app closes repeatedly](KIOSK.md#when-the-pinned-app-closes-repeatedly)).
 - With gesture navigation, the bars show no buttons at all, and a swipe from the side is Back.
 
 **Home button**, **Recents button**, **Notifications** and **System info** add what they allow to the bars. Device makers'
@@ -56,6 +59,10 @@ The cost: with **Allow**, the kiosk app can also open the phone's full dialer ap
 Try an emergency call on your own devices before relying on it.
 
 ## Launcher look
+
+**Kiosk title** (agent 0.7.0 or later) controls the header at the top of the launcher grid: **Default** shows
+“MDMesh Kiosk”, **Custom** replaces it with your own single-line title (up to 80 characters, ellipsized if longer than
+one line), and **Hidden** removes the header bar completely so the app grid starts at the top of the screen.
 
 **Background color**, **Text color** and **Icon size** (Small, Medium, Large) style the launcher grid. The background
 is always solid. If the text color has less than 4.5:1 contrast with the background, devices on agent 0.5.0 or later

@@ -37,9 +37,14 @@ sealed interface KioskScreen {
         val apps: List<KioskApp>?,
         /** A single-app kiosk's app that isn't installed (or is disabled): shown as a notice above the grid. */
         val missingApp: String? = null,
+        /**
+         * Optional launcher header text from `kiosk.theme.title`: `null` falls back to the default header string,
+         * `""` hides the header view completely, and a non-empty string renders a custom title.
+         */
+        val title: String? = null,
     ) : KioskScreen
 
-    /** The pinned app closed too often: "App closed" and Open again. */
+    /** Automatic reopening paused after repeated returns: "Automatic reopening paused" and Open again. */
     data class Hold(override val palette: KioskPalette, override val exit: KioskExit) : KioskScreen
 }
 

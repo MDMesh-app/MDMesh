@@ -2,10 +2,13 @@ package com.mdmesh.devicepolicy
 
 import android.app.Application
 import android.app.admin.DevicePolicyManager
+import android.app.admin.FreezePeriod
+import android.app.admin.SystemUpdatePolicy
 import android.content.ComponentName
 import android.os.Bundle
 import android.os.Process
 import android.os.UserManager
+import java.time.MonthDay
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -136,6 +139,190 @@ class DpmWritesTest {
             return !refuseStatusBar
         }
 
+        @Implementation
+        override fun setSystemUpdatePolicy(admin: ComponentName?, policy: SystemUpdatePolicy?) {
+            record("systemUpdate")
+            storedSystemUpdatePolicy = policy
+        }
+
+        @Implementation
+        override fun getSystemUpdatePolicy(): SystemUpdatePolicy? = storedSystemUpdatePolicy
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setGlobalSetting(
+            @Suppress("UNUSED_PARAMETER") admin: ComponentName?,
+            setting: String?,
+            value: String?,
+        ) {
+            record("global:$setting=$value")
+            if (throwOnGlobalSetting) throw SecurityException("not device owner")
+        }
+
+        @Implementation
+        override fun setOrganizationName(admin: ComponentName?, title: CharSequence?) {
+            record("orgName:$title")
+            storedOrgName = title?.toString()
+        }
+
+        @Implementation
+        override fun getOrganizationName(admin: ComponentName?): CharSequence? = storedOrgName
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setDeviceOwnerLockScreenInfo(admin: ComponentName?, info: CharSequence?) {
+            record("lockScreenInfo:$info")
+            storedLockScreenInfo = info?.toString()
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun getDeviceOwnerLockScreenInfo(): CharSequence? = storedLockScreenInfo
+
+        @Implementation
+        override fun setShortSupportMessage(admin: ComponentName?, message: CharSequence?) {
+            record("shortSupport:$message")
+            storedShortSupport = message?.toString()
+        }
+
+        @Implementation
+        override fun getShortSupportMessage(admin: ComponentName?): CharSequence? = storedShortSupport
+
+        @Implementation
+        override fun setLongSupportMessage(admin: ComponentName?, message: CharSequence?) {
+            record("longSupport:$message")
+            storedLongSupport = message?.toString()
+        }
+
+        @Implementation
+        override fun getLongSupportMessage(admin: ComponentName?): CharSequence? = storedLongSupport
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setUsbDataSignalingEnabled(enabled: Boolean) {
+            record("usbData:$enabled")
+            check(!throwOnUsbData) { "USB HAL unsupported" }
+            usbDataSignaling = enabled
+        }
+
+        @Implementation
+        override fun isUsbDataSignalingEnabled(): Boolean {
+            check(!failReads) { "read failed" }
+            return usbDataSignaling
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setKeyguardDisabled(
+            @Suppress("UNUSED_PARAMETER") admin: ComponentName?,
+            disabled: Boolean,
+        ): Boolean {
+            record("keyguard:$disabled")
+            if (throwOnKeyguard) throw SecurityException("not device owner")
+            return !refuseKeyguard
+        }
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setRequiredPasswordComplexity(complexity: Int) {
+            record("passwordComplexity:$complexity")
+            passwordComplexity = complexity
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun getRequiredPasswordComplexity(): Int {
+            check(!failReads) { "read failed" }
+            return passwordComplexity
+        }
+
+        @Implementation
+        override fun setMaximumTimeToLock(admin: ComponentName?, timeMs: Long) {
+            record("maxTimeToLock:$timeMs")
+            maxTimeToLockMs = timeMs
+        }
+
+        @Implementation
+        override fun getMaximumTimeToLock(admin: ComponentName?): Long {
+            check(!failReads) { "read failed" }
+            return maxTimeToLockMs
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setGlobalPrivateDnsModeOpportunistic(
+            @Suppress("UNUSED_PARAMETER") admin: ComponentName?,
+        ): Int {
+            record("privateDns:opportunistic")
+            if (nextPrivateDnsStatus == DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) {
+                privateDnsMode = DevicePolicyManager.PRIVATE_DNS_MODE_OPPORTUNISTIC
+                privateDnsHost = null
+            }
+            return nextPrivateDnsStatus
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setGlobalPrivateDnsModeSpecifiedHost(
+            @Suppress("UNUSED_PARAMETER") admin: ComponentName?,
+            host: String,
+        ): Int {
+            record("privateDns:host:$host")
+            if (nextPrivateDnsStatus == DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) {
+                privateDnsMode = DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME
+                privateDnsHost = host
+            }
+            return nextPrivateDnsStatus
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun getGlobalPrivateDnsMode(@Suppress("UNUSED_PARAMETER") admin: ComponentName?): Int {
+            check(!failReads) { "read failed" }
+            return privateDnsMode
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun getGlobalPrivateDnsHost(@Suppress("UNUSED_PARAMETER") admin: ComponentName?): String? {
+            check(!failReads) { "read failed" }
+            return privateDnsHost
+        }
+
+        @Implementation
+        @Suppress("ProtectedMemberInFinalClass")
+        protected fun setSystemSetting(
+            @Suppress("UNUSED_PARAMETER") admin: ComponentName?,
+            setting: String?,
+            value: String?,
+        ) {
+            record("system:$setting=$value")
+            if (throwOnSystemSetting) throw SecurityException("not device owner")
+        }
+
+        @Implementation
+        override fun setTimeZone(admin: ComponentName?, timeZone: String?): Boolean {
+            record("timeZone:$timeZone")
+            if (throwOnTimeZone) throw SecurityException("not device owner")
+            return !refuseTimeZone
+        }
+
+        @Implementation
+        override fun setAutoTimeEnabled(admin: ComponentName?, enabled: Boolean) {
+            record("autoTime:$enabled")
+            autoTimeEnabled = enabled
+        }
+
+        @Implementation
+        override fun getAutoTimeEnabled(admin: ComponentName?): Boolean = autoTimeEnabled
+
+        @Implementation
+        override fun setAutoTimeZoneEnabled(admin: ComponentName?, enabled: Boolean) {
+            record("autoTimeZone:$enabled")
+            autoTimeZoneEnabled = enabled
+        }
+
+        @Implementation
+        override fun getAutoTimeZoneEnabled(admin: ComponentName?): Boolean = autoTimeZoneEnabled
         private fun record(write: String) {
             writes += write
         }
@@ -151,6 +338,26 @@ class DpmWritesTest {
             var refuseGrants = false
             var refuseStatusBar = false
             var throwOnStatusBar = false
+            var storedSystemUpdatePolicy: SystemUpdatePolicy? = null
+            var throwOnGlobalSetting = false
+            var storedOrgName: String? = null
+            var storedLockScreenInfo: String? = null
+            var storedShortSupport: String? = null
+            var storedLongSupport: String? = null
+            var usbDataSignaling = true
+            var throwOnUsbData = false
+            var refuseKeyguard = false
+            var throwOnKeyguard = false
+            var passwordComplexity = DevicePolicyManager.PASSWORD_COMPLEXITY_NONE
+            var maxTimeToLockMs = 0L
+            var privateDnsMode = DevicePolicyManager.PRIVATE_DNS_MODE_UNKNOWN
+            var privateDnsHost: String? = null
+            var nextPrivateDnsStatus = DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
+            var throwOnSystemSetting = false
+            var refuseTimeZone = false
+            var throwOnTimeZone = false
+            var autoTimeEnabled = false
+            var autoTimeZoneEnabled = true
         }
     }
 
@@ -174,6 +381,26 @@ class DpmWritesTest {
         Recording.refuseGrants = false
         Recording.refuseStatusBar = false
         Recording.throwOnStatusBar = false
+        Recording.storedSystemUpdatePolicy = null
+        Recording.throwOnGlobalSetting = false
+        Recording.storedOrgName = null
+        Recording.storedLockScreenInfo = null
+        Recording.storedShortSupport = null
+        Recording.storedLongSupport = null
+        Recording.usbDataSignaling = true
+        Recording.throwOnUsbData = false
+        Recording.refuseKeyguard = false
+        Recording.throwOnKeyguard = false
+        Recording.passwordComplexity = DevicePolicyManager.PASSWORD_COMPLEXITY_NONE
+        Recording.maxTimeToLockMs = 0L
+        Recording.privateDnsMode = DevicePolicyManager.PRIVATE_DNS_MODE_UNKNOWN
+        Recording.privateDnsHost = null
+        Recording.nextPrivateDnsStatus = DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR
+        Recording.throwOnSystemSetting = false
+        Recording.refuseTimeZone = false
+        Recording.throwOnTimeZone = false
+        Recording.autoTimeEnabled = false
+        Recording.autoTimeZoneEnabled = true
     }
 
     /** Sets every gated value twice: the writes the second pass makes are the ones a verified level skips. */
@@ -271,6 +498,172 @@ class DpmWritesTest {
         )
         Recording.throwOnStatusBar = true
         assertTrue(runCatching { gate.statusBarDisabled(false) }.exceptionOrNull() is SecurityException)
+    }
+
+    @Test fun `systemUpdatePolicy skips identical policy on a verified level and writes when changed or cleared`() {
+        val gate = gate(setOf(SDK))
+        val first = SystemUpdatePolicy.createWindowedInstallPolicy(120, 300).apply {
+            setFreezePeriods(listOf(FreezePeriod(MonthDay.of(11, 20), MonthDay.of(12, 31))))
+        }
+        val identical = SystemUpdatePolicy.createWindowedInstallPolicy(120, 300).apply {
+            setFreezePeriods(listOf(FreezePeriod(MonthDay.of(11, 20), MonthDay.of(12, 31))))
+        }
+        val differentWindow = SystemUpdatePolicy.createWindowedInstallPolicy(180, 360)
+
+        gate.systemUpdatePolicy(first)
+        gate.systemUpdatePolicy(identical)
+        gate.systemUpdatePolicy(differentWindow)
+        gate.systemUpdatePolicy(null)
+        gate.systemUpdatePolicy(null)
+
+        assertEquals(listOf("systemUpdate", "systemUpdate", "systemUpdate"), Recording.writes)
+    }
+
+    @Test fun `globalSetting always writes directly even on a verified level and propagates errors`() {
+        val gate = gate(setOf(SDK))
+        gate.globalSetting("adb_enabled", "1")
+        gate.globalSetting("adb_enabled", "1")
+        gate.globalSetting("adb_enabled", "0")
+        assertEquals(
+            listOf("global:adb_enabled=1", "global:adb_enabled=1", "global:adb_enabled=0"),
+            Recording.writes,
+        )
+        Recording.throwOnGlobalSetting = true
+        assertTrue(runCatching { gate.globalSetting("adb_enabled", "0") }.exceptionOrNull() is SecurityException)
+    }
+
+    @Test fun `organization text setters skip identical writes on verified levels and write changes and clears`() {
+        val gate = gate(setOf(SDK))
+        repeat(2) {
+            gate.organizationName("Acme")
+            gate.lockScreenInfo("Call IT")
+            gate.shortSupportMessage("Blocked")
+            gate.longSupportMessage("Contact IT")
+        }
+        gate.organizationName(null)
+        gate.organizationName(null)
+        gate.lockScreenInfo("Updated")
+        gate.shortSupportMessage(null)
+        gate.longSupportMessage(null)
+
+        assertEquals(
+            listOf(
+                "orgName:Acme",
+                "lockScreenInfo:Call IT",
+                "shortSupport:Blocked",
+                "longSupport:Contact IT",
+                "orgName:null",
+                "lockScreenInfo:Updated",
+                "shortSupport:null",
+                "longSupport:null",
+            ),
+            Recording.writes,
+        )
+    }
+
+    @Test fun `usbDataSignalingEnabled skips redundant writes on verified levels and propagates errors`() {
+        val gate = gate(setOf(SDK))
+        gate.usbDataSignalingEnabled(true) // already true -> skipped
+        gate.usbDataSignalingEnabled(false)
+        gate.usbDataSignalingEnabled(false) // already false -> skipped
+        gate.usbDataSignalingEnabled(true)
+        assertEquals(listOf("usbData:false", "usbData:true"), Recording.writes)
+
+        Recording.throwOnUsbData = true
+        assertTrue(runCatching { gate.usbDataSignalingEnabled(false) }.exceptionOrNull() is IllegalStateException)
+    }
+
+    @Test fun `keyguardDisabled always writes directly and propagates refusal and errors`() {
+        val gate = gate(setOf(SDK))
+        assertTrue(gate.keyguardDisabled(true))
+        assertTrue(gate.keyguardDisabled(true))
+        assertTrue(gate.keyguardDisabled(false))
+        Recording.refuseKeyguard = true
+        assertFalse(gate.keyguardDisabled(true))
+        assertEquals(
+            listOf("keyguard:true", "keyguard:true", "keyguard:false", "keyguard:true"),
+            Recording.writes,
+        )
+        Recording.throwOnKeyguard = true
+        assertTrue(runCatching { gate.keyguardDisabled(false) }.exceptionOrNull() is SecurityException)
+    }
+
+    @Test fun `passwordComplexity and maxTimeToLock skip redundant writes on verified levels`() {
+        val gate = gate(setOf(SDK))
+        gate.requiredPasswordComplexity(DevicePolicyManager.PASSWORD_COMPLEXITY_MEDIUM)
+        gate.requiredPasswordComplexity(DevicePolicyManager.PASSWORD_COMPLEXITY_MEDIUM)
+        gate.maximumTimeToLock(120_000L)
+        gate.maximumTimeToLock(120_000L)
+        assertEquals(
+            listOf(
+                "passwordComplexity:${DevicePolicyManager.PASSWORD_COMPLEXITY_MEDIUM}",
+                "maxTimeToLock:120000",
+            ),
+            Recording.writes,
+        )
+    }
+
+    @Test fun `globalPrivateDns skips redundant writes and propagates host_not_serving status`() {
+        val gate = gate(setOf(SDK))
+        assertEquals(DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR, gate.globalPrivateDnsModeOpportunistic())
+        assertEquals(DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR, gate.globalPrivateDnsModeOpportunistic())
+        assertEquals(
+            DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR,
+            gate.globalPrivateDnsModeSpecifiedHost("dns.quad9.net"),
+        )
+        assertEquals(
+            DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR,
+            gate.globalPrivateDnsModeSpecifiedHost("dns.quad9.net"),
+        )
+        Recording.nextPrivateDnsStatus = DevicePolicyManager.PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING
+        assertEquals(
+            DevicePolicyManager.PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING,
+            gate.globalPrivateDnsModeSpecifiedHost("dns.unreachable.example"),
+        )
+        assertEquals(
+            listOf(
+                "privateDns:opportunistic",
+                "privateDns:host:dns.quad9.net",
+                "privateDns:host:dns.unreachable.example",
+            ),
+            Recording.writes,
+        )
+    }
+
+    @Test fun `systemSetting and timeZone write directly and propagate errors`() {
+        val gate = gate(setOf(SDK))
+        gate.systemSetting("screen_off_timeout", "60000")
+        assertTrue(gate.timeZone("UTC"))
+        Recording.refuseTimeZone = true
+        assertFalse(gate.timeZone("UTC"))
+        assertEquals(
+            listOf("system:screen_off_timeout=60000", "timeZone:UTC", "timeZone:UTC"),
+            Recording.writes,
+        )
+        Recording.throwOnSystemSetting = true
+        val systemErr = runCatching { gate.systemSetting("screen_off_timeout", "60000") }.exceptionOrNull()
+        assertTrue(systemErr is SecurityException)
+        Recording.throwOnTimeZone = true
+        val tzErr = runCatching { gate.timeZone("UTC") }.exceptionOrNull()
+        assertTrue(tzErr is SecurityException)
+    }
+
+    @Test fun `autoTime skips identical value on API 30+ verified level and writes when changed`() {
+        val gate = gate(setOf(SDK))
+        gate.autoTime(true)
+        gate.autoTime(true)
+        gate.autoTime(false)
+        gate.autoTime(false)
+        assertEquals(listOf("autoTime:true", "autoTime:false"), Recording.writes)
+    }
+
+    @Test fun `autoTimeZone skips identical value on API 30+ verified level and writes when changed`() {
+        val gate = gate(setOf(SDK))
+        gate.autoTimeZone(true) // already true -> skipped
+        gate.autoTimeZone(false)
+        gate.autoTimeZone(false) // already false -> skipped
+        gate.autoTimeZone(true)
+        assertEquals(listOf("autoTimeZone:false", "autoTimeZone:true"), Recording.writes)
     }
 }
 

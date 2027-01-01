@@ -10,16 +10,17 @@
   background: var(--field);
   box-shadow: var(--elev-field);
   color: var(--text);
+  font-family: var(--font-sans);
   font-size: var(--text-input);
   line-height: var(--lh-input);
   font-weight: var(--weight-regular);
-  transition-property: border-color, box-shadow;
+  transition-property: background-color, border-color, box-shadow;
   transition-duration: var(--dur-micro);
   transition-timing-function: var(--ease);
 }
 .v2 .v2-input--sm {
   height: var(--control-sm);
-  padding-inline: var(--space-2);
+  padding-inline: var(--input-pad-sm);
   font-size: var(--text-ui);
 }
 .v2 .v2-input--lg {
@@ -30,16 +31,15 @@
   font-size: var(--text-ui);
 }
 @media (hover: hover) {
-  .v2 .v2-input:hover:not(:disabled, [readonly], [data-disabled]) {
+  .v2 .v2-input:hover:where(:not(:disabled, [readonly], [data-disabled], :focus-visible)) {
     border-color: var(--input-border-hover);
     box-shadow: var(--elev-field-hover);
   }
 }
-.v2 .v2-input:focus-visible,
-.v2 .v2-search:focus-within {
+.v2 .v2-input:focus-visible {
   outline: none;
   border-color: var(--focus);
-  box-shadow: var(--focus-halo);
+  box-shadow: var(--elev-field-focus);
 }
 /* Read-only is not recessed: nothing to type into. Disabled stays a recessed field, dimmed: the sunken ground, the
    quieter --border-strong edge (not 3:1: nothing to operate) and dimmed text, so it never reads as a tonal button. */
@@ -55,12 +55,6 @@
   color: var(--disabled-ink);
   cursor: default;
 }
-.v2 .v2-input.is-invalid {
-  border-color: var(--alert);
-}
-.v2 .v2-input.is-warn {
-  border-color: var(--warn);
-}
 
 /* Textarea: grows with its content from three lines (field-sizing where supported; else rows + resize). */
 .v2 .v2-textarea {
@@ -71,19 +65,41 @@
   field-sizing: content;
 }
 
-/* ---- Select trigger (Radix): an input-height button with the value and a chevron ---- */
+/* ---- Select trigger (Radix): a subtly raised picker control at the input heights, distinct from text wells ---- */
 .v2 .v2-select {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   padding-inline: var(--space-3) var(--space-2);
+  background: var(--select-bg);
+  box-shadow: var(--elev-select);
   text-align: left;
   cursor: pointer;
   font-size: var(--text-ui);
 }
+@media (hover: hover) {
+  .v2 .v2-select:hover:where(:not(:disabled, [data-disabled], :focus-visible, [data-state='open'])) {
+    background: var(--select-bg-hover);
+    border-color: var(--input-border-hover);
+    box-shadow: var(--elev-select-hover);
+  }
+}
+.v2 .v2-select:focus-visible,
+.v2 .v2-select[data-state='open'] {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: var(--elev-select-focus);
+}
+/* Validation tones sit after both input and select hover/focus/open rules so error/warning borders stay visible. */
+.v2 .v2-input.is-invalid {
+  border-color: var(--alert);
+}
+.v2 .v2-input.is-warn {
+  border-color: var(--warn);
+}
 .v2 .v2-select--sm {
   height: var(--control-sm);
-  padding-inline: var(--space-2) var(--space-1);
+  padding-inline: var(--input-pad-sm) var(--space-2);
 }
 .v2 .v2-select--lg {
   height: var(--control-lg);
@@ -229,10 +245,15 @@
   transition-timing-function: var(--ease);
 }
 @media (hover: hover) {
-  .v2 .v2-search:hover {
+  .v2 .v2-search:hover:where(:not(:focus-within)) {
     border-color: var(--input-border-hover);
     box-shadow: var(--elev-field-hover);
   }
+}
+.v2 .v2-search:focus-within {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: var(--elev-field-focus);
 }
 .v2 .v2-search > svg {
   flex: 0 0 auto;
@@ -274,7 +295,7 @@
   transition-timing-function: var(--ease);
 }
 @media (hover: hover) {
-  .v2 .v2-check:hover:not(:disabled) {
+  .v2 .v2-check:hover:where(:not(:disabled, :focus-visible)) {
     border-color: var(--input-border-hover);
   }
 }
@@ -284,13 +305,18 @@
 .v2 .v2-check:focus-visible {
   outline: none;
   border-color: var(--focus);
-  box-shadow: var(--focus-halo);
+  box-shadow: var(--elev-check-focus);
 }
 .v2 .v2-check:checked,
 .v2 .v2-check:indeterminate {
   border-color: var(--ink);
   background: var(--ink);
   box-shadow: var(--elev-check-on);
+}
+.v2 .v2-check:checked:focus-visible,
+.v2 .v2-check:indeterminate:focus-visible {
+  border-color: var(--focus);
+  box-shadow: var(--elev-check-on-focus);
 }
 .v2 .v2-check::before {
   content: '';
@@ -345,6 +371,14 @@
   .v2 .v2-search,
   .v2 .v2-check {
     border-color: CanvasText;
+  }
+  .v2 .v2-input:focus-visible,
+  .v2 .v2-select:focus-visible,
+  .v2 .v2-search:focus-within,
+  .v2 .v2-check:focus-visible {
+    outline: var(--indicator) solid Highlight;
+    outline-offset: var(--indicator);
+    border-color: Highlight;
   }
   .v2 .v2-check {
     appearance: auto;

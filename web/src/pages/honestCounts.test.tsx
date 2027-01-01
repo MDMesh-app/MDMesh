@@ -415,17 +415,14 @@ describe('the Overview', () => {
     expect(names()).toEqual(['Drifted', 'Gone']);
   }, SLOW);
 
-  it('counts every device that checked in as online in the freshness card, checked or not', async () => {
+  it('reports Configuration check progress honestly inside the Server card', async () => {
     const api = fleetApi({ hold: /configStatus/ });
     renderInConsole(<AppRoutes />, { path: '/' });
-    const card = async () =>
-      document.getElementById((await main().findByRole('button', { name: 'Live' }, LOAD)).getAttribute('aria-describedby')!)!.textContent;
-    expect(await card()).toContain('4 loaded, 3 online');
-    expect(await card()).toContain('Checking');
+    const server = await main().findByRole('region', { name: 'Server' }, LOAD);
+    expect(server.textContent).toContain('Checking');
     api.release();
     await settled();
-    expect(await card()).toContain('4 loaded, 3 online');
-    expect(await card()).toContain('Complete');
+    expect(server.textContent).toContain('Complete');
   }, SLOW);
 
   it('says "All clear" once a late check has found nothing, and not before', async () => {

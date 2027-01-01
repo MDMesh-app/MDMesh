@@ -1,0 +1,84 @@
+{
+  "$comment": "Shared device system & display settings policy vectors, version 1. Tested by server (SystemPoliciesTest), agent-android (ConfigCommandTest, SystemSettingsControlTest), and console (systemSettingsPolicy.test.ts). Canonical shape: { screenTimeout?: int 15..3600, timeZone?: case-sensitive IANA zone ID, autoTime?: boolean, autoBrightness?: boolean, brightness?: int 0..100, keepScreenOn?: boolean }; empty {} or all-null objects normalize to omitted (null).",
+  "version": 1,
+  "valid": [
+    { "name": "empty-object", "input": {}, "empty": true },
+    {
+      "name": "all-null-sub-keys",
+      "input": {
+        "screenTimeout": null,
+        "timeZone": null,
+        "autoTime": null,
+        "autoBrightness": null,
+        "brightness": null,
+        "keepScreenOn": null
+      },
+      "empty": true
+    },
+    {
+      "name": "all-lower-boundaries",
+      "input": {
+        "screenTimeout": 15,
+        "timeZone": "UTC",
+        "autoTime": false,
+        "autoBrightness": false,
+        "brightness": 0,
+        "keepScreenOn": false
+      }
+    },
+    {
+      "name": "all-upper-boundaries",
+      "input": {
+        "screenTimeout": 3600,
+        "timeZone": "America/New_York",
+        "autoTime": true,
+        "autoBrightness": true,
+        "brightness": 100,
+        "keepScreenOn": true
+      }
+    },
+    {
+      "name": "partial-with-nulls-stripped",
+      "input": {
+        "screenTimeout": 60,
+        "timeZone": null,
+        "brightness": 50
+      }
+    },
+    {
+      "name": "auto-brightness-with-manual-brightness",
+      "input": {
+        "autoBrightness": true,
+        "brightness": 75
+      }
+    },
+    { "name": "single-keep-screen-on-true", "input": { "keepScreenOn": true } },
+    { "name": "single-auto-time-true", "input": { "autoTime": true } }
+  ],
+  "invalid": [
+    { "name": "root-string", "input": "UTC", "errorKey": "error.policies.system.invalid" },
+    { "name": "root-array", "input": [], "errorKey": "error.policies.system.invalid" },
+    { "name": "root-number", "input": 42, "errorKey": "error.policies.system.invalid" },
+    { "name": "unknown-sub-key", "input": { "unknownSubKey": true }, "errorKey": "error.policies.system.invalid" },
+    { "name": "screen-timeout-below-min", "input": { "screenTimeout": 14 }, "errorKey": "error.policies.system.screenTimeout.invalid" },
+    { "name": "screen-timeout-above-max", "input": { "screenTimeout": 3601 }, "errorKey": "error.policies.system.screenTimeout.invalid" },
+    { "name": "screen-timeout-float", "input": { "screenTimeout": 30.5 }, "errorKey": "error.policies.system.screenTimeout.invalid" },
+    { "name": "screen-timeout-string", "input": { "screenTimeout": "60" }, "errorKey": "error.policies.system.screenTimeout.invalid" },
+    { "name": "screen-timeout-boolean", "input": { "screenTimeout": true }, "errorKey": "error.policies.system.screenTimeout.invalid" },
+    { "name": "time-zone-empty", "input": { "timeZone": "" }, "errorKey": "error.policies.system.timeZone.invalid" },
+    { "name": "time-zone-unknown", "input": { "timeZone": "Not/A_Zone" }, "errorKey": "error.policies.system.timeZone.invalid" },
+    { "name": "time-zone-lowercase-utc", "input": { "timeZone": "utc" }, "errorKey": "error.policies.system.timeZone.invalid" },
+    { "name": "time-zone-lowercase-region", "input": { "timeZone": "america/new_york" }, "errorKey": "error.policies.system.timeZone.invalid" },
+    { "name": "time-zone-whitespace", "input": { "timeZone": " UTC " }, "errorKey": "error.policies.system.timeZone.invalid" },
+    { "name": "time-zone-number", "input": { "timeZone": 123 }, "errorKey": "error.policies.system.timeZone.invalid" },
+    { "name": "brightness-below-min", "input": { "brightness": -1 }, "errorKey": "error.policies.system.brightness.invalid" },
+    { "name": "brightness-above-max", "input": { "brightness": 101 }, "errorKey": "error.policies.system.brightness.invalid" },
+    { "name": "brightness-float", "input": { "brightness": 50.5 }, "errorKey": "error.policies.system.brightness.invalid" },
+    { "name": "brightness-string", "input": { "brightness": "50" }, "errorKey": "error.policies.system.brightness.invalid" },
+    { "name": "brightness-boolean", "input": { "brightness": false }, "errorKey": "error.policies.system.brightness.invalid" },
+    { "name": "auto-time-string", "input": { "autoTime": "true" }, "errorKey": "error.policies.system.autoTime.invalid" },
+    { "name": "auto-time-number", "input": { "autoTime": 1 }, "errorKey": "error.policies.system.autoTime.invalid" },
+    { "name": "auto-brightness-string", "input": { "autoBrightness": "false" }, "errorKey": "error.policies.system.autoBrightness.invalid" },
+    { "name": "keep-screen-on-number", "input": { "keepScreenOn": 7 }, "errorKey": "error.policies.system.keepScreenOn.invalid" }
+  ]
+}

@@ -4,6 +4,7 @@
  * https://h-mdm.com
  *
  * Copyright (C) 2019 Headwind Solutions LLC (http://h-sms.com)
+ * Modified by the MDMesh contributors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -88,23 +89,26 @@ public class PluginAccessFilter implements Filter {
      */
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain) throws IOException, ServletException {
-        try {
-            HttpServletRequest httpRequest = (HttpServletRequest) request;
-            final String pathInfo = httpRequest.getServletPath();
-            if (pathInfo != null && pathInfo.startsWith("/rest/plugins/")) {
-                final String[] parts = pathInfo.split("/");
-                if (parts.length > 3) {
-                    final String pluginId = parts[3];
-                    if (this.pluginStatusCache.isPluginDisabled(pluginId)) {
-                        logger.info("Prohibiting access to disabled plugin '{}': {}", pluginId, pathInfo);
-                        HttpServletResponse httpResponse = (HttpServletResponse) response;
-                        httpResponse.sendError(404, "Plugin unavailable");
-                        return;
-                    }
+        HttpServletRequest httpRequest = (HttpServletRequest) request;
+        final String pathInfo = httpRequest.getServletPath();
+        if (pathInfo != null && pathInfo.startsWith("/rest/plugins/")) {
+            final String[] parts = pathInfo.split("/");
+            if (parts.length > 3) {
+                final String pluginId = parts[3];
+                final boolean disabled;
+                try {
+                    disabled = this.pluginStatusCache.isPluginDisabled(pluginId);
+                } catch (RuntimeException e) {
+                    logger.error("Unexpected error when checking plugin '{}' availability: {}", pluginId, pathInfo, e);
+                    throw e;
+                }
+                if (disabled) {
+                    logger.info("Prohibiting access to disabled plugin '{}': {}", pluginId, pathInfo);
+                    HttpServletResponse httpResponse = (HttpServletResponse) response;
+                    httpResponse.sendError(404, "Plugin unavailable");
+                    return;
                 }
             }
-        } catch (Exception e) {
-            logger.error("Unexpected error when checking plugin for availability. The request goes on further down the chain.", e);
         }
 
         chain.doFilter(request, response);

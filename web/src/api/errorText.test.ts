@@ -79,6 +79,122 @@ describe('apiErrorText', () => {
     expect(apiErrorText(refused('error.configuration.qr.invalid'))).toBe(
       'Extra QR parameters must be a valid JSON object.',
     );
+    expect(apiErrorText(refused('error.policies.tooLarge'))).toBe(
+      'Configuration policies exceed the 32 KB limit.',
+    );
+    expect(apiErrorText(refused('error.policies.legacyKey'))).toBe(
+      'That policy uses a dedicated configuration field and cannot be set under policies.',
+    );
+    expect(apiErrorText(refused('error.policies.unknownKey'))).toBe(
+      'Configuration policies contain an unrecognized policy key.',
+    );
+    expect(apiErrorText(refused('error.policies.invalidValue'))).toBe(
+      'Configuration policies contain an invalid policy value.',
+    );
+    expect(apiErrorText(refused('error.policies.systemUpdate.invalid'))).toBe('OS update policy is not valid.');
+    expect(apiErrorText(refused('error.policies.systemUpdate.policy.invalid'))).toBe(
+      'Choose Automatic, Windowed, or Postpone for the OS update policy.',
+    );
+    expect(apiErrorText(refused('error.policies.systemUpdate.window.required'))).toBe(
+      'Windowed OS updates require both a start time and an end time.',
+    );
+    expect(apiErrorText(refused('error.policies.systemUpdate.window.forbidden'))).toBe(
+      'Install window times can only be set when the OS update policy is Windowed.',
+    );
+    expect(apiErrorText(refused('error.policies.systemUpdate.window.invalid'))).toBe(
+      'OS update window start and end times must be different valid times of day.',
+    );
+    expect(apiErrorText(refused('error.policies.systemUpdate.freezePeriods.tooMany'))).toBe(
+      'You can define at most 10 OS update freeze periods.',
+    );
+    expect(apiErrorText(refused('error.policies.systemUpdate.freezePeriods.invalid'))).toBe(
+      'Each freeze period needs valid start and end dates in MM-DD format.',
+    );
+    expect(apiErrorText(refused('error.policies.systemUpdate.freezePeriods.tooLong'))).toBe(
+      'Each OS update freeze period can be at most 90 days long.',
+    );
+    expect(apiErrorText(refused('error.policies.systemUpdate.freezePeriods.tooClose'))).toBe(
+      'OS update freeze periods must be separated by at least 60 days.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.invalid'))).toBe('Organization policy is not valid.');
+    expect(apiErrorText(refused('error.policies.organization.unknownKey'))).toBe(
+      'Organization policy contains an unrecognized field.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.name.invalid'))).toBe(
+      'Organization name must be single-line text without control characters.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.name.tooLong'))).toBe(
+      'Organization name must be 128 characters or fewer.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.lockScreenInfo.invalid'))).toBe(
+      'Lock-screen text contains invalid control characters.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.lockScreenInfo.tooLong'))).toBe(
+      'Lock-screen text must be 256 characters or fewer.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.shortSupportMessage.invalid'))).toBe(
+      'Short support message contains invalid control characters.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.shortSupportMessage.tooLong'))).toBe(
+      'Short support message must be 200 characters or fewer.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.longSupportMessage.invalid'))).toBe(
+      'Long support message contains invalid control characters.',
+    );
+    expect(apiErrorText(refused('error.policies.organization.longSupportMessage.tooLong'))).toBe(
+      'Long support message must be 1,000 characters or fewer.',
+    );
+    expect(apiErrorText(refused('error.policies.kioskTitle.invalid'))).toBe(
+      'Kiosk title must be single-line text without control characters.',
+    );
+    expect(apiErrorText(refused('error.policies.kioskTitle.tooLong'))).toBe(
+      'Kiosk title must be 80 characters or fewer.',
+    );
+    expect(apiErrorText(refused('error.policies.system.invalid'))).toBe('System and display settings are not valid.');
+    expect(apiErrorText(refused('error.policies.system.screenTimeout.invalid'))).toBe(
+      'Screen timeout must be between 15 and 3,600 seconds.',
+    );
+    expect(apiErrorText(refused('error.policies.system.timeZone.invalid'))).toBe(
+      'Enter a valid IANA time zone (for example, UTC or America/New_York).',
+    );
+    expect(apiErrorText(refused('error.policies.system.autoTime.invalid'))).toBe(
+      'Automatic time must be on or off.',
+    );
+    expect(apiErrorText(refused('error.policies.system.autoBrightness.invalid'))).toBe(
+      'Adaptive brightness must be on or off.',
+    );
+    expect(apiErrorText(refused('error.policies.system.brightness.invalid'))).toBe(
+      'Screen brightness must be between 0% and 100%.',
+    );
+    expect(apiErrorText(refused('error.policies.system.keepScreenOn.invalid'))).toBe(
+      'Keep screen on while plugged in must be on or off.',
+    );
+    expect(apiErrorText(refused('error.policies.passwordPolicy.invalid'))).toBe('Password policy is not valid.');
+    expect(apiErrorText(refused('error.policies.passwordPolicy.complexity.invalid'))).toBe(
+      'Choose None, Low, Medium, or High for required passcode complexity.',
+    );
+    expect(apiErrorText(refused('error.policies.passwordPolicy.maxTimeToLockSec.invalid'))).toBe(
+      'Auto-lock timeout must be 0 (no limit) or between 15 and 86,400 seconds.',
+    );
+    expect(apiErrorText(refused('error.policies.passwordPolicy.conflictWithKeyguard'))).toBe(
+      'Passcode complexity cannot be required while the device lock screen is blocked.',
+    );
+    expect(apiErrorText(refused('error.policies.privateDns.invalid'))).toBe('Private DNS policy is not valid.');
+    expect(apiErrorText(refused('error.policies.privateDns.mode.invalid'))).toBe(
+      'Choose Automatic or Custom hostname for Private DNS.',
+    );
+    expect(apiErrorText(refused('error.policies.privateDns.host.required'))).toBe(
+      'Enter a DNS-over-TLS hostname when Private DNS uses a custom hostname.',
+    );
+    expect(apiErrorText(refused('error.policies.privateDns.host.forbidden'))).toBe(
+      'A Private DNS hostname can only be set when Private DNS uses a custom hostname.',
+    );
+    expect(apiErrorText(refused('error.policies.privateDns.host.invalid'))).toBe(
+      'Enter a valid DNS hostname (for example, dns.quad9.net), without a scheme, port, or IP address.',
+    );
+    expect(apiErrorText(refused('error.policies.privateDns.lock.invalid'))).toBe(
+      'Private DNS lock must be true or false.',
+    );
     expect(apiErrorText(refused('error.rollout.versionCode.invalid'))).toBe(
       'Version code must be a positive integer.',
     );

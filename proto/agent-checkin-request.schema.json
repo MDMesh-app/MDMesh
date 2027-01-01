@@ -14,8 +14,55 @@
       "description": "Acks for previously-delivered commands.",
       "items": { "$ref": "command-result.schema.json" }
     },
-    "state": { "type": "object", "additionalProperties": true, "description": "Compact device-state snapshot (AgentDeviceStateDto): battery, charging, locked, kioskActive, androidRelease, lastBootAt, and optional fields such as agentVersion and powerMode." },
-    "telemetry": { "type": "object", "additionalProperties": true, "description": "Full device census (TelemetrySnapshot); supersedes state." },
+    "state": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Compact device-state snapshot (AgentDeviceStateDto): battery, charging, locked, kioskActive, androidRelease, lastBootAt, and optional fields such as agentVersion, powerMode, appliedConfigRevision, quietInSec, and quietForSec.",
+      "properties": {
+        "quietInSec": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 691199,
+          "description": "1.15 (agent 0.7.1): seconds until the next scheduled quiet period starts (0 while closed; > 0 while inside an effective open window). Sent only as a pair with quietForSec; omitted when unscheduled or when the next effective opening exceeds 8 days (691200 s)."
+        },
+        "quietForSec": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 691200,
+          "description": "1.15 (agent 0.7.1): seconds from the same check-in snapshot until the next effective scheduled opening (> quietInSec, <= 691200). Sent only as a pair with quietInSec; omitted when unscheduled or when the next effective opening exceeds 8 days."
+        }
+      },
+      "dependentRequired": {
+        "quietInSec": ["quietForSec"],
+        "quietForSec": ["quietInSec"]
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "quietInSec": { "type": "integer" } }, "required": ["quietInSec"] },
+          "then": { "properties": { "quietForSec": { "type": "integer" } }, "required": ["quietForSec"] }
+        },
+        {
+          "if": { "properties": { "quietForSec": { "type": "integer" } }, "required": ["quietForSec"] },
+          "then": { "properties": { "quietInSec": { "type": "integer" } }, "required": ["quietInSec"] }
+        }
+      ]
+    },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Full device census (TelemetrySnapshot); supersedes state.",
+      "properties": {
+        "security": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "pendingSystemUpdateAt": { "type": ["integer", "null"], "description": "1.14 (API 26+, Device Owner): epoch ms when a pending OS system update was first received by the device, or null when none is pending." },
+            "pendingSystemUpdateSecurityPatch": { "type": ["boolean", "null"], "description": "1.14 (API 26+, Device Owner): true if the pending OS update is a security patch, false if not, null if unknown or no update is pending." },
+            "passwordCompliant": { "type": ["boolean", "null"], "description": "1.14 (API 24+, Device Owner): DevicePolicyManager.isActivePasswordSufficient(), or null when unavailable or not Device Owner." }
+          }
+        }
+      }
+    },
     "events": { "type": "array", "items": { "type": "object", "additionalProperties": true }, "description": "Buffered lifecycle events (TelemetryEventDto) flushed on this check-in, oldest first. The response's eventsAccepted (protocol 1.12) says how many the server consumed; a server without it stores the first 100 and drops the rest, so send at most 100 until a response carries it. A type outside ^[A-Za-z0-9._-]{1,64}$ is skipped." },
     "hardwareId": { "type": "string", "description": "The same stable, permission-free device id as on enroll, so an enrolled device can backfill it." }
   }

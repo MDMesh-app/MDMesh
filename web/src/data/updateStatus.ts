@@ -1,5 +1,5 @@
 // Wording and rules for the supervisor's update status, shared by the sidebar's update card and Settings → Updates.
-import { defineMessages, type IntlShape, type NoMessageValues } from 'react-intl';
+import { defineMessages, type NoMessageValues } from 'react-intl';
 import { isApplyTerminal, type ApplyState, type UpdateStatus } from '../api/updates';
 import { compareVersions, parseReleaseEntries } from './releaseNotes';
 
@@ -46,10 +46,6 @@ export const outcomeFailed = (o: ApplyOutcome | null): boolean =>
 export const rollbackCardMessages = defineMessages<{ running: { version: string }; failed: NoMessageValues }>({
   running: { id: 'updates.card.rollbackRunning', defaultMessage: 'Roll back from {version}' },
   failed: { id: 'updates.card.rollbackFailed', defaultMessage: 'Roll back failed' },
-});
-
-const navMessages = defineMessages<{ rollingBack: NoMessageValues }>({
-  rollingBack: { id: 'settings.nav.updates.rollingBack', defaultMessage: 'Rolling back' },
 });
 
 /** The supervisor's placeholder error until its first GitHub poll after a (re)start: not a failed check. */
@@ -248,21 +244,4 @@ export function missedSecurityLink(
   return vs.length === 1
     ? { href: `${repo}/releases/tag/v${vs[0]}`, label: `What ${vs[0]} fixed` }
     : { href: `${repo}/releases`, label: 'Release notes' };
-}
-
-/** Settings' section list: the Updates entry's meta. An apply running or failed comes first; then security fixes in
- *  amber ("Security fixes", when the sidebar's card is amber: offerHasSecurity), then a release this server can't
- *  install (quiet), then a plain ready update. */
-export function updatesNavMeta(
-  s: UpdateStatus | null | undefined,
-  intl: IntlShape,
-): { meta?: string; metaTone?: 'ok' | 'warn' | 'alert' } {
-  const outcome = applyOutcome(s?.apply);
-  if (outcome === 'rollingBack') return { meta: intl.formatMessage(navMessages.rollingBack), metaTone: 'warn' };
-  if (outcome === 'updating') return { meta: 'Updating', metaTone: 'warn' };
-  if (outcomeFailed(outcome)) return { meta: 'Failed', metaTone: 'alert' };
-  const offer = updateOffer(s);
-  if (offerHasSecurity(s)) return { meta: 'Security fixes', metaTone: 'warn' };
-  if (offer?.kind === 'blocked') return { meta: 'Can’t install' };
-  return offer ? { meta: '1 ready', metaTone: 'ok' } : {};
 }

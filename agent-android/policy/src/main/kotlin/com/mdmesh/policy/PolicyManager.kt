@@ -62,10 +62,7 @@ class PolicyManager(
         if (!isDeviceOwner()) return PolicyOutcome.Unsupported
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return PolicyOutcome.Unsupported
         return runCatching {
-            dpm.setSystemUpdatePolicy(
-                handle.admin,
-                SystemUpdatePolicy.createAutomaticInstallPolicy(),
-            )
+            handle.writes.systemUpdatePolicy(SystemUpdatePolicy.createAutomaticInstallPolicy())
             PolicyOutcome.Applied
         }.getOrElse { PolicyOutcome.Failed(it.message ?: "setSystemUpdateAutomatic failed") }
     }
@@ -95,8 +92,11 @@ class PolicyManager(
         if (!isDeviceOwner()) return PolicyOutcome.Unsupported
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return PolicyOutcome.Unsupported
         return runCatching {
-            dpm.setKeyguardDisabled(handle.admin, disabled)
-            PolicyOutcome.Applied
+            if (handle.writes.keyguardDisabled(disabled)) {
+                PolicyOutcome.Applied
+            } else {
+                PolicyOutcome.Failed("setKeyguardDisabled refused")
+            }
         }.getOrElse { PolicyOutcome.Failed(it.message ?: "setKeyguardDisabled failed") }
     }
 

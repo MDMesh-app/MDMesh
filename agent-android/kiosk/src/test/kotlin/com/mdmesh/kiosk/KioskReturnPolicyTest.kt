@@ -28,6 +28,44 @@ class KioskReturnPolicyTest {
     }
 
     @Test
+    fun `fourth return at exact plus 60000 ms holds inclusively`() {
+        assertEquals(Action.REOPEN, policy.onReturned())
+        nowMs += 20_000L
+        assertEquals(Action.REOPEN, policy.onReturned())
+        nowMs += 20_000L
+        assertEquals(Action.REOPEN, policy.onReturned())
+        nowMs += 20_000L // +60_000 ms from first return
+        assertEquals(Action.HOLD, policy.onReturned())
+        assertTrue(policy.held)
+    }
+
+    @Test
+    fun `fourth return at plus 60001 ms reopens and starts a new count`() {
+        assertEquals(Action.REOPEN, policy.onReturned())
+        nowMs += 20_000L
+        assertEquals(Action.REOPEN, policy.onReturned())
+        nowMs += 20_000L
+        assertEquals(Action.REOPEN, policy.onReturned())
+        nowMs += 20_001L // +60_001 ms from first return
+        assertEquals(Action.REOPEN, policy.onReturned())
+        assertFalse(policy.held)
+        assertEquals(1, store.counter)
+    }
+
+    @Test
+    fun `returns at 0 40 50 and 61 seconds do not slide the window into a hold`() {
+        assertEquals(Action.REOPEN, policy.onReturned()) // 0s
+        nowMs += 40_000L
+        assertEquals(Action.REOPEN, policy.onReturned()) // 40s
+        nowMs += 10_000L
+        assertEquals(Action.REOPEN, policy.onReturned()) // 50s
+        nowMs += 11_000L
+        assertEquals(Action.REOPEN, policy.onReturned()) // 61s
+        assertFalse(policy.held)
+        assertEquals(1, store.counter)
+    }
+
+    @Test
     fun `a hold lasts until someone opens the app again`() {
         repeat(CrashLoopGuard.LOOP_CRASHES + 1) { policy.onReturned() }
         // Well past the guard's window: still held, the device doesn't start looping again on its own.

@@ -17,6 +17,7 @@ import type { Configuration, ExtensionError } from '../../api/configurations';
 import { Callout, Card, CardHeader } from '../../ui/Card';
 import { IconWarning } from '../../ui/icons';
 import type { SectionNavItem } from '../../ui/SectionNav';
+import { tabIds } from '../../ui/Tabs';
 import { useToast } from '../../ui/toast';
 import { CORE_ACTION_ACCESS } from '../core/access';
 import { ExtensionBoundary } from '../ExtensionBoundary';
@@ -117,6 +118,8 @@ export interface ConfigSectionsHost {
   nav: SectionNavItem[];
   /** Every section the role may see, in order. Render it inside CoreConfigProvider. */
   sections: ReactNode;
+  /** The resolved active section id when `activeSection` is supplied (falls back to the first visible section). */
+  activeSection?: string;
   /** The extension sections' changes, for the save bar and the leave guard. */
   count: number;
   /** The changed namespaces and their values: what the save puts on top of the stored `extensions`. */
@@ -143,6 +146,7 @@ export function useConfigSections({
   readOnly,
   coreMeta,
   idBase,
+  activeSection,
 }: {
   draft: Configuration;
   baseline: Configuration;
@@ -152,6 +156,8 @@ export function useConfigSections({
   /** Keyed by core section id. */
   coreMeta: Readonly<Record<string, ConfigSectionMeta>>;
   idBase: string;
+  /** When set, only this section is shown while inactive sections stay mounted (`hidden`) to preserve state. */
+  activeSection?: string;
 }): ConfigSectionsHost {
   const entries = useContributions('config.section') as readonly Entry[];
   const toast = useToast();
@@ -256,10 +262,34 @@ export function useConfigSections({
     };
   });
 
+  const resolvedActive =
+    activeSection === undefined
+      ? undefined
+      : nav.some((item) => item.id === activeSection)
+        ? activeSection
+        : nav[0]?.id;
+
   const sections = entries.map((entry) => {
     const state = stateOf(entry);
     const anchor = sectionAnchor(entry.extension, entry.contribution.id);
     const headingId = `${idBase}-${anchor}-h`;
+    const { tab: tabId, panel: panelId } = tabIds(idBase, anchor);
+    const wrap = (node: ReactNode) =>
+      resolvedActive === undefined ? (
+        node
+      ) : (
+        <div
+          key={entry.key}
+          id={panelId}
+          role="tabpanel"
+          aria-labelledby={tabId}
+          className="v2-cfged-panel"
+          data-section={anchor}
+          hidden={anchor !== resolvedActive}
+        >
+          {node}
+        </div>
+      );
     const card = (body: ReactNode, subtitle?: string) => (
       <Card key={entry.key} as="section" id={anchor} padding="rows" aria-labelledby={headingId}>
         <CardHeader titleId={headingId} title={entry.contribution.title} subtitle={subtitle} spacing={12} />
@@ -268,26 +298,28 @@ export function useConfigSections({
     );
     if (!state) {
       // Core's body is its whole card; a crash keeps the anchor and the heading, with the callout inside.
-      return (
+      return wrap(
         <ExtensionBoundary key={entry.key} entry={entry} frame={(callout) => card(callout)}>
           {/* Core's bodies read the editor's cards from CoreConfigProvider, so they take no props. */}
           {createElement(entry.contribution.component as unknown as ComponentType)}
-        </ExtensionBoundary>
+        </ExtensionBoundary>,
       );
     }
     const { subtitle } = entry.contribution;
     if (state.unreadable) {
       // An update sends them back as stored, which the server accepts unchecked; a new configuration has every
       // namespace checked, so a template's unreadable one stops it (the server's Duplicate copies it as it is).
-      return card(
-        <Callout tone="alert" role="alert" icon={<IconWarning size={16} />}>
-          {baseline.id == null
-            ? `The template’s “${entry.contribution.title}” settings can’t be read here, and the server won’t create a configuration with them. ${
-                canCopy ? 'Duplicate the template instead.' : 'Someone whose role may duplicate configurations can duplicate the template instead.'
-              }`
-            : `The saved “${entry.contribution.title}” settings can’t be read here, so saving keeps them as they are.`}
-        </Callout>,
-        subtitle,
+      return wrap(
+        card(
+          <Callout tone="alert" role="alert" icon={<IconWarning size={16} />}>
+            {baseline.id == null
+              ? `The template’s “${entry.contribution.title}” settings can’t be read here, and the server won’t create a configuration with them. ${
+                  canCopy ? 'Duplicate the template instead.' : 'Someone whose role may duplicate configurations can duplicate the template instead.'
+                }`
+              : `The saved “${entry.contribution.title}” settings can’t be read here, so saving keeps them as they are.`}
+          </Callout>,
+          subtitle,
+        ),
       );
     }
     const props: ConfigSectionProps<unknown> = {
@@ -299,15 +331,17 @@ export function useConfigSections({
       errors: errors[state.namespace] ?? [],
       idBase: `${idBase}-${anchor}`,
     };
-    return card(
-      <ExtensionBoundary
-        entry={entry}
-        crashNote="Changes made here aren’t saved."
-        onCrash={(isCrashed) => onCrash(entry.key, isCrashed)}
-      >
-        {createElement(entry.contribution.component, props)}
-      </ExtensionBoundary>,
-      subtitle,
+    return wrap(
+      card(
+        <ExtensionBoundary
+          entry={entry}
+          crashNote="Changes made here aren’t saved."
+          onCrash={(isCrashed) => onCrash(entry.key, isCrashed)}
+        >
+          {createElement(entry.contribution.component, props)}
+        </ExtensionBoundary>,
+        subtitle,
+      ),
     );
   });
 
@@ -317,6 +351,7 @@ export function useConfigSections({
   return {
     nav,
     sections,
+    activeSection: resolvedActive,
     count: saved.reduce((n, s) => n + s.count, 0),
     changed,
     validate() {

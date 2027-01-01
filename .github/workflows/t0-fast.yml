@@ -46,11 +46,12 @@ jobs:
             # fragments into CHANGELOG.md, so it runs; changes/** alone doesn't, to keep fragment-only PRs cheap).
             # docker/Caddyfile is read by PublicRouteInventoryTest (the edge's @backend against the server's routes).
             # LICENSE to inventory.py (server, web and agent): the licence policy each entry's inventory.py checks.
+            # ConfigSectionsLedgerTest checks proto/config-sections.json against VERSIONING.md and the config.apply schema.
             # proto/vectors/** (server, web, installers), proto/payloads/** (web): shared files their tests read.
-            server: pom.xml, .mvn/**, tests/maven-retry/**, docker/server.Dockerfile, common/**, jwt/**, notification/**, plugins/**, server/**, CHANGELOG.md, proto/VERSIONING.md, docker/Caddyfile, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py, proto/vectors/**
+            server: pom.xml, .mvn/**, tests/maven-retry/**, docker/server.Dockerfile, common/**, jwt/**, notification/**, plugins/**, server/**, CHANGELOG.md, proto/VERSIONING.md, proto/config-sections.json, proto/payloads/config-apply.schema.json, docker/Caddyfile, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py, proto/vectors/**
             # CHANGELOG.md is built into the console (What's new) and its tests read every release's section, checked
             # against release/changelog-section.sh, and its Security labels against release/security-releases.py.
-            web: web/**, CHANGELOG.md, release/changelog-section.sh, release/security-releases.py, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py, proto/vectors/**, proto/payloads/**
+            web: web/**, CHANGELOG.md, release/changelog-section.sh, release/security-releases.py, LICENSE, NOTICE, docs/licenses/**, scripts/licenses/inventory.py, proto/vectors/**, proto/payloads/**, proto/config-sections.json
             # The console's browser accessibility sweep (scripts/shots/a11y.mjs) reads the built console and the
             # shots fixtures; CHANGELOG.md is built into the console.
             a11y: web/**, scripts/shots/**, CHANGELOG.md
@@ -468,12 +469,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
-      - name: liquibase-unchanged.py's fixture test
-        run: tests/liquibase/unchanged-test.sh
+      - name: liquibase-unchanged.py's fixture and unit tests
+        run: |
+          tests/liquibase/unchanged-test.sh
+          python3 -m unittest -v tests/liquibase/test_liquibase_unchanged.py
       - name: Released changeSets are unchanged
         run: |
-          git fetch --no-tags --depth=1 origin '+refs/tags/v*:refs/tags/v*'
+          git fetch --no-tags origin '+refs/tags/v*:refs/tags/v*'
           release/liquibase-unchanged.py
 
   # The server's Maven repository for the arm64 server build (.github/actions/server-m2): downloads only for a dependency
@@ -602,6 +607,8 @@ jobs:
           echo "Chromium needs system libraries; installing them (needs apt and sudo)."
           npx playwright install-deps chromium
           probe
+      - name: Shots harness unit tests
+        run: node --test scripts/shots/harness.test.mjs
       - name: Accessibility sweep (axe, light, 1280 px)
         run: node scripts/shots/a11y.mjs --quick --out a11y-out
       - if: always()

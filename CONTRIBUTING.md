@@ -129,6 +129,7 @@ When review finds the same mistake twice, we add a check and change its row.
 | A check goes where every caller passes. | Review | [Where server checks go](#where-server-checks-go) |
 | A write that changes several rows runs in one transaction. | Review | [Where server checks go](#where-server-checks-go) |
 | A server refusal sends a key that names what happened. | Review | [Where server checks go](#where-server-checks-go) |
+| Every non-final field on `Configuration` is classified in `common/src/test/resources/config-field-use.json`, and every field with an editor row agrees with `web/src/data/configFields.ts`. | `ConfigurationFieldUseTest` (common) and `web/src/data/configFields.test.ts` (web) | [Promoting a legacy column](#promoting-a-legacy-configuration-column) |
 | Console text goes through react-intl. | `web/src/i18n/literals.test.ts` fails when a file's count of raw text passes its baseline; Review for the rest | [Translatable text](web/README.md#translatable-text) |
 | Console CSS uses the design tokens. | `npm run lint:css` (web) | |
 | Console pages pass axe (WCAG 2.0-2.2 A/AA) in a real browser. | The `a11y` job for the pages it sweeps (light, 1280 px); Review for the rest | |
@@ -172,6 +173,24 @@ The words for keys that many pages share are in `web/src/api/errorText.ts`. The 
 request holds the words for its own keys.
 
 Some older code breaks these three rules. Follow the rule, not that code.
+
+### Promoting a legacy configuration column
+
+A legacy `Configuration` column may gain MDMesh agent meaning only if:
+
+1. On upgrade, existing stored values change no enrolled device.
+2. Any stored value that newly reaches something MDMesh generates (such as an enrollment QR) is validated or filtered,
+   and named in [docs/UPGRADING.md](docs/UPGRADING.md).
+
+Otherwise, add a new nullable column or a key under `configurations.policies` (`CorePolicies`).
+
+When adding or promoting a configuration field:
+
+- Classify it in `common/src/test/resources/config-field-use.json` (and add a base fixture line or per-field `sample`
+  when a new `DesiredConfigBuilder` branch is needed).
+- If the field has an editor row, classify it with `use` in `web/src/data/configFields.ts` (server-only `other` and
+  `unread` fields stay in `config-field-use.json` only), set `replacedBy` on any legacy row the new feature replaces,
+  and list every `agent` column in [docs/agent-architecture.md](docs/agent-architecture.md).
 
 ---
 

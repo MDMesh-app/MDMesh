@@ -1,15 +1,16 @@
 import { useState, type ReactNode } from 'react';
-import { FormattedMessage } from 'react-intl';
+import { defineMessages, FormattedMessage, useIntl } from 'react-intl';
 import type { Application } from '../../api/applications';
 import type { ConfigApp } from '../../api/configurations';
 import { DEFAULT_SEGMENTS, flagOffValue, type FieldDef } from '../../data/configFields';
 import { appNameForVersionId, versionIdForApp } from '../../data/configurationRules';
 import {
-  Badge,
   Button,
+  Card,
   ColourInput,
   IconEye,
   IconEyeOff,
+  IconHelp,
   Input,
   Segmented,
   Select,
@@ -20,6 +21,15 @@ import {
   TwoState,
   type InputTone,
 } from '../../ui';
+import { cx } from '../../ui/cx';
+
+const helpMessages = defineMessages<{ moreAbout: { label: string } }>({
+  moreAbout: {
+    id: 'configs.field.moreAbout',
+    defaultMessage: 'More about {label}',
+    description: 'Accessible label for the quiet info button next to a configuration field label',
+  },
+});
 
 export interface ControlProps {
   def: FieldDef;
@@ -59,6 +69,7 @@ const textValue = (v: string, stored: unknown) => (v === '' && stored == null ? 
 
 /** The control for one configuration field, by its configFields type. */
 export function FieldControl({ def, value, stored, onChange, disabled, labelId, helpId, apps = [], assigned = [], tone }: ControlProps) {
+  const intl = useIntl();
   const aria = { 'aria-labelledby': labelId, 'aria-describedby': helpId };
   switch (def.type) {
     case 'switch':
@@ -83,7 +94,10 @@ export function FieldControl({ def, value, stored, onChange, disabled, labelId, 
       return (
         <TriState
           {...aria}
-          segments={def.segments ?? DEFAULT_SEGMENTS}
+          segments={(def.segments ?? DEFAULT_SEGMENTS).map((s) => ({
+            value: s.value,
+            label: s.labelMessage ? intl.formatMessage(s.labelMessage) : s.label,
+          }))}
           value={(value as boolean | null | undefined) ?? null}
           onChange={onChange}
           disabled={disabled}
@@ -135,7 +149,7 @@ export function FieldControl({ def, value, stored, onChange, disabled, labelId, 
           {...aria}
           className="v2-cfged-ctl v2-cfged-ctl--num"
           type="number"
-          size="sm"
+          size="md"
           min={def.min}
           max={def.max}
           value={value == null ? '' : String(value)}
@@ -161,7 +175,7 @@ export function FieldControl({ def, value, stored, onChange, disabled, labelId, 
           {...aria}
           className="v2-cfged-ctl"
           type="time"
-          size="sm"
+          size="md"
           value={value == null ? '' : String(value)}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value || null)}
@@ -194,7 +208,7 @@ export function FieldControl({ def, value, stored, onChange, disabled, labelId, 
         <Input
           {...aria}
           className="v2-cfged-ctl v2-cfged-ctl--wide"
-          size="sm"
+          size="md"
           value={value == null ? '' : String(value)}
           disabled={disabled}
           onChange={(e) => onChange(textValue(e.target.value, stored))}
@@ -278,7 +292,7 @@ function SecretInput({
         aria-describedby={helpId}
         className={pin ? 'v2-cfged-secret__input v2-cfged-secret__input--pin' : 'v2-cfged-secret__input'}
         type={shown ? 'text' : 'password'}
-        size="sm"
+        size="md"
         mono={pin}
         tone={tone}
         value={value == null ? '' : String(value)}
@@ -302,28 +316,126 @@ function SecretInput({
   );
 }
 
-/** A setting's help: one line (at most 80 characters), and its longer explanation behind "Learn more". */
-export function FieldHelp({ text, more }: { text: string; more?: string }): ReactNode {
-  const [open, setOpen] = useState(false);
-  if (!more) return text;
+/** A setting's longer explanation behind a quiet `?` Toggletip right next to its label. */
+export function FieldMore({ label, more }: { label: string; more: string }) {
+  const intl = useIntl();
   return (
-    <>
-      {text}{' '}
-      <button type="button" className="v2-cfged-more" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        {open ? 'Show less' : 'Learn more'}
-      </button>
-      {open ? <span className="v2-cfged-moretext">{more}</span> : null}
-    </>
+    <Toggletip
+      hover
+      content={more}
+      label={intl.formatMessage(helpMessages.moreAbout, { label })}
+      className="v2-fieldhelp__btn"
+    >
+      <IconHelp size={14} />
+    </Toggletip>
   );
 }
 
-/** The agent version a setting needs, as a small tag that explains itself on a tap: "Agent 0.5+" for 0.5.0. */
+const minApiMessages = defineMessages<{
+  androidBadge: { version: string };
+  apiBadge: { api: number };
+  androidTip: { version: string; api: number };
+  apiTip: { api: number };
+}>({
+  androidBadge: {
+    id: 'configs.field.minApi.androidBadge',
+    defaultMessage: 'Android {version}+',
+    description: 'Compact badge naming the minimum Android version required by a policy setting',
+  },
+  apiBadge: {
+    id: 'configs.field.minApi.apiBadge',
+    defaultMessage: 'API {api}+',
+    description: 'Compact badge naming the minimum Android API level required by a policy setting',
+  },
+  androidTip: {
+    id: 'configs.field.minApi.androidTip',
+    defaultMessage: 'Needs Android {version} (API {api}) or later. Older devices report it unsupported.',
+    description: 'Tooltip explaining the minimum Android version requirement for a policy setting',
+  },
+  apiTip: {
+    id: 'configs.field.minApi.apiTip',
+    defaultMessage: 'Needs Android API {api} or later. Older devices report it unsupported.',
+    description: 'Tooltip explaining the minimum Android API level requirement for a policy setting',
+  },
+});
+
+const ANDROID_VERSION_BY_API: Readonly<Record<number, string>> = {
+  26: '8.0',
+  28: '9',
+  29: '10',
+  30: '11',
+  31: '12',
+  33: '13',
+  34: '14',
+};
+
+/** The agent version a setting needs, as quiet inline metadata that explains itself on hover or tap. */
 export function AgentTag({ version }: { version: string }) {
   return (
-    <Toggletip content={`Needs agent ${version} or later. Older agents ignore it.`}>
-      <Badge tone="outline" size="xs">
-        Agent {version.replace(/\.0$/, '')}+
-      </Badge>
+    <Toggletip
+      hover
+      content={`Needs agent ${version} or later. Older agents ignore it.`}
+      className="v2-cfged-reqtag"
+    >
+      Agent {version.replace(/\.0$/, '')}+
     </Toggletip>
+  );
+}
+
+/** The minimum Android OS/API level a setting needs, as quiet inline metadata with a plain explanation. */
+export function MinApiTag({ api }: { api: number }) {
+  const intl = useIntl();
+  const version = ANDROID_VERSION_BY_API[api];
+  const label = version
+    ? intl.formatMessage(minApiMessages.androidBadge, { version })
+    : intl.formatMessage(minApiMessages.apiBadge, { api });
+  const tip = version
+    ? intl.formatMessage(minApiMessages.androidTip, { version, api })
+    : intl.formatMessage(minApiMessages.apiTip, { api });
+  return (
+    <Toggletip hover content={tip} className="v2-cfged-reqtag">
+      {label}
+    </Toggletip>
+  );
+}
+
+/** One logical group of settings inside a configuration tab: a crisp heading on the page canvas above its own card. */
+export function PolicyGroup({
+  title,
+  titleAdornment,
+  subtitle,
+  padding = 'rows',
+  gap,
+  className,
+  children,
+}: {
+  title?: ReactNode;
+  titleAdornment?: ReactNode;
+  subtitle?: ReactNode;
+  padding?: 'rows' | 'default';
+  gap?: number;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cx('v2-cfged-group', className)}>
+      {title ? (
+        <div className="v2-cfged-group__head">
+          <div className="v2-cfged-group__titleline">
+            <h3 className="v2-cfged-group__title">{title}</h3>
+            {titleAdornment}
+          </div>
+          {subtitle ? <p className="v2-cfged-group__sub">{subtitle}</p> : null}
+        </div>
+      ) : null}
+      <Card
+        as="div"
+        padding={padding}
+        gap={gap}
+        className={cx('v2-cfged-group__card', padding === 'rows' && 'v2-cfged-group__card--rows')}
+      >
+        {children}
+      </Card>
+    </div>
   );
 }

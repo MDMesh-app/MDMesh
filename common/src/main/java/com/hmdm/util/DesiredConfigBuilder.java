@@ -1,11 +1,21 @@
 package com.hmdm.util;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hmdm.extension.ConfigurationExtensions;
 import com.hmdm.extension.DesiredConfigContributor;
+import com.hmdm.policy.ConnectivitySchedulePolicies;
+import com.hmdm.policy.CorePolicies;
+import com.hmdm.policy.OrganizationPolicies;
+import com.hmdm.policy.PasswordPolicies;
+import com.hmdm.policy.PrivateDnsPolicies;
+import com.hmdm.policy.SystemPolicies;
+import com.hmdm.policy.UpdatePolicies;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.RequestUpdatesType;
+import com.hmdm.rest.json.agent.DesiredCheckInSchedule;
 import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.rest.json.agent.DesiredConnectivity;
 import com.hmdm.rest.json.agent.DesiredKiosk;
@@ -14,6 +24,11 @@ import com.hmdm.rest.json.agent.DesiredKioskFeatures;
 import com.hmdm.rest.json.agent.DesiredKioskTheme;
 import com.hmdm.rest.json.agent.DesiredLocation;
 import com.hmdm.rest.json.agent.DesiredAppPermissions;
+import com.hmdm.rest.json.agent.DesiredOrganization;
+import com.hmdm.rest.json.agent.DesiredPasswordPolicy;
+import com.hmdm.rest.json.agent.DesiredPrivateDns;
+import com.hmdm.rest.json.agent.DesiredSystemSettings;
+import com.hmdm.rest.json.agent.DesiredSystemUpdate;
 import com.hmdm.persistence.domain.ManagedAppPermission;
 
 import java.nio.charset.StandardCharsets;
@@ -44,9 +59,27 @@ public final class DesiredConfigBuilder {
     public static final String CAPABILITY = "device.configApply";
     /** Agent support token for the optional per-app runtime permission document section. */
     public static final String APP_PERMISSIONS_CAPABILITY = "app.runtimePermissions";
+    /** Agent support token for the optional Android OS system update document section. */
+    public static final String SYSTEM_UPDATE_CAPABILITY = "policy.systemUpdatePolicy";
+    /** Agent support token for the optional organization identity and lock-screen text section. */
+    public static final String ORGANIZATION_CAPABILITY = "device.organization";
+    /** Agent support token for the optional device system and display settings document section. */
+    public static final String SYSTEM_SETTINGS_CAPABILITY = "policy.systemSettings";
+    /** Agent support token for the optional screen-lock password policy document section. */
+    public static final String PASSWORD_POLICY_CAPABILITY = "policy.password";
+    /** Agent support token for the optional global Private DNS document section. */
+    public static final String PRIVATE_DNS_CAPABILITY = "network.privateDns";
+    /** Agent support token for the optional connectivity schedule document section. */
+    public static final String CONNECTIVITY_SCHEDULE_CAPABILITY = "device.connectivitySchedule";
     public static final String POLICY_PREFIX = "policies.";
     public static final String KEY_KIOSK = "kiosk";
     public static final String KEY_LOCATION = "location";
+    public static final String KEY_SYSTEM_UPDATE = "systemUpdate";
+    public static final String KEY_ORGANIZATION = "organization";
+    public static final String KEY_SYSTEM = "system";
+    public static final String KEY_PASSWORD_POLICY = "passwordPolicy";
+    public static final String KEY_PRIVATE_DNS = "privateDns";
+    public static final String KEY_CHECK_IN_SCHEDULE = "checkInSchedule";
     public static final String CONNECTIVITY_ADAPTIVE = "adaptive";
     public static final String CONNECTIVITY_ALWAYS_ON = "alwaysOn";
     /** {@code configurationApplications.action} meaning "install this app". */
@@ -83,6 +116,12 @@ public final class DesiredConfigBuilder {
             d.setConnectivity(c);
         }
         d.setAppPermissions(appPermissions(cfg, appList));
+        d.setSystemUpdate(systemUpdate(cfg));
+        d.setOrganization(organization(cfg));
+        d.setSystem(system(cfg));
+        d.setPasswordPolicy(passwordPolicy(cfg));
+        d.setPrivateDns(privateDns(cfg));
+        d.setCheckInSchedule(checkInSchedule(cfg));
         // Last, once core's sections are built from cfg, so a contributor can't change them.
         contribute(policies, cfg, Collections.unmodifiableList(appList), contributors);
         d.setRevision(revision(d));
@@ -108,6 +147,85 @@ public final class DesiredConfigBuilder {
             value.setPackageName(entry.getKey()); value.setPermissions(entry.getValue()); result.add(value);
         }
         return result;
+    }
+
+    /**
+     * Projects {@code configurations.policies["systemUpdate"]} only. Never reads legacy Headwind
+     * {@code systemUpdateType}/{@code systemUpdateFrom}/{@code systemUpdateTo} columns so existing
+     * configurations keep zero revision drift.
+     */
+    private static DesiredSystemUpdate systemUpdate(Configuration cfg) {
+        ObjectNode policies = cfg.getPolicies();
+        if (policies == null) {
+            return null;
+        }
+        return UpdatePolicies.toDesired(policies.get(CorePolicies.KEY_SYSTEM_UPDATE));
+    }
+
+    /**
+     * Projects {@code configurations.policies["organization"]}. Returns null when absent or empty
+     * so existing configurations keep zero revision drift.
+     */
+    private static DesiredOrganization organization(Configuration cfg) {
+        ObjectNode policies = cfg.getPolicies();
+        if (policies == null) {
+            return null;
+        }
+        return OrganizationPolicies.toDesired(policies.get(CorePolicies.KEY_ORGANIZATION));
+    }
+
+    /**
+     * Projects {@code configurations.policies["system"]} only. Never reads legacy Headwind
+     * {@code autoBrightness}/{@code brightness}/{@code manageTimeout}/{@code timeout}/{@code timeZone}/
+     * {@code kioskScreenOn} columns so existing configurations keep zero revision drift.
+     */
+    private static DesiredSystemSettings system(Configuration cfg) {
+        ObjectNode policies = cfg.getPolicies();
+        if (policies == null) {
+            return null;
+        }
+        return SystemPolicies.toDesired(policies.get(CorePolicies.KEY_SYSTEM));
+    }
+
+    private static String kioskTitle(Configuration cfg) {
+        ObjectNode policies = cfg.getPolicies();
+        if (policies == null) {
+            return null;
+        }
+        return OrganizationPolicies.toDesiredKioskTitle(policies.get(CorePolicies.KEY_KIOSK_TITLE));
+    }
+
+    /**
+     * Projects {@code configurations.policies["passwordPolicy"]} only. Never reads legacy
+     * {@code passwordMode} columns so existing configurations keep zero revision drift.
+     */
+    private static DesiredPasswordPolicy passwordPolicy(Configuration cfg) {
+        ObjectNode policies = cfg.getPolicies();
+        if (policies == null) {
+            return null;
+        }
+        return PasswordPolicies.toDesired(policies.get(CorePolicies.KEY_PASSWORD_POLICY));
+    }
+
+    /** Projects {@code configurations.policies["privateDns"]}. */
+    private static DesiredPrivateDns privateDns(Configuration cfg) {
+        ObjectNode policies = cfg.getPolicies();
+        if (policies == null) {
+            return null;
+        }
+        return PrivateDnsPolicies.toDesired(policies.get(CorePolicies.KEY_PRIVATE_DNS));
+    }
+
+    /**
+     * Projects {@code configurations.policies["checkInSchedule"]}. Returns {@code null} when absent
+     * so existing configurations keep zero revision drift.
+     */
+    private static DesiredCheckInSchedule checkInSchedule(Configuration cfg) {
+        ObjectNode policies = cfg.getPolicies();
+        if (policies == null) {
+            return null;
+        }
+        return ConnectivitySchedulePolicies.toDesired(policies.get(CorePolicies.KEY_CHECK_IN_SCHEDULE));
     }
 
     /**
@@ -148,6 +266,15 @@ public final class DesiredConfigBuilder {
         putIfManaged(p, "screenshots", cfg.getDisableScreenshots() == null ? null : !cfg.getDisableScreenshots());
         putIfManaged(p, "factoryReset", cfg.getDisableFactoryReset() == null ? null : !cfg.getDisableFactoryReset());
         putIfManaged(p, "safeBoot", safeBootAllowed(cfg));
+        ObjectNode extra = cfg.getPolicies();
+        if (extra != null && !CorePolicies.BOOLEAN_KEYS.isEmpty()) {
+            for (String key : CorePolicies.BOOLEAN_KEYS) {
+                JsonNode v = extra.get(key);
+                if (v != null && v.isBoolean()) {
+                    putIfManaged(p, key, v.booleanValue());
+                }
+            }
+        }
         return p;
     }
 
@@ -274,6 +401,7 @@ public final class DesiredConfigBuilder {
         DesiredKioskTheme t = new DesiredKioskTheme();
         t.setBackgroundColor(cfg.getBackgroundColor()); t.setTextColor(cfg.getTextColor());
         t.setIconSize(cfg.getIconSize() == null ? null : cfg.getIconSize().name());
+        t.setTitle(kioskTitle(cfg));
         // A legacy raw backgroundImageUrl is intentionally not emitted. Only a managed uploaded file,
         // whose checksum was computed by the server, can become agent desired state.
         if (cfg.getBackgroundImageFileId() != null && cfg.getBackgroundImageUrl() != null

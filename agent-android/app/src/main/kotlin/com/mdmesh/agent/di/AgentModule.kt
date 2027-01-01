@@ -9,6 +9,7 @@ import android.os.UserManager
 import android.util.Log
 import com.mdmesh.agent.BuildConfig
 import com.mdmesh.agent.admin.AdminReceiver
+import com.mdmesh.agent.service.WakeKeepAlive
 import com.mdmesh.core.capability.CapabilityCollector
 import com.mdmesh.core.capability.CapabilitySource
 import com.mdmesh.core.command.CommandDispatcher
@@ -35,9 +36,14 @@ import com.mdmesh.core.command.handlers.DeviceRingStopHandler
 import com.mdmesh.core.command.handlers.DeviceWipeHandler
 import com.mdmesh.core.command.handlers.DpmWipeTarget
 import com.mdmesh.core.config.ConfigApplier
+import com.mdmesh.core.config.PrivateDnsRetryScheduler
 import com.mdmesh.core.config.standardSections
 import com.mdmesh.core.location.LocationModeStore
 import com.mdmesh.core.power.PowerModeStore
+import com.mdmesh.core.schedule.CheckInScheduleStore
+import com.mdmesh.core.schedule.ClosedWorkFollowUp
+import com.mdmesh.core.schedule.SafetyContactTracker
+import com.mdmesh.core.schedule.ScheduleGate
 import com.mdmesh.core.command.handlers.KioskClearPinLockoutHandler
 import com.mdmesh.core.command.handlers.KioskEnterHandler
 import com.mdmesh.core.command.handlers.KioskExitHandler
@@ -53,6 +59,8 @@ import com.mdmesh.core.kiosk.SharedPrefsExitJournal
 import com.mdmesh.core.command.handlers.PolicyApplyHandler
 import com.mdmesh.core.device.AppInventoryCollector
 import com.mdmesh.core.device.HardwareIdCollector
+import com.mdmesh.core.sync.CheckInWorker
+import com.mdmesh.core.sync.ConfigReapplyWorker
 import com.mdmesh.core.sync.HardwareIdSource
 import com.mdmesh.core.sync.KioskGuardWorker
 import com.mdmesh.core.sync.LastCheckIn
@@ -61,6 +69,7 @@ import com.mdmesh.core.sync.SharedPrefsLastCheckIn
 import com.mdmesh.core.sync.WipeHoldExpiryWorker
 import com.mdmesh.core.install.InstallManager
 import com.mdmesh.core.install.PendingInstalls
+import com.mdmesh.core.install.UninstallAppsHoldHealer
 import com.mdmesh.core.state.DeviceStateCollector
 import com.mdmesh.core.state.DeviceStateSource
 import com.mdmesh.core.store.ConfigStateStore
@@ -103,6 +112,23 @@ import com.mdmesh.policy.RestrictionAccess
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
+import com.mdmesh.policy.keyguard.DpmKeyguardControl
+import com.mdmesh.policy.organization.DpmOrganizationControl
+import com.mdmesh.policy.organization.OrganizationControl
+import com.mdmesh.policy.password.DpmPasswordPolicyControl
+import com.mdmesh.policy.password.PasswordPolicyControl
+import com.mdmesh.policy.privatedns.DpmPrivateDnsControl
+import com.mdmesh.policy.privatedns.PrivateDnsControl
+import com.mdmesh.policy.systemsettings.DpmSystemSettingsControl
+import com.mdmesh.policy.systemsettings.SystemSettingsControl
+import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
+import com.mdmesh.policy.systemupdate.SystemUpdateControl
+import com.mdmesh.policy.uninstallapps.SharedPrefsUninstallAppsHoldStore
+import com.mdmesh.policy.uninstallapps.UninstallAppsHold
+import com.mdmesh.policy.uninstallapps.UninstallAppsPolicy
+import com.mdmesh.policy.unknownsources.InstallUnknownSourcesPolicy
+import com.mdmesh.policy.usbdata.DpmUsbDataSignalingControl
+import com.mdmesh.policy.usbdebugging.AndroidUsbDebuggingSettings
 import com.mdmesh.policy.wifi.AndroidWifiRadio
 import com.mdmesh.policy.wifi.DpmHandle
 import com.mdmesh.policy.wifi.SharedPrefsWifiRadioOffState
@@ -149,16 +175,60 @@ object AgentModule {
 
     @Provides
     @Singleton
+    fun provideSystemUpdateControl(handle: DpmHandle): SystemUpdateControl =
+        DpmSystemUpdateControl(handle)
+
+    @Provides
+    @Singleton
+    fun provideOrganizationControl(handle: DpmHandle): OrganizationControl =
+        DpmOrganizationControl(handle)
+
+    @Provides
+    @Singleton
+    fun provideSystemSettingsControl(
+        @ApplicationContext context: Context,
+        handle: DpmHandle,
+    ): SystemSettingsControl = DpmSystemSettingsControl(handle, context.contentResolver)
+
+    @Provides
+    @Singleton
+    fun providePasswordPolicyControl(handle: DpmHandle): PasswordPolicyControl =
+        DpmPasswordPolicyControl(handle)
+
+    @Provides
+    @Singleton
+    fun providePrivateDnsControl(handle: DpmHandle, restrictions: RestrictionAccess): PrivateDnsControl =
+        DpmPrivateDnsControl(handle, restrictions)
+
+    @Provides
+    @Singleton
+    @Suppress("LongParameterList") // Hilt's explicit bindings keep this wiring auditable.
     fun provideCapabilityRegistry(
         @ApplicationContext context: Context,
         handle: DpmHandle,
         restrictions: RestrictionAccess,
         wipeHold: FactoryResetWipeHold,
         guard: KioskGuard,
+        systemUpdate: SystemUpdateControl,
+        organization: OrganizationControl,
+        systemSettings: SystemSettingsControl,
+        uninstallAppsHold: UninstallAppsHold,
+        passwordPolicy: PasswordPolicyControl,
+        privateDns: PrivateDnsControl,
     ): CapabilityRegistry =
         CapabilityRegistry(
             handle, restrictions, AndroidWifiRadio.from(context), SharedPrefsWifiRadioOffState(context), wipeHold,
             kioskHold = guard,
+            systemUpdate = systemUpdate,
+            organization = organization,
+            systemSettings = systemSettings,
+            usbDebuggingSettings = AndroidUsbDebuggingSettings(context.contentResolver, handle.writes),
+            unknownSourcesKioskHold = guard.unknownSourcesHold,
+            uninstallAppsHold = uninstallAppsHold,
+            usbDataSignalingControl = DpmUsbDataSignalingControl(handle),
+            keyguardControl = DpmKeyguardControl(handle, context.getSystemService(KeyguardManager::class.java)),
+            passwordPolicy = passwordPolicy,
+            privateDns = privateDns,
         )
 
     /**
@@ -191,9 +261,41 @@ object AgentModule {
             grantLock = grantLock,
             overlays = OverlayAccess(context),
             managed = configStore,
+            installUnknownSourcesSetting = {
+                configured()?.policies?.get(InstallUnknownSourcesPolicy.CAPABILITY_KEY)
+            },
+            onUnknownSourcesReleased = {
+                if (configStore.configuredKiosk() == null) configStore.markStale()
+            },
             isLockTaskActive = { controller.isLocked(context) },
         )
     }
+
+    @Provides
+    @Singleton
+    fun provideUninstallAppsHold(@ApplicationContext context: Context): UninstallAppsHold =
+        UninstallAppsHold(
+            SharedPrefsUninstallAppsHoldStore(context),
+            bootId = { Boot.count(context) },
+            nowMs = SystemClock::elapsedRealtime,
+        )
+
+    @Provides
+    @Singleton
+    fun provideUninstallAppsHoldHealer(
+        hold: UninstallAppsHold,
+        restrictions: RestrictionAccess,
+        configStore: ConfigStateStore,
+        applier: ConfigApplier,
+    ): UninstallAppsHoldHealer = UninstallAppsHoldHealer(
+        hold = hold,
+        restrictions = restrictions,
+        configuredUninstallApps = {
+            (configStore.delivered ?: configStore.load())?.policies?.get(UninstallAppsPolicy.CAPABILITY_KEY)
+        },
+        markConfigStale = configStore::markStale,
+        exclusive = { block -> applier.exclusive(block) },
+    )
 
     @Provides
     @Singleton
@@ -261,6 +363,8 @@ object AgentModule {
             // the server's capability gate won't queue an app.install we can't perform.
             deviceOwnerAppManagementKeys = AppManagement.DEVICE_OWNER_KEYS,
             deviceActionKeys = DeviceAction.ADVERTISED_KEYS,
+            deviceKeys = registry::supportedDeviceKeys,
+            networkKeys = registry::supportedNetworkKeys,
         )
     }
 
@@ -363,8 +467,25 @@ object AgentModule {
 
     @Provides
     @IntoSet
-    fun provideAppUninstallHandler(installManager: InstallManager, kiosk: KioskApplier): CommandHandler =
-        AppUninstallHandler(installManager, inKiosk = kiosk::protectsApp)
+    @Suppress("LongParameterList") // Hilt's explicit bindings keep this wiring auditable.
+    fun provideAppUninstallHandler(
+        installManager: InstallManager,
+        kiosk: KioskApplier,
+        uninstallAppsHold: UninstallAppsHold,
+        restrictions: RestrictionAccess,
+        configStore: ConfigStateStore,
+        applier: ConfigApplier,
+    ): CommandHandler = AppUninstallHandler(
+        installManager = installManager,
+        inKiosk = kiosk::protectsApp,
+        hold = uninstallAppsHold,
+        restrictions = restrictions,
+        configuredUninstallApps = {
+            (configStore.delivered ?: configStore.load())?.policies?.get(UninstallAppsPolicy.CAPABILITY_KEY)
+        },
+        markConfigStale = configStore::markStale,
+        exclusive = { block -> applier.exclusive(block) },
+    )
 
     @Provides
     @Singleton
@@ -529,8 +650,42 @@ object AgentModule {
 
     @Provides
     @Singleton
+    fun provideCheckInScheduleStore(
+        @ApplicationContext context: Context,
+        configStateStore: ConfigStateStore,
+        events: EventSink,
+    ): CheckInScheduleStore = CheckInScheduleStore(
+        context = context,
+        configStateStore = configStateStore,
+        events = events,
+        onChanged = { runCatching { WakeKeepAlive.schedule(context) } },
+    )
+
+    @Provides
+    @Singleton
+    fun provideSafetyContactTracker(@ApplicationContext context: Context): SafetyContactTracker =
+        SafetyContactTracker(context)
+
+    @Provides
+    @Singleton
+    fun provideScheduleGate(
+        scheduleStore: CheckInScheduleStore,
+        safetyContact: SafetyContactTracker,
+    ): ScheduleGate = ScheduleGate(scheduleStore, safetyContact)
+
+    @Provides
+    @Singleton
+    fun provideClosedWorkFollowUp(@ApplicationContext context: Context): ClosedWorkFollowUp =
+        ClosedWorkFollowUp {
+            runCatching { CheckInWorker.scheduleAfterCurrentOnce(context) }
+            runCatching { WakeKeepAlive.schedule(context) }
+        }
+
+    @Provides
+    @Singleton
     @Suppress("LongParameterList") // Hilt's explicit configuration-section bindings make this wiring auditable.
     fun provideConfigApplier(
+        @ApplicationContext context: Context,
         registry: CapabilityRegistry,
         kiosk: KioskApplier,
         location: LocationModeStore,
@@ -540,8 +695,37 @@ object AgentModule {
         grantLock: PermissionGrantLock,
         userSetup: AndroidUserSetup,
         installs: PendingInstalls,
-    ): ConfigApplier = ConfigApplier(registry::togglePolicies, kiosk, store,
-        standardSections(location::set, power::set, store, appPermissions, grantLock, installs), userSetup)
+        systemUpdate: SystemUpdateControl,
+        organization: OrganizationControl,
+        systemSettings: SystemSettingsControl,
+        passwordPolicy: PasswordPolicyControl,
+        privateDns: PrivateDnsControl,
+        checkInSchedule: CheckInScheduleStore,
+    ): ConfigApplier = ConfigApplier(
+        registry::togglePolicies,
+        kiosk,
+        store,
+        standardSections(
+            location::set,
+            power::set,
+            store,
+            appPermissions,
+            grantLock,
+            installs,
+            systemUpdate,
+            organization,
+            systemSettings,
+            passwordPolicy,
+            privateDns,
+            checkInSchedule,
+        ),
+        userSetup,
+        privateDnsRetry = object : PrivateDnsRetryScheduler {
+            override fun schedule() = ConfigReapplyWorker.schedulePeriodic(context)
+            override fun cancel() = ConfigReapplyWorker.cancelPeriodic(context)
+            override fun onRecovered() = CheckInWorker.scheduleAfterCurrent(context)
+        },
+    )
 
     /** The one lock for both writers of per-app grant states: the configuration's rules and the kiosk guard. */
     @Provides

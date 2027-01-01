@@ -100,6 +100,7 @@ class TransportManager internal constructor(
     private var deviceId: String = ""
     private var secret: String = ""
     private var onWake: (suspend (WakeSignal) -> Unit)? = null
+    private var canConnect: () -> Boolean = { true }
 
     internal val stateName: String get() = synchronized(this) { state.name }
 
@@ -111,11 +112,17 @@ class TransportManager internal constructor(
      * 1008, which waits minutes), and the socket must not keep dialling, or stay open, with a dropped secret.
      */
     @Synchronized
-    fun start(deviceId: String, secret: String, onWake: suspend (WakeSignal) -> Unit) {
+    fun start(
+        deviceId: String,
+        secret: String,
+        canConnect: () -> Boolean = { true },
+        onWake: suspend (WakeSignal) -> Unit,
+    ) {
         val changed = deviceId != this.deviceId || secret != this.secret
         this.deviceId = deviceId
         this.secret = secret
         this.onWake = onWake
+        this.canConnect = canConnect
         if (changed) {
             failures = 0
             if (state != State.Stopped) {
@@ -162,6 +169,10 @@ class TransportManager internal constructor(
      * thread before `newWebSocket` returns (the lock is re-entrant), and that must find the attempt it belongs to.
      */
     private fun connect() {
+        if (!canConnect()) {
+            if (state != State.Stopped) moveTo(State.Stopped, ++generation, " blocked by gate")
+            return
+        }
         val gen = ++generation
         val connecting = State.Connecting(gen)
         moveTo(connecting, gen)

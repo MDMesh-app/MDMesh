@@ -41,6 +41,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.hmdm.persistence.mapper.ConfigurationMapper;
 import com.hmdm.persistence.mapper.CustomerMapper;
+import com.hmdm.policy.CorePolicies;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.security.SecurityException;
 import com.hmdm.util.CryptoUtil;
@@ -294,6 +295,8 @@ public class CustomerDAO {
 
         Configuration newConfiguration = configurationTemplate.newCopy();
         newConfiguration.setCustomerId(customer.getId());
+        newConfiguration.setPolicies(CorePolicies.validateAndNormalize(
+                newConfiguration.getPolicies(), newConfiguration));
         final List<ApplicationSetting> appSettings = this.applicationSettingDAO.getApplicationSettingsByConfigurationId(configurationId);
         newConfiguration.setApplicationSettings(appSettings);
 

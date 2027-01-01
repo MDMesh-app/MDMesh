@@ -2,6 +2,7 @@ package com.mdmesh.agent.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -122,13 +123,34 @@ class KioskRenderer(private val activity: ComponentActivity, private val actions
         grid = null
         val v = KioskViews(activity, s.palette, onImage = backdropBitmap != null && s != KioskScreen.Idle)
         when (s) {
-            KioskScreen.Idle -> root.addView(idle(v))
-            is KioskScreen.Splash -> root.addView(v.splash(activity, s))
-            is KioskScreen.Grid -> root.addView(grid(v, s))
-            is KioskScreen.Hold -> root.addView(hold(v))
+            KioskScreen.Idle -> root.addView(centred(v, idle(v), s.exit))
+            is KioskScreen.Splash -> root.addView(centred(v, v.splash(activity, s), s.exit))
+            is KioskScreen.Grid -> {
+                root.addView(grid(v, s))
+                if (s.exit == KioskExit.VISIBLE) {
+                    val button = v.exitButton(activity, actions::requestExit).apply {
+                        // The grid ends with room for the button as measured (taller at large font scales): at the end
+                        // of the scroll no label or plate is under it. Worked out in the column's own measure pass.
+                        (grid?.column as? GridColumn)?.exit = this
+                    }
+                    root.addView(
+                        button,
+                        FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                            setMargins(v.dp(SPACE_24), v.dp(SPACE_24), v.dp(SPACE_24), v.dp(SPACE_24))
+                        },
+                    )
+                }
+            }
+            is KioskScreen.Hold -> root.addView(centred(v, hold(v), s.exit))
         }
-        addExit(v, s.exit)
-        // TalkBack announces the pane title when the screen changes (grid to "App closed", splash to grid).
+        if (s.exit == KioskExit.GESTURE) {
+            val size = v.dp(GESTURE_TARGET_DP)
+            root.addView(
+                gestureExit(activity, actions::requestExit),
+                FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END),
+            )
+        }
+        // TalkBack announces the pane title when the screen changes (grid to hold, splash to grid).
         ViewCompat.setAccessibilityPaneTitle(root, s.paneTitle(activity))
     }
 
@@ -136,10 +158,11 @@ class KioskRenderer(private val activity: ComponentActivity, private val actions
         // Cells are at least the icon plus 24dp wide (wider with large fonts); the grid works out its columns from its
         // own width.
         val slot = GridColumns.slotDp(s.iconSize.dp, activity.resources.configuration.fontScale)
+        val hideHeader = s.title == ""
         val cells = AppGridLayout(activity).apply {
             slotPx = v.dp(slot)
             val side = v.gutter - v.dp(SPACE_8) // cells carry 8dp of their own, so icons sit in from the gutter
-            setPadding(side, v.dp(SPACE_8), side, 0)
+            setPadding(side, if (hideHeader) 0 else v.dp(SPACE_8), side, 0)
         }
         val empty = v.emptyNotice(activity.getString(R.string.kiosk_empty)).apply { visibility = View.GONE }
         // Room under the last row, so the floating Exit kiosk button never covers an app.
@@ -148,9 +171,15 @@ class KioskRenderer(private val activity: ComponentActivity, private val actions
             grid = cells
             iconPx = v.dp(s.iconSize.dp)
             setPadding(0, v.dp(SPACE_24), 0, v.dp(bottom))
-            val header = v.text(activity.getString(R.string.kiosk_header), TITLE_SP, v.palette.text, true)
-            ViewCompat.setAccessibilityHeading(header, true)
-            addView(v.inGutter(header, 0))
+            if (!hideHeader) {
+                val headerText = s.title?.takeIf { it.isNotBlank() } ?: activity.getString(R.string.kiosk_header)
+                val header = v.text(headerText, TITLE_SP, v.palette.text, true).apply {
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+                ViewCompat.setAccessibilityHeading(header, true)
+                addView(v.inGutter(header, 0))
+            }
             s.missingApp?.let { pkg ->
                 // The agent itself is installed, but never opened in its kiosk (its status screen closes there).
                 val text = if (pkg == activity.packageName) {
@@ -213,7 +242,7 @@ class KioskRenderer(private val activity: ComponentActivity, private val actions
     }
 
     private fun hold(v: KioskViews): View = v.centredColumn().apply {
-        addView(v.icon(R.drawable.ic_v2_warning, HOLD_ICON_DP, v.palette.text))
+        addView(v.icon(R.drawable.ic_v2_info, HOLD_ICON_DP, v.palette.text))
         val title =
             v.centredLine(activity.getString(R.string.kiosk_hold_title), TITLE_SP, v.palette.text, SPACE_16, true)
         ViewCompat.setAccessibilityHeading(title, true)
@@ -227,51 +256,38 @@ class KioskRenderer(private val activity: ComponentActivity, private val actions
         )
     }
 
-    /** The screen's way out, over everything else (so TalkBack reaches it last). */
-    private fun addExit(v: KioskViews, exit: KioskExit) {
-        when (exit) {
-            KioskExit.VISIBLE -> {
-                val button = v.outlinedButton(activity.getString(R.string.kiosk_exit_button)).apply {
-                    tag = TextPlates.CONTROL // the dim brings it to 3:1 over the image
-                    setOnClickListener { actions.requestExit() }
-                    // The grid ends with room for the button as measured (taller at large font scales): at the end of
-                    // the scroll no label or plate is under it. Worked out in the column's own measure pass.
-                    (grid?.column as? GridColumn)?.exit = this
-                }
-                root.addView(
-                    button,
-                    FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                        setMargins(v.dp(SPACE_24), v.dp(SPACE_24), v.dp(SPACE_24), v.dp(SPACE_24))
-                    },
-                )
-            }
-            KioskExit.GESTURE -> {
-                // Invisible top-right corner target; 7 taps within the window opens the prompt. Hidden from
-                // TalkBack and keyboard focus: it is a secret way out (and 7 quick taps can't be made with TalkBack
-                // on; such kiosks use the visible exit, or exit from the console).
-                val target = View(activity).apply {
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    var taps = 0
-                    var first = 0L
-                    setOnClickListener {
-                        val nowMs = System.currentTimeMillis()
-                        if (nowMs - first > GESTURE_WINDOW_MS) { taps = 0; first = nowMs }
-                        if (++taps >= GESTURE_TAPS) { taps = 0; actions.requestExit() }
-                    }
-                    isFocusable = false
-                }
-                val size = v.dp(GESTURE_TARGET_DP)
-                root.addView(target, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END))
-            }
-            KioskExit.NONE -> Unit // no exit PIN, or "remote": no on-device exit
+    /**
+     * A centred screen (idle, splash, hold) inside a viewport-filling [ScrollView], above any visible Exit kiosk
+     * button so large fonts or short landscape screens scroll instead of overlapping the exit button.
+     */
+    private fun centred(v: KioskViews, content: View, exit: KioskExit): View {
+        val scroll = ScrollView(activity).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(content, FrameLayout.LayoutParams(MATCH, WRAP))
+            plates.follow(this)
+        }
+        if (exit != KioskExit.VISIBLE) {
+            scroll.layoutParams = FrameLayout.LayoutParams(MATCH, MATCH)
+            return scroll
+        }
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(MATCH, MATCH)
+            addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+            addView(
+                v.exitButton(activity, actions::requestExit),
+                LinearLayout.LayoutParams(WRAP, WRAP).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setMargins(v.dp(SPACE_24), v.dp(EXIT_AIR_DP), v.dp(SPACE_24), v.dp(SPACE_24))
+                },
+            )
         }
     }
 
     private companion object {
         const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
-        const val GESTURE_TAPS = 7
-        const val GESTURE_WINDOW_MS = 3_000L
         const val GESTURE_TARGET_DP = 72
         const val SPACE_8 = 8
         const val SPACE_16 = 16
@@ -289,7 +305,7 @@ class KioskRenderer(private val activity: ComponentActivity, private val actions
 private fun KioskScreen.paneTitle(context: Context): String = when (this) {
     KioskScreen.Idle -> context.getString(R.string.kiosk_idle_subtitle)
     is KioskScreen.Splash -> message(context)
-    is KioskScreen.Grid -> context.getString(R.string.kiosk_header)
+    is KioskScreen.Grid -> title?.takeIf { it.isNotBlank() } ?: context.getString(R.string.kiosk_header)
     is KioskScreen.Hold -> context.getString(R.string.kiosk_hold_title)
 }
 
@@ -360,6 +376,31 @@ private fun KioskViews.splash(activity: ComponentActivity, s: KioskScreen.Splash
     addView(centredLine(s.message(activity), SPLASH_TEXT_SP, palette.text, topDp = SPLASH_GAP_DP))
 }
 
+private fun KioskViews.exitButton(activity: ComponentActivity, onExit: () -> Unit): View =
+    outlinedButton(activity.getString(R.string.kiosk_exit_button)).apply {
+        tag = TextPlates.CONTROL // the dim brings it to 3:1 over the image
+        setOnClickListener { onExit() }
+    }
+
+/**
+ * Invisible top-right corner target; 7 taps within 3 seconds opens the exit prompt. Hidden from TalkBack and keyboard
+ * focus: it is a secret way out (and 7 quick taps can't be made with TalkBack on; such kiosks use the visible exit,
+ * or exit from the console).
+ */
+private fun gestureExit(activity: ComponentActivity, onExit: () -> Unit): View = View(activity).apply {
+    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    var taps = 0
+    var first = 0L
+    setOnClickListener {
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - first > GESTURE_WINDOW_MS) { taps = 0; first = nowMs }
+        if (++taps >= GESTURE_TAPS) { taps = 0; onExit() }
+    }
+    isFocusable = false
+}
+
+private const val GESTURE_TAPS = 7
+private const val GESTURE_WINDOW_MS = 3_000L
 private const val SPLASH_TEXT_SP = 16f
 private const val SPLASH_GAP_DP = 16
 

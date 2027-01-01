@@ -49,7 +49,9 @@ public class JsonObjectTypeHandler extends BaseTypeHandler<ObjectNode> {
         if (json == null) return null;
         try {
             JsonNode node = JSON.readTree(json);
-            if (!node.isObject()) throw new SQLException("not a JSON object: " + node.getNodeType());
+            if (node == null || !node.isObject()) {
+                throw new SQLException("not a JSON object: " + (node == null ? "empty" : node.getNodeType()));
+            }
             return (ObjectNode) node;
         } catch (JsonProcessingException e) {
             throw new SQLException("cannot parse a JSON object", e);

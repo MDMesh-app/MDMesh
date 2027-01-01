@@ -7,7 +7,9 @@ package com.hmdm.util;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.util.Collections;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -37,6 +39,7 @@ public final class ConfigSyncState {
         APPLYING("applying"),
         APPLY_FAILED("apply_failed"),
         APP_PERMISSIONS_UNSUPPORTED("app_permissions_unsupported"),
+        SECTIONS_UNSUPPORTED("sections_unsupported"),
         DEVICE_RESET("device_reset"),
         OUT_OF_SYNC("out_of_sync"),
         NEVER_SEEN("never_seen");
@@ -76,6 +79,33 @@ public final class ConfigSyncState {
             String lastCommandStatus,
             String lastCommandDetail,
             boolean lastCommandMatchesCurrentRevision) {
+        return classify(
+                configurationId,
+                wiped,
+                supported,
+                appPermissionsUnsupported ? Collections.singletonList("appPermissions") : Collections.<String>emptyList(),
+                currentRevision,
+                appliedRevision,
+                lastCommandStatus,
+                lastCommandDetail,
+                lastCommandMatchesCurrentRevision);
+    }
+
+    /**
+     * Classify a device's configuration sync state using strict top-to-bottom precedence.
+     *
+     * @param unsupportedSections non-empty sections withheld because the agent lacks their capability
+     */
+    public static State classify(
+            Integer configurationId,
+            boolean wiped,
+            boolean supported,
+            List<String> unsupportedSections,
+            String currentRevision,
+            String appliedRevision,
+            String lastCommandStatus,
+            String lastCommandDetail,
+            boolean lastCommandMatchesCurrentRevision) {
         if (configurationId == null) {
             return State.NO_CONFIGURATION;
         }
@@ -107,8 +137,11 @@ public final class ConfigSyncState {
             return State.IN_SYNC;
         }
 
-        if (appPermissionsUnsupported) {
-            return State.APP_PERMISSIONS_UNSUPPORTED;
+        if (unsupportedSections != null && !unsupportedSections.isEmpty()) {
+            if (unsupportedSections.size() == 1 && "appPermissions".equals(unsupportedSections.get(0))) {
+                return State.APP_PERMISSIONS_UNSUPPORTED;
+            }
+            return State.SECTIONS_UNSUPPORTED;
         }
 
         if (DEVICE_RESET_REVISION.equals(appliedRevision)) {

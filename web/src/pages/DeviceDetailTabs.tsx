@@ -9,6 +9,7 @@ import { fmtCoords, fmtDateTime } from '../ui/format';
 import {
   ActivityList,
   ActivityRow,
+  Badge,
   Callout,
   Card,
   CardHeader,
@@ -38,6 +39,7 @@ import {
   SkeletonRows,
   RelativeTime,
   Segmented,
+  Tooltip,
   type KeyValueItem,
 } from '../ui';
 import { CommandsCard } from './DeviceDetailControl';
@@ -71,7 +73,9 @@ import {
   teleNum,
   teleObj,
   teleStr,
+  validTime,
 } from './deviceDetailFormat';
+import { patchStaleness, type PatchStalenessLevel } from '../data/systemUpdatePolicy';
 
 /* ===============================================================================================================
    Telemetry: every key the agent reports, grouped and formatted; unknown keys listed raw so nothing is lost.
@@ -105,6 +109,34 @@ function duration(ms: number): string {
 }
 
 const CHARGING: Record<string, string> = { none: 'Not charging', ac: 'Charging (AC)', usb: 'Charging (USB)', wireless: 'Charging (wireless)' };
+
+const securityUpdateMessages = defineMessages({
+  patchCurrent: { id: 'device.telemetry.patchStaleness.current', defaultMessage: 'Current' },
+  patchStale: { id: 'device.telemetry.patchStaleness.stale', defaultMessage: 'Stale' },
+  patchOverdue: { id: 'device.telemetry.patchStaleness.overdue', defaultMessage: 'Overdue' },
+  systemUpdateLabel: { id: 'device.telemetry.systemUpdate.label', defaultMessage: 'System update' },
+  systemUpdateNone: { id: 'device.telemetry.systemUpdate.none', defaultMessage: 'None reported' },
+  passwordComplianceLabel: { id: 'device.telemetry.passwordCompliance.label', defaultMessage: 'Passcode compliance' },
+  passwordCompliant: { id: 'device.telemetry.passwordCompliance.compliant', defaultMessage: 'Meets policy' },
+  passwordCompliantTip: {
+    id: 'device.telemetry.passwordCompliance.compliantTip',
+    defaultMessage: 'Device meets the active passcode policy.',
+  },
+  passwordNonCompliant: {
+    id: 'device.telemetry.passwordCompliance.nonCompliant',
+    defaultMessage: 'Does not meet policy',
+  },
+  passwordNonCompliantTip: {
+    id: 'device.telemetry.passwordCompliance.nonCompliantTip',
+    defaultMessage: 'Device does not meet the active passcode policy.',
+  },
+});
+
+const PATCH_STALENESS_LABEL: Record<PatchStalenessLevel, MessageDescriptor> = {
+  current: securityUpdateMessages.patchCurrent,
+  stale: securityUpdateMessages.patchStale,
+  overdue: securityUpdateMessages.patchOverdue,
+};
 
 const GROUPS: Array<{ title: string; rows: RowSpec[] }> = [
   {
@@ -287,13 +319,91 @@ const GROUPS: Array<{ title: string; rows: RowSpec[] }> = [
       { label: 'Device owner', keys: [['security', 'isDeviceOwner']], render: (s) => yesNo(s.security.isDeviceOwner) },
       { label: 'Storage encrypted', keys: [['security', 'storageEncrypted']], render: (s) => yesNo(s.security.storageEncrypted) },
       { label: 'Screen lock set', keys: [['security', 'deviceSecure']], render: (s) => yesNo(s.security.deviceSecure) },
+      {
+        key: 'passwordCompliant',
+        label: securityUpdateMessages.passwordComplianceLabel,
+        keys: [['security', 'passwordCompliant']],
+        render: (s, intl) => {
+          const compliant = s.security.passwordCompliant;
+          if (compliant === true) {
+            return (
+              <Tooltip content={intl.formatMessage(securityUpdateMessages.passwordCompliantTip)}>
+                <span>
+                  <Badge size="xs" tone="ok">
+                    {intl.formatMessage(securityUpdateMessages.passwordCompliant)}
+                  </Badge>
+                </span>
+              </Tooltip>
+            );
+          }
+          if (compliant === false) {
+            return (
+              <Tooltip content={intl.formatMessage(securityUpdateMessages.passwordNonCompliantTip)}>
+                <span>
+                  <Badge size="xs" tone="warn">
+                    {intl.formatMessage(securityUpdateMessages.passwordNonCompliant)}
+                  </Badge>
+                </span>
+              </Tooltip>
+            );
+          }
+          return undefined;
+        },
+      },
       { label: 'USB debugging', keys: [['security', 'adbEnabled']], render: (s) => yesNo(s.security.adbEnabled, 'On', 'Off') },
       { label: 'Developer options', keys: [['security', 'devOptionsEnabled']], render: (s) => yesNo(s.security.devOptionsEnabled, 'On', 'Off') },
       { label: 'Unknown sources', keys: [['security', 'unknownSourcesAllowed']], render: (s) => yesNo(s.security.unknownSourcesAllowed, 'Allowed', 'Blocked') },
       {
         label: 'Patch age',
         keys: [['security', 'patchAgeDays']],
-        render: (s) => (teleNum(s.security.patchAgeDays) != null ? `${s.security.patchAgeDays} day${s.security.patchAgeDays === 1 ? '' : 's'}` : undefined),
+        render: (s, intl) => {
+          const days = teleNum(s.security.patchAgeDays);
+          if (days == null) return undefined;
+          const staleness = patchStaleness(days);
+          return (
+            <span className="v2-device-tele__patch">
+              <span>
+                <FormattedMessage
+                  id="device.telemetry.patchAgeDays"
+                  defaultMessage="{days, plural, one {# day} other {# days}}"
+                  values={{ days }}
+                />
+              </span>
+              {staleness ? (
+                <Badge size="xs" tone={staleness.tone}>
+                  {intl.formatMessage(PATCH_STALENESS_LABEL[staleness.level])}
+                </Badge>
+              ) : null}
+            </span>
+          );
+        },
+      },
+      {
+        key: 'pendingSystemUpdate',
+        label: securityUpdateMessages.systemUpdateLabel,
+        keys: [
+          ['security', 'pendingSystemUpdateAt'],
+          ['security', 'pendingSystemUpdateSecurityPatch'],
+        ],
+        render: (s, intl) => {
+          const ts = validTime(s.security.pendingSystemUpdateAt);
+          if (ts == null) return intl.formatMessage(securityUpdateMessages.systemUpdateNone);
+          const isSecurityPatch = s.security.pendingSystemUpdateSecurityPatch === true;
+          const when = <RelativeTime value={ts} style="short" />;
+          return isSecurityPatch ? (
+            <FormattedMessage
+              id="device.telemetry.systemUpdate.waitingSecurityPatch"
+              defaultMessage="Pending, received {when} (security patch)"
+              values={{ when }}
+            />
+          ) : (
+            <FormattedMessage
+              id="device.telemetry.systemUpdate.waiting"
+              defaultMessage="Pending, received {when}"
+              values={{ when }}
+            />
+          );
+        },
       },
     ],
   },
@@ -512,7 +622,7 @@ export function ActivityTab({
         ) : events.length ? (
           <ActivityList aria-label="Device events">
             {events.map((e) => {
-              const detail = eventDetail(e, { commands });
+              const detail = eventDetail(intl, e, { commands });
               return (
                 <ActivityRow
                   key={e.id}

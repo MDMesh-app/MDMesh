@@ -19,7 +19,11 @@ import { Button } from '../../ui/Button';
 import type { MenuEntry, MenuItem } from '../../ui/Menu';
 import type { Column, SortDir } from '../../ui/Table';
 import { useToast } from '../../ui/toast';
-import { CORE_BULK_ACTION_MESSAGES } from '../core/lists';
+import {
+  CORE_BULK_ACTION_MESSAGES,
+  CORE_BULK_ACTION_PENDING_MESSAGES,
+  CORE_ROW_ACTION_MESSAGES,
+} from '../core/lists';
 import { ORDER } from '../core/order';
 import { ExtensionBoundary } from '../ExtensionBoundary';
 import type { SlotEntry } from '../registry';
@@ -183,20 +187,27 @@ export interface RowMenu<Row> {
 
 /** A row's "More actions" menu. An item that throws, or is not a menu item, is left out. */
 export function useRowMenu<L extends ListId>(list: L, helpers: ListHelpers[L]): RowMenu<ListRows[L]> {
+  const intl = useIntl();
   const entries = useListEntries('list.rowAction', list);
   const items = useCallback(
     (row: ListRows[L]) => {
       const groups: MenuItem[][] = ROW_MENU_GROUPS[list].map(() => []).concat([[]]);
       for (const entry of entries) {
-        const c = entry.contribution as unknown as RowActionOf<L>;
-        const item = checkedItem(entry, safeCall(c.item, [row, helpers], null, `${entry.key}.item`));
+        const c = entry.contribution as unknown as RowActionOf<L> & { id?: string };
+        const raw = safeCall(c.item, [row, helpers], null, `${entry.key}.item`);
+        const item = checkedItem(entry, raw);
         if (!item) continue;
+        if (entry.extension.core && c.id && c.id in CORE_ROW_ACTION_MESSAGES) {
+          const text = intl.formatMessage(CORE_ROW_ACTION_MESSAGES[c.id as keyof typeof CORE_ROW_ACTION_MESSAGES]);
+          item.label = text;
+          item.textValue = text;
+        }
         const group = ROW_MENU_GROUPS[list].filter((start) => c.order >= start).length;
         groups[group].push(item);
       }
       return groups.filter((g) => g.length).flatMap((g, i): MenuEntry[] => (i ? ['separator', ...g] : g));
     },
-    [entries, list, helpers],
+    [entries, list, helpers, intl],
   );
   return { available: entries.length > 0, items };
 }
@@ -222,11 +233,17 @@ function BulkButton({
   const intl = useIntl();
   const [running, setRunning] = useState(false);
   const runningRef = useRef(false);
-  const { label, icon, danger, run } = entry.contribution;
+  const { label, pendingLabel, icon, danger, run } = entry.contribution;
   const text =
     entry.extension.core && entry.contribution.id in CORE_BULK_ACTION_MESSAGES
       ? intl.formatMessage(CORE_BULK_ACTION_MESSAGES[entry.contribution.id as keyof typeof CORE_BULK_ACTION_MESSAGES])
       : label;
+  const pendingText =
+    entry.extension.core && entry.contribution.id in CORE_BULK_ACTION_PENDING_MESSAGES
+      ? intl.formatMessage(
+          CORE_BULK_ACTION_PENDING_MESSAGES[entry.contribution.id as keyof typeof CORE_BULK_ACTION_PENDING_MESSAGES],
+        )
+      : pendingLabel;
   const click = () => {
     if (runningRef.current) return;
     const result = safeCall(run, [rows, helpers], undefined, `${entry.key}.run`);
@@ -251,6 +268,7 @@ function BulkButton({
         ) : undefined
       }
       pending={running}
+      pendingLabel={pendingText}
       onClick={click}
     >
       {text}
@@ -292,11 +310,17 @@ export function useDeviceActionHelpers(refresh: () => void): DeviceActionHelpers
         if (devices.length === 1) {
           const [device] = devices;
           const res = await queueCommand(device.number, request);
-          if (res?.missingCapability) toast.push('warn', `${label} queued`, capabilityWaitText(intl));
+          if (res?.missingCapability) toast.push('warn', `${label} queued`, capabilityWaitText(intl, undefined, res.expiresAt));
           else toast.push('ok', `${label} queued`, device.number);
           const nudge = await forceSync(device.number).catch(() => undefined); // nudge, as on the device page
           if (nudge?.connected === false)
-            toast.push('warn', ...notConnected(intl, device.number, 'command', nudge.powerMode));
+            toast.push(
+              'warn',
+              ...notConnected(intl, device.number, 'command', nudge.powerMode, nudge, Date.now(), {
+                type: request.type,
+                expiresAt: res?.expiresAt,
+              }),
+            );
         } else {
           const res = await bulkQueueCommand(
             devices.map((d) => d.id),

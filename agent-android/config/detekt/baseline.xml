@@ -9,7 +9,6 @@
     <ID>ForbiddenComment:AdminPolicyComplianceActivity.kt$AdminPolicyComplianceActivity$// TODO: enforce mandatory baseline policy here before returning RESULT_OK.</ID>
     <ID>ForbiddenComment:InputInjectionService.kt$InputInjectionService$// TODO: dispatchGesture(...) wiring lands with the remote-control input channel.</ID>
     <ID>InstanceOfCheckForException:CheckInCoordinator.kt$CheckInCoordinator$t !is CancellationException</ID>
-    <ID>LongParameterList:CapabilityCollector.kt$CapabilityCollector$( private val agentVersion: String, private val agentPackage: String, private val isDeviceOwner: () -&gt; Boolean, private val policyKeys: () -&gt; List&lt;String&gt;, private val remoteControl: () -&gt; RemoteControlCapability, private val oem: () -&gt; OemCapability, private val deviceOwnerAppManagementKeys: List&lt;String&gt; = emptyList(), private val deviceActionKeys: List&lt;String&gt; = emptyList(), private val buildInfo: BuildInfo = BuildInfo.fromAndroid(), )</ID>
     <ID>LoopWithTooManyJumpStatements:KioskLauncherActivity.kt$KioskLauncherActivity$for</ID>
     <ID>MagicNumber:AppInventoryCollector.kt$AppInventoryCollector$100</ID>
     <ID>MagicNumber:CheckInService.kt$CheckInService$1000L</ID>
@@ -106,8 +105,6 @@
     <ID>MaxLineLength:VersionPolicyTest.kt$VersionPolicyTest$assertEquals(Decision.Install, VersionPolicy.shouldInstall(installedVersionCode = null, requestedVersionCode = 10L))</ID>
     <ID>MaxLineLength:VersionPolicyTest.kt$VersionPolicyTest$assertEquals(Decision.Install, VersionPolicy.shouldInstall(installedVersionCode = null, requestedVersionCode = null))</ID>
     <ID>NestedBlockDepth:InstallManager.kt$InstallManager$private suspend fun installOnce(req: InstallRequest): InstallOutcome</ID>
-    <ID>ReturnCount:AdminReceiver.kt$AdminReceiver$private fun protectAgentProcess(context: Context)</ID>
-    <ID>ReturnCount:AdminReceiver.kt$AdminReceiver$private fun setStableOrganizationId(context: Context)</ID>
     <ID>ReturnCount:AppIconsHandler.kt$AppIconsHandler$override suspend fun handle(command: CommandEnvelope): CommandResult</ID>
     <ID>ReturnCount:AppInstallHandler.kt$AppInstallHandler$override suspend fun handle(command: CommandEnvelope): CommandResult</ID>
     <ID>ReturnCount:AppUninstallHandler.kt$AppUninstallHandler$override suspend fun handle(command: CommandEnvelope): CommandResult</ID>

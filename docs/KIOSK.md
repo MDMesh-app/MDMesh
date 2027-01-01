@@ -50,11 +50,40 @@ left out.
 
 ## What the device user sees
 
-- **One-app kiosk:** the app, full screen. If it closes or crashes, the kiosk opens it again. If it closes more than
-  3 times within a minute, the device stays in kiosk and shows **App closed** with an **Open again** button, and the
-  device's **Activity** in the console shows **Kiosk app keeps closing**.
+- **One-app kiosk:** the pinned app, full screen. If the app closes, the kiosk launcher opens it again. After 4 returns
+  within 60 seconds, the device stays in kiosk on **Automatic reopening paused**
+  ([When the pinned app closes repeatedly](#when-the-pinned-app-closes-repeatedly)).
 - **Launcher grid:** the **MDMesh Kiosk** grid. Closing an app returns to the grid.
 - **Exit:** a visible **Exit kiosk** button at the bottom, or nothing visible ([Leaving kiosk mode](KIOSK_EXIT.md)).
+
+### When the pinned app closes repeatedly
+
+In a one-app kiosk, the pinned app covers the kiosk launcher. Whenever the pinned app closes, Android returns to the
+kiosk launcher, whether the app crashed or someone pressed Back or Home. Android doesn't give the launcher a reliable
+way to tell an intentional Back exit from a crash, so every return counts the same way.
+
+For the first 3 returns within 60 seconds, the launcher reopens the pinned app. On the 4th return within 60 seconds of
+the first, the launcher stops reopening the app and enters hold.
+
+In hold, the device stays in kiosk mode and shows **Automatic reopening paused** with an **Open again** button (earlier
+agents show **App closed**). The device's **Activity** in the console shows **Kiosk paused automatic reopening**
+(`kioskCrashLoop`; earlier consoles show **Kiosk app keeps closing**). Repeated Back or Home taps can never leave kiosk
+mode. Only the admin exit PIN or an admin action from the console ends kiosk
+([Leaving kiosk mode](KIOSK_EXIT.md)).
+
+Holding prevents a crashing app from looping. The launcher stays on **Automatic reopening paused** for the rest of that
+boot instead of reopening the app on its own.
+
+To resume from **Automatic reopening paused**:
+
+- Tap **Open again** on the device. That resets the return count and reopens the pinned app.
+- Apply a different kiosk configuration from the console, such as changing the kiosk's apps, mode, or exit settings.
+  Changing only the launcher's look keeps the hold. If the launcher restarted before receiving the change, the hold may
+  remain; tap **Open again** to resume.
+- Restart the device after more than 60 seconds have passed since the first return. On most devices, the launcher
+  reopens the app when it reapplies kiosk after boot. The hold can survive a restart if the device restarts within 60
+  seconds, or on devices that don't report a boot count. If **Automatic reopening paused** remains after a restart, tap
+  **Open again**.
 
 ## A new device waits for setup to finish
 

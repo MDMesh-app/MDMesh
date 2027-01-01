@@ -14,6 +14,11 @@ const AGENT_PACKAGE = env.VITE_AGENT_PACKAGE || 'com.mdmesh.agent.debug';
 const ADMIN_COMPONENT = `${AGENT_PACKAGE}/com.mdmesh.agent.admin.AdminReceiver`;
 const SIGNATURE_CHECKSUM = env.VITE_AGENT_CHECKSUM || 'YMEWhg_-ydciRFgtdOZbQ-W_aPPz7orHKuqfn13Ujaw';
 
+/** Android applicationId of the agent build this console targets (release or debug). */
+export function agentPackage(): string {
+  return AGENT_PACKAGE;
+}
+
 /** Server origin — same-origin in production (Caddy serves the SPA and proxies the API). */
 export function serverBaseUrl(): string {
   return window.location.origin;

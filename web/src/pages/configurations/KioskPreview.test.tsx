@@ -576,7 +576,7 @@ describe('the configuration editor', () => {
         });
       }),
     );
-    renderInConsole(<AppRoutes />, { path: '/configurations/7' });
+    renderInConsole(<AppRoutes />, { path: '/configurations/7#kiosk' });
     return calls;
   }
 
@@ -650,7 +650,7 @@ describe('the configuration editor', () => {
     await screen.findByRole('img', { name: /Current kiosk background: beach\.jpg/ });
     const row = (label: string) =>
       [...document.querySelectorAll('.v2-fieldrow')].find((r) => r.querySelector('.v2-fieldrow__label')?.textContent === label);
-    for (const label of ['Main app', 'Kiosk exit', 'Kiosk exit PIN', 'Background color', 'Text color', 'Icon size']) {
+    for (const label of ['Kiosk exit', 'Kiosk exit PIN', 'Background color', 'Text color', 'Icon size']) {
       expect(row(label)?.classList.contains('v2-cfged-row--under'), label).toBe(true);
     }
     for (const label of ['Kiosk mode', 'Home button', 'System info', 'Lock hardware buttons']) {
@@ -664,6 +664,9 @@ describe('the configuration editor', () => {
       expect(getComputedStyle(label).flexBasis, label.textContent!).toBe('100%');
     }
     sheet.remove();
+    // Main app sits in the Apps tab with the same under-label rule.
+    fireEvent.click(within(screen.getByRole('tablist', { name: 'Sections' })).getByRole('tab', { name: /^Apps/ }));
+    expect(row('Main app')?.classList.contains('v2-cfged-row--under'), 'Main app').toBe(true);
   });
 
   it('asks for nothing without an image', async () => {

@@ -5,7 +5,7 @@
 //   node scripts/shots/v2-parity/extensions.mjs --dist <fixture build>
 import { chromium } from 'playwright';
 import { fx, newContext, restData, startServer } from '../harness.mjs';
-import { dist, outDir } from './lib.mjs';
+import { dist, outDir, routeApi } from './lib.mjs';
 
 const { server, base } = await startServer(dist);
 const browser = await chromium.launch();
@@ -68,14 +68,10 @@ try {
   {
     const { context, page } = await open('/configurations/4', {
       setup: async (c) => {
-        await c.route('**/rest/private/configurations/4', (route) =>
-          route.request().method() === 'GET'
-            ? json(route, { ...restData('GET', '/private/configurations/4', '/configurations/4'), extensions: { demo: { label: 'Front', on: false }, other: { kept: true } } })
-            : route.fallback());
-        await c.route('**/rest/private/configurations', (route) => {
-          if (route.request().method() !== 'PUT') return route.fallback();
-          return json(route, JSON.parse(route.request().postData() || '{}'));
-        });
+        await routeApi(c, 'GET', '/rest/private/configurations/4', (route) =>
+          json(route, { ...restData('GET', '/private/configurations/4', '/configurations/4'), extensions: { demo: { label: 'Front', on: false }, other: { kept: true } } }));
+        await routeApi(c, 'PUT', '/rest/private/configurations', (route) =>
+          json(route, JSON.parse(route.request().postData() || '{}')));
       },
     });
     const card = page.locator('section#x-demo-demo');
@@ -99,12 +95,10 @@ try {
     await context.close();
   }
 
-  // settings.section: its card at #x-demo-demo and its nav entry.
+  // settings.section: its card at #x-demo-demo.
   {
     const { context, page } = await open('/settings#x-demo-demo');
     ok('settings.section: the "Demo settings" card at #x-demo-demo', await shown(page.locator('#x-demo-demo').getByText('Demo settings')));
-    ok('settings.section: its nav entry links to #x-demo-demo',
-      (await page.getByRole('navigation', { name: 'Settings sections' }).locator('a[href="#x-demo-demo"]').count()) === 1);
     await context.close();
   }
 

@@ -145,8 +145,30 @@
   .v2 .v2-seg__thumb {
     display: none;
   }
-  .v2 .v2-seg__opt.is-selected {
+  .v2 .v2-seg__opt {
+    forced-color-adjust: none;
+    border: var(--hairline) solid transparent;
+    background: Canvas;
+    color: CanvasText;
+  }
+  /* Selected uses a solid Highlight fill; keyboard focus uses an outer CanvasText/Highlight outline so unfocused
+     selected and focused selected are unmistakably distinct without clipping. Match [data-indicator] specificity so
+     the sliding-thumb transparent override cannot erase the Highlight fill in forced colors. */
+  .v2 .v2-seg__opt.is-selected,
+  .v2 .v2-seg[data-indicator] .v2-seg__opt.is-selected {
+    border-color: Highlight;
+    background: Highlight;
+    color: Canvas;
+  }
+  .v2 .v2-seg__opt.is-selected .v2-seg__count {
+    color: Canvas;
+  }
+  .v2 .v2-seg__opt:focus-visible {
     outline: var(--indicator) solid Highlight;
-    outline-offset: calc(var(--indicator) * -1);
+    outline-offset: var(--hairline);
+  }
+  .v2 .v2-seg__opt.is-selected:focus-visible {
+    outline: var(--indicator) solid CanvasText;
+    outline-offset: var(--hairline);
   }
 }

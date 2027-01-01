@@ -14,6 +14,7 @@ export interface ConfigurationSummary {
   /** Opaque key used to reference this configuration from the public QR routes. */
   qrCodeKey?: string;
   description?: string;
+  kioskMode?: boolean;
 }
 
 /**
@@ -32,32 +33,32 @@ export const configReachMessages = defineMessages<{
   saved: {
     id: 'configuration.saved.reach',
     defaultMessage:
-      '{name}: devices with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes.',
+      '{name}: devices with a live connection get the changes within seconds; others apply them at their next check-in (usually within 10 minutes, or at the next open window or safety check-in if in quiet hours).',
   },
   appAdded: {
     id: 'apps.deploy.added',
     defaultMessage:
-      '{name}: devices with a live connection get it within seconds, the others at their next check-in, usually within 10 minutes.',
+      '{name}: devices with a live connection get it within seconds; others install it at their next check-in (usually within 10 minutes, or when their connectivity window opens if in quiet hours).',
   },
   appWillReach: {
     id: 'apps.deploy.configuration.help',
     defaultMessage:
-      'Devices on it with a live connection install the app within seconds, the others at their next check-in, usually within 10 minutes.',
+      'Devices on it with a live connection install the app within seconds; others install it at their next check-in (usually within 10 minutes, or when their connectivity window opens if in quiet hours).',
   },
   editorReach: {
     id: 'configuration.editor.reach',
     defaultMessage:
-      'Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes.',
+      'Devices using this configuration with a live connection get the changes within seconds; others apply them at their next check-in (usually within 10 minutes, or at the next open window or safety check-in if in quiet hours).',
   },
   editorReachExcept: {
     id: 'configuration.editor.reachExcept',
     defaultMessage:
-      'Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes, except {count, plural, one {# device that has an agent} other {# devices that have agents}} too old for configuration sync.',
+      'Devices using this configuration with a live connection get the changes within seconds; others apply them at their next check-in (usually within 10 minutes, or at the next open window or safety check-in if in quiet hours), except {count, plural, one {# device that has an agent} other {# devices that have agents}} too old for configuration sync.',
   },
   listSubtitle: {
     id: 'configurations.subtitle',
     defaultMessage:
-      'The apps, kiosk rules and restrictions a device follows. Devices with a live connection pick up a change within seconds, the others usually within 10 minutes.',
+      'The apps, kiosk rules and restrictions a device follows. Devices with a live connection pick up a change within seconds; others at their next check-in (usually within 10 minutes, or when their connectivity window opens if in quiet hours).',
   },
 });
 
@@ -100,6 +101,25 @@ export interface ConfigApp {
   longTap?: boolean | null;
 }
 
+export type SystemUpdatePolicyMode = 'automatic' | 'windowed' | 'postpone';
+
+export interface SystemUpdateFreezePeriod {
+  /** Calendar month-day in MM-DD format. */
+  start: string;
+  /** Calendar month-day in MM-DD format. */
+  end: string;
+}
+
+export interface SystemUpdatePolicyConfig {
+  policy: SystemUpdatePolicyMode;
+  /** Inclusive window start minute of day (0..1439); present only when policy is 'windowed'. */
+  windowStart?: number;
+  /** Exclusive window end minute of day (0..1439); present only when policy is 'windowed'. */
+  windowEnd?: number;
+  /** Optional freeze periods (Android 9+, at most 10 periods). */
+  freezePeriods?: SystemUpdateFreezePeriod[];
+}
+
 // Full configuration. Field access is by key (the editor is schema-driven), so we
 // keep a permissive index signature alongside the well-known fields. The whole object
 // is round-tripped on save (the server replaces all columns), so never send a partial.
@@ -118,6 +138,11 @@ export interface Configuration {
    * getConfiguration has it: list rows leave it out.
    */
   extensions?: Record<string, unknown>;
+  /**
+   * Core policies stored in `configurations.policies` (JSONB), keyed by wire policy key. Absent keys mean unmanaged;
+   * omitting `policies` on update keeps what is stored.
+   */
+  policies?: Record<string, unknown> | null;
   [key: string]: unknown;
 }
 

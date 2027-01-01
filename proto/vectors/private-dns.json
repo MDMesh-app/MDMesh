@@ -1,0 +1,130 @@
+{
+  "$comment": "Shared Private DNS (DNS-over-TLS) policy vectors, version 1. Tested by server (PrivateDnsPoliciesTest), agent-android (PrivateDnsControlTest), and console (privateDnsPolicy.test.ts). Canonical shape: { mode: 'opportunistic'|'hostname', host?: lowercase ASCII FQDN (required iff mode == 'hostname', max 253 chars, >= 2 labels, each label 1..63 [a-z0-9-] with no leading/trailing hyphen, TLD containing at least one ASCII letter), lock?: true (omitted when false/null) }.",
+  "version": 1,
+  "valid": [
+    {
+      "name": "opportunistic-minimal",
+      "input": { "mode": "opportunistic" },
+      "expected": { "mode": "opportunistic" }
+    },
+    {
+      "name": "opportunistic-lock-false",
+      "input": { "mode": "opportunistic", "lock": false },
+      "expected": { "mode": "opportunistic" }
+    },
+    {
+      "name": "opportunistic-lock-true",
+      "input": { "mode": "opportunistic", "lock": true },
+      "expected": { "mode": "opportunistic", "lock": true }
+    },
+    {
+      "name": "opportunistic-null-host-and-lock",
+      "input": { "mode": "opportunistic", "host": null, "lock": null },
+      "expected": { "mode": "opportunistic" }
+    },
+    {
+      "name": "hostname-quad9",
+      "input": { "mode": "hostname", "host": "dns.quad9.net" },
+      "expected": { "mode": "hostname", "host": "dns.quad9.net" }
+    },
+    {
+      "name": "hostname-google-locked",
+      "input": { "mode": "hostname", "host": "dns.google", "lock": true },
+      "expected": { "mode": "hostname", "host": "dns.google", "lock": true }
+    },
+    {
+      "name": "hostname-cloudflare-digits-and-hyphen",
+      "input": { "mode": "hostname", "host": "1dot1dot1dot1.cloudflare-dns.com", "lock": false },
+      "expected": { "mode": "hostname", "host": "1dot1dot1dot1.cloudflare-dns.com" }
+    },
+    {
+      "name": "hostname-uppercase-locale-root-folding",
+      "input": { "mode": "hostname", "host": "DNS.Example-01.IO" },
+      "expected": { "mode": "hostname", "host": "dns.example-01.io" }
+    },
+    {
+      "name": "hostname-punycode-tld",
+      "input": { "mode": "hostname", "host": "dns.xn--p1ai" },
+      "expected": { "mode": "hostname", "host": "dns.xn--p1ai" }
+    },
+    {
+      "name": "hostname-63-char-label",
+      "input": {
+        "mode": "hostname",
+        "host": "aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffggg.example.com"
+      },
+      "expected": {
+        "mode": "hostname",
+        "host": "aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffggg.example.com"
+      }
+    },
+    {
+      "name": "hostname-253-char-max",
+      "input": {
+        "mode": "hostname",
+        "host": "aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffggg.aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffggg.aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffggg.aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeefffffff.com"
+      },
+      "expected": {
+        "mode": "hostname",
+        "host": "aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffggg.aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffggg.aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffggg.aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeefffffff.com"
+      }
+    }
+  ],
+  "invalid": [
+    { "name": "missing-mode-with-lock", "input": { "lock": true } },
+    { "name": "unknown-mode-off", "input": { "mode": "off" } },
+    { "name": "unknown-mode-empty", "input": { "mode": "" } },
+    { "name": "mode-not-string", "input": { "mode": 1 } },
+    { "name": "mode-uppercase", "input": { "mode": "OPPORTUNISTIC" } },
+    { "name": "unknown-top-level-key", "input": { "mode": "opportunistic", "extra": true } },
+    { "name": "lock-not-boolean-string", "input": { "mode": "opportunistic", "lock": "true" } },
+    { "name": "lock-not-boolean-int", "input": { "mode": "opportunistic", "lock": 1 } },
+    { "name": "opportunistic-with-host", "input": { "mode": "opportunistic", "host": "dns.google" } },
+    { "name": "opportunistic-with-empty-host", "input": { "mode": "opportunistic", "host": "" } },
+    { "name": "hostname-missing-host", "input": { "mode": "hostname" } },
+    { "name": "hostname-null-host", "input": { "mode": "hostname", "host": null } },
+    { "name": "hostname-empty-host", "input": { "mode": "hostname", "host": "" } },
+    { "name": "hostname-host-not-string", "input": { "mode": "hostname", "host": 123 } },
+    { "name": "hostname-leading-whitespace", "input": { "mode": "hostname", "host": " dns.google" } },
+    { "name": "hostname-trailing-whitespace", "input": { "mode": "hostname", "host": "dns.google " } },
+    { "name": "hostname-internal-whitespace", "input": { "mode": "hostname", "host": "dns .google" } },
+    { "name": "hostname-single-label", "input": { "mode": "hostname", "host": "localhost" } },
+    { "name": "hostname-trailing-dot", "input": { "mode": "hostname", "host": "dns.google." } },
+    { "name": "hostname-leading-dot", "input": { "mode": "hostname", "host": ".dns.google" } },
+    { "name": "hostname-empty-label", "input": { "mode": "hostname", "host": "dns..google" } },
+    { "name": "hostname-leading-hyphen", "input": { "mode": "hostname", "host": "-dns.google" } },
+    { "name": "hostname-trailing-hyphen", "input": { "mode": "hostname", "host": "dns-.google" } },
+    { "name": "hostname-label-leading-hyphen", "input": { "mode": "hostname", "host": "dns.-example.com" } },
+    { "name": "hostname-label-trailing-hyphen", "input": { "mode": "hostname", "host": "dns.example-.com" } },
+    { "name": "hostname-underscore", "input": { "mode": "hostname", "host": "dns_1.example.com" } },
+    { "name": "hostname-ipv4", "input": { "mode": "hostname", "host": "1.1.1.1" } },
+    { "name": "hostname-ipv4-google", "input": { "mode": "hostname", "host": "8.8.8.8" } },
+    { "name": "hostname-ipv6", "input": { "mode": "hostname", "host": "2606:4700:4700::1111" } },
+    { "name": "hostname-ipv6-bracketed", "input": { "mode": "hostname", "host": "[2606:4700:4700::1111]" } },
+    { "name": "hostname-numeric-tld", "input": { "mode": "hostname", "host": "dns.123" } },
+    { "name": "hostname-hyphenated-numeric-tld", "input": { "mode": "hostname", "host": "dns.1-2" } },
+    { "name": "hostname-scheme-https", "input": { "mode": "hostname", "host": "https://dns.google" } },
+    { "name": "hostname-scheme-tls", "input": { "mode": "hostname", "host": "tls://dns.quad9.net" } },
+    { "name": "hostname-port", "input": { "mode": "hostname", "host": "dns.google:853" } },
+    { "name": "hostname-path", "input": { "mode": "hostname", "host": "dns.google/dns-query" } },
+    { "name": "hostname-non-ascii", "input": { "mode": "hostname", "host": "bücher.example.com" } },
+    { "name": "hostname-kelvin-sign-non-ascii", "input": { "mode": "hostname", "host": "\u212A.example.com" } },
+    {
+      "name": "hostname-64-char-label-too-long",
+      "input": {
+        "mode": "hostname",
+        "host": "aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffgggg.example.com"
+      }
+    },
+    {
+      "name": "hostname-254-char-too-long",
+      "input": {
+        "mode": "hostname",
+        "host": "aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffggg.aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffggg.aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffffffggg.aaaaaaaaaabbbbbbbbbbccccccccccddddddddddeeeeeeeeeeffffffff.com"
+      }
+    },
+    { "name": "root-null", "input": null },
+    { "name": "root-array", "input": ["opportunistic"] },
+    { "name": "root-string", "input": "opportunistic" }
+  ]
+}

@@ -13,8 +13,8 @@ for good.
 - **Hidden gesture:** 7 quick taps (within 3 seconds) in the top-right corner of the launcher.
 
 Both are on the MDMesh kiosk screen, not inside the kiosk's apps. In a one-app kiosk the pinned app covers that
-screen, so the exit shows only when the screen does, for example on the **App closed** screen. Plan to end a one-app
-kiosk from the console.
+screen, so the exit shows only when the screen does, for example on the **Automatic reopening paused** screen
+(**App closed** on earlier agents). Plan to end a one-app kiosk from the console.
 
 The prompt asks for the **Exit PIN**. The right PIN ends kiosk on that device.
 

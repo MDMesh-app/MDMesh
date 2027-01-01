@@ -10,7 +10,32 @@
     "configurationId": { "type": "integer" },
     "policies": {
       "type": "object", "additionalProperties": { "type": "boolean" },
-      "properties": { "wifi": {"type":"boolean", "description":"false = lock Wi-Fi settings (not the radio)"}, "wifiRadio": {"type":"boolean", "description":"1.4: false = radio off, true = radio on"}, "locationServices": {"type":"boolean", "description":"1.6: a Device Owner on Android 11 or later, false = Location services off, true = on; locked while managed"}, "bluetooth": {"type":"boolean"}, "camera": {"type":"boolean", "description":"false = disable all camera access"}, "modifyAccounts": {"type":"boolean", "description":"1.13: false = block adding and removing accounts"}, "usbStorage": {"type":"boolean"}, "screenshots": {"type":"boolean"}, "factoryReset": {"type":"boolean"}, "safeBoot": {"type":"boolean"} },
+      "properties": {
+        "wifi": {"type":"boolean", "description":"false = lock Wi-Fi settings (not the radio)"},
+        "wifiRadio": {"type":"boolean", "description":"1.4: false = radio off, true = radio on"},
+        "locationServices": {"type":"boolean", "description":"1.6: a Device Owner on Android 11 or later, false = Location services off, true = on; locked while managed"},
+        "bluetooth": {"type":"boolean"},
+        "bluetoothSharing": {"type":"boolean", "description":"1.14: Android 8.0+ (API 26), false = block Bluetooth file sharing (DISALLOW_BLUETOOTH_SHARING)"},
+        "mobileNetworks": {"type":"boolean", "description":"1.14: false = lock mobile network settings (DISALLOW_CONFIG_MOBILE_NETWORKS)"},
+        "dataRoaming": {"type":"boolean", "description":"1.14: false = block cellular data roaming (DISALLOW_DATA_ROAMING)"},
+        "airplaneMode": {"type":"boolean", "description":"1.14: Android 9+ (API 28), false = block airplane mode (DISALLOW_AIRPLANE_MODE)"},
+        "tethering": {"type":"boolean", "description":"1.14: false = block portable hotspots and tethering (DISALLOW_CONFIG_TETHERING)"},
+        "outgoingCalls": {"type":"boolean", "description":"1.14: false = block outgoing calls except emergency calls (DISALLOW_OUTGOING_CALLS)"},
+        "sms": {"type":"boolean", "description":"1.14: false = block sending and receiving SMS (DISALLOW_SMS)"},
+        "networkReset": {"type":"boolean", "description":"1.14: false = block resetting network settings (DISALLOW_NETWORK_RESET)"},
+        "camera": {"type":"boolean", "description":"false = disable all camera access"},
+        "modifyAccounts": {"type":"boolean", "description":"1.13: false = block adding and removing accounts"},
+        "installUnknownSources": {"type":"boolean", "description":"1.14: Device Owner only; false = block installs from unknown sources (DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY on API 29+, DISALLOW_INSTALL_UNKNOWN_SOURCES on API 24-28), true = allow (deferred while in kiosk); omitting after managing lifts the block"},
+        "uninstallApps": {"type":"boolean", "description":"1.14: Device Owner only; false = block user app uninstalls (DISALLOW_UNINSTALL_APPS; deferred briefly while a managed app.uninstall runs), true or omitting lifts the block"},
+        "usbStorage": {"type":"boolean"},
+        "usbDataSignaling": {"type":"boolean", "description":"1.14: Device Owner on Android 12+ (API 31) with USB HAL 1.3; false = disable USB data signaling (charging continues), true or omitting after managing re-enables it"},
+        "usbDebugging": {"type":"boolean", "description":"1.14: Device Owner only; false = block debugging (DISALLOW_DEBUGGING_FEATURES), true = turn USB debugging on (ADB_ENABLED=1); omitting after managing clears the restriction and turns USB and wireless debugging off"},
+        "keyguard": {"type":"boolean", "description":"1.14: Device Owner only; false = disable lock screen via setKeyguardDisabled(true) (deferred when a secure screen lock is set), true or omitting after managing re-enables the lock screen"},
+        "screenshots": {"type":"boolean"},
+        "factoryReset": {"type":"boolean"},
+        "safeBoot": {"type":"boolean"},
+        "dateTime": {"type":"boolean", "description":"1.14: Android 9+ (API 28), false = block changing date and time (DISALLOW_CONFIG_DATE_TIME)"}
+      },
       "description": "Only keys the configuration manages are present. true = allowed/enabled."
     },
     "kiosk": {
@@ -23,7 +48,7 @@
         "features": { "type": "object", "properties": { "home": {"type":"boolean"}, "recents": {"type":"boolean"}, "notifications": {"type":"boolean"}, "systemInfo": {"type":"boolean"}, "keyguard": {"type":"boolean"}, "lockButtons": {"type":"boolean", "description":"true = block the power menu (no LOCK_TASK_FEATURE_GLOBAL_ACTIONS); does not touch volume"}, "lockVolume": {"type":"boolean", "description":"1.4: true = DISALLOW_ADJUST_VOLUME while in kiosk (the platform mutes the device meanwhile); released on exit"} } },
         "exitMode": { "enum": ["gesture", "visible", "remote"] },
         "password": { "type": "string" },
-        "theme": { "type": "object", "properties": { "backgroundColor": {"type":"string"}, "textColor": {"type":"string"}, "iconSize": {"type":"string"}, "backgroundImage": { "type": "object", "description": "Agent 0.5.0: an image the server hosts, drawn behind the launcher. Sent only for a configuration's uploaded image (PNG, JPEG or WebP, at most 10 MB and 16 megapixels, checked on save). The agent downloads it over HTTPS only, checks the SHA-256 and the size, and keeps backgroundColor on any failure. Older agents ignore it.", "required": ["url", "sha256"], "properties": { "url": {"type":"string", "description":"<base.url>/files/... of the uploaded file"}, "sha256": {"type":"string", "pattern":"^[0-9a-f]{64}$", "description":"lowercase hex SHA-256 of the file"}, "fit": {"type":"string", "enum":["fit"], "description":"1.10: the whole image, letterboxed with backgroundColor; absent = fill (cropped). See docs/kiosk-background-scrim.md."}, "focalX": {"type":"number", "minimum":0, "maximum":1, "description":"1.10: what a fill crop keeps in view, 0..1 across the image; absent = 0.5; never sent with fit"}, "focalY": {"type":"number", "minimum":0, "maximum":1, "description":"1.10: 0..1 down the image; absent = 0.5"} } } } }
+        "theme": { "type": "object", "properties": { "backgroundColor": {"type":"string"}, "textColor": {"type":"string"}, "iconSize": {"type":"string"}, "title": {"type":"string", "maxLength": 80, "description":"1.14 (agent 0.7.0): optional launcher header text; absent = agent default (MDMesh Kiosk), \"\" = hide header, non-empty = custom title. Older agents ignore it."}, "backgroundImage": { "type": "object", "description": "Agent 0.5.0: an image the server hosts, drawn behind the launcher. Sent only for a configuration's uploaded image (PNG, JPEG or WebP, at most 10 MB and 16 megapixels, checked on save). The agent downloads it over HTTPS only, checks the SHA-256 and the size, and keeps backgroundColor on any failure. Older agents ignore it.", "required": ["url", "sha256"], "properties": { "url": {"type":"string", "description":"<base.url>/files/... of the uploaded file"}, "sha256": {"type":"string", "pattern":"^[0-9a-f]{64}$", "description":"lowercase hex SHA-256 of the file"}, "fit": {"type":"string", "enum":["fit"], "description":"1.10: the whole image, letterboxed with backgroundColor; absent = fill (cropped). See docs/kiosk-background-scrim.md."}, "focalX": {"type":"number", "minimum":0, "maximum":1, "description":"1.10: what a fill crop keeps in view, 0..1 across the image; absent = 0.5; never sent with fit"}, "focalY": {"type":"number", "minimum":0, "maximum":1, "description":"1.10: 0..1 down the image; absent = 0.5"} } } } }
       }
     },
     "location": { "type": "object", "properties": { "mode": { "enum": ["passive", "active", "off"], "description": "active = fresh fix each check-in (GPS), passive = last-known (console: Last known (passive), formerly Network), off = read no location (Do not track; 1.4, older agents treat it as passive and the server drops what they report)" } } },
@@ -37,6 +62,120 @@
         "properties": {
           "packageName": { "type": "string" },
           "permissions": { "type": "object", "additionalProperties": { "enum": ["grant", "deny"] } }
+        }
+      }
+    },
+    "systemUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy"],
+      "description": "1.14 (agent 0.7.0): Android OS system update policy (Device Owner, API 24+; freezePeriods require API 28+). Absent = not managed; omitting it after a managed document releases the MDMesh system update policy.",
+      "properties": {
+        "policy": { "type": "string", "enum": ["automatic", "windowed", "postpone"] },
+        "windowStart": { "type": "integer", "minimum": 0, "maximum": 1439, "description": "Required when policy is windowed (0..1439, != windowEnd); omitted otherwise." },
+        "windowEnd": { "type": "integer", "minimum": 0, "maximum": 1439, "description": "Required when policy is windowed (0..1439, != windowStart); omitted otherwise. Overnight wrap (windowStart > windowEnd) is valid." },
+        "freezePeriods": {
+          "type": "array",
+          "maxItems": 10,
+          "description": "Optional OS update freeze periods (API 28+): each <= 90 days inclusive, >= 60 days separation including year-wrap. Omitted when empty.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["start", "end"],
+            "properties": {
+              "start": { "type": "string", "pattern": "^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" },
+              "end": { "type": "string", "pattern": "^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" }
+            }
+          }
+        }
+      }
+    },
+    "organization": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "1.14 (agent 0.7.0): Organization identity, lock-screen text, and support messages (Device Owner; name requires API 26+, other fields API 24+). Only managed keys are present; omitting a previously managed key (or the whole section) clears only that managed field.",
+      "properties": {
+        "name": { "type": "string", "maxLength": 128, "description": "Organization name shown in Android management banners (setOrganizationName; Device Owner API 26+)." },
+        "lockScreenInfo": { "type": "string", "maxLength": 256, "description": "Lock-screen notice (setDeviceOwnerLockScreenInfo). Desired state on reconcile; overrides an earlier ad-hoc device.lockscreenMessage." },
+        "shortSupportMessage": { "type": "string", "maxLength": 200, "description": "Short message shown when an admin-blocked setting is tapped (setShortSupportMessage)." },
+        "longSupportMessage": { "type": "string", "maxLength": 1000, "description": "Detailed message shown in Android Device Admin details (setLongSupportMessage)." }
+      }
+    },
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "1.14 (agent 0.7.0): Device system and display settings (Device Owner, gated on policy.systemSettings). Each sub-key is optional; absent means unmanaged. screenTimeout, timeZone, autoBrightness, and brightness require Android 9+ (API 28); autoTime and keepScreenOn work on API 24+.",
+      "properties": {
+        "screenTimeout": { "type": "integer", "minimum": 15, "maximum": 3600, "description": "Screen sleep timeout in seconds (15..3600); applied in milliseconds via Settings.System.SCREEN_OFF_TIMEOUT (API 28+)." },
+        "timeZone": { "type": "string", "description": "IANA timezone ID (e.g. UTC, America/New_York); applied via DevicePolicyManager.setTimeZone (API 28+)." },
+        "autoTime": { "type": "boolean", "description": "Automatic network date and time (DevicePolicyManager.setAutoTimeEnabled on API 30+, Settings.Global.AUTO_TIME on API 24..29)." },
+        "autoBrightness": { "type": "boolean", "description": "Adaptive/automatic screen brightness via Settings.System.SCREEN_BRIGHTNESS_MODE (API 28+)." },
+        "brightness": { "type": "integer", "minimum": 0, "maximum": 100, "description": "Manual screen brightness percentage (0..100), mapped to AOSP 0..255 Settings.System.SCREEN_BRIGHTNESS (API 28+)." },
+        "keepScreenOn": { "type": "boolean", "description": "Keep screen awake while plugged in via Settings.Global.STAY_ON_WHILE_PLUGGED_IN (AC|USB|WIRELESS = 7, off = 0; API 24+). Omitting after managing resets to 0." }
+      }
+    },
+    "passwordPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "1.14 (agent 0.7.0): Device screen-lock password complexity (API 31+) and maximum time to lock (API 24+). Device Owner only. Absent = not managed; omitting it after a managed document resets complexity to none (API 31+) and maximum time to lock to 0.",
+      "properties": {
+        "complexity": { "type": "string", "enum": ["none", "low", "medium", "high"], "description": "API 31+ (Android 12): maps to DevicePolicyManager.setRequiredPasswordComplexity; devices below API 31 report unsupported." },
+        "maxTimeToLockSec": { "type": "integer", "minimum": 15, "maximum": 86400, "description": "API 24+: maximum screen-lock timeout in seconds (15..86400); omitted means no limit." }
+      }
+    },
+    "privateDns": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "description": "1.14 (agent 0.7.0): Global Private DNS (DNS-over-TLS) policy. Device Owner on Android 10+ (API 29). Absent = not managed; omitting it after a managed document releases DISALLOW_CONFIG_PRIVATE_DNS and resets mode to opportunistic.",
+      "properties": {
+        "mode": { "type": "string", "enum": ["opportunistic", "hostname"] },
+        "host": { "type": "string", "minLength": 1, "maxLength": 253, "description": "Required canonical lowercase ASCII FQDN when mode is hostname; forbidden when mode is opportunistic." },
+        "lock": { "type": "boolean", "description": "Optional (default false): true holds UserManager.DISALLOW_CONFIG_PRIVATE_DNS while managed." }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "const": "hostname" } }, "required": ["mode"] },
+          "then": { "required": ["host"] }
+        },
+        {
+          "if": { "properties": { "mode": { "const": "opportunistic" } }, "required": ["mode"] },
+          "then": { "not": { "required": ["host"] } }
+        }
+      ]
+    },
+    "checkInSchedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["window"],
+      "description": "1.15 (agent 0.7.1): Local-time connectivity schedule window (gated on device.connectivitySchedule). Absent = unscheduled (always open) with zero revision drift. Days are required, non-empty, unique ISO-8601 weekdays 1..7 sorted ascending; cross-field semantics (startMinute != endMinute, open duration 60..1380 minutes) are enforced by all three runtime validators, and strict integer token syntax (rejecting 1.0/1e0) is enforced by the Java and Kotlin parsers (JSON Schema and JavaScript treat 1.0/1e0 as integers).",
+      "properties": {
+        "window": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["days", "startMinute", "endMinute"],
+          "properties": {
+            "days": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 7,
+              "uniqueItems": true,
+              "items": { "type": "integer", "minimum": 1, "maximum": 7 },
+              "description": "Required non-empty unique ISO-8601 weekdays (1=Mon..7=Sun), stored and hashed in ascending order."
+            },
+            "startMinute": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1439,
+              "description": "Inclusive start minute of day (0..1439) in local device time."
+            },
+            "endMinute": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1439,
+              "description": "Exclusive end minute of day (0..1439) in local device time; must differ from startMinute with open duration 60..1380 minutes."
+            }
+          }
         }
       }
     }

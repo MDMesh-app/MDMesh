@@ -41,6 +41,39 @@ class UserRestrictionsTest {
         assertEquals("no_safe_boot", UserRestrictions.DISALLOW_SAFE_BOOT)
         assertEquals("no_config_location", UserRestrictions.DISALLOW_CONFIG_LOCATION)
         assertEquals("no_modify_accounts", UserRestrictions.DISALLOW_MODIFY_ACCOUNTS)
+        assertEquals("no_debugging_features", UserRestrictions.DISALLOW_DEBUGGING_FEATURES)
+        assertEquals("no_config_mobile_networks", UserRestrictions.DISALLOW_CONFIG_MOBILE_NETWORKS)
+        assertEquals("no_data_roaming", UserRestrictions.DISALLOW_DATA_ROAMING)
+        assertEquals("no_airplane_mode", UserRestrictions.DISALLOW_AIRPLANE_MODE)
+        assertEquals("no_config_tethering", UserRestrictions.DISALLOW_CONFIG_TETHERING)
+        assertEquals("no_outgoing_calls", UserRestrictions.DISALLOW_OUTGOING_CALLS)
+        assertEquals("no_sms", UserRestrictions.DISALLOW_SMS)
+        assertEquals("no_network_reset", UserRestrictions.DISALLOW_NETWORK_RESET)
+        assertEquals("no_bluetooth_sharing", UserRestrictions.DISALLOW_BLUETOOTH_SHARING)
+        assertEquals("no_install_unknown_sources", UserRestrictions.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+        assertEquals("no_install_unknown_sources_globally", UserRestrictions.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY)
+        assertEquals("no_uninstall_apps", UserRestrictions.DISALLOW_UNINSTALL_APPS)
+        assertEquals("no_config_date_time", UserRestrictions.DISALLOW_CONFIG_DATE_TIME)
+    }
+
+    @Test
+    fun `cellular and connectivity keys map to their UserManager restrictions and min SDK floors`() {
+        val expected = listOf(
+            Triple("mobileNetworks", UserRestrictions.DISALLOW_CONFIG_MOBILE_NETWORKS, 24),
+            Triple("dataRoaming", UserRestrictions.DISALLOW_DATA_ROAMING, 24),
+            Triple("airplaneMode", UserRestrictions.DISALLOW_AIRPLANE_MODE, 28),
+            Triple("tethering", UserRestrictions.DISALLOW_CONFIG_TETHERING, 24),
+            Triple("outgoingCalls", UserRestrictions.DISALLOW_OUTGOING_CALLS, 24),
+            Triple("sms", UserRestrictions.DISALLOW_SMS, 24),
+            Triple("networkReset", UserRestrictions.DISALLOW_NETWORK_RESET, 24),
+            Triple("bluetoothSharing", UserRestrictions.DISALLOW_BLUETOOTH_SHARING, 26),
+            Triple("dateTime", UserRestrictions.DISALLOW_CONFIG_DATE_TIME, 28),
+        )
+        for ((key, restriction, minSdk) in expected) {
+            assertTrue("$key is registered in TOGGLE_KEYS", key in UserRestrictions.TOGGLE_KEYS)
+            assertEquals(setOf(restriction), UserRestrictions.forKey(key))
+            assertEquals(minSdk, UserRestrictions.minSdkForKey(key))
+        }
     }
 
     @Test
@@ -110,7 +143,10 @@ class UserRestrictionsTest {
     fun `every toggle key has both rows, and no restriction another MDMesh feature writes`() {
         val others = UserRestrictions.forKey("factoryReset")!! + UserRestrictions.forKey("safeBoot")!! +
             UserRestrictions.DISALLOW_CONFIG_LOCATION + UserRestrictions.DISALLOW_CHANGE_WIFI_STATE +
-            UserRestrictions.DISALLOW_CONFIG_WIFI
+            UserRestrictions.DISALLOW_CONFIG_WIFI + UserRestrictions.DISALLOW_DEBUGGING_FEATURES +
+            UserRestrictions.DISALLOW_INSTALL_UNKNOWN_SOURCES +
+            UserRestrictions.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY +
+            UserRestrictions.DISALLOW_UNINSTALL_APPS
         for (key in UserRestrictions.TOGGLE_KEYS.keys) {
             val restrictions = requireNotNull(UserRestrictions.forKey(key)) { "$key has no forKey row" }
             requireNotNull(UserRestrictions.minSdkForKey(key)) { "$key has no minSdkForKey row" }

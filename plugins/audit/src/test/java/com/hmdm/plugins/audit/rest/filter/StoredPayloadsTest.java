@@ -78,9 +78,35 @@ public class StoredPayloadsTest {
     }
 
     @Test
+    public void aDeviceDeleteKeepsItsDeviceIds() {
+        // Device removed is also the single delete's key, whose rule masks: the bulk record, stored through
+        // AuditBody.DEVICE, comes out of the scrub as it went in.
+        String payload = "Method: POST\nURI: /rest/private/devices/deleteBulk\nBody: {\"ids\":[4,7],\"custom1\":\"<set>\"}" + UA;
+        assertEquals(payload, StoredPayloads.scrub("plugin.audit.action.remove.device", payload));
+    }
+
+    @Test
     public void aBodyUnderTheLimitIsMaskedAsANewOneWouldBe() {
         assertEquals(HEAD + "\nBody: {\"login\":\"rbk\",\"password\":\"******\"}" + UA,
                 StoredPayloads.scrub("plugin.audit.action.update.user",
                         HEAD + "\nBody: { \"login\": \"rbk\", \"password\": \"pw-1\" }" + UA));
+    }
+
+    @Test
+    public void retiredActionsKeepTheirLegacyScrubPolicy() {
+        // Removed devicereset no-body actions still discard the whole body rather than falling back to MASKED.
+        for (String action : new String[]{"plugin.audit.action.password.reset", "plugin.audit.action.device.reset"}) {
+            String payload = "Method: PUT\nURI: /rest/plugins/devicereset/private/password"
+                    + "\nBody: {\"deviceId\":3,\"password\":\"dev-secret-1\"}" + UA;
+            assertEquals("Method: PUT\nURI: /rest/plugins/devicereset/private/password"
+                            + "\nBody: (not valid JSON, not stored)" + UA,
+                    StoredPayloads.scrub(action, payload));
+        }
+        // Removed masked actions still mask secret keys in place.
+        assertEquals("Method: PUT\nURI: /rest/plugins/devicereset/private/lock"
+                        + "\nBody: {\"deviceId\":3,\"password\":\"******\"}" + UA,
+                StoredPayloads.scrub("plugin.audit.action.device.lock",
+                        "Method: PUT\nURI: /rest/plugins/devicereset/private/lock"
+                                + "\nBody: {\"deviceId\":3,\"password\":\"lock-secret-1\"}" + UA));
     }
 }

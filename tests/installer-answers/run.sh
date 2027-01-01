@@ -44,38 +44,67 @@ cp -- "$REPO/install/install-native.sh" "$WORK/src/install/"
 # Stubs, first on PATH, for every command that could install or start something: called at all, they record it (their
 # arguments and environment, in $STUB_LOG or else stubs.called) and fail.
 mkdir -p "$WORK/stubs"
-for c in docker curl wget apt-get systemctl useradd mvn git; do
+for c in curl wget apt-get systemctl useradd mvn git; do
   # shellcheck disable=SC2016  # $0, $* and $STUB_LOG belong to the stub
   printf '#!/bin/sh\nl=${STUB_LOG:-%s/stubs.called}\n{ echo "$0 $*"; env; } >> "$l"\nexit 99\n' "$WORK" > "$WORK/stubs/$c"
   chmod +x "$WORK/stubs/$c"
 done
+# Parameterized docker stub (knobs via environment variables, checked in order):
+#   STUB_DOCKER_INFO     if non-empty, `docker info` prints it and exits 0 (install/lib/modes.sh rootless check).
+#   STUB_ARGV            appends each remaining docker call's arguments (one per line, then "--") to this file.
+#   STUB_DOCKER_OK=1     allows read-only probes and builds so setup.sh/quickstart.sh reach their later checks:
+#                          - `info --format {{.Architecture}}` exits 1 quietly (quickstart falls back to uname);
+#                          - `volume ls` logs to $STUB_LOG (if set) and prints $STUB_DOCKER_VOLUMES;
+#                          - `ps` logs to $STUB_LOG (if set) and prints $STUB_DOCKER_PS as "dir:<path>" ("-" -> "dir:");
+#                          - `compose version` exits 0 quietly;
+#                          - `compose ... build` logs command and env to $STUB_LOG (or stubs.called) and exits 0.
+#   Any other call logs command and env to $STUB_LOG (or $WORK/stubs.called) and exits 99.
+{
+  printf '#!/usr/bin/env bash\nSTUB_DEFAULT_LOG=%q\n' "$WORK/stubs.called"
+  cat << 'EOF'
+set -euo pipefail
+if [ -n "${STUB_DOCKER_INFO:-}" ] && [ "${1:-}" = info ]; then
+  printf '%s\n' "$STUB_DOCKER_INFO"
+  exit 0
+fi
+if [ -n "${STUB_ARGV:-}" ]; then
+  printf '%s\n' "$@" -- >> "$STUB_ARGV"
+fi
+if [ "${STUB_DOCKER_OK:-}" = 1 ]; then
+  if [ "$*" = 'info --format {{.Architecture}}' ]; then
+    exit 1
+  elif [ "${1:-}" = volume ] && [ "${2:-}" = ls ]; then
+    [ -z "${STUB_LOG:-}" ] || printf '%s %s\n' "$0" "$*" >> "$STUB_LOG"
+    [ -z "${STUB_DOCKER_VOLUMES:-}" ] || printf '%s\n' "$STUB_DOCKER_VOLUMES"
+    exit 0
+  elif [ "${1:-}" = ps ]; then
+    [ -z "${STUB_LOG:-}" ] || printf '%s %s\n' "$0" "$*" >> "$STUB_LOG"
+    if [ -n "${STUB_DOCKER_PS:-}" ]; then
+      while IFS= read -r line; do
+        [ "$line" != - ] || line=
+        printf 'dir:%s\n' "$line"
+      done <<< "$STUB_DOCKER_PS"
+    fi
+    exit 0
+  elif [ "${1:-}" = compose ] && [ "${2:-}" = version ]; then
+    exit 0
+  elif [[ "$*" == compose*' build' ]]; then
+    l=${STUB_LOG:-$STUB_DEFAULT_LOG}
+    { printf '%s %s\n' "$0" "$*"; env; } >> "$l"
+    exit 0
+  fi
+fi
+l=${STUB_LOG:-$STUB_DEFAULT_LOG}
+{ printf '%s %s\n' "$0" "$*"; env; } >> "$l"
+exit 99
+EOF
+} > "$WORK/stubs/docker"
+chmod +x "$WORK/stubs/docker"
 # A chmod stub (only on the PATH of the .env runs below) that records .env's mode when chmod is called, then runs it.
 mkdir -p "$WORK/stubs-chmod"
 printf '#!/bin/sh\n[ ! -e .env ] || stat -c %%a .env >> "%s/chmod.log"\nexec %s "$@"\n' "$WORK" "$(command -v chmod)" \
   > "$WORK/stubs-chmod/chmod"
 chmod +x "$WORK/stubs-chmod/chmod"
-# With STUB_DOCKER_OK=1, `docker compose version` succeeds (so setup.sh gets past its checks); anything else still fails.
-# shellcheck disable=SC2016  # the stub's own variables
-sed -i '2i [ "${STUB_DOCKER_OK:-}" = 1 ] \&\& [ "$1 $2" = "compose version" ] \&\& exit 0' "$WORK/stubs/docker"
-# With STUB_DOCKER_OK=1, setup.sh's image build (`compose … build`) succeeds too, recorded as any call is, so the run
-# goes on to `up` (which fails).
-# shellcheck disable=SC2016  # the stub's own variables
-sed -i '/^l=/a [ "${STUB_DOCKER_OK:-}" = 1 ] \&\& case "$*" in compose*" build") { echo "$0 $*"; env; } >> "$l"; exit 0 ;; esac' "$WORK/stubs/docker"
-# With STUB_DOCKER_OK=1, `docker ps` and `docker volume ls` (what install/lib/stack.sh asks) print STUB_DOCKER_PS (the
-# working directories of the project's containers, one per line; "-": a container that names none) and
-# STUB_DOCKER_VOLUMES (its volumes): none unset. Logged.
-# shellcheck disable=SC2016  # the stub's own variables
-sed -i '2i [ "${STUB_DOCKER_OK:-}" = 1 ] \&\& [ "$1" = ps ] \&\& { [ -z "${STUB_LOG:-}" ] || echo "$0 $*" >> "$STUB_LOG"; [ -z "${STUB_DOCKER_PS:-}" ] || printf "%s\\n" "$STUB_DOCKER_PS" | sed -e "s/^-\$//" -e "s/^/dir:/"; exit 0; }' "$WORK/stubs/docker"
-# shellcheck disable=SC2016  # the stub's own variables
-sed -i '2i [ "${STUB_DOCKER_OK:-}" = 1 ] \&\& [ "$1 $2" = "volume ls" ] \&\& { [ -z "${STUB_LOG:-}" ] || echo "$0 $*" >> "$STUB_LOG"; [ -z "${STUB_DOCKER_VOLUMES:-}" ] || printf "%s\\n" "$STUB_DOCKER_VOLUMES"; exit 0; }' "$WORK/stubs/docker"
-# With STUB_DOCKER_OK=1, the quick start's architecture query fails quietly, so it reads uname (as without a daemon).
-# shellcheck disable=SC2016  # the stub's own variables
-sed -i '2i [ "${STUB_DOCKER_OK:-}" = 1 ] \&\& [ "$*" = "info --format {{.Architecture}}" ] \&\& exit 1' "$WORK/stubs/docker"
-# With STUB_ARGV, every docker call's arguments, one per line and then "--", are added to that file.
-# shellcheck disable=SC2016  # the stub's own variables
-sed -i '2i [ -z "${STUB_ARGV:-}" ] || { printf "%s\\n" "$@" --; } >> "$STUB_ARGV"' "$WORK/stubs/docker"
-# With STUB_DOCKER_INFO, `docker info` prints it (what install/lib/modes.sh reads to tell rootless Docker apart).
-sed -i '2i [ -n "${STUB_DOCKER_INFO:-}" ] \&\& [ "$1" = info ] \&\& { echo "$STUB_DOCKER_INFO"; exit 0; }' "$WORK/stubs/docker"
 
 FAILS=0; CHECKS=0
 fail() { FAILS=$((FAILS + 1)); printf 'FAIL: %s\n' "$*" >&2; }

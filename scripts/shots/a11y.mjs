@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { configurationsFixtures } from './fixtures.mjs';
-import { DIST, fx, newContext, startServer } from './harness.mjs';
+import { DIST, fx, newContext, routeStaticFile, startServer } from './harness.mjs';
 import { updateScenarios } from './fixtures.mjs';
 
 const arg = (k) => {
@@ -48,12 +48,12 @@ async function choose(page, label, option) {
 /** Users & roles answers: the section shows only when the server says it manages users. */
 const ROLE = { id: 2, name: 'Admin', superAdmin: false, permissions: [] };
 const USERS = {
-  '**/rest/private/users/current': () => env(fx.user),
-  '**/rest/private/users/management': () => env({ users: true, roles: true }),
-  '**/rest/private/users/all': () => env([{ id: 1, login: 'admin', name: 'Operations', userRole: ROLE, allDevicesAvailable: true, allConfigAvailable: true, groups: [], configurations: [], editable: true }]),
-  '**/rest/private/users/roles': () => env([ROLE]),
-  '**/rest/private/roles/all': () => env([ROLE]),
-  '**/rest/private/roles/permissions': () => env([]),
+  'GET /rest/private/users/current': () => env(fx.user),
+  'GET /rest/private/users/management': () => env({ users: true, roles: true }),
+  'GET /rest/private/users/all': () => env([{ id: 1, login: 'admin', name: 'Operations', userRole: ROLE, allDevicesAvailable: true, allConfigAvailable: true, groups: [], configurations: [], editable: true }]),
+  'GET /rest/private/users/roles': () => env([ROLE]),
+  'GET /rest/private/roles/all': () => env([ROLE]),
+  'GET /rest/private/roles/permissions': () => env([]),
 };
 
 /** A test PNG (8-bit RGB): a gradient with a bright band and a busy patch, so the preview draws plates and a dim. */
@@ -108,9 +108,9 @@ const KIOSK_IMAGE = (() => {
   };
   return {
     rest: {
-      '**/rest/private/configurations/5': () => env(config),
-      '**/rest/private/configurations/backgroundImage/77': () => env(info),
-      '**/rest/private/configurations/backgroundImages?*': () => env({
+      'GET /rest/private/configurations/5': () => env(config),
+      'GET /rest/private/configurations/backgroundImage/77': () => env(info),
+      'GET /rest/private/configurations/backgroundImages': () => env({
         items: [
           { ...info, fileIds: [77], usedBy: [{ id: 2, name: 'Retail Kiosk' }], usedByCount: 1 },
           { ...spare, fileIds: [78], usedBy: [], usedByCount: 0 },
@@ -118,7 +118,7 @@ const KIOSK_IMAGE = (() => {
         total: 2, page: 0, size: 20,
       }),
     },
-    files: { '**/files/acme/kiosk-*': { contentType: 'image/png', body: png } },
+    files: [{ match: /^\/files\/acme\/kiosk-[^/]+\.png$/, contentType: 'image/png', body: png }],
   };
 })();
 
@@ -148,7 +148,7 @@ const STATES = [
     name: 'login-wrong-password',
     route: '/login',
     user: SIGNED_OUT,
-    rest: { '**/rest/public/auth/login': () => env(null, 'ERROR', 'error.login') },
+    rest: { 'POST /rest/public/auth/login': () => env(null, 'ERROR', 'error.login') },
     setup: async (p) => {
       await p.fill('input[autocomplete=username]', 'admin');
       await p.fill('input[autocomplete=current-password]', 'nope');
@@ -174,12 +174,12 @@ const STATES = [
   {
     name: 'overview-empty',
     route: '/',
-    rest: { '**/rest/private/devices/search': () => env({ configurations: [], devices: { items: [], totalItemsCount: 0 } }) },
+    rest: { 'POST /rest/private/devices/search': () => env({ configurations: [], devices: { items: [], totalItemsCount: 0 } }) },
   },
   {
     name: 'overview-error',
     route: '/',
-    rest: { '**/rest/private/devices/search': () => env(null, 'ERROR', 'error.internal') },
+    rest: { 'POST /rest/private/devices/search': () => env(null, 'ERROR', 'error.internal') },
   },
   // ---- devices ----
   { name: 'devices', route: '/devices' },
@@ -187,12 +187,12 @@ const STATES = [
   {
     name: 'devices-empty',
     route: '/devices',
-    rest: { '**/rest/private/devices/search': () => env({ configurations: [], devices: { items: [], totalItemsCount: 0 } }) },
+    rest: { 'POST /rest/private/devices/search': () => env({ configurations: [], devices: { items: [], totalItemsCount: 0 } }) },
   },
   {
     name: 'devices-error',
     route: '/devices',
-    rest: { '**/rest/private/devices/search': () => env(null, 'ERROR', 'error.internal') },
+    rest: { 'POST /rest/private/devices/search': () => env(null, 'ERROR', 'error.internal') },
   },
   {
     name: 'devices-row-menu',
@@ -257,11 +257,19 @@ const STATES = [
     },
   },
   { name: 'config-editor', route: '/configurations/4' },
+  {
+    name: 'config-editor-legacy',
+    route: '/configurations/5#headwind',
+    setup: async (p) => {
+      await click(p, 'button', 'Show settings');
+      await p.locator('.v2-cfged-hw__body .v2-cfged-hw__replaced-link').first().waitFor({ timeout: 5000 });
+    },
+  },
   // The kiosk background image (#193): the image's facts, the focal point picker (focused) and the preview (open by
   // default) as a phone; the preview as a landscape tablet; and the uploaded-images dialog.
   {
     name: 'config-editor-kiosk-image',
-    route: '/configurations/5',
+    route: '/configurations/5#kiosk',
     ...KIOSK_IMAGE,
     setup: async (p) => {
       await p.getByRole('img', { name: /^Current kiosk background: lobby\.png/ }).waitFor({ timeout: 8000 });
@@ -271,7 +279,7 @@ const STATES = [
   },
   {
     name: 'config-editor-kiosk-preview',
-    route: '/configurations/5',
+    route: '/configurations/5#kiosk',
     ...KIOSK_IMAGE,
     setup: async (p) => {
       // The preview is open by default: show it as a tablet, turned to landscape, measured (the readout says the
@@ -287,7 +295,7 @@ const STATES = [
   },
   {
     name: 'config-editor-kiosk-gallery',
-    route: '/configurations/5',
+    route: '/configurations/5#kiosk',
     ...KIOSK_IMAGE,
     setup: async (p) => {
       await click(p, 'button', 'Choose from uploaded');
@@ -296,23 +304,23 @@ const STATES = [
   },
   {
     name: 'config-editor-dirty',
-    route: '/configurations/4',
+    route: '/configurations/4#network',
     setup: async (p) => {
-      await p.getByRole('radiogroup', { name: 'Bluetooth' }).getByRole('radio', { name: 'Block' }).click();
+      await p.getByRole('radiogroup', { name: 'Bluetooth', exact: true }).getByRole('radio', { name: 'Block' }).click();
       await p.getByRole('region', { name: 'Unsaved changes' }).waitFor({ timeout: 5000 });
     },
   },
   {
     name: 'config-editor-add-apps',
-    route: '/configurations/4',
+    route: '/configurations/4#apps',
     setup: (p) => click(p, 'button', 'Add apps'),
   },
   {
     name: 'config-editor-leave-guard',
-    route: '/configurations/4',
+    route: '/configurations/4#network',
     mobile: false,
     setup: async (p) => {
-      await p.getByRole('radiogroup', { name: 'Bluetooth' }).getByRole('radio', { name: 'Block' }).click();
+      await p.getByRole('radiogroup', { name: 'Bluetooth', exact: true }).getByRole('radio', { name: 'Block' }).click();
       await p.getByRole('region', { name: 'Unsaved changes' }).waitFor({ timeout: 5000 });
       await p.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /Devices/ }).click();
       await p.locator(DIALOG).first().waitFor({ timeout: 5000 });
@@ -338,13 +346,14 @@ const STATES = [
   // ---- enroll ----
   { name: 'enroll', route: '/enroll' },
   { name: 'enroll-token', route: '/enroll', setup: (p) => click(p, 'tab', 'Token') },
+  { name: 'enroll-adb', route: '/enroll', setup: (p) => click(p, 'tab', 'ADB') },
   { name: 'enroll-fullscreen', route: '/enroll', setup: (p) => click(p, 'button', 'Full screen') },
   {
     // Devices enrolled while the page is open, one in each state (#188): setting up, online, silent, offline.
     name: 'enroll-arrivals',
     route: '/enroll',
     rest: {
-      '**/rest/private/agent/v1/devices/enrolled*': () => {
+      'GET /rest/private/agent/v1/devices/enrolled': () => {
         const t = Date.now();
         const server = t + 15 * 60_000;
         return env({
@@ -449,11 +458,17 @@ async function openState(browser, base, state, theme, vp) {
     blockGoogleFonts: true,
     ...(state.updateStatus ? { updateStatus: state.updateStatus } : {}),
   });
-  for (const [pattern, body] of Object.entries(state.rest ?? {})) {
-    await context.route(pattern, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: body(route) }));
+  for (const [spec, body] of Object.entries(state.rest ?? {})) {
+    const [method, exactPath] = spec.split(' ');
+    await context.route(
+      (u) => u.pathname === exactPath,
+      (route) => (route.request().method() === method
+        ? route.fulfill({ status: 200, contentType: 'application/json', body: body(route) })
+        : route.fallback()),
+    );
   }
-  for (const [pattern, file] of Object.entries(state.files ?? {})) {
-    await context.route(pattern, (route) => route.fulfill({ status: 200, ...file }));
+  for (const { match, ...file } of state.files ?? []) {
+    await routeStaticFile(context, match, file);
   }
   const page = await context.newPage();
   const errors = [];
@@ -618,7 +633,7 @@ async function keyboardWalk(browser, base) {
     ['device', '/devices/WH-SCAN-07', fx.user],
     ['configurations', '/configurations', fx.user],
     ['config-editor', '/configurations/4', fx.user],
-    ['config-editor-kiosk', '/configurations/5', fx.user, KIOSK_IMAGE],
+    ['config-editor-kiosk', '/configurations/5#kiosk', fx.user, KIOSK_IMAGE],
     ['apps', '/apps', fx.user],
     ['enroll', '/enroll', fx.user],
     ['settings', '/settings', fx.user],
@@ -701,7 +716,7 @@ async function keyboardWalk(browser, base) {
     ['/apps', 'button', 'Deploy Chrome'],
     ['/enroll', 'button', 'Full screen'],
     ['/settings', 'button', /Change password/],
-    ['/configurations/5', 'button', 'Choose from uploaded', POPUP, KIOSK_IMAGE],
+    ['/configurations/5#kiosk', 'button', 'Choose from uploaded', POPUP, KIOSK_IMAGE],
     // A menu item that opens a dialog: closing the dialog (Escape, or its Cancel) returns focus to the menu's trigger.
     ['/devices', 'button', 'More actions for KIOSK-FRONT', DIALOG, {}, { item: 'Change configuration' }],
     ['/configurations', 'button', 'More for Default', DIALOG, {}, { item: 'Delete', close: 'Cancel' }],

@@ -1,5 +1,6 @@
 package com.mdmesh.agent.policy
 
+import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.location.LocationManager
@@ -19,10 +20,13 @@ import com.mdmesh.policy.camera.CameraPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetPolicyFactory
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
+import com.mdmesh.policy.keyguard.DpmKeyguardControl
 import com.mdmesh.policy.location.LocationServicesPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicy
 import com.mdmesh.policy.safeboot.SafeBootPolicyFactory
 import com.mdmesh.policy.screenshots.ScreenshotsPolicy
+import com.mdmesh.policy.usbdebugging.AndroidUsbDebuggingSettings
+import com.mdmesh.policy.usbdebugging.UsbDebuggingPolicy
 import com.mdmesh.policy.wifi.DpmHandle
 import com.mdmesh.policy.wifi.WifiPolicy
 import org.junit.After
@@ -111,7 +115,8 @@ class DevicePolicyEffectTest {
         )
         assertTrue(
             "a Device Owner must advertise the other DO-gated toggles too",
-            "camera" in toggles && "screenshots" in toggles && "usbStorage" in toggles,
+            "camera" in toggles && "screenshots" in toggles && "usbStorage" in toggles &&
+                UsbDebuggingPolicy.CAPABILITY_KEY in toggles,
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             assertTrue("Android 8+ Device Owners must advertise bluetooth", "bluetooth" in toggles)
@@ -250,7 +255,12 @@ class DevicePolicyEffectTest {
             "no strategy registered for '$capabilityKey' on a Device Owner"
         }
 
-    private fun registry() = CapabilityRegistry(handle, DpmRestrictionAccess(handle, users))
+    private fun registry() = CapabilityRegistry(
+        handle,
+        DpmRestrictionAccess(handle, users),
+        usbDebuggingSettings = AndroidUsbDebuggingSettings(context.contentResolver, handle.writes),
+        keyguardControl = DpmKeyguardControl(handle, context.getSystemService(KeyguardManager::class.java)),
+    )
 
     /** The restrictions of every restriction toggle, which the tests above may change. */
     private val toggleRestrictions get() = UserRestrictions.TOGGLE_KEYS.keys.flatMap { UserRestrictions.forKey(it)!! }

@@ -44,7 +44,6 @@ public class AuditBodyMaskingTest {
         route(ResourceAuditInfo.UPDATE_APP, "PUT", "/rest/private/applications/android");
         route(ResourceAuditInfo.UPDATE_WEBAPP, "PUT", "/rest/private/applications/web");
         route(ResourceAuditInfo.UPDATE_APP_VERSION, "PUT", "/rest/private/applications/versions");
-        route(ResourceAuditInfo.UPDATE_FILE, "POST", "/rest/private/web-ui-files/move");
         route(ResourceAuditInfo.REMOVE_FILE, "POST", "/rest/private/web-ui-files/remove");
         route(ResourceAuditInfo.UPDATE_APP_CONFIG, "POST", "/rest/private/applications/configurations");
         route(ResourceAuditInfo.UPDATE_VERSION_CONFIG, "POST", "/rest/private/applications/version/configurations");
@@ -65,11 +64,11 @@ public class AuditBodyMaskingTest {
         route(ResourceAuditInfo.UPDATE_GROUP, "PUT", "/rest/private/groups");
         route(ResourceAuditInfo.REMOVE_GROUP, "DELETE", "/rest/private/groups/5");
         route(ResourceAuditInfo.REMOVE_DEVICE, "DELETE", "/rest/private/devices/1");
+        route(ResourceAuditInfo.REMOVE_DEVICES, "POST", "/rest/private/devices/deleteBulk");
         route(ResourceAuditInfo.REMOVE_CONFIG, "DELETE", "/rest/private/configurations/1");
         route(ResourceAuditInfo.REMOVE_APP, "DELETE", "/rest/private/applications/1");
         route(ResourceAuditInfo.REMOVE_APP_VERSION, "DELETE", "/rest/private/applications/versions/1");
         route(ResourceAuditInfo.PASSWORD_CHANGED, "PUT", "/rest/private/users/current");
-        route(ResourceAuditInfo.DEVICE_LOCK, "PUT", "/rest/plugins/devicereset/private/lock");
         route(ResourceAuditInfo.DEVICE_COMMAND, "POST", "/rest/private/agent/v1/devices/h0001/commands");
         route(ResourceAuditInfo.CANCEL_DEVICE_COMMAND, "POST", "/rest/private/agent/v1/devices/h0001/commands/42/cancel");
         route(ResourceAuditInfo.BULK_DEVICE_COMMAND, "POST", "/rest/private/agent/v1/bulk/commands");
@@ -81,13 +80,30 @@ public class AuditBodyMaskingTest {
         route(ResourceAuditInfo.CANCEL_AGENT_ROLLOUT, "POST", "/rest/private/agent/v1/rollout/3/cancel");
     }
 
-    /** Rules that store no body: it is mostly secret, or there is none. */
+    /** Rules that store only request metadata (method, URI, User-Agent) and never read or store the request body. */
+    private static final Map<ResourceAuditInfo, String[]> METADATA_ONLY = new LinkedHashMap<>();
+
+    static {
+        metadataOnly(ResourceAuditInfo.GROUP_DEVICES, "POST", "/rest/private/devices/groupBulk");
+        metadataOnly(ResourceAuditInfo.NOTIFY_DEVICE_APP_SETTINGS, "POST",
+                "/rest/private/devices/1/applicationSettings/notify");
+        metadataOnly(ResourceAuditInfo.UPDATE_DEVICE_APP_SETTINGS, "POST",
+                "/rest/private/devices/1/applicationSettings");
+        metadataOnly(ResourceAuditInfo.UPDATE_DEVICE_DESCRIPTION, "POST", "/rest/private/devices/1/description");
+        metadataOnly(ResourceAuditInfo.SYNC_DEVICE, "POST", "/rest/private/agent/v1/devices/h0001/sync");
+        metadataOnly(ResourceAuditInfo.BULK_SYNC_DEVICES, "POST", "/rest/private/agent/v1/bulk/sync");
+    }
+
+    /** Rules that store no payload at all: it is mostly secret, or there is none. */
     private static final Set<ResourceAuditInfo> NO_BODY = EnumSet.of(
-            ResourceAuditInfo.PASSWORD_RESET_BY_LINK, ResourceAuditInfo.DEVICE_PASSWORD_RESET,
-            ResourceAuditInfo.DEVICE_FACTORY_RESET, ResourceAuditInfo.REVOKE_ENROLL_TOKENS);
+            ResourceAuditInfo.PASSWORD_RESET_BY_LINK, ResourceAuditInfo.REVOKE_ENROLL_TOKENS);
 
     private static void route(ResourceAuditInfo rule, String method, String uri) {
         ROUTES.put(rule, new String[]{method, uri});
+    }
+
+    private static void metadataOnly(ResourceAuditInfo rule, String method, String uri) {
+        METADATA_ONLY.put(rule, new String[]{method, uri});
     }
 
     @Test
@@ -95,10 +111,46 @@ public class AuditBodyMaskingTest {
         for (ResourceAuditInfo rule : ResourceAuditInfo.values()) {
             if (rule.storesBody()) {
                 assertTrue(rule.name(), ROUTES.containsKey(rule));
+                assertFalse(rule.name(), METADATA_ONLY.containsKey(rule));
+                assertFalse(rule.name(), NO_BODY.contains(rule));
                 assertEquals(rule.name(), rule, ResourceAuditInfo.findAuditInfo(ROUTES.get(rule)[0],
                         ROUTES.get(rule)[1]).get());
+            } else if (rule.isMetadataOnly()) {
+                assertFalse(rule.name(), ROUTES.containsKey(rule));
+                assertTrue(rule.name(), METADATA_ONLY.containsKey(rule));
+                assertFalse(rule.name(), NO_BODY.contains(rule));
+                assertTrue(rule.name(), rule.storesMetadata());
+                assertEquals(rule.name(), rule, ResourceAuditInfo.findAuditInfo(METADATA_ONLY.get(rule)[0],
+                        METADATA_ONLY.get(rule)[1]).get());
             } else {
                 assertFalse(rule.name(), ROUTES.containsKey(rule));
+                assertFalse(rule.name(), METADATA_ONLY.containsKey(rule));
+                assertTrue(rule.name(), NO_BODY.contains(rule));
+                assertFalse(rule.name(), rule.storesMetadata());
+            }
+        }
+    }
+
+    @Test
+    public void metadataOnlyRoutesRecordMetadataWithoutReadingOrStoringRequestBody()
+            throws IOException, ServletException {
+        String[] sensitiveBodies = {
+                "[{\"applicationId\":7,\"name\":\"api_key\",\"value\":\"app-secret-1\"}]",
+                "{\"ids\":[1,2],\"password\":\"bulk-secret-2\",\"passwordResetToken\":\"tok-secret-3\"}",
+                "free-form description with secret-text-4",
+                "--boundary\r\nContent-Disposition: form-data; name=\"file\"\r\nmultipart-secret-5\r\n--boundary--"
+        };
+        for (Map.Entry<ResourceAuditInfo, String[]> entry : METADATA_ONLY.entrySet()) {
+            ResourceAuditInfo rule = entry.getKey();
+            String method = entry.getValue()[0];
+            String uri = entry.getValue()[1];
+            for (String body : sensitiveBodies) {
+                AuditLogRecord record = DeviceCommandAuditTest.audit(method, uri, body, null);
+                assertEquals(rule.getAuditLogAction(), record.getAction());
+                assertEquals("Method: " + method + "\nURI: " + uri + "\nUser-Agent: null", record.getPayload());
+                assertFalse(record.getPayload(), record.getPayload().contains("\nBody:"));
+                assertNoSecret(record, "app-secret-1", "bulk-secret-2", "tok-secret-3",
+                        "secret-text-4", "multipart-secret-5");
             }
         }
     }
@@ -162,6 +214,51 @@ public class AuditBodyMaskingTest {
         assertEquals("<1 entries>", body.get("name").asText());
     }
 
+    @Test
+    public void aConfigurationSaveRecordsPoliciesObjectAndMasksNestedSecrets() throws IOException, ServletException {
+        AuditLogRecord record = audit(ResourceAuditInfo.UPDATE_CONFIG,
+                "{\"id\":4,\"name\":\"Retail\",\"policies\":{\"debugging\":false,"
+                        + "\"nested\":{\"mode\":\"strict\",\"apiToken\":\"secret-tok-1\","
+                        + "\"proxyUrl\":\"https://user:url-secret-2@proxy.example/pac\"}},"
+                        + "\"extensions\":{\"acme\":{\"x\":1}}}");
+        assertNoSecret(record, "secret-tok-1", "url-secret-2");
+
+        JsonNode body = storedBody(record);
+        JsonNode policies = body.get("policies");
+        assertTrue("policies is recorded as an object, not a count marker", policies.isObject());
+        assertFalse(policies.get("debugging").asBoolean());
+        assertEquals("strict", policies.get("nested").get("mode").asText());
+        assertEquals("******", policies.get("nested").get("apiToken").asText());
+        assertEquals("https://******@proxy.example/pac", policies.get("nested").get("proxyUrl").asText());
+        assertEquals("<1 entries>", body.get("extensions").asText());
+
+        JsonNode nullPolicies = storedBody(audit(ResourceAuditInfo.UPDATE_CONFIG, "{\"id\":4,\"policies\":null}"));
+        assertTrue(nullPolicies.get("policies").isNull());
+
+        JsonNode arrayPolicies = storedBody(audit(ResourceAuditInfo.UPDATE_CONFIG, "{\"id\":4,\"policies\":[1,2]}"));
+        assertEquals("<2 items>", arrayPolicies.get("policies").asText());
+    }
+
+    @Test
+    public void aConfigurationSaveMasksSecretsInsideNestedArraysOfObjectsInPolicies() throws IOException, ServletException {
+        AuditLogRecord record = audit(ResourceAuditInfo.UPDATE_CONFIG,
+                "{\"id\":4,\"name\":\"Corp\",\"policies\":{\"networks\":["
+                        + "{\"ssid\":\"CorpWiFi\",\"passphrase\":\"wifi-pass-1\",\"privateKey\":\"pem-key-2\"},"
+                        + "{\"ssid\":\"BranchWiFi\",\"password\":\"branch-pass-3\",\"autoJoin\":true}"
+                        + "]}}");
+        assertNoSecret(record, "wifi-pass-1", "pem-key-2", "branch-pass-3");
+
+        JsonNode networks = storedBody(record).get("policies").get("networks");
+        assertTrue(networks.isArray());
+        assertEquals(2, networks.size());
+        assertEquals("CorpWiFi", networks.get(0).get("ssid").asText());
+        assertEquals("******", networks.get(0).get("passphrase").asText());
+        assertEquals("******", networks.get(0).get("privateKey").asText());
+        assertEquals("BranchWiFi", networks.get(1).get("ssid").asText());
+        assertEquals("******", networks.get(1).get("password").asText());
+        assertTrue(networks.get(1).get("autoJoin").asBoolean());
+    }
+
     // ------------------------------------------------------------------------------------------------------ devices
 
     @Test
@@ -206,7 +303,7 @@ public class AuditBodyMaskingTest {
                 "86428642864286", "13579135791357", "tok-8", "sec-9", "totp-10", "at-11", "prt-12", "st-13"};
         for (ResourceAuditInfo rule : new ResourceAuditInfo[]{ResourceAuditInfo.UPDATE_APP,
                 ResourceAuditInfo.UPDATE_GROUP, ResourceAuditInfo.UPDATE_DESIGN, ResourceAuditInfo.MINT_ENROLL_TOKEN,
-                ResourceAuditInfo.UPDATE_USER, ResourceAuditInfo.DEVICE_LOCK, ResourceAuditInfo.START_AGENT_ROLLOUT}) {
+                ResourceAuditInfo.UPDATE_USER, ResourceAuditInfo.UPDATE_PLUGINS, ResourceAuditInfo.START_AGENT_ROLLOUT}) {
             AuditLogRecord record = audit(rule, body);
             assertNoSecret(record, secrets);
 
@@ -504,14 +601,21 @@ public class AuditBodyMaskingTest {
 
     @Test
     public void aMostlySecretBodyIsNotStoredAtAll() throws IOException, ServletException {
-        AuditLogRecord record = DeviceCommandAuditTest.audit("PUT", "/rest/plugins/devicereset/private/password",
-                "{\"deviceId\":1,\"password\":\"device-pw-1\"}", null);
-        assertEquals("plugin.audit.action.password.reset", record.getAction());
+        AuditLogRecord record = DeviceCommandAuditTest.audit("POST", "/rest/public/passwordReset/reset",
+                "{\"passwordResetToken\":\"reset-tok-1\",\"newPassword\":\"device-pw-1\"}", null);
+        assertEquals("plugin.audit.action.password.reset.link", record.getAction());
         assertNull(record.getPayload());
         assertFalse(record.toLogString(), record.toLogString().contains("device-pw-1"));
+        assertFalse(record.toLogString(), record.toLogString().contains("reset-tok-1"));
         for (ResourceAuditInfo rule : NO_BODY) {
             assertFalse(rule.name(), rule.storesBody());
         }
+        // Legacy records from removed no-body actions still scrub their entire body away.
+        String legacy = "Method: PUT\nURI: /rest/plugins/devicereset/private/password"
+                + "\nBody: {\"deviceId\":1,\"password\":\"device-pw-1\"}";
+        String scrubbed = StoredPayloads.scrub("plugin.audit.action.password.reset", legacy);
+        assertEquals("Method: PUT\nURI: /rest/plugins/devicereset/private/password\nBody: " + NOT_STORED, scrubbed);
+        assertFalse(scrubbed, scrubbed.contains("device-pw-1"));
     }
 
     @Test

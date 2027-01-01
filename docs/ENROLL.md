@@ -41,6 +41,35 @@ use the code it shows.
 If the page says no agent is served, the phone has nothing to install:
 [The agent the server hands out](SERVER_SECURITY.md#the-agent-the-server-hands-out).
 
+## Enroll over ADB
+
+On a device without a QR scanner (an AOSP board, signage player, or emulator), open **Enroll**, choose a
+configuration, and switch to the **ADB** tab to copy ready-to-run commands filled with your server address, a
+minted enrollment code, and the configuration's `usbDebugging` policy outcome.
+
+On a fresh device with no accounts, install the agent APK, bind it as Device Owner, and hand it the server address
+and enrollment code:
+
+```bash
+adb install -r mdmesh-agent.apk
+adb shell dpm set-device-owner com.mdmesh.agent/com.mdmesh.agent.admin.AdminReceiver
+adb shell am broadcast --include-stopped-packages \
+  -a com.mdmesh.agent.action.ADB_ENROLL \
+  -n com.mdmesh.agent/com.mdmesh.agent.provisioning.AdbEnrollReceiver \
+  --es com.mdmesh.SERVER_URL https://mdm.example.com \
+  --es com.mdmesh.ENROLL_TOKEN <token>
+```
+
+Pass `--include-stopped-packages` so Android delivers the broadcast to a freshly installed agent
+that has never been opened, and always write the full component class names. Expect
+`result=-1, data="enrolling"` (a `result=0` with no `data=` means the receiver did not run;
+non-zero error codes report `not_device_owner`, missing/invalid arguments, `already_enrolled`, or
+`busy`). If a mistyped address or expired code stalls before enrollment completes, run the
+broadcast again with a fresh code to replace the unconsumed pending token.
+
+Turn **USB debugging** off after enrolling until your configuration's `usbDebugging` policy keeps
+ADB disabled.
+
 ## What's next
 
 You have a server and a managed device. From here:
@@ -50,5 +79,5 @@ You have a server and a managed device. From here:
 - [Devices](DEVICES.md): see what a device reports, and ring, lock or reset it.
 - [Backups and recovery](RECOVERY.md): be ready before you depend on it.
 
-For agent development, a debug build can also become Device Owner over adb with `adb shell dpm set-device-owner` ([the
-agent's adb steps](../agent-android/README.md#adb-device-owner-dev-enrollment-loop)).
+For debug-build ADB steps (using the `.debug` application ID), see [the agent's adb
+steps](../agent-android/README.md#adb-device-owner-dev-enrollment-loop).

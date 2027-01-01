@@ -1,10 +1,21 @@
 package com.mdmesh.core.config
 
 import com.mdmesh.core.install.PendingInstalls
+import com.mdmesh.core.schedule.CheckInScheduleStore
 import com.mdmesh.core.store.ConfigStateStore
 import com.mdmesh.policy.AppRuntimePermissions
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.PolicyOutcome
+import com.mdmesh.policy.organization.OrganizationControl
+import com.mdmesh.policy.organization.UnsupportedOrganizationControl
+import com.mdmesh.policy.password.PasswordPolicyControl
+import com.mdmesh.policy.password.UnsupportedPasswordPolicyControl
+import com.mdmesh.policy.privatedns.PrivateDnsControl
+import com.mdmesh.policy.privatedns.UnsupportedPrivateDnsControl
+import com.mdmesh.policy.systemsettings.SystemSettingsControl
+import com.mdmesh.policy.systemsettings.UnsupportedSystemSettingsControl
+import com.mdmesh.policy.systemupdate.SystemUpdateControl
+import com.mdmesh.policy.systemupdate.UnsupportedSystemUpdateControl
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigOutcome
 import kotlinx.coroutines.CancellationException
@@ -118,10 +129,22 @@ fun standardSections(
     appPermissions: AppRuntimePermissions,
     grantLock: PermissionGrantLock,
     installs: PendingInstalls,
+    systemUpdate: SystemUpdateControl = UnsupportedSystemUpdateControl,
+    organization: OrganizationControl = UnsupportedOrganizationControl,
+    systemSettings: SystemSettingsControl = UnsupportedSystemSettingsControl,
+    passwordPolicy: PasswordPolicyControl = UnsupportedPasswordPolicyControl,
+    privateDns: PrivateDnsControl = UnsupportedPrivateDnsControl,
+    checkInSchedule: CheckInScheduleStore = CheckInScheduleStore.inMemory(),
 ): List<ConfigSection> = listOf(
     LocationSection(setLocationMode),
     ConnectivitySection(setPowerMode),
     AppPermissionsSection(store, appPermissions, grantLock, installs),
+    SystemUpdateSection(systemUpdate),
+    OrganizationSection(organization),
+    SystemSettingsSection(systemSettings, onTimeZoneApplied = checkInSchedule::notifyEnvironmentChanged),
+    PasswordPolicySection(passwordPolicy),
+    PrivateDnsSection(privateDns),
+    CheckInScheduleSection(checkInSchedule),
 )
 
 /**

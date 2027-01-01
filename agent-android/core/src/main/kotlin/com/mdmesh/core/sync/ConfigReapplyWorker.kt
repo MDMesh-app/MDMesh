@@ -3,12 +3,19 @@ package com.mdmesh.core.sync
 import android.content.Context
 import android.util.Log
 import androidx.hilt.work.HiltWorker
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import java.util.concurrent.TimeUnit
 import com.mdmesh.core.config.ConfigApplier
+import com.mdmesh.core.install.UninstallAppsHoldHealer
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.store.AgentDataStores
 import com.mdmesh.core.telemetry.EventSink
@@ -29,6 +36,7 @@ import kotlinx.coroutines.CancellationException
  * [KioskApplier] serializes that with kiosk enter/exit, so a concurrent config.apply or kiosk.enter keeps its lock.
  */
 @HiltWorker
+@Suppress("LongParameterList") // Hilt @AssistedInject binds each boot re-apply collaborator explicitly.
 class ConfigReapplyWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
@@ -36,12 +44,24 @@ class ConfigReapplyWorker @AssistedInject constructor(
     private val kiosk: KioskApplier,
     private val stores: AgentDataStores,
     private val events: EventSink,
+    private val uninstallAppsHoldHealer: UninstallAppsHoldHealer,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
+        if (inputData.getBoolean(KEY_PERIODIC, false)) {
+            val failures = ReapplySteps(events).run(
+                "private dns self-heal" to suspend {
+                    applier.reapplyPrivateDns()?.takeIf(ConfigOutcome::isFailed)
+                },
+            )
+            if (failures.isNotEmpty()) Log.w(TAG, "periodic self-heal failed: $failures")
+            return Result.success()
+        }
         val failures = ReapplySteps(events).run(
             "storage check" to suspend {
                 stores.check().takeIf { it.isNotEmpty() }?.joinToString()
             },
+            // A managed app uninstall killed mid-flight would otherwise leave DISALLOW_UNINSTALL_APPS lifted.
+            "stale uninstall hold" to suspend { uninstallAppsHoldHealer.healIfStale(); null },
             // An on-device or remote exit cut off by a reboot is finished first, so the re-apply below doesn't build
             // on it.
             "interrupted kiosk exit" to suspend { kiosk.resumeInterruptedExit(); null },
@@ -62,9 +82,41 @@ class ConfigReapplyWorker @AssistedInject constructor(
         private const val TAG = "ConfigReapplyWorker"
         internal const val UNIQUE_NAME = "config-reapply"
         internal const val AFTER_HOLD_NAME = "config-reapply-after-hold"
+        internal const val UNIQUE_PERIODIC_NAME = "config-reapply-periodic"
+        internal const val KEY_PERIODIC = "periodic"
+        private const val PERIODIC_INTERVAL_MINUTES = 30L
 
         /** A re-apply unless one is waiting or running: for boot and self-update, which a running one already sees. */
         fun scheduleNow(context: Context) = enqueue(context, UNIQUE_NAME, ExistingWorkPolicy.KEEP)
+
+        /**
+         * Periodic 30-minute self-heal for a deferred `privateDns` (`host_not_serving`), gated on
+         * [NetworkType.CONNECTED] and scheduled only while Private DNS is deferred (cancelled on convergence,
+         * `unsupported`, or removal).
+         */
+        fun schedulePeriodic(context: Context) {
+            val request = PeriodicWorkRequestBuilder<ConfigReapplyWorker>(
+                PERIODIC_INTERVAL_MINUTES,
+                TimeUnit.MINUTES,
+            )
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build(),
+                )
+                .setInputData(workDataOf(KEY_PERIODIC to true))
+                .build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                UNIQUE_PERIODIC_NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                request,
+            )
+        }
+
+        /** Cancels the periodic Private DNS retry once it converges, is unsupported, or is removed. */
+        fun cancelPeriodic(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_PERIODIC_NAME)
+        }
 
         /**
          * The re-apply for a wipe hold that ended, and for a kiosk's wait for the setup wizard that ended

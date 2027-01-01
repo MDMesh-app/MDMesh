@@ -23,11 +23,13 @@ public class AgentCapabilityTokensTest {
 
     @Test
     public void testFlattenPolicyAndAppTokens() {
-        String json = "{\"policy\":[\"wifi\",\"camera\"],\"appManagement\":[\"silentInstall\"]}";
+        String json = "{\"policy\":[\"wifi\",\"camera\",\"password\"],\"network\":[\"privateDns\"],\"appManagement\":[\"silentInstall\"]}";
         Set<String> tokens = AgentCapabilityTokens.flatten(json);
-        Assert.assertEquals(3, tokens.size());
+        Assert.assertEquals(5, tokens.size());
         Assert.assertTrue(tokens.contains("policy.wifi"));
         Assert.assertTrue(tokens.contains("policy.camera"));
+        Assert.assertTrue(tokens.contains("policy.password"));
+        Assert.assertTrue(tokens.contains("network.privateDns"));
         Assert.assertTrue(tokens.contains("app.silentInstall"));
     }
 

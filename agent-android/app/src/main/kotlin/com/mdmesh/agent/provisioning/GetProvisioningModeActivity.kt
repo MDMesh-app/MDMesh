@@ -4,9 +4,8 @@ import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.Intent
 import android.os.Bundle
-import android.os.PersistableBundle
-import com.mdmesh.agent.admin.AdminReceiver
 import com.mdmesh.core.config.ServerConfigStore
+import com.mdmesh.core.provisioning.EnrollmentBundle
 
 /**
  * Handles `ACTION_GET_PROVISIONING_MODE` during DPC setup.
@@ -28,9 +27,8 @@ class GetProvisioningModeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val extras = adminExtras()
-        ServerConfigStore(applicationContext)
-            .save(extras?.getString(AdminReceiver.EXTRA_SERVER_URL))
+        val extras = EnrollmentBundle.adminExtras(intent)
+        EnrollmentBundle.from(extras).saveServerUrl(ServerConfigStore(applicationContext))
 
         val result = Intent().apply {
             putExtra(
@@ -44,8 +42,4 @@ class GetProvisioningModeActivity : Activity() {
         setResult(RESULT_OK, result)
         finish()
     }
-
-    @Suppress("DEPRECATION") // typed getParcelableExtra is API 33+; we support minSdk 24
-    private fun adminExtras(): PersistableBundle? =
-        intent.getParcelableExtra(DevicePolicyManager.EXTRA_PROVISIONING_ADMIN_EXTRAS_BUNDLE)
 }

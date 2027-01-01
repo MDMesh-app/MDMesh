@@ -8,7 +8,10 @@ import com.mdmesh.kiosk.KioskResult
 import com.mdmesh.policy.ReleasablePolicy
 import com.mdmesh.policy.ResolvedToggles
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
+import com.mdmesh.policy.privatedns.PrivateDnsControl
 import com.mdmesh.policy.safeboot.SafeBootPolicy
+import com.mdmesh.policy.unknownsources.InstallUnknownSourcesPolicy
+import com.mdmesh.policy.wifi.ScheduleSelfHealContext
 import com.mdmesh.policy.wifi.WifiRadioPolicy
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigApplyResult
@@ -41,6 +44,24 @@ import kotlinx.coroutines.withContext
  * @param sections the sections after Safe Mode, in order ([standardSections]).
  * @param userSetup the setup wizard, which a configuration's kiosk waits for ([UserSetup]). The default is for tests.
  */
+/**
+ * Schedules or cancels the periodic 30-minute Private DNS retry while `privateDns` is deferred with
+ * `host_not_serving`, and nudges a check-in once a deferred retry converges so the server clears `in_sync_deferred`.
+ */
+interface PrivateDnsRetryScheduler {
+    fun schedule()
+    fun cancel()
+    fun onRecovered()
+
+    companion object {
+        val NoOp: PrivateDnsRetryScheduler = object : PrivateDnsRetryScheduler {
+            override fun schedule() = Unit
+            override fun cancel() = Unit
+            override fun onRecovered() = Unit
+        }
+    }
+}
+
 // Coordinator for independently releasable desired-state sections; each collaborator is one section's device side.
 @Suppress("TooManyFunctions")
 class ConfigApplier(
@@ -49,6 +70,7 @@ class ConfigApplier(
     private val store: ConfigStateStore,
     private val sections: List<ConfigSection>,
     private val userSetup: UserSetup = UserSetup.Complete,
+    private val privateDnsRetry: PrivateDnsRetryScheduler = PrivateDnsRetryScheduler.NoOp,
 ) {
     private val mutex = Mutex()
 
@@ -209,7 +231,7 @@ class ConfigApplier(
         // The guard, on its own key: a document whose kiosk entered has just armed it through its entry; any other
         // settles it here, whatever left it (an exit just now, an ad-hoc kiosk, a past failure, a kiosk that waits).
         reconcileKioskGuard(doc, waits, outcomes)
-        reportHeldFactoryReset(doc, toggles, outcomes)
+        reportHeldKioskPolicies(doc, toggles, outcomes)
         // Last: the policies and the kiosk are now what this document says, so Safe Mode can follow both. The
         // setting is the delivered document's (ConfiguredSafeModeSetting): this one on a normal apply (recorded as
         // delivered above), and on the boot re-apply the newer one the server sent, if any. Only a failed block is
@@ -219,6 +241,7 @@ class ConfigApplier(
         val run = SectionRun(doc, previous, unreleased, outcomes)
         // One that throws outside its keys (its record) fails on its name; the keys it reported stay.
         sections.forEach { s -> section<String?>(s.name) { s.apply(run); null }?.let { outcomes[s.name] = it } }
+        reconcilePrivateDnsRetry(outcomes[PrivateDnsSection.NAME], persist)
         // The guard settled while the released rules still held: again, so MDMesh's app is granted now (best effort).
         if (run.released.any { it.startsWith("${AppPermissionsSection.NAME}.") }) {
             section(KIOSK_GUARD) { kiosk.reconcileGuard(); null }
@@ -284,19 +307,21 @@ class ConfigApplier(
     }
 
     /**
-     * Factory reset: Allow applied before this document's kiosk armed the guard (the document that enters kiosk runs
-     * its policies first) is held by the guard now: asked again, so it reports deferred, as on every later apply,
-     * rather than applied while the device is blocked. One held until this document ended kiosk applies now.
+     * Policies the kiosk guard holds blocked (`factoryReset`, `installUnknownSources`) that were applied as Allow
+     * before this document's kiosk armed the guard (a document entering kiosk runs its policies first) are held by
+     * the guard now: asked again, so they report deferred, as on every later apply, rather than applied while the
+     * device is blocked. One held until this document ended kiosk applies now.
      */
-    private fun reportHeldFactoryReset(
+    private fun reportHeldKioskPolicies(
         doc: ConfigApplyPayload,
         toggles: ResolvedToggles,
         outcomes: MutableMap<String, String>,
     ) {
-        val name = FactoryResetPolicy.CAPABILITY_KEY
-        val key = "$POLICIES$name"
-        if (doc.policies[name] != true || name !in toggles) return
-        outcomes[key] = section(key) { toOutcome(toggles[name]?.setEnabled(true)) }
+        for (name in KIOSK_HELD_POLICIES) {
+            val key = "$POLICIES$name"
+            if (doc.policies[name] != true || name !in toggles) continue
+            outcomes[key] = section(key) { toOutcome(toggles[name]?.setEnabled(true)) }
+        }
     }
 
     /**
@@ -359,17 +384,64 @@ class ConfigApplier(
     }
 
     /**
+     * Periodic self-heal for a deferred `privateDns` (`host_not_serving`) without touching kiosk state.
+     * Serialized under the configuration lock. When the retry converges to `applied`, cancels the periodic worker,
+     * marks the configuration stale, and nudges a check-in so the server clears `in_sync_deferred`.
+     */
+    suspend fun reapplyPrivateDns(): String? = locked {
+        val saved = store.load()
+        val doc = store.delivered ?: saved
+        if (doc?.privateDns == null) {
+            runCatching { privateDnsRetry.cancel() }
+            return@locked null
+        }
+        val outcome = sections
+            .firstOrNull { it.name == PrivateDnsSection.NAME }
+            ?.applyKeys(doc, setOf(PrivateDnsSection.NAME))
+            ?.get(PrivateDnsSection.NAME)
+        if (outcome == null) {
+            runCatching { privateDnsRetry.cancel() }
+            return@locked null
+        }
+        when {
+            isPrivateDnsHostDeferred(outcome) -> Unit
+            outcome == ConfigOutcome.APPLIED -> {
+                runCatching { privateDnsRetry.cancel() }
+                if (doc.revision == saved?.revision) store.markStale()
+                runCatching { privateDnsRetry.onRecovered() }
+            }
+            outcome == ConfigOutcome.UNSUPPORTED -> runCatching { privateDnsRetry.cancel() }
+            ConfigOutcome.isFailed(outcome) && doc.revision == saved?.revision -> store.markStale()
+        }
+        outcome
+    }
+
+    private fun reconcilePrivateDnsRetry(outcome: String?, persist: Boolean) {
+        if (isPrivateDnsHostDeferred(outcome)) {
+            runCatching { privateDnsRetry.schedule() }
+        } else if (persist) {
+            runCatching { privateDnsRetry.cancel() }
+        }
+    }
+
+    private fun isPrivateDnsHostDeferred(outcome: String?): Boolean =
+        outcome == ConfigOutcome.deferred(PrivateDnsControl.DEFERRED_HOST_NOT_SERVING)
+
+    /**
      * Heartbeat: undo a `wifiRadio` Off after which the device could not reach the server ([WifiRadioPolicy.selfHeal]).
      * When Wi-Fi was turned back on, the store reports a stale revision, so the server re-sends config.apply, whose
      * result then shows the Off as deferred. Serialized with [apply] and [reapplyPersisted].
      *
      * @param lastCheckInOkMs when a check-in last reached the server (wall clock), null when never.
      */
-    suspend fun selfHealWifiRadio(lastCheckInOkMs: () -> Long?): Boolean = locked {
+    suspend fun selfHealWifiRadio(
+        scheduleContext: () -> ScheduleSelfHealContext? = { null },
+        lastCheckInOkMs: () -> Long?,
+    ): Boolean = locked {
         // Null also when its check threw: this heartbeat is skipped and the next one checks again.
         val radio = toggles().wifiRadio() ?: return@locked false
         // Read under the lock, not before waiting for it.
-        if (!radio.selfHeal(lastCheckInOkMs())) return@locked false
+        if (!radio.selfHeal(lastCheckInOkMs(), scheduleContext())) return@locked false
         store.markStale()
         true
     }
@@ -383,6 +455,11 @@ class ConfigApplier(
 
         /** Never a real revision (config.apply requires a non-blank one). */
         private const val NO_REVISION = ""
+
+        private val KIOSK_HELD_POLICIES = listOf(
+            FactoryResetPolicy.CAPABILITY_KEY,
+            InstallUnknownSourcesPolicy.CAPABILITY_KEY,
+        )
 
         fun succeeded(r: ConfigApplyResult): Boolean = r.outcomes.values.none(ConfigOutcome::isFailed)
     }

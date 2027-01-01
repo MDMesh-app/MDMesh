@@ -19,7 +19,8 @@
 //   USE OR PERFORMANCE OF THIS SOFTWARE.
 //
 //   Lucide's icons derived from the Feather project (here: check, chevron-down, circle-arrow-up (Feather's
-//   arrow-up-circle), clock, download, ellipsis (Feather's more-horizontal), info, key, lock, log-in, log-out, minus,
+//   arrow-up-circle), circle-help (Feather's help-circle), clock, corner-down-left, download, ellipsis (Feather's
+//   more-horizontal), info, key, lock, log-in, log-out, minus,
 //   moon, plus, power, search, smartphone, trash, triangle-alert (Feather's alert-triangle), upload, users, wrench
 //   (Feather's tool), x) are also under the MIT License:
 //
@@ -268,6 +269,17 @@ export const IconClose = lucide(16, <>
   <path d="M18 6 6 18" />
   <path d="m6 6 12 12" />
 </>, 12);
+/** Lucide `corner-down-left`: crisp return keycap glyph (IBM Plex Mono omits U+21B5). */
+export const IconEnter = lucide(12, <>
+  <path d="M20 4v7a4 4 0 0 1-4 4H4" />
+  <path d="m9 10-5 5 5 5" />
+</>, 24);
+/** Lucide `circle-help`: quiet `?` info trigger beside field labels. */
+export const IconHelp = lucide(14, <>
+  <circle cx="12" cy="12" r="10" />
+  <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+  <path d="M12 17h.01" />
+</>, 24);
 /** Lucide `chevron-down`. */
 export const IconChevronDown = lucide(12, <path d="m6 9 6 6 6-6" />, 12);
 /** Lucide `chevrons-up-down`. */

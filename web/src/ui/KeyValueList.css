@@ -31,6 +31,19 @@
   text-align: right;
   overflow-wrap: anywhere;
 }
+.v2 .v2-kv--rail .v2-kv__row:has(.v2-siminv__label) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.v2 .v2-kv--rail .v2-kv__row:has(.v2-siminv__label) dd {
+  text-align: left;
+}
+.v2 .v2-kv--rail:not(.v2-kv--2col) .v2-kv__row:has(.v2-siminv__label) + .v2-kv__row:has(.v2-siminv__label) {
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: var(--hairline) solid var(--line-soft);
+}
 
 /* two columns of rows, when there is room */
 .v2 .v2-kv--2col {

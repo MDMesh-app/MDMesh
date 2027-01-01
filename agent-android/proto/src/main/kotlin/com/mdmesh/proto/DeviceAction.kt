@@ -51,10 +51,15 @@ object DeviceAction {
     const val KIOSK_CLEAR_PIN_LOCKOUT = "kiosk.clearPinLockout"
     const val KIOSK_CLEAR_PIN_LOCKOUT_KEY = "kioskClearPinLockout"
 
+    /**
+     * Device key for the `checkInSchedule` desired-state section (protocol 1.15).
+     */
+    const val CONNECTIVITY_SCHEDULE_KEY = "connectivitySchedule"
+
     /** Keys (after the `device.` prefix) advertised in `capabilities.device`. */
     val ADVERTISED_KEYS: List<String> = listOf(
         "lock", "reboot", "lockscreenMessage", "alert", "ring", "ringStop",
         "passcodeReset", "wipe", "powerMode", "locationMode", "configApply", LOCATION_OFF_KEY,
-        KIOSK_CLEAR_PIN_LOCKOUT_KEY,
+        KIOSK_CLEAR_PIN_LOCKOUT_KEY, CONNECTIVITY_SCHEDULE_KEY,
     )
 }

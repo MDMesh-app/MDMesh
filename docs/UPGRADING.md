@@ -108,8 +108,8 @@ From 0.6.x, in this order:
   enrollment codes get columns for who made them; earlier rows stay *not recorded*.
 
   Commands also get columns for Return to configured kiosk, and devices a column for when telemetry was last reported.
-  Configurations get a column for blocking accounts (`modifyAccounts`); existing configurations leave accounts
-  unmanaged.
+  Configurations get a column for blocking accounts (`modifyAccounts`) and a JSONB `policies` column (defaulting to
+  `{}`) for the new policy engine; existing configurations leave those policies unmanaged.
 
   Devices and the configuration for new devices get a key to their configuration (see the next bullet). Where a device
   has more than one install of the same app waiting, the update keeps the newest, ends the others as expired and logs

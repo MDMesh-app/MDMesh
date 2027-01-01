@@ -126,6 +126,147 @@
   "api.error.permissionDenied": {
     "defaultMessage": "You don’t have permission to do this."
   },
+  "api.error.policiesCheckInScheduleDaysRequired": {
+    "defaultMessage": "Select at least one day of the week for the connectivity schedule."
+  },
+  "api.error.policiesCheckInScheduleDurationInvalid": {
+    "defaultMessage": "The active window must be at least 1 hour open and at least 1 hour closed."
+  },
+  "api.error.policiesCheckInScheduleInvalid": {
+    "defaultMessage": "Connectivity schedule is not valid."
+  },
+  "api.error.policiesCheckInScheduleWindowInvalid": {
+    "defaultMessage": "Choose valid opening and closing times and at least one day of the week."
+  },
+  "api.error.policiesCheckInScheduleWindowRequired": {
+    "defaultMessage": "Connectivity schedule requires an active time window."
+  },
+  "api.error.policiesInvalidValue": {
+    "defaultMessage": "Configuration policies contain an invalid policy value."
+  },
+  "api.error.policiesKioskTitleInvalid": {
+    "defaultMessage": "Kiosk title must be single-line text without control characters."
+  },
+  "api.error.policiesKioskTitleTooLong": {
+    "defaultMessage": "Kiosk title must be 80 characters or fewer."
+  },
+  "api.error.policiesLegacyKey": {
+    "defaultMessage": "That policy uses a dedicated configuration field and cannot be set under policies."
+  },
+  "api.error.policiesOrganizationInvalid": {
+    "defaultMessage": "Organization policy is not valid."
+  },
+  "api.error.policiesOrganizationLockScreenInfoInvalid": {
+    "defaultMessage": "Lock-screen text contains invalid control characters."
+  },
+  "api.error.policiesOrganizationLockScreenInfoTooLong": {
+    "defaultMessage": "Lock-screen text must be 256 characters or fewer."
+  },
+  "api.error.policiesOrganizationLongSupportInvalid": {
+    "defaultMessage": "Long support message contains invalid control characters."
+  },
+  "api.error.policiesOrganizationLongSupportTooLong": {
+    "defaultMessage": "Long support message must be 1,000 characters or fewer."
+  },
+  "api.error.policiesOrganizationNameInvalid": {
+    "defaultMessage": "Organization name must be single-line text without control characters."
+  },
+  "api.error.policiesOrganizationNameTooLong": {
+    "defaultMessage": "Organization name must be 128 characters or fewer."
+  },
+  "api.error.policiesOrganizationShortSupportInvalid": {
+    "defaultMessage": "Short support message contains invalid control characters."
+  },
+  "api.error.policiesOrganizationShortSupportTooLong": {
+    "defaultMessage": "Short support message must be 200 characters or fewer."
+  },
+  "api.error.policiesOrganizationUnknownKey": {
+    "defaultMessage": "Organization policy contains an unrecognized field."
+  },
+  "api.error.policiesPasswordPolicyComplexityInvalid": {
+    "defaultMessage": "Choose None, Low, Medium, or High for required passcode complexity."
+  },
+  "api.error.policiesPasswordPolicyConflictWithKeyguard": {
+    "defaultMessage": "Passcode complexity cannot be required while the device lock screen is blocked."
+  },
+  "api.error.policiesPasswordPolicyInvalid": {
+    "defaultMessage": "Password policy is not valid."
+  },
+  "api.error.policiesPasswordPolicyMaxTimeToLockInvalid": {
+    "defaultMessage": "Auto-lock timeout must be 0 (no limit) or between 15 and 86,400 seconds."
+  },
+  "api.error.policiesPrivateDnsHostForbidden": {
+    "defaultMessage": "A Private DNS hostname can only be set when Private DNS uses a custom hostname."
+  },
+  "api.error.policiesPrivateDnsHostInvalid": {
+    "defaultMessage": "Enter a valid DNS hostname (for example, dns.quad9.net), without a scheme, port, or IP address."
+  },
+  "api.error.policiesPrivateDnsHostRequired": {
+    "defaultMessage": "Enter a DNS-over-TLS hostname when Private DNS uses a custom hostname."
+  },
+  "api.error.policiesPrivateDnsInvalid": {
+    "defaultMessage": "Private DNS policy is not valid."
+  },
+  "api.error.policiesPrivateDnsLockInvalid": {
+    "defaultMessage": "Private DNS lock must be true or false."
+  },
+  "api.error.policiesPrivateDnsModeInvalid": {
+    "defaultMessage": "Choose Automatic or Custom hostname for Private DNS."
+  },
+  "api.error.policiesSystemAutoBrightnessInvalid": {
+    "defaultMessage": "Adaptive brightness must be on or off."
+  },
+  "api.error.policiesSystemAutoTimeInvalid": {
+    "defaultMessage": "Automatic time must be on or off."
+  },
+  "api.error.policiesSystemBrightnessInvalid": {
+    "defaultMessage": "Screen brightness must be between 0% and 100%."
+  },
+  "api.error.policiesSystemInvalid": {
+    "defaultMessage": "System and display settings are not valid."
+  },
+  "api.error.policiesSystemKeepScreenOnInvalid": {
+    "defaultMessage": "Keep screen on while plugged in must be on or off."
+  },
+  "api.error.policiesSystemScreenTimeoutInvalid": {
+    "defaultMessage": "Screen timeout must be between 15 and 3,600 seconds."
+  },
+  "api.error.policiesSystemTimeZoneInvalid": {
+    "defaultMessage": "Enter a valid IANA time zone (for example, UTC or America/New_York)."
+  },
+  "api.error.policiesSystemUpdateFreezeInvalid": {
+    "defaultMessage": "Each freeze period needs valid start and end dates in MM-DD format."
+  },
+  "api.error.policiesSystemUpdateFreezeTooClose": {
+    "defaultMessage": "OS update freeze periods must be separated by at least 60 days."
+  },
+  "api.error.policiesSystemUpdateFreezeTooLong": {
+    "defaultMessage": "Each OS update freeze period can be at most 90 days long."
+  },
+  "api.error.policiesSystemUpdateFreezeTooMany": {
+    "defaultMessage": "You can define at most 10 OS update freeze periods."
+  },
+  "api.error.policiesSystemUpdateInvalid": {
+    "defaultMessage": "OS update policy is not valid."
+  },
+  "api.error.policiesSystemUpdatePolicyInvalid": {
+    "defaultMessage": "Choose Automatic, Windowed, or Postpone for the OS update policy."
+  },
+  "api.error.policiesSystemUpdateWindowForbidden": {
+    "defaultMessage": "Install window times can only be set when the OS update policy is Windowed."
+  },
+  "api.error.policiesSystemUpdateWindowInvalid": {
+    "defaultMessage": "OS update window start and end times must be different valid times of day."
+  },
+  "api.error.policiesSystemUpdateWindowRequired": {
+    "defaultMessage": "Windowed OS updates require both a start time and an end time."
+  },
+  "api.error.policiesTooLarge": {
+    "defaultMessage": "Configuration policies exceed the 32 KB limit."
+  },
+  "api.error.policiesUnknownKey": {
+    "defaultMessage": "Configuration policies contain an unrecognized policy key."
+  },
   "api.error.refused": {
     "defaultMessage": "The server turned the request down."
   },
@@ -281,7 +422,7 @@
     "defaultMessage": "Updated v{version} of {name}."
   },
   "apps.deploy.added": {
-    "defaultMessage": "{name}: devices with a live connection get it within seconds, the others at their next check-in, usually within 10 minutes."
+    "defaultMessage": "{name}: devices with a live connection get it within seconds; others install it at their next check-in (usually within 10 minutes, or when their connectivity window opens if in quiet hours)."
   },
   "apps.deploy.blocked.configuration": {
     "defaultMessage": "Pick a configuration."
@@ -290,7 +431,7 @@
     "defaultMessage": "Pick at least one device."
   },
   "apps.deploy.configuration.help": {
-    "defaultMessage": "Devices on it with a live connection install the app within seconds, the others at their next check-in, usually within 10 minutes."
+    "defaultMessage": "Devices on it with a live connection install the app within seconds; others install it at their next check-in (usually within 10 minutes, or when their connectivity window opens if in quiet hours)."
   },
   "apps.deploy.installOnce": {
     "defaultMessage": "Install once"
@@ -301,8 +442,14 @@
   "apps.deploy.pending": {
     "defaultMessage": "Deploying"
   },
+  "apps.deploy.quietWait": {
+    "defaultMessage": "{count, plural, one {# selected device is} other {# selected devices are}} outside their connectivity schedule. APK downloads and installs wait until their connectivity window opens."
+  },
   "apps.deploy.version": {
     "defaultMessage": "· version {name}"
+  },
+  "apps.library.remove.removing": {
+    "defaultMessage": "Removing"
   },
   "apps.library.remove.usedIn": {
     "defaultMessage": "Used in {names}: remove it there first",
@@ -371,8 +518,23 @@
     "defaultMessage": "{column}, {app}",
     "description": "The name of a control in an app's row: its column header, then the app, e.g. \"On devices, Chrome\"."
   },
+  "configEditor.apps.group.assigned": {
+    "defaultMessage": "Assigned apps"
+  },
+  "configEditor.apps.group.delivery": {
+    "defaultMessage": "App delivery"
+  },
   "configEditor.apps.kioskColumn": {
     "defaultMessage": "Show in kiosk"
+  },
+  "configEditor.apps.onDevicesNote": {
+    "defaultMessage": "“Do not install” keeps an app listed without installing it. “Remove” takes the app out of this configuration. Only the legacy launcher uninstalls it."
+  },
+  "configEditor.apps.onDevicesNoteKiosk": {
+    "defaultMessage": "“Do not install” keeps an app listed without installing it. “Remove” takes the app out of this configuration. Only the legacy launcher uninstalls it. “Show in kiosk” sets whether an installed app appears in the kiosk launcher."
+  },
+  "configEditor.apps.removeActionHelp": {
+    "defaultMessage": "Takes the app out of this configuration. Only the legacy launcher uninstalls it."
   },
   "configEditor.conflict.body": {
     "defaultMessage": "This configuration was changed elsewhere since you opened it. Reload to see the latest version before saving."
@@ -416,6 +578,15 @@
   "configEditor.enrollment.qrUnusedWifi": {
     "defaultMessage": "{keys}: left out of the Enroll page's code. Wi-Fi comes from the setup Wi-Fi above and the Enroll page."
   },
+  "configEditor.kiosk.backgroundImageUrl.help": {
+    "defaultMessage": "Legacy launcher wallpaper address. Changing it removes the kiosk background image; upload or choose an image above to replace it."
+  },
+  "configEditor.kiosk.backgroundImageUrl.label": {
+    "defaultMessage": "Image address"
+  },
+  "configEditor.kiosk.backgroundImageUrl.more": {
+    "defaultMessage": "With a kiosk background image, this shows its hosted address. MDMesh agents do not fetch arbitrary URLs."
+  },
   "configEditor.kiosk.folded": {
     "defaultMessage": "Kiosk mode is off, so {count, plural, one {# kiosk setting doesn’t} other {# kiosk settings don’t}} apply"
   },
@@ -425,8 +596,932 @@
   "configEditor.kiosk.show": {
     "defaultMessage": "Show them"
   },
+  "configEditor.kiosk.title.empty": {
+    "defaultMessage": "Enter a custom kiosk title, or choose Default or Hidden."
+  },
+  "configEditor.kiosk.title.help": {
+    "defaultMessage": "Header shown at the top of the kiosk launcher grid. Default shows “MDMesh Kiosk”; Hidden removes the header bar."
+  },
+  "configEditor.kiosk.title.invalid": {
+    "defaultMessage": "Kiosk title must be single-line text without control characters."
+  },
+  "configEditor.kiosk.title.invalidTitle": {
+    "defaultMessage": "Check the kiosk title"
+  },
+  "configEditor.kiosk.title.label": {
+    "defaultMessage": "Kiosk title"
+  },
+  "configEditor.kiosk.title.mode.custom": {
+    "defaultMessage": "Custom"
+  },
+  "configEditor.kiosk.title.mode.default": {
+    "defaultMessage": "Default"
+  },
+  "configEditor.kiosk.title.mode.hidden": {
+    "defaultMessage": "Hidden"
+  },
+  "configEditor.kiosk.title.modeLabel": {
+    "defaultMessage": "Kiosk header mode"
+  },
+  "configEditor.kiosk.title.navInvalid": {
+    "defaultMessage": "Check title"
+  },
+  "configEditor.kiosk.title.placeholder": {
+    "defaultMessage": "Enter custom title (up to 80 characters)"
+  },
+  "configEditor.kiosk.title.tooLong": {
+    "defaultMessage": "Kiosk title must be 80 characters or fewer."
+  },
   "configEditor.kiosk.turnOn": {
     "defaultMessage": "Turn on kiosk mode"
+  },
+  "configEditor.legacy.appPermissions.label": {
+    "defaultMessage": "Legacy permission mode"
+  },
+  "configEditor.legacy.appUpdateFrom.help": {
+    "defaultMessage": "Start of the legacy launcher’s app-update window (HH:MM)."
+  },
+  "configEditor.legacy.appUpdateTo.help": {
+    "defaultMessage": "End of the legacy launcher’s app-update window (HH:MM)."
+  },
+  "configEditor.legacy.brightness.help": {
+    "defaultMessage": "Manual brightness 0–255 for the legacy launcher (when auto brightness is off)."
+  },
+  "configEditor.legacy.desktopHeaderTemplate.help": {
+    "defaultMessage": "Custom header text for the legacy launcher (when header = Template)."
+  },
+  "configEditor.legacy.eventReceivingComponent.help": {
+    "defaultMessage": "Admin component class in the legacy launcher’s server QR, after the Main app package. The MDMesh enrollment QR names its own."
+  },
+  "configEditor.legacy.replacedBy": {
+    "defaultMessage": "Use {target} instead."
+  },
+  "configEditor.legacy.replacedBy.appPermissions": {
+    "defaultMessage": "per-app Permissions"
+  },
+  "configEditor.legacy.replacedBy.kioskAppearance": {
+    "defaultMessage": "Kiosk appearance"
+  },
+  "configEditor.legacy.replacedBy.kioskLockVolume": {
+    "defaultMessage": "Kiosk lock volume"
+  },
+  "configEditor.legacy.replacedBy.kioskNotifications": {
+    "defaultMessage": "Kiosk notifications"
+  },
+  "configEditor.legacy.replacedBy.kioskTitle": {
+    "defaultMessage": "Kiosk title"
+  },
+  "configEditor.legacy.replacedBy.locationServices": {
+    "defaultMessage": "Location services"
+  },
+  "configEditor.legacy.replacedBy.mainApp": {
+    "defaultMessage": "Main app"
+  },
+  "configEditor.legacy.replacedBy.mobileNetworks": {
+    "defaultMessage": "Mobile network settings"
+  },
+  "configEditor.legacy.replacedBy.passwordPolicy": {
+    "defaultMessage": "Passcode policy"
+  },
+  "configEditor.legacy.replacedBy.systemDisplay": {
+    "defaultMessage": "System & display"
+  },
+  "configEditor.legacy.replacedBy.systemUpdate": {
+    "defaultMessage": "OS system updates"
+  },
+  "configEditor.legacy.subtitle": {
+    "defaultMessage": "Only the legacy launcher reads these, and only with LEGACY_DEVICE_API=1, on a configuration no MDMesh agent uses or enrolls into."
+  },
+  "configEditor.legacy.systemUpdateFrom.help": {
+    "defaultMessage": "Start of the legacy launcher’s system-update window (HH:MM, when Scheduled)."
+  },
+  "configEditor.legacy.systemUpdateTo.help": {
+    "defaultMessage": "End of the legacy launcher’s system-update window (HH:MM, when Scheduled)."
+  },
+  "configEditor.legacy.systemUpdateType.label": {
+    "defaultMessage": "Legacy system update mode"
+  },
+  "configEditor.legacy.timeout.help": {
+    "defaultMessage": "Legacy launcher screen-off timeout in seconds (when managed)."
+  },
+  "configEditor.legacy.volume.help": {
+    "defaultMessage": "Legacy launcher system volume 0–100% (when managed)."
+  },
+  "configEditor.nav.legacy": {
+    "defaultMessage": "Legacy"
+  },
+  "configEditor.network.airplaneMode.help": {
+    "defaultMessage": "Block prevents turning on airplane mode. Requires Android 9 or later."
+  },
+  "configEditor.network.airplaneMode.label": {
+    "defaultMessage": "Airplane mode"
+  },
+  "configEditor.network.airplaneMode.more": {
+    "defaultMessage": "Needs a Device Owner device on Android 9 (API 28) or later; older devices report it unsupported. Not managed lifts a block this configuration set."
+  },
+  "configEditor.network.bluetoothSharing.help": {
+    "defaultMessage": "Block stops sending files over Bluetooth. Requires Android 8.0 or later."
+  },
+  "configEditor.network.bluetoothSharing.label": {
+    "defaultMessage": "Bluetooth sharing"
+  },
+  "configEditor.network.bluetoothSharing.more": {
+    "defaultMessage": "Needs a Device Owner device on Android 8.0 (API 26) or later; older devices report it unsupported. Bluetooth audio and peripherals still work while Bluetooth is allowed. Not managed lifts a block this configuration set."
+  },
+  "configEditor.network.dataRoaming.help": {
+    "defaultMessage": "Block prevents cellular data roaming on other carriers."
+  },
+  "configEditor.network.dataRoaming.label": {
+    "defaultMessage": "Data roaming"
+  },
+  "configEditor.network.dataRoaming.more": {
+    "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.network.filterAria": {
+    "defaultMessage": "Filter network policies"
+  },
+  "configEditor.network.filterEmpty": {
+    "defaultMessage": "No network policies are set yet. Everything is currently Not managed."
+  },
+  "configEditor.network.group.cellular": {
+    "defaultMessage": "Cellular and calling"
+  },
+  "configEditor.network.group.locationAndConnectivity": {
+    "defaultMessage": "Location and connectivity"
+  },
+  "configEditor.network.group.radios": {
+    "defaultMessage": "Wi-Fi and Bluetooth"
+  },
+  "configEditor.network.mobileNetworks.help": {
+    "defaultMessage": "Block locks cellular and APN settings so users can’t change them."
+  },
+  "configEditor.network.mobileNetworks.label": {
+    "defaultMessage": "Mobile network settings"
+  },
+  "configEditor.network.mobileNetworks.more": {
+    "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.network.networkReset.help": {
+    "defaultMessage": "Block prevents resetting Wi-Fi, mobile and Bluetooth settings."
+  },
+  "configEditor.network.networkReset.label": {
+    "defaultMessage": "Network reset"
+  },
+  "configEditor.network.networkReset.more": {
+    "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.network.outgoingCalls.help": {
+    "defaultMessage": "Block stops outgoing phone calls; emergency calls remain allowed."
+  },
+  "configEditor.network.outgoingCalls.label": {
+    "defaultMessage": "Outgoing calls"
+  },
+  "configEditor.network.outgoingCalls.more": {
+    "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.network.sms.help": {
+    "defaultMessage": "Block prevents sending and receiving SMS messages."
+  },
+  "configEditor.network.sms.label": {
+    "defaultMessage": "SMS"
+  },
+  "configEditor.network.sms.more": {
+    "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.network.subtitle": {
+    "defaultMessage": "Radios, cellular, location, and connectivity."
+  },
+  "configEditor.network.tethering.help": {
+    "defaultMessage": "Block disables portable hotspots and USB or Bluetooth tethering."
+  },
+  "configEditor.network.tethering.label": {
+    "defaultMessage": "Tethering and hotspot"
+  },
+  "configEditor.network.tethering.more": {
+    "defaultMessage": "Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.organization.eyebrow": {
+    "defaultMessage": "Organization and lock-screen text"
+  },
+  "configEditor.organization.invalidBody": {
+    "defaultMessage": "Fix the highlighted organization or lock-screen fields before saving."
+  },
+  "configEditor.organization.invalidTitle": {
+    "defaultMessage": "Check organization text"
+  },
+  "configEditor.organization.lockScreenInfo.help": {
+    "defaultMessage": "Shown on the Android lock screen (up to 256 characters). When set, replaces one-off lock-screen messages on the next configuration sync."
+  },
+  "configEditor.organization.lockScreenInfo.invalid": {
+    "defaultMessage": "Lock-screen text contains invalid control characters."
+  },
+  "configEditor.organization.lockScreenInfo.label": {
+    "defaultMessage": "Lock-screen text"
+  },
+  "configEditor.organization.lockScreenInfo.tooLong": {
+    "defaultMessage": "Lock-screen text must be 256 characters or fewer."
+  },
+  "configEditor.organization.longSupportMessage.help": {
+    "defaultMessage": "Shown on Android’s Device Admin details screen (up to 1,000 characters)."
+  },
+  "configEditor.organization.longSupportMessage.invalid": {
+    "defaultMessage": "Long support message contains invalid control characters."
+  },
+  "configEditor.organization.longSupportMessage.label": {
+    "defaultMessage": "Long support message"
+  },
+  "configEditor.organization.longSupportMessage.tooLong": {
+    "defaultMessage": "Long support message must be 1,000 characters or fewer."
+  },
+  "configEditor.organization.name.help": {
+    "defaultMessage": "Shown in Android’s managed-device disclosure (up to 128 characters)."
+  },
+  "configEditor.organization.name.invalid": {
+    "defaultMessage": "Organization name must be single-line text without control characters."
+  },
+  "configEditor.organization.name.label": {
+    "defaultMessage": "Organization name"
+  },
+  "configEditor.organization.name.tooLong": {
+    "defaultMessage": "Organization name must be 128 characters or fewer."
+  },
+  "configEditor.organization.navInvalid": {
+    "defaultMessage": "Check organization"
+  },
+  "configEditor.organization.shortSupportMessage.help": {
+    "defaultMessage": "Shown when a user taps a setting blocked by your organization (up to 200 characters)."
+  },
+  "configEditor.organization.shortSupportMessage.invalid": {
+    "defaultMessage": "Short support message contains invalid control characters."
+  },
+  "configEditor.organization.shortSupportMessage.label": {
+    "defaultMessage": "Short support message"
+  },
+  "configEditor.organization.shortSupportMessage.tooLong": {
+    "defaultMessage": "Short support message must be 200 characters or fewer."
+  },
+  "configEditor.organization.subtitle": {
+    "defaultMessage": "Shown on Device Owner devices (Android 7+; organization name requires Android 8.0+). Clear a field to stop managing it on devices."
+  },
+  "configEditor.passwordPolicy.complexity.help": {
+    "defaultMessage": "Minimum screen-lock complexity required on Device Owner devices."
+  },
+  "configEditor.passwordPolicy.complexity.high": {
+    "defaultMessage": "High"
+  },
+  "configEditor.passwordPolicy.complexity.label": {
+    "defaultMessage": "Passcode complexity"
+  },
+  "configEditor.passwordPolicy.complexity.low": {
+    "defaultMessage": "Low"
+  },
+  "configEditor.passwordPolicy.complexity.medium": {
+    "defaultMessage": "Medium"
+  },
+  "configEditor.passwordPolicy.complexity.more": {
+    "defaultMessage": "Low allows a pattern or 4-digit PIN. Medium requires a non-repeating 4-digit PIN or 4-character password. High requires an 8-digit PIN or 6-character password. Not managed clears any complexity rule MDMesh set."
+  },
+  "configEditor.passwordPolicy.complexity.none": {
+    "defaultMessage": "None"
+  },
+  "configEditor.passwordPolicy.complexity.unmanaged": {
+    "defaultMessage": "Not managed"
+  },
+  "configEditor.passwordPolicy.conflictBody": {
+    "defaultMessage": "Passcode complexity cannot be required while Device lock screen is blocked."
+  },
+  "configEditor.passwordPolicy.conflictTitle": {
+    "defaultMessage": "Password policy conflict"
+  },
+  "configEditor.passwordPolicy.conflictWithKeyguard": {
+    "defaultMessage": "Passcode complexity cannot be required while Device lock screen is blocked. Set Device lock screen to Allow or Not managed, or set Passcode complexity to None or Not managed."
+  },
+  "configEditor.passwordPolicy.group": {
+    "defaultMessage": "Passcode and auto-lock"
+  },
+  "configEditor.passwordPolicy.invalidBody": {
+    "defaultMessage": "Fix the passcode complexity or auto-lock timeout before saving."
+  },
+  "configEditor.passwordPolicy.invalidTitle": {
+    "defaultMessage": "Check password policy"
+  },
+  "configEditor.passwordPolicy.maxTimeToLock.error": {
+    "defaultMessage": "Enter 0 (no limit) or a whole number between 15 and 86,400 seconds."
+  },
+  "configEditor.passwordPolicy.maxTimeToLock.help": {
+    "defaultMessage": "Maximum idle time before the screen locks (15 to 86,400 seconds). Leave blank or 0 for no limit."
+  },
+  "configEditor.passwordPolicy.maxTimeToLock.label": {
+    "defaultMessage": "Auto-lock timeout (seconds)"
+  },
+  "configEditor.passwordPolicy.maxTimeToLock.more": {
+    "defaultMessage": "Applies on Android 7 or later (devices on Android 7–11 still apply the timeout and report Not supported when Passcode complexity is also set). Leaving this blank or entering 0 removes any auto-lock limit MDMesh previously set."
+  },
+  "configEditor.passwordPolicy.maxTimeToLock.placeholder": {
+    "defaultMessage": "No limit"
+  },
+  "configEditor.passwordPolicy.navInvalid": {
+    "defaultMessage": "Check security"
+  },
+  "configEditor.policies.filterAll": {
+    "defaultMessage": "All"
+  },
+  "configEditor.policies.filterConfigured": {
+    "defaultMessage": "Configured"
+  },
+  "configEditor.policies.notManagedSummary": {
+    "defaultMessage": "How “Not managed” works"
+  },
+  "configEditor.policies.showAll": {
+    "defaultMessage": "Show all"
+  },
+  "configEditor.privateDns.group": {
+    "defaultMessage": "Private DNS"
+  },
+  "configEditor.privateDns.host.help": {
+    "defaultMessage": "Fully qualified domain name of the DNS-over-TLS resolver (no scheme, port, or IP address)."
+  },
+  "configEditor.privateDns.host.invalidError": {
+    "defaultMessage": "Enter a valid DNS hostname without a scheme, port, spaces, or IP address."
+  },
+  "configEditor.privateDns.host.label": {
+    "defaultMessage": "DNS-over-TLS hostname"
+  },
+  "configEditor.privateDns.host.placeholder": {
+    "defaultMessage": "dns.quad9.net"
+  },
+  "configEditor.privateDns.host.requiredError": {
+    "defaultMessage": "Enter a DNS-over-TLS hostname (for example, dns.quad9.net)."
+  },
+  "configEditor.privateDns.invalidBody": {
+    "defaultMessage": "Enter a valid DNS-over-TLS hostname before saving."
+  },
+  "configEditor.privateDns.invalidTitle": {
+    "defaultMessage": "Check Private DNS"
+  },
+  "configEditor.privateDns.lock.help": {
+    "defaultMessage": "Prevents users from changing or disabling Private DNS in Android Settings."
+  },
+  "configEditor.privateDns.lock.label": {
+    "defaultMessage": "Lock Private DNS settings"
+  },
+  "configEditor.privateDns.mode.help": {
+    "defaultMessage": "Configures system-wide DNS-over-TLS on Device Owner devices."
+  },
+  "configEditor.privateDns.mode.hostname": {
+    "defaultMessage": "Custom hostname"
+  },
+  "configEditor.privateDns.mode.label": {
+    "defaultMessage": "Private DNS"
+  },
+  "configEditor.privateDns.mode.more": {
+    "defaultMessage": "Automatic uses DNS-over-TLS when the network supports it. Custom hostname enforces DNS-over-TLS to one resolver FQDN; if unreachable, the agent retries every 30 minutes. Not managed lifts any settings lock and resets to Automatic."
+  },
+  "configEditor.privateDns.mode.opportunistic": {
+    "defaultMessage": "Automatic"
+  },
+  "configEditor.privateDns.mode.unmanaged": {
+    "defaultMessage": "Not managed"
+  },
+  "configEditor.privateDns.navInvalid": {
+    "defaultMessage": "Check network"
+  },
+  "configEditor.restrictions.dateTime.help": {
+    "defaultMessage": "Block prevents users from changing the device clock or time zone. Requires Android 9 or later."
+  },
+  "configEditor.restrictions.dateTime.label": {
+    "defaultMessage": "Date and time settings"
+  },
+  "configEditor.restrictions.dateTime.more": {
+    "defaultMessage": "Needs a Device Owner device on Android 9 (API 28) or later; older devices report it unsupported. Keep Automatic time enabled or ensure NTP works so the clock does not drift and break TLS connections. Not managed lifts a block this configuration set."
+  },
+  "configEditor.restrictions.installUnknownSources.help": {
+    "defaultMessage": "Block stops users sideloading APKs. Managed installs from MDMesh still work."
+  },
+  "configEditor.restrictions.installUnknownSources.label": {
+    "defaultMessage": "Install unknown apps"
+  },
+  "configEditor.restrictions.installUnknownSources.more": {
+    "defaultMessage": "Uses Android’s global unknown-sources restriction on Android 10 or later (per-user on Android 7–9). While the device is in kiosk mode, unknown sources stay blocked and Allow is deferred until kiosk ends. Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.restrictions.keyguard.help": {
+    "defaultMessage": "Block disables the swipe lock screen when no PIN, pattern or password is set."
+  },
+  "configEditor.restrictions.keyguard.label": {
+    "defaultMessage": "Device lock screen"
+  },
+  "configEditor.restrictions.keyguard.more": {
+    "defaultMessage": "Android does not allow disabling the lock screen while a PIN, pattern or password is active; on secured devices Block is reported as Deferred until the screen lock is removed. Allow or Not managed re-enables the lock screen. Device Owner only."
+  },
+  "configEditor.restrictions.uninstallApps.help": {
+    "defaultMessage": "Block stops users uninstalling apps. Uninstalls from MDMesh still succeed."
+  },
+  "configEditor.restrictions.uninstallApps.label": {
+    "defaultMessage": "App uninstalls"
+  },
+  "configEditor.restrictions.uninstallApps.more": {
+    "defaultMessage": "Prevents users from removing apps on the device. When you uninstall an app from MDMesh, the agent temporarily lifts the block for that uninstall and restores it afterward. Not managed lifts a block this configuration set. Device Owner only."
+  },
+  "configEditor.restrictions.usbDataSignaling.help": {
+    "defaultMessage": "Block disables wired USB data, ADB and peripherals; charging continues."
+  },
+  "configEditor.restrictions.usbDataSignaling.label": {
+    "defaultMessage": "USB data signaling"
+  },
+  "configEditor.restrictions.usbDataSignaling.more": {
+    "defaultMessage": "Requires Android 12 (API 31) or later with USB HAL 1.3 hardware support; devices without it report Not supported. Charging continues over USB while data signaling is disabled. Not managed re-enables USB data signaling. Device Owner only."
+  },
+  "configEditor.restrictions.usbDebugging.block": {
+    "defaultMessage": "Block"
+  },
+  "configEditor.restrictions.usbDebugging.help": {
+    "defaultMessage": "On is for test devices: any computer this device has trusted gets a shell."
+  },
+  "configEditor.restrictions.usbDebugging.kioskOnWarning": {
+    "defaultMessage": "On with kiosk mode: a computer this device trusted before kiosk started can leave the kiosk. In lock task, new computers can only be trusted during setup or after a PIN exit."
+  },
+  "configEditor.restrictions.usbDebugging.label": {
+    "defaultMessage": "USB debugging"
+  },
+  "configEditor.restrictions.usbDebugging.more": {
+    "defaultMessage": "Block disables USB and wireless debugging and ends active ADB sessions. Block also makes Developer options unusable, though the device may still report them switched on. Switching back to Not managed lifts the block and turns USB and wireless debugging off. Device Owner only."
+  },
+  "configEditor.restrictions.usbDebugging.notManaged": {
+    "defaultMessage": "Not managed"
+  },
+  "configEditor.restrictions.usbDebugging.on": {
+    "defaultMessage": "On"
+  },
+  "configEditor.schedule.activeBadge": {
+    "defaultMessage": "Active"
+  },
+  "configEditor.schedule.clear": {
+    "defaultMessage": "Clear schedule"
+  },
+  "configEditor.schedule.closes.label": {
+    "defaultMessage": "Window closes"
+  },
+  "configEditor.schedule.day.fri.full": {
+    "defaultMessage": "Friday"
+  },
+  "configEditor.schedule.day.fri.short": {
+    "defaultMessage": "Fri"
+  },
+  "configEditor.schedule.day.mon.full": {
+    "defaultMessage": "Monday"
+  },
+  "configEditor.schedule.day.mon.short": {
+    "defaultMessage": "Mon"
+  },
+  "configEditor.schedule.day.sat.full": {
+    "defaultMessage": "Saturday"
+  },
+  "configEditor.schedule.day.sat.short": {
+    "defaultMessage": "Sat"
+  },
+  "configEditor.schedule.day.sun.full": {
+    "defaultMessage": "Sunday"
+  },
+  "configEditor.schedule.day.sun.short": {
+    "defaultMessage": "Sun"
+  },
+  "configEditor.schedule.day.thu.full": {
+    "defaultMessage": "Thursday"
+  },
+  "configEditor.schedule.day.thu.short": {
+    "defaultMessage": "Thu"
+  },
+  "configEditor.schedule.day.tue.full": {
+    "defaultMessage": "Tuesday"
+  },
+  "configEditor.schedule.day.tue.short": {
+    "defaultMessage": "Tue"
+  },
+  "configEditor.schedule.day.wed.full": {
+    "defaultMessage": "Wednesday"
+  },
+  "configEditor.schedule.day.wed.short": {
+    "defaultMessage": "Wed"
+  },
+  "configEditor.schedule.days.help": {
+    "defaultMessage": "Days when the active window opens (device local time)."
+  },
+  "configEditor.schedule.days.label": {
+    "defaultMessage": "Allowed days"
+  },
+  "configEditor.schedule.duration.h": {
+    "defaultMessage": "{hours}h"
+  },
+  "configEditor.schedule.duration.hm": {
+    "defaultMessage": "{hours}h {minutes}m"
+  },
+  "configEditor.schedule.duration.m": {
+    "defaultMessage": "{minutes}m"
+  },
+  "configEditor.schedule.enable.help": {
+    "defaultMessage": "Limit live connections and routine check-ins to specific days and device-local hours."
+  },
+  "configEditor.schedule.enable.label": {
+    "defaultMessage": "Scheduled connectivity window"
+  },
+  "configEditor.schedule.enable.more": {
+    "defaultMessage": "Outside the window, devices pause their live wake connection and routine check-ins. Commands queued during quiet hours wait until the window opens, except reboot, ring, stop ringing and alert which expire after 60 minutes."
+  },
+  "configEditor.schedule.enrolledWarningCount": {
+    "defaultMessage": "{count, plural, one {# enrolled device uses} other {# enrolled devices use}} this configuration. Quiet hours take effect at the next check-in, and commands sent during quiet hours wait until the window opens."
+  },
+  "configEditor.schedule.enrolledWarningUnknown": {
+    "defaultMessage": "Devices using this configuration apply the new quiet hours at their next check-in. Commands sent during quiet hours wait until the window opens."
+  },
+  "configEditor.schedule.error.daysRequired": {
+    "defaultMessage": "Select at least one day of the week."
+  },
+  "configEditor.schedule.error.duration": {
+    "defaultMessage": "The active window must stay open for at least 1 hour and quiet for at least 1 hour."
+  },
+  "configEditor.schedule.error.invalid": {
+    "defaultMessage": "Check the selected days and active window times before saving."
+  },
+  "configEditor.schedule.error.windowInvalid": {
+    "defaultMessage": "Choose valid opening and closing times that differ by at least 1 hour."
+  },
+  "configEditor.schedule.group": {
+    "defaultMessage": "Connectivity schedule"
+  },
+  "configEditor.schedule.invalidBody": {
+    "defaultMessage": "Fix the connectivity schedule days or active window before saving."
+  },
+  "configEditor.schedule.invalidTitle": {
+    "defaultMessage": "Check connectivity schedule"
+  },
+  "configEditor.schedule.legend.active": {
+    "defaultMessage": "Active window"
+  },
+  "configEditor.schedule.legend.quiet": {
+    "defaultMessage": "Quiet hours"
+  },
+  "configEditor.schedule.malformedAlert": {
+    "defaultMessage": "The stored connectivity schedule is malformed and blocks saving this configuration. Clear it or replace it with the default schedule."
+  },
+  "configEditor.schedule.malformedReadOnly": {
+    "defaultMessage": "The stored connectivity schedule is malformed."
+  },
+  "configEditor.schedule.navInvalid": {
+    "defaultMessage": "Invalid"
+  },
+  "configEditor.schedule.offNote": {
+    "defaultMessage": "No quiet hours configured. Devices stay reachable on their normal connectivity mode."
+  },
+  "configEditor.schedule.opens.label": {
+    "defaultMessage": "Window opens"
+  },
+  "configEditor.schedule.overnight": {
+    "defaultMessage": "Overnight (crosses midnight)"
+  },
+  "configEditor.schedule.replaceDefault": {
+    "defaultMessage": "Replace with default schedule"
+  },
+  "configEditor.schedule.saveBarEnrolledCount": {
+    "defaultMessage": "Connectivity schedule changes on {count, plural, one {# device} other {# devices}} at the next check-in."
+  },
+  "configEditor.schedule.saveBarEnrolledUnknown": {
+    "defaultMessage": "Connectivity schedule changes on devices using this configuration at their next check-in."
+  },
+  "configEditor.schedule.staggerNote": {
+    "defaultMessage": "Devices use their own local time zone, stagger wake-up over 0–5 minutes when the window opens, and still attempt a safety check-in after boot or 24 hours since the last successful server contact."
+  },
+  "configEditor.schedule.timeline.aria": {
+    "defaultMessage": "24-hour connectivity window from {opens} to {closes}"
+  },
+  "configEditor.schedule.timeline.duration": {
+    "defaultMessage": "{active} active · {quiet} quiet"
+  },
+  "configEditor.schedule.timeline.title": {
+    "defaultMessage": "Daily active and quiet hours"
+  },
+  "configEditor.security.filterAria": {
+    "defaultMessage": "Filter security policies"
+  },
+  "configEditor.security.filterEmpty": {
+    "defaultMessage": "No security policies are set yet. Everything is currently Not managed."
+  },
+  "configEditor.security.group.appsAccounts": {
+    "defaultMessage": "App installs and accounts"
+  },
+  "configEditor.security.group.deviceLocks": {
+    "defaultMessage": "Device locks"
+  },
+  "configEditor.security.group.hardwareUsb": {
+    "defaultMessage": "Hardware and USB"
+  },
+  "configEditor.security.subtitle": {
+    "defaultMessage": "Hardware, app installs, device locks, and system policies."
+  },
+  "configEditor.system.autoBrightness.help": {
+    "defaultMessage": "Let Android adjust screen brightness automatically. Requires Android 9 or later."
+  },
+  "configEditor.system.autoBrightness.label": {
+    "defaultMessage": "Adaptive brightness"
+  },
+  "configEditor.system.autoBrightness.more": {
+    "defaultMessage": "Sets Settings.System.SCREEN_BRIGHTNESS_MODE on Android 9 (API 28) or later. Turn Adaptive brightness Off when enforcing a fixed brightness level."
+  },
+  "configEditor.system.autoTime.help": {
+    "defaultMessage": "Keep the device clock synced from the network (NTP)."
+  },
+  "configEditor.system.autoTime.label": {
+    "defaultMessage": "Automatic time"
+  },
+  "configEditor.system.autoTime.more": {
+    "defaultMessage": "Uses Android automatic time on Android 11+ and the global automatic time setting on Android 7.0–10. Switching back to Not managed stops managing the setting without changing its current state."
+  },
+  "configEditor.system.brightness.autoNote": {
+    "defaultMessage": "Adaptive brightness is On, so Android may adjust this level automatically."
+  },
+  "configEditor.system.brightness.error": {
+    "defaultMessage": "Enter a whole number between 0 and 100."
+  },
+  "configEditor.system.brightness.help": {
+    "defaultMessage": "Manual brightness level from 0% to 100%. Requires Android 9 or later."
+  },
+  "configEditor.system.brightness.label": {
+    "defaultMessage": "Screen brightness"
+  },
+  "configEditor.system.brightness.more": {
+    "defaultMessage": "Mapped cleanly to Android’s 0–255 screen brightness scale on Android 9 (API 28) or later. Clearing this field stops managing brightness without resetting the device."
+  },
+  "configEditor.system.brightness.placeholder": {
+    "defaultMessage": "Not managed"
+  },
+  "configEditor.system.brightness.sliderAria": {
+    "defaultMessage": "Screen brightness percentage"
+  },
+  "configEditor.system.clear": {
+    "defaultMessage": "Clear"
+  },
+  "configEditor.system.group.dateTime": {
+    "defaultMessage": "Date and time"
+  },
+  "configEditor.system.group.display": {
+    "defaultMessage": "Display"
+  },
+  "configEditor.system.invalidBody": {
+    "defaultMessage": "Fix the highlighted system or display values before saving."
+  },
+  "configEditor.system.invalidTitle": {
+    "defaultMessage": "Check system and display settings"
+  },
+  "configEditor.system.keepScreenOn.help": {
+    "defaultMessage": "Keep the display awake on AC, USB, or wireless power."
+  },
+  "configEditor.system.keepScreenOn.label": {
+    "defaultMessage": "Keep screen on while plugged in"
+  },
+  "configEditor.system.keepScreenOn.more": {
+    "defaultMessage": "Sets STAY_ON_WHILE_PLUGGED_IN for AC, USB, and wireless chargers. Switching back to Not managed turns stay-awake off if this configuration enabled it."
+  },
+  "configEditor.system.navInvalid": {
+    "defaultMessage": "Check system"
+  },
+  "configEditor.system.percentUnit": {
+    "defaultMessage": "%"
+  },
+  "configEditor.system.preset.1m": {
+    "defaultMessage": "1m"
+  },
+  "configEditor.system.preset.30m": {
+    "defaultMessage": "30m"
+  },
+  "configEditor.system.preset.30s": {
+    "defaultMessage": "30s"
+  },
+  "configEditor.system.preset.5m": {
+    "defaultMessage": "5m"
+  },
+  "configEditor.system.screenTimeout.error": {
+    "defaultMessage": "Enter a whole number between 15 and 3,600 seconds."
+  },
+  "configEditor.system.screenTimeout.help": {
+    "defaultMessage": "Seconds of inactivity before the screen turns off (15–3,600 s). Requires Android 9 or later."
+  },
+  "configEditor.system.screenTimeout.label": {
+    "defaultMessage": "Screen timeout"
+  },
+  "configEditor.system.screenTimeout.more": {
+    "defaultMessage": "Applies Settings.System.SCREEN_OFF_TIMEOUT on Android 9 (API 28) or later. Clearing this field stops managing the timeout without resetting the device."
+  },
+  "configEditor.system.screenTimeout.placeholder": {
+    "defaultMessage": "Not managed"
+  },
+  "configEditor.system.secondsUnit": {
+    "defaultMessage": "s"
+  },
+  "configEditor.system.timeZone.error": {
+    "defaultMessage": "Enter a valid IANA time zone (for example, UTC or America/New_York)."
+  },
+  "configEditor.system.timeZone.help": {
+    "defaultMessage": "IANA time zone ID (for example, UTC or America/New_York). Requires Android 9 or later."
+  },
+  "configEditor.system.timeZone.label": {
+    "defaultMessage": "Time zone"
+  },
+  "configEditor.system.timeZone.more": {
+    "defaultMessage": "Sets the device time zone via DevicePolicyManager.setTimeZone on Android 9 (API 28) or later. Clearing this field stops managing the time zone without resetting the device."
+  },
+  "configEditor.system.timeZone.placeholder": {
+    "defaultMessage": "Not managed (e.g. UTC)"
+  },
+  "configEditor.system.tri.notManaged": {
+    "defaultMessage": "Not managed"
+  },
+  "configEditor.system.tri.off": {
+    "defaultMessage": "Off"
+  },
+  "configEditor.system.tri.on": {
+    "defaultMessage": "On"
+  },
+  "configEditor.updates.freeze.add": {
+    "defaultMessage": "Add freeze period"
+  },
+  "configEditor.updates.freeze.countError": {
+    "defaultMessage": "You can add at most 10 freeze periods."
+  },
+  "configEditor.updates.freeze.empty": {
+    "defaultMessage": "No freeze periods configured."
+  },
+  "configEditor.updates.freeze.end": {
+    "defaultMessage": "End"
+  },
+  "configEditor.updates.freeze.endAria": {
+    "defaultMessage": "Freeze period {index} end date (MM-DD)"
+  },
+  "configEditor.updates.freeze.help": {
+    "defaultMessage": "Calendar dates (MM-DD) when OS updates are blocked. Requires Android 9 or later; up to 10 periods, each at most 90 days and at least 60 days apart."
+  },
+  "configEditor.updates.freeze.invalidError": {
+    "defaultMessage": "Enter valid start and end dates in MM-DD format (for example, 11-20 to 12-31)."
+  },
+  "configEditor.updates.freeze.label": {
+    "defaultMessage": "Freeze periods"
+  },
+  "configEditor.updates.freeze.placeholder": {
+    "defaultMessage": "MM-DD"
+  },
+  "configEditor.updates.freeze.remove": {
+    "defaultMessage": "Remove"
+  },
+  "configEditor.updates.freeze.removeAria": {
+    "defaultMessage": "Remove freeze period {index}"
+  },
+  "configEditor.updates.freeze.separationError": {
+    "defaultMessage": "Freeze periods must be separated by at least 60 days, including across year end."
+  },
+  "configEditor.updates.freeze.start": {
+    "defaultMessage": "Start"
+  },
+  "configEditor.updates.freeze.startAria": {
+    "defaultMessage": "Freeze period {index} start date (MM-DD)"
+  },
+  "configEditor.updates.freeze.tooLongError": {
+    "defaultMessage": "Each freeze period can be at most 90 days long."
+  },
+  "configEditor.updates.invalidBody": {
+    "defaultMessage": "Fix the OS update window or freeze periods before saving."
+  },
+  "configEditor.updates.invalidTitle": {
+    "defaultMessage": "Check OS updates"
+  },
+  "configEditor.updates.navInvalid": {
+    "defaultMessage": "Check updates"
+  },
+  "configEditor.updates.policy.automatic": {
+    "defaultMessage": "Automatic"
+  },
+  "configEditor.updates.policy.help": {
+    "defaultMessage": "Sets how Android handles over-the-air OS updates on Device Owner devices."
+  },
+  "configEditor.updates.policy.label": {
+    "defaultMessage": "OS update policy"
+  },
+  "configEditor.updates.policy.more": {
+    "defaultMessage": "Automatic installs updates as soon as they arrive. Windowed installs during a daily maintenance window (overnight windows are supported). Postpone delays updates for up to 30 days. Not managed clears any update policy MDMesh previously set."
+  },
+  "configEditor.updates.policy.postpone": {
+    "defaultMessage": "Postpone (30 days)"
+  },
+  "configEditor.updates.policy.unmanaged": {
+    "defaultMessage": "Not managed"
+  },
+  "configEditor.updates.policy.windowed": {
+    "defaultMessage": "Windowed"
+  },
+  "configEditor.updates.subtitle": {
+    "defaultMessage": "Control when Android installs OS system updates and when updates are frozen."
+  },
+  "configEditor.updates.title": {
+    "defaultMessage": "Updates"
+  },
+  "configEditor.updates.window.help": {
+    "defaultMessage": "Daily local time window when Android may install pending OS updates."
+  },
+  "configEditor.updates.window.label": {
+    "defaultMessage": "Install window"
+  },
+  "configOutcomes.checkInSchedule": {
+    "defaultMessage": "Connectivity schedule"
+  },
+  "configOutcomes.organization": {
+    "defaultMessage": "Organization"
+  },
+  "configOutcomes.organization.lockScreenInfo": {
+    "defaultMessage": "Lock-screen text"
+  },
+  "configOutcomes.organization.longSupportMessage": {
+    "defaultMessage": "Long support message"
+  },
+  "configOutcomes.organization.name": {
+    "defaultMessage": "Organization name"
+  },
+  "configOutcomes.organization.shortSupportMessage": {
+    "defaultMessage": "Short support message"
+  },
+  "configOutcomes.passwordPolicy": {
+    "defaultMessage": "Password policy"
+  },
+  "configOutcomes.privateDns": {
+    "defaultMessage": "Private DNS"
+  },
+  "configOutcomes.system": {
+    "defaultMessage": "System and display"
+  },
+  "configOutcomes.system.autoBrightness": {
+    "defaultMessage": "Adaptive brightness"
+  },
+  "configOutcomes.system.autoTime": {
+    "defaultMessage": "Automatic time"
+  },
+  "configOutcomes.system.brightness": {
+    "defaultMessage": "Screen brightness"
+  },
+  "configOutcomes.system.keepScreenOn": {
+    "defaultMessage": "Keep screen on"
+  },
+  "configOutcomes.system.screenTimeout": {
+    "defaultMessage": "Screen timeout"
+  },
+  "configOutcomes.system.timeZone": {
+    "defaultMessage": "Time zone"
+  },
+  "configOutcomes.systemUpdate": {
+    "defaultMessage": "OS updates"
+  },
+  "configOutcomes.unsupported.organizationAgent": {
+    "defaultMessage": "Requires agent 0.7.0 or later."
+  },
+  "configOutcomes.unsupported.organizationNameAndroid8": {
+    "defaultMessage": "Requires Android 8.0 or later (this device is API {sdkInt})."
+  },
+  "configOutcomes.unsupported.systemSettingsAgent": {
+    "defaultMessage": "Requires agent 0.7.0 or later."
+  },
+  "configOutcomes.unsupported.systemUpdateAgent": {
+    "defaultMessage": "Requires an agent that supports OS update policies."
+  },
+  "configOutcomes.unsupported.systemUpdateFreezeAndroid9": {
+    "defaultMessage": "Freeze periods require Android 9 or later (this device is API {sdkInt})."
+  },
+  "configSection.appPermissions": {
+    "defaultMessage": "App permissions"
+  },
+  "configSection.checkInSchedule": {
+    "defaultMessage": "Connectivity schedule"
+  },
+  "configSection.connectivity": {
+    "defaultMessage": "Connectivity"
+  },
+  "configSection.kiosk": {
+    "defaultMessage": "Kiosk"
+  },
+  "configSection.location": {
+    "defaultMessage": "Location"
+  },
+  "configSection.organization": {
+    "defaultMessage": "Organization"
+  },
+  "configSection.passwordPolicy": {
+    "defaultMessage": "Password policy"
+  },
+  "configSection.policies": {
+    "defaultMessage": "Policies"
+  },
+  "configSection.privateDns": {
+    "defaultMessage": "Private DNS"
+  },
+  "configSection.system": {
+    "defaultMessage": "System and display"
+  },
+  "configSection.systemUpdate": {
+    "defaultMessage": "OS updates"
   },
   "configs.appPicker.blocked.noApp": {
     "defaultMessage": "Pick at least one app."
@@ -443,8 +1538,31 @@
   "configs.editor.blocked.uploading": {
     "defaultMessage": "The background image is still uploading."
   },
+  "configs.field.minApi.androidBadge": {
+    "defaultMessage": "Android {version}+",
+    "description": "Compact badge naming the minimum Android version required by a policy setting"
+  },
+  "configs.field.minApi.androidTip": {
+    "defaultMessage": "Needs Android {version} (API {api}) or later. Older devices report it unsupported.",
+    "description": "Tooltip explaining the minimum Android version requirement for a policy setting"
+  },
+  "configs.field.minApi.apiBadge": {
+    "defaultMessage": "API {api}+",
+    "description": "Compact badge naming the minimum Android API level required by a policy setting"
+  },
+  "configs.field.minApi.apiTip": {
+    "defaultMessage": "Needs Android API {api} or later. Older devices report it unsupported.",
+    "description": "Tooltip explaining the minimum Android API level requirement for a policy setting"
+  },
+  "configs.field.moreAbout": {
+    "defaultMessage": "More about {label}",
+    "description": "Accessible label for the quiet info button next to a configuration field label"
+  },
   "configs.field.unsetDefault": {
     "defaultMessage": "{option} (default)"
+  },
+  "configs.livePreview.caption.kioskOff": {
+    "defaultMessage": "· Kiosk mode off"
   },
   "configs.livePreview.caption.tapExit": {
     "defaultMessage": "· 7-tap top-right to exit"
@@ -458,17 +1576,11 @@
   "configs.livePreview.hardwareLabel": {
     "defaultMessage": "Preview hardware"
   },
-  "configs.livePreview.hw.powerLocked": {
-    "defaultMessage": "Power menu locked"
+  "configs.livePreview.kioskOff.sub": {
+    "defaultMessage": "Devices use their own launcher. Kiosk title and appearance apply only while kiosk mode is on."
   },
-  "configs.livePreview.hw.powerUnlocked": {
-    "defaultMessage": "Power menu unlocked"
-  },
-  "configs.livePreview.hw.volumeLocked": {
-    "defaultMessage": "Volume buttons locked"
-  },
-  "configs.livePreview.hw.volumeUnlocked": {
-    "defaultMessage": "Volume buttons unlocked"
+  "configs.livePreview.kioskOff.title": {
+    "defaultMessage": "Kiosk mode is off"
   },
   "configs.livePreview.label": {
     "defaultMessage": "Live kiosk and policy preview"
@@ -524,6 +1636,9 @@
   "configs.livePreview.policy.gridCount": {
     "defaultMessage": "{count, plural, one {# app} other {# apps}} in grid"
   },
+  "configs.livePreview.policy.kioskOff": {
+    "defaultMessage": "Kiosk off"
+  },
   "configs.livePreview.policy.launcher": {
     "defaultMessage": "Launcher"
   },
@@ -559,6 +1674,18 @@
   },
   "configs.livePreview.policy.suppressed": {
     "defaultMessage": "Suppressed"
+  },
+  "configs.livePreview.policy.title": {
+    "defaultMessage": "Header title"
+  },
+  "configs.livePreview.policy.titleDefault": {
+    "defaultMessage": "Default (MDMesh Kiosk)"
+  },
+  "configs.livePreview.policy.titleHidden": {
+    "defaultMessage": "Hidden"
+  },
+  "configs.livePreview.policy.titleUnused": {
+    "defaultMessage": "Not applied (kiosk off)"
   },
   "configs.livePreview.restrictions.bluetooth": {
     "defaultMessage": "Bluetooth blocked"
@@ -603,13 +1730,13 @@
     "defaultMessage": "Live device preview"
   },
   "configuration.editor.reach": {
-    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
+    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds; others apply them at their next check-in (usually within 10 minutes, or at the next open window or safety check-in if in quiet hours)."
   },
   "configuration.editor.reachExcept": {
-    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes, except {count, plural, one {# device that has an agent} other {# devices that have agents}} too old for configuration sync."
+    "defaultMessage": "Devices using this configuration with a live connection get the changes within seconds; others apply them at their next check-in (usually within 10 minutes, or at the next open window or safety check-in if in quiet hours), except {count, plural, one {# device that has an agent} other {# devices that have agents}} too old for configuration sync."
   },
   "configuration.saved.reach": {
-    "defaultMessage": "{name}: devices with a live connection get the changes within seconds, the others at their next check-in, usually within 10 minutes."
+    "defaultMessage": "{name}: devices with a live connection get the changes within seconds; others apply them at their next check-in (usually within 10 minutes, or at the next open window or safety check-in if in quiet hours)."
   },
   "configurations.delete.codes": {
     "defaultMessage": "{codes, plural, one {# enrollment code} other {# enrollment codes}} for this configuration still {codes, plural, one {works} other {work}}, until {until}."
@@ -654,7 +1781,7 @@
     "defaultMessage": "Another configuration has this name. Names must differ in more than upper and lower case or spaces at either end."
   },
   "configurations.subtitle": {
-    "defaultMessage": "The apps, kiosk rules and restrictions a device follows. Devices with a live connection pick up a change within seconds, the others usually within 10 minutes."
+    "defaultMessage": "The apps, kiosk rules and restrictions a device follows. Devices with a live connection pick up a change within seconds; others at their next check-in (usually within 10 minutes, or when their connectivity window opens if in quiet hours)."
   },
   "connection.down": {
     "defaultMessage": "Can’t reach the server."
@@ -668,11 +1795,23 @@
   "device.action.exitKiosk.title": {
     "defaultMessage": "Exit kiosk mode?"
   },
+  "device.actions.cancelRing": {
+    "defaultMessage": "Cancel ring"
+  },
+  "device.actions.cancelRingTip": {
+    "defaultMessage": "Cancels the queued ring command before the device plays it."
+  },
+  "device.actions.installConfigAppsQuietTip": {
+    "defaultMessage": "Sends every app the configuration marks Install again. App installs wait until the next scheduled connectivity window opens (quiet-hours safety check-ins skip app installs)."
+  },
   "device.command.someWaitForCapability": {
-    "defaultMessage": "{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command waits up to an hour for them."
+    "defaultMessage": "{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command stays queued for them until it expires."
   },
   "device.command.waitsForCapability": {
-    "defaultMessage": "The device’s agent doesn’t report that it can do this yet. The command waits up to an hour for it."
+    "defaultMessage": "The device’s agent doesn’t report that it can do this yet. The command stays queued until it expires."
+  },
+  "device.command.waitsForCapabilityUntil": {
+    "defaultMessage": "The device’s agent doesn’t report that it can do this yet. The command stays queued until {until}."
   },
   "device.commands.actions": {
     "defaultMessage": "Actions"
@@ -727,6 +1866,48 @@
   "device.config.appPermissionsUnsupported.title": {
     "defaultMessage": "App permission rules not applied"
   },
+  "device.config.deferred.installUnknownSourcesInKiosk": {
+    "defaultMessage": "Unknown sources stay blocked while the device is in kiosk mode."
+  },
+  "device.config.deferred.keyguardDeviceSecure": {
+    "defaultMessage": "Lock screen stays enabled while a PIN, pattern, or password is set."
+  },
+  "device.config.deferred.privateDnsHostNotServing": {
+    "defaultMessage": "DNS-over-TLS host could not be reached. The agent retries automatically every 30 minutes."
+  },
+  "device.config.deferred.uninstallAppsInProgress": {
+    "defaultMessage": "Deferred while a managed app uninstall is under way."
+  },
+  "device.config.sectionsUnsupported.genericText": {
+    "defaultMessage": "The device applied <b>{name}</b> except sections its agent can’t apply. Update the agent (<updates>Settings → Updates</updates>); it stays out of sync until then."
+  },
+  "device.config.sectionsUnsupported.text": {
+    "defaultMessage": "The device applied <b>{name}</b> except {sections}, which its agent can’t apply. Update the agent (<updates>Settings → Updates</updates>); it stays out of sync until then."
+  },
+  "device.config.sectionsUnsupported.title": {
+    "defaultMessage": "Some configuration sections not applied"
+  },
+  "device.config.unsupported.agent070Required": {
+    "defaultMessage": "Requires agent 0.7.0 or later."
+  },
+  "device.config.unsupported.deviceOwnerRequired": {
+    "defaultMessage": "Requires Device Owner mode."
+  },
+  "device.config.unsupported.passwordPolicyApi": {
+    "defaultMessage": "Passcode complexity requires Android 12 or later (this device is API {sdk})."
+  },
+  "device.config.unsupported.privateDnsApi": {
+    "defaultMessage": "Requires Android 10 or later (this device is API {sdk})."
+  },
+  "device.config.unsupported.usbDataSignalingApi": {
+    "defaultMessage": "Requires Android 12 or later (this device is API {sdk})."
+  },
+  "device.config.unsupported.usbDataSignalingHalOrAgent": {
+    "defaultMessage": "Requires Android 12 with USB HAL 1.3 and agent 0.7.0 or later."
+  },
+  "device.config.unsupported.usbDebuggingAgent": {
+    "defaultMessage": "Requires agent 0.7.0 or later."
+  },
   "device.config.wiped.text": {
     "defaultMessage": "This device erased itself and can no longer report whether <b>{name}</b> is applied."
   },
@@ -737,14 +1918,29 @@
     "defaultMessage": "{failed, plural, one {# app wasn’t queued} other {# apps weren’t queued}}: the device’s Activity tab or the server log says why.",
     "description": "Install configuration apps: apps that got no install command (no SHA-256, or a server error)"
   },
+  "device.configApps.queuedGrace": {
+    "defaultMessage": "Waiting for check-in: the connectivity window just opened and app installs will start once the device connects."
+  },
+  "device.configApps.queuedQuiet": {
+    "defaultMessage": "Outside connectivity schedule: app installs wait until the window opens around {time} (quiet-hours safety check-ins skip app installs)."
+  },
   "device.configApps.someNotQueued": {
     "defaultMessage": "Some configuration apps weren’t queued"
+  },
+  "device.connection.appInstallQuiet": {
+    "defaultMessage": "It is outside its connectivity schedule. App installs wait until its window opens around {time} (quiet-hours safety check-ins skip app installs)."
+  },
+  "device.connection.commandExpiresQuiet": {
+    "defaultMessage": "It is outside its connectivity schedule. This command expires after 60 minutes, before the window opens around {time}, unless the device runs a safety check-in first."
   },
   "device.connection.commandNext": {
     "defaultMessage": "It gets the command at its next check-in."
   },
   "device.connection.commandNextBatterySaver": {
     "defaultMessage": "Its connection is set to Battery-saver: it connects only while its screen is on or it’s charging. It gets the command at its next check-in, usually within 10 minutes. Always-on keeps it reachable."
+  },
+  "device.connection.commandNextQuiet": {
+    "defaultMessage": "It is outside its connectivity schedule. It will pick up the command when its window opens around {time}, or at its next safety check-in."
   },
   "device.connection.notConnected": {
     "defaultMessage": "{number} isn’t connected right now"
@@ -754,6 +1950,9 @@
   },
   "device.connection.syncsNextBatterySaver": {
     "defaultMessage": "Its connection is set to Battery-saver: it connects only while its screen is on or it’s charging. It syncs at its next check-in, usually within 10 minutes. Always-on keeps it reachable."
+  },
+  "device.connection.syncsNextQuiet": {
+    "defaultMessage": "It is outside its connectivity schedule. It will sync when its window opens around {time}, or at its next safety check-in."
   },
   "device.kiosk.blocked.themeLoading": {
     "defaultMessage": "The configuration’s kiosk look is still loading."
@@ -826,8 +2025,14 @@
   "device.locationMap.oldestAt": {
     "defaultMessage": "Oldest {time}"
   },
+  "device.presence.opensAt": {
+    "defaultMessage": "Opens around {time}"
+  },
   "device.presence.syncUnchecked": {
     "defaultMessage": "configuration sync could not be checked"
+  },
+  "device.presence.waitingCheckIn": {
+    "defaultMessage": "Waiting for check-in"
   },
   "device.retryApply.appPermissionsUnsupported": {
     "defaultMessage": "The device applied all but the app permission rules, which its agent can’t apply. Sending it again changes nothing."
@@ -838,6 +2043,9 @@
   },
   "device.retryApply.notSent": {
     "defaultMessage": "Not sent"
+  },
+  "device.retryApply.sectionsUnsupported": {
+    "defaultMessage": "The device applied all it supports, except sections its agent can’t apply. Sending it again changes nothing."
   },
   "device.simInventory.esim": {
     "defaultMessage": "eSIM"
@@ -925,6 +2133,45 @@
   },
   "device.telemetry.networkTitle": {
     "defaultMessage": "Network"
+  },
+  "device.telemetry.passwordCompliance.compliant": {
+    "defaultMessage": "Meets policy"
+  },
+  "device.telemetry.passwordCompliance.compliantTip": {
+    "defaultMessage": "Device meets the active passcode policy."
+  },
+  "device.telemetry.passwordCompliance.label": {
+    "defaultMessage": "Passcode compliance"
+  },
+  "device.telemetry.passwordCompliance.nonCompliant": {
+    "defaultMessage": "Does not meet policy"
+  },
+  "device.telemetry.passwordCompliance.nonCompliantTip": {
+    "defaultMessage": "Device does not meet the active passcode policy."
+  },
+  "device.telemetry.patchAgeDays": {
+    "defaultMessage": "{days, plural, one {# day} other {# days}}"
+  },
+  "device.telemetry.patchStaleness.current": {
+    "defaultMessage": "Current"
+  },
+  "device.telemetry.patchStaleness.overdue": {
+    "defaultMessage": "Overdue"
+  },
+  "device.telemetry.patchStaleness.stale": {
+    "defaultMessage": "Stale"
+  },
+  "device.telemetry.systemUpdate.label": {
+    "defaultMessage": "System update"
+  },
+  "device.telemetry.systemUpdate.none": {
+    "defaultMessage": "None reported"
+  },
+  "device.telemetry.systemUpdate.waiting": {
+    "defaultMessage": "Pending, received {when}"
+  },
+  "device.telemetry.systemUpdate.waitingSecurityPatch": {
+    "defaultMessage": "Pending, received {when} (security patch)"
   },
   "device.telemetry.vpn": {
     "defaultMessage": "VPN"
@@ -1031,6 +2278,54 @@
   "devices.bulk.exportCsv": {
     "defaultMessage": "Export CSV"
   },
+  "devices.bulk.move.alreadyOnTarget": {
+    "defaultMessage": "{count, plural, one {# device is} other {# devices are}} already on this configuration."
+  },
+  "devices.bulk.move.back": {
+    "defaultMessage": "Back"
+  },
+  "devices.bulk.move.blastCount": {
+    "defaultMessage": "{count, plural, one {# device} other {# devices}}"
+  },
+  "devices.bulk.move.confirmButton": {
+    "defaultMessage": "Move {count, plural, one {# device} other {# devices}}"
+  },
+  "devices.bulk.move.confirmSummary": {
+    "defaultMessage": "{count, plural, one {# device switches} other {# devices switch}} to {name} at the next check-in. Policies, apps and kiosk settings from the new configuration replace the current ones."
+  },
+  "devices.bulk.move.confirmTitle": {
+    "defaultMessage": "Move {count, plural, one {# device} other {# devices}} to {name}?"
+  },
+  "devices.bulk.move.continue": {
+    "defaultMessage": "Review move"
+  },
+  "devices.bulk.move.pending": {
+    "defaultMessage": "Moving"
+  },
+  "devices.bulk.move.unassigned": {
+    "defaultMessage": "Unassigned"
+  },
+  "devices.bulk.move.undoDetail": {
+    "defaultMessage": "Previously on {from}"
+  },
+  "devices.bulk.move.undoDetailUnassigned": {
+    "defaultMessage": "Previously on {from}. {unassigned, plural, one {# unassigned device stays} other {# unassigned devices stay}} on {name}."
+  },
+  "devices.bulk.move.undoFailed": {
+    "defaultMessage": "Could not undo configuration move"
+  },
+  "devices.bulk.move.undoPartial": {
+    "defaultMessage": "Restored {restored} of {total} devices before an error occurred."
+  },
+  "devices.bulk.move.undoRestored": {
+    "defaultMessage": "Restored {count, plural, one {# device} other {# devices}} to previous configurations."
+  },
+  "devices.bulk.move.undoRestoredPlain": {
+    "defaultMessage": "Previous configurations restored"
+  },
+  "devices.bulk.move.undoTitle": {
+    "defaultMessage": "Moved {count, plural, one {# device} other {# devices}} to {name}"
+  },
   "devices.bulk.nothingQueued": {
     "defaultMessage": "{action}: nothing queued"
   },
@@ -1042,11 +2337,56 @@
     "defaultMessage": "Queued for {queued, plural, one {# device} other {# devices}}{skipped, plural, =0 {} other { (# skipped)}}; unconfirmed for {unconfirmed, plural, one {# device} other {# devices}}, which may have it already{rest, plural, =0 {} one {; not sent to # device} other {; not sent to # devices}}: {reason}",
     "description": "A send to several devices whose answer was lost part-way: queued, skipped by the server, sent but not confirmed (the server may have queued it), and not sent; reason is the lost answer"
   },
+  "devices.bulk.picker.appsConnectivity": {
+    "defaultMessage": "Apps & Connectivity"
+  },
+  "devices.bulk.picker.customKiosk": {
+    "defaultMessage": "Custom kiosk"
+  },
+  "devices.bulk.picker.customKioskDesc": {
+    "defaultMessage": "Locks the devices to apps you pick now, as a one-time kiosk their configurations don’t define."
+  },
+  "devices.bulk.picker.installApp": {
+    "defaultMessage": "Install app"
+  },
+  "devices.bulk.picker.installAppDesc": {
+    "defaultMessage": "Deploy an APK or split bundle from the Library."
+  },
+  "devices.bulk.picker.kiosk": {
+    "defaultMessage": "Kiosk"
+  },
+  "devices.bulk.picker.notify": {
+    "defaultMessage": "Notify & Locate"
+  },
+  "devices.bulk.picker.powerSecurity": {
+    "defaultMessage": "Power & Security"
+  },
+  "devices.bulk.picker.returnKiosk": {
+    "defaultMessage": "Return to configured kiosk"
+  },
+  "devices.bulk.picker.returnKioskDesc": {
+    "defaultMessage": "Puts each device back into the kiosk its configuration defines."
+  },
+  "devices.bulk.quietGraceSelected": {
+    "defaultMessage": "{count, plural, one {# of {total} selected devices is} other {# of {total} selected devices are}} waiting for check-in after their connectivity window opened."
+  },
+  "devices.bulk.quietInstallSelected": {
+    "defaultMessage": "{count, plural, one {# of {total} selected devices is} other {# of {total} selected devices are}} outside their connectivity schedule. APK downloads and installs wait until their connectivity window opens."
+  },
+  "devices.bulk.quietSelected": {
+    "defaultMessage": "{count, plural, one {# of {total} selected devices is} other {# of {total} selected devices are}} outside their connectivity schedule and will wait until their window opens (or next safety check-in)."
+  },
+  "devices.bulk.quietSelectedExpires": {
+    "defaultMessage": "{count, plural, one {# selected device is} other {# selected devices are}} outside their connectivity schedule. This command expires after 60 minutes, before the window opens for {expiring, plural, one {# device} other {# devices}}."
+  },
   "devices.bulk.returnKiosk": {
     "defaultMessage": "Return to configured kiosk"
   },
   "devices.bulk.sync": {
     "defaultMessage": "Sync"
+  },
+  "devices.bulk.syncing": {
+    "defaultMessage": "Syncing"
   },
   "devices.check.failed": {
     "defaultMessage": "Couldn’t check which need attention"
@@ -1071,6 +2411,15 @@
   },
   "devices.event.appsNotHidden": {
     "defaultMessage": "Apps not hidden at enrollment"
+  },
+  "devices.event.kioskCrashLoop": {
+    "defaultMessage": "Kiosk paused automatic reopening"
+  },
+  "devices.event.kioskCrashLoop.detail": {
+    "defaultMessage": "Repeated returns to the kiosk can follow Back presses or an app problem. Check whether the app stays open without input."
+  },
+  "devices.event.kioskCrashLoop.verb": {
+    "defaultMessage": "paused automatic reopening of the kiosk app"
   },
   "devices.event.launchersUnhidden": {
     "defaultMessage": "Hidden launchers shown again"
@@ -1099,6 +2448,27 @@
   "devices.filter.atLeast": {
     "defaultMessage": "{name}, at least {count}"
   },
+  "devices.filter.chip.attention": {
+    "defaultMessage": "Needs attention"
+  },
+  "devices.filter.chip.dupYes": {
+    "defaultMessage": "yes"
+  },
+  "devices.filter.chip.offline": {
+    "defaultMessage": "Offline"
+  },
+  "devices.filter.chip.online": {
+    "defaultMessage": "Online"
+  },
+  "devices.filter.chip.outsideSchedule": {
+    "defaultMessage": "Outside schedule"
+  },
+  "devices.filter.chip.unassigned": {
+    "defaultMessage": "Unassigned"
+  },
+  "devices.filter.chip.wiped": {
+    "defaultMessage": "Wiped"
+  },
   "devices.filter.notKnown": {
     "defaultMessage": "{name}, not known"
   },
@@ -1107,6 +2477,156 @@
   },
   "devices.filter.sortedBy": {
     "defaultMessage": "sorted by {sort}"
+  },
+  "devices.filterBar.activeFilters": {
+    "defaultMessage": "Active filters"
+  },
+  "devices.filterBar.addFilter": {
+    "defaultMessage": "Add filter"
+  },
+  "devices.filterBar.all.agents": {
+    "defaultMessage": "All versions"
+  },
+  "devices.filterBar.all.android": {
+    "defaultMessage": "All versions"
+  },
+  "devices.filterBar.all.battery": {
+    "defaultMessage": "Any level"
+  },
+  "devices.filterBar.all.configs": {
+    "defaultMessage": "All configurations"
+  },
+  "devices.filterBar.all.groups": {
+    "defaultMessage": "All groups"
+  },
+  "devices.filterBar.all.types": {
+    "defaultMessage": "All types"
+  },
+  "devices.filterBar.backToFields": {
+    "defaultMessage": "All filter fields"
+  },
+  "devices.filterBar.chooseField": {
+    "defaultMessage": "Filter by"
+  },
+  "devices.filterBar.clearAll": {
+    "defaultMessage": "Clear all"
+  },
+  "devices.filterBar.field.agent": {
+    "defaultMessage": "Agent version"
+  },
+  "devices.filterBar.field.android": {
+    "defaultMessage": "Android"
+  },
+  "devices.filterBar.field.battery": {
+    "defaultMessage": "Battery"
+  },
+  "devices.filterBar.field.config": {
+    "defaultMessage": "Configuration"
+  },
+  "devices.filterBar.field.dup": {
+    "defaultMessage": "Duplicates"
+  },
+  "devices.filterBar.field.group": {
+    "defaultMessage": "Group"
+  },
+  "devices.filterBar.field.status": {
+    "defaultMessage": "Status"
+  },
+  "devices.filterBar.field.type": {
+    "defaultMessage": "Type"
+  },
+  "devices.filterBar.filterButton": {
+    "defaultMessage": "Filter"
+  },
+  "devices.filterBar.filterCountAria": {
+    "defaultMessage": "{count} active"
+  },
+  "devices.filterBar.filtersDialog": {
+    "defaultMessage": "Filters"
+  },
+  "devices.filterBar.hint.agent": {
+    "defaultMessage": "agent version"
+  },
+  "devices.filterBar.hint.android": {
+    "defaultMessage": "Android version"
+  },
+  "devices.filterBar.hint.battery": {
+    "defaultMessage": "<25"
+  },
+  "devices.filterBar.hint.batteryUnder": {
+    "defaultMessage": "Under {max}%"
+  },
+  "devices.filterBar.hint.config": {
+    "defaultMessage": "configuration name"
+  },
+  "devices.filterBar.hint.dup": {
+    "defaultMessage": "yes"
+  },
+  "devices.filterBar.hint.dupOnly": {
+    "defaultMessage": "Only duplicate hardware IDs"
+  },
+  "devices.filterBar.hint.group": {
+    "defaultMessage": "device group"
+  },
+  "devices.filterBar.hint.status": {
+    "defaultMessage": "online, offline, outsideSchedule, attention"
+  },
+  "devices.filterBar.hint.type": {
+    "defaultMessage": "kiosk, phone, tablet, scanner"
+  },
+  "devices.filterBar.removeChip": {
+    "defaultMessage": "Remove filter {prefix}: {value}"
+  },
+  "devices.filterBar.saveView": {
+    "defaultMessage": "Save view"
+  },
+  "devices.filterBar.searchAria": {
+    "defaultMessage": "Search devices"
+  },
+  "devices.filterBar.searchPlaceholder": {
+    "defaultMessage": "Search or filter (status:, config:)"
+  },
+  "devices.filterBar.sort": {
+    "defaultMessage": "Sort"
+  },
+  "devices.filterBar.status.attention": {
+    "defaultMessage": "Needs attention"
+  },
+  "devices.filterBar.status.offline": {
+    "defaultMessage": "Offline"
+  },
+  "devices.filterBar.status.online": {
+    "defaultMessage": "Online"
+  },
+  "devices.filterBar.status.outsideSchedule": {
+    "defaultMessage": "Outside schedule"
+  },
+  "devices.filterBar.status.wiped": {
+    "defaultMessage": "Wiped"
+  },
+  "devices.filterBar.suggestionsLabel": {
+    "defaultMessage": "Filter suggestions"
+  },
+  "devices.filterBar.value.allDevices": {
+    "defaultMessage": "All devices"
+  },
+  "devices.filterBar.value.batteryUnder": {
+    "defaultMessage": "< {max}%"
+  },
+  "devices.filterBar.value.dupYes": {
+    "defaultMessage": "Yes"
+  },
+  "devices.filterBar.value.notReported": {
+    "defaultMessage": "Not reported"
+  },
+  "devices.filterBar.value.onlyDuplicates": {
+    "defaultMessage": "Only duplicates"
+  },
+  "devices.filterBar.value.unassigned": {
+    "defaultMessage": "Unassigned"
+  },
+  "devices.row.stopRinging": {
+    "defaultMessage": "Stop ringing"
   },
   "devices.sort.agent": {
     "defaultMessage": "Agent version"
@@ -1123,8 +2643,23 @@
   "devices.state.notChecked": {
     "defaultMessage": "Not checked"
   },
+  "devices.status.opensAt": {
+    "defaultMessage": "Opens around {time}"
+  },
+  "devices.status.outsideSchedule": {
+    "defaultMessage": "Outside schedule"
+  },
+  "devices.status.waitingCheckIn": {
+    "defaultMessage": "Waiting for check-in"
+  },
   "devices.subtitle.offline": {
     "defaultMessage": "{offline} of {active} offline."
+  },
+  "devices.subtitle.outsideSchedulePart": {
+    "defaultMessage": ", {count} outside schedule"
+  },
+  "devices.subtitle.outsideScheduleSuffix": {
+    "defaultMessage": "{count} outside schedule."
   },
   "devices.views.applyFirstPlaceholder": {
     "defaultMessage": "Apply a filter first"
@@ -1165,6 +2700,93 @@
   "devices.views.title": {
     "defaultMessage": "Saved views"
   },
+  "enroll.adb.copied": {
+    "defaultMessage": "Copied"
+  },
+  "enroll.adb.copiedLive": {
+    "defaultMessage": "Copied to the clipboard"
+  },
+  "enroll.adb.copy": {
+    "defaultMessage": "Copy"
+  },
+  "enroll.adb.copyAll": {
+    "defaultMessage": "Copy all commands"
+  },
+  "enroll.adb.copyAll.toastBody": {
+    "defaultMessage": "All three ADB enrollment commands copied to clipboard."
+  },
+  "enroll.adb.copyAll.toastTitle": {
+    "defaultMessage": "Commands copied"
+  },
+  "enroll.adb.copyAll.unavailableBody": {
+    "defaultMessage": "Copy each command above instead."
+  },
+  "enroll.adb.copyAll.unavailableLive": {
+    "defaultMessage": "Clipboard unavailable. Copy each command above instead."
+  },
+  "enroll.adb.copyAll.unavailableTitle": {
+    "defaultMessage": "Clipboard unavailable"
+  },
+  "enroll.adb.copyStep.aria": {
+    "defaultMessage": "{action}: {step}"
+  },
+  "enroll.adb.copyStep.toastBody": {
+    "defaultMessage": "{step} command copied to clipboard."
+  },
+  "enroll.adb.copyStep.toastTitle": {
+    "defaultMessage": "Command copied"
+  },
+  "enroll.adb.expected.hint": {
+    "defaultMessage": "Step 3 prints {enrolling} when the agent accepts the enrollment. A {dropped} with no {dataField} means Android dropped the broadcast (check that the app is installed, the package and full class name match, and {flag} is included). Other non-zero results report why it stopped ({notDeviceOwner}, missing or invalid arguments, {alreadyEnrolled}, or {busy})."
+  },
+  "enroll.adb.expected.title": {
+    "defaultMessage": "Expected broadcast output"
+  },
+  "enroll.adb.expired": {
+    "defaultMessage": "This token has expired."
+  },
+  "enroll.adb.intro": {
+    "defaultMessage": "For devices without a QR scanner (such as an AOSP board, signage player, or emulator). Start with a fresh or factory-reset device with no accounts, turn on USB debugging, and run these commands in order."
+  },
+  "enroll.adb.makingToken": {
+    "defaultMessage": "Making a token"
+  },
+  "enroll.adb.manualLive": {
+    "defaultMessage": "Selected. Press Control+C to copy."
+  },
+  "enroll.adb.newToken": {
+    "defaultMessage": "New token"
+  },
+  "enroll.adb.noToken": {
+    "defaultMessage": "No token yet."
+  },
+  "enroll.adb.pressCtrlC": {
+    "defaultMessage": "Press Ctrl+C"
+  },
+  "enroll.adb.step1.download": {
+    "defaultMessage": "Download agent APK"
+  },
+  "enroll.adb.step1.title": {
+    "defaultMessage": "Install the agent APK"
+  },
+  "enroll.adb.step2.title": {
+    "defaultMessage": "Grant Device Owner"
+  },
+  "enroll.adb.step3.title": {
+    "defaultMessage": "Trigger enrollment"
+  },
+  "enroll.adb.usbDebugging.block": {
+    "defaultMessage": "{name} blocks USB debugging once applied: active ADB sessions disconnect immediately and cannot reconnect over USB."
+  },
+  "enroll.adb.usbDebugging.on": {
+    "defaultMessage": "{name} keeps USB debugging on after enrollment. Use this for test devices rather than production fleets."
+  },
+  "enroll.adb.usbDebugging.unknown": {
+    "defaultMessage": "Choose a configuration above to see its USB debugging policy. Turn USB debugging off on the device after enrolling unless the configuration blocks it."
+  },
+  "enroll.adb.usbDebugging.unmanaged": {
+    "defaultMessage": "USB debugging is not managed by {name}, so it stays in its current state after enrollment. Turn USB debugging off on the device, or set USB debugging to Block in this configuration for production fleets."
+  },
   "enroll.config.noServerDefault": {
     "defaultMessage": "No server default"
   },
@@ -1173,6 +2795,9 @@
   },
   "enroll.config.serverSetting": {
     "defaultMessage": "Use the server default"
+  },
+  "enroll.method.adb": {
+    "defaultMessage": "ADB"
   },
   "enroll.setup.hiddenWifi": {
     "defaultMessage": "hidden Wi-Fi"
@@ -1269,6 +2894,9 @@
   "nav.users": {
     "defaultMessage": "Users & roles"
   },
+  "overview.attention.allClearTitle": {
+    "defaultMessage": "All clear"
+  },
   "overview.attention.allOnline": {
     "defaultMessage": "Every device is online."
   },
@@ -1281,8 +2909,17 @@
   "overview.attention.found": {
     "defaultMessage": "{count, plural, one {{shown} online needs attention} other {{shown} online need attention}}"
   },
+  "overview.attention.noIssuesLoadedTitle": {
+    "defaultMessage": "No issues in loaded devices"
+  },
+  "overview.attention.noIssuesTitle": {
+    "defaultMessage": "No issues found"
+  },
   "overview.attention.none": {
     "defaultMessage": "No online device needs attention"
+  },
+  "overview.attention.outsideScheduleTitle": {
+    "defaultMessage": "Outside schedule"
   },
   "overview.attention.partly": {
     "defaultMessage": "Not all online devices were checked"
@@ -1296,9 +2933,12 @@
   "overview.byConfiguration.checking": {
     "defaultMessage": "Checking sync"
   },
+  "overview.fleet.outsideSchedule": {
+    "defaultMessage": "Outside schedule"
+  },
   "overview.fresh.check": {
     "defaultMessage": "Configuration check",
-    "description": "Freshness card row"
+    "description": "Freshness row"
   },
   "overview.fresh.checkComplete": {
     "defaultMessage": "Complete",
@@ -1310,7 +2950,7 @@
   },
   "overview.fresh.checkPartial": {
     "defaultMessage": "Partial",
-    "description": "Configuration check: some devices were not checked (too many, or a check failed)"
+    "description": "Configuration check: some devices were not checked"
   },
   "overview.fresh.checkPending": {
     "defaultMessage": "Checking",
@@ -1318,27 +2958,11 @@
   },
   "overview.fresh.dataFrom": {
     "defaultMessage": "Showing data from",
-    "description": "Freshness card row, failed: how old the data on screen is"
-  },
-  "overview.fresh.devices": {
-    "defaultMessage": "Devices",
-    "description": "Freshness card row label"
-  },
-  "overview.fresh.devicesFailed": {
-    "defaultMessage": "{loaded, number}, from that load",
-    "description": "Freshness card, failed: the devices on screen come from the last good load"
-  },
-  "overview.fresh.devicesLive": {
-    "defaultMessage": "{loaded, number} loaded, {online, number} online",
-    "description": "Freshness card: devices in the last load, and how many of them are online"
-  },
-  "overview.fresh.error": {
-    "defaultMessage": "Error",
-    "description": "Freshness card row, failed"
+    "description": "Freshness row, failed: how old the data on screen is"
   },
   "overview.fresh.failed": {
     "defaultMessage": "Refresh failed",
-    "description": "Overview pill"
+    "description": "Overview status"
   },
   "overview.fresh.inSeconds": {
     "defaultMessage": "in {seconds, number}s",
@@ -1346,15 +2970,15 @@
   },
   "overview.fresh.live": {
     "defaultMessage": "Live",
-    "description": "Overview pill: the latest refresh worked"
+    "description": "Overview status: the latest refresh worked"
   },
   "overview.fresh.nextRefresh": {
     "defaultMessage": "Next refresh",
-    "description": "Freshness card row"
+    "description": "Freshness row"
   },
   "overview.fresh.nextTry": {
     "defaultMessage": "Next try",
-    "description": "Freshness card row, failed"
+    "description": "Freshness row, failed"
   },
   "overview.fresh.now": {
     "defaultMessage": "Now",
@@ -1362,10 +2986,74 @@
   },
   "overview.fresh.updated": {
     "defaultMessage": "Updated",
-    "description": "Freshness card row label"
+    "description": "Freshness row label"
+  },
+  "overview.fresh.updatedWithClock": {
+    "defaultMessage": "{relative} · {clock}"
   },
   "overview.rollout.stalled": {
     "defaultMessage": "Stalled: newer than the server ({server})"
+  },
+  "overview.server.connected": {
+    "defaultMessage": "Connected"
+  },
+  "overview.server.connectedTo": {
+    "defaultMessage": "Connected to {host}",
+    "description": "Server card fallback when supervisor status is unavailable"
+  },
+  "overview.server.refresh": {
+    "defaultMessage": "Refresh overview"
+  },
+  "overview.server.refreshTip": {
+    "defaultMessage": "Refresh overview now"
+  },
+  "overview.server.refreshing": {
+    "defaultMessage": "Refreshing overview"
+  },
+  "overview.server.unreachable": {
+    "defaultMessage": "Server unreachable"
+  },
+  "overview.server.updatesUnavailable": {
+    "defaultMessage": "Supervisor status unavailable"
+  },
+  "overview.subtitle.allOnlineCappedChecking": {
+    "defaultMessage": "All {shown} loaded devices are online ({total} enrolled). Checking configuration sync"
+  },
+  "overview.subtitle.allOnlineCappedComplete": {
+    "defaultMessage": "All {shown} loaded devices are online and in sync ({total} enrolled)."
+  },
+  "overview.subtitle.allOnlineCappedFailed": {
+    "defaultMessage": "All {shown} loaded devices are online ({total} enrolled). Configuration sync could not be checked."
+  },
+  "overview.subtitle.allOnlineCappedLate": {
+    "defaultMessage": "All {shown} loaded devices are online ({total} enrolled)."
+  },
+  "overview.subtitle.allOnlineCappedPartly": {
+    "defaultMessage": "All {shown} loaded devices are online ({total} enrolled). Configuration sync was only partly checked."
+  },
+  "overview.subtitle.allOutsideSchedule": {
+    "defaultMessage": "{count, plural, one {# device is outside its connectivity schedule.} other {All # devices are outside their connectivity schedule.}}"
+  },
+  "overview.subtitle.allOutsideScheduleCapped": {
+    "defaultMessage": "All {count} loaded devices are outside their connectivity schedule (of {total} enrolled)."
+  },
+  "overview.subtitle.cappedSuffix": {
+    "defaultMessage": "among the first {loaded} of {total} enrolled"
+  },
+  "overview.subtitle.mixedOnlineAndQuiet": {
+    "defaultMessage": "{online} online and in sync, {quiet} outside schedule."
+  },
+  "overview.subtitle.mixedOnlineAndQuietCapped": {
+    "defaultMessage": "{online} online and {quiet} outside schedule among the first loaded of {total} enrolled."
+  },
+  "overview.subtitle.mixedOnlineAndQuietChecking": {
+    "defaultMessage": "{online} online, {quiet} outside schedule. Checking configuration sync"
+  },
+  "overview.subtitle.mixedOnlineAndQuietFailed": {
+    "defaultMessage": "{online} online, {quiet} outside schedule. Configuration sync could not be checked."
+  },
+  "overview.subtitle.mixedOnlineAndQuietPartly": {
+    "defaultMessage": "{online} online, {quiet} outside schedule. Configuration sync was only partly checked."
   },
   "overview.subtitle.offlineCheckFailed": {
     "defaultMessage": "{count, plural, one {# device is} other {# devices are}} offline. Configuration sync could not be checked."
@@ -1375,6 +3063,9 @@
   },
   "overview.subtitle.offlinePartly": {
     "defaultMessage": "{count, plural, one {# device is} other {# devices are}} offline. Configuration sync was only partly checked."
+  },
+  "overview.subtitle.outsideScheduleSuffix": {
+    "defaultMessage": ", and {count} outside schedule"
   },
   "overview.sync.all": {
     "defaultMessage": "All in sync"
@@ -1387,9 +3078,6 @@
   },
   "rollout.stalled": {
     "defaultMessage": "This rollout is stalled: agent {version} is newer than the server ({server}), so the updater won’t give it to devices. {finishing, select, true {Finish} other {Cancel}} the rollout, or update the server to {version}."
-  },
-  "settings.nav.updates.rollingBack": {
-    "defaultMessage": "Rolling back"
   },
   "settings.newDevices.clear": {
     "defaultMessage": "Clear and stop these codes"
@@ -1528,6 +3216,12 @@
   "sidebar.account.reloadHint": {
     "defaultMessage": "The console was probably updated while this tab was open. Reload to get the current version."
   },
+  "sidebar.account.scopeAll": {
+    "defaultMessage": "All devices"
+  },
+  "sidebar.account.scopeLimited": {
+    "defaultMessage": "Scoped access"
+  },
   "sidebar.account.signOut": {
     "defaultMessage": "Sign out"
   },
@@ -1536,6 +3230,18 @@
   },
   "sidebar.account.theme": {
     "defaultMessage": "Theme"
+  },
+  "sidebar.account.unreachable": {
+    "defaultMessage": "Unreachable"
+  },
+  "sidebar.account.updateBadge": {
+    "defaultMessage": "Update {version}"
+  },
+  "sidebar.account.versionOnly": {
+    "defaultMessage": "v{version}"
+  },
+  "sidebar.account.versionWithChannel": {
+    "defaultMessage": "v{version} · {channel}"
   },
   "sidebar.group.admin": {
     "defaultMessage": "Admin",
@@ -1594,6 +3300,36 @@
     "defaultMessage": "Match system",
     "description": "Follow the computer’s light or dark setting"
   },
+  "ui.actionDialog.cancel": {
+    "defaultMessage": "Cancel"
+  },
+  "ui.actionDialog.devicePrefix": {
+    "defaultMessage": "Device"
+  },
+  "ui.actionDialog.interruptsWarning": {
+    "defaultMessage": "This interrupts whoever is using the device."
+  },
+  "ui.actionDialog.scheduleDelay": {
+    "defaultMessage": "Outside connectivity schedule: this device will not pick up the command until its window opens around {time}, or at its next safety check-in."
+  },
+  "ui.actionDialog.scheduleExpiresBeforeOpen": {
+    "defaultMessage": "This command expires after 60 minutes, before the connectivity window opens around {time}. It will expire undelivered unless the device checks in early."
+  },
+  "ui.actionDialog.scheduleOpeningGrace": {
+    "defaultMessage": "Waiting for check-in: the connectivity window just opened and this device has not checked in yet. It will pick up the command once it connects."
+  },
+  "ui.actionDialog.send": {
+    "defaultMessage": "Send"
+  },
+  "ui.actionDialog.sending": {
+    "defaultMessage": "Sending"
+  },
+  "ui.actionDialog.targetWithDesc": {
+    "defaultMessage": "{device} · {description}"
+  },
+  "ui.actionDialog.typeWipeConfirm": {
+    "defaultMessage": "Type <b>WIPE</b> to confirm"
+  },
   "ui.commandPalette.act.attention": {
     "defaultMessage": "View devices needing attention"
   },
@@ -1612,14 +3348,38 @@
   "ui.commandPalette.act.offlineMeta": {
     "defaultMessage": "Filter Devices list by offline status"
   },
+  "ui.commandPalette.act.outsideSchedule": {
+    "defaultMessage": "View devices outside schedule"
+  },
+  "ui.commandPalette.act.outsideScheduleMeta": {
+    "defaultMessage": "Filter Devices list by quiet hours"
+  },
   "ui.commandPalette.act.themeMeta": {
     "defaultMessage": "Toggle console appearance"
   },
   "ui.commandPalette.app.fallback": {
     "defaultMessage": "Application"
   },
+  "ui.commandPalette.app.system": {
+    "defaultMessage": "System"
+  },
+  "ui.commandPalette.app.uploaded": {
+    "defaultMessage": "Uploaded"
+  },
+  "ui.commandPalette.app.version": {
+    "defaultMessage": "v{version}"
+  },
+  "ui.commandPalette.app.web": {
+    "defaultMessage": "Web"
+  },
+  "ui.commandPalette.config.deviceCounts": {
+    "defaultMessage": "{total, plural, one {# device} other {# devices}} · {online} online"
+  },
   "ui.commandPalette.config.fallback": {
     "defaultMessage": "Configuration"
+  },
+  "ui.commandPalette.device.agentVersion": {
+    "defaultMessage": "Agent {version}"
   },
   "ui.commandPalette.device.androidVersion": {
     "defaultMessage": "Android {version}"
@@ -1653,6 +3413,9 @@
   },
   "ui.commandPalette.hintOpen": {
     "defaultMessage": "Open"
+  },
+  "ui.commandPalette.kiosk": {
+    "defaultMessage": "Kiosk"
   },
   "ui.commandPalette.nav.apps": {
     "defaultMessage": "Apps"
@@ -1714,33 +3477,29 @@
   "ui.deviceInspector.actions.cancel": {
     "defaultMessage": "Cancel"
   },
-  "ui.deviceInspector.actions.confirmLock": {
-    "defaultMessage": "Lock {number}’s screen now?",
-    "description": "DESTRUCTIVE: confirmation prompt before locking a device screen"
+  "ui.deviceInspector.actions.cancelRing": {
+    "defaultMessage": "Cancel ring"
   },
-  "ui.deviceInspector.actions.confirmReboot": {
-    "defaultMessage": "Restart {number}? It will be offline for ~1 minute.",
-    "description": "DESTRUCTIVE: confirmation prompt before rebooting a device"
+  "ui.deviceInspector.actions.cancelling": {
+    "defaultMessage": "Cancelling"
   },
   "ui.deviceInspector.actions.lock": {
     "defaultMessage": "Lock"
   },
-  "ui.deviceInspector.actions.lockNow": {
-    "defaultMessage": "Lock now",
-    "description": "DESTRUCTIVE: confirm button to lock a device screen"
-  },
   "ui.deviceInspector.actions.reboot": {
     "defaultMessage": "Reboot"
-  },
-  "ui.deviceInspector.actions.rebootNow": {
-    "defaultMessage": "Reboot now",
-    "description": "DESTRUCTIVE: confirm button to reboot a device"
   },
   "ui.deviceInspector.actions.ring": {
     "defaultMessage": "Ring"
   },
   "ui.deviceInspector.actions.ringing": {
     "defaultMessage": "Ringing"
+  },
+  "ui.deviceInspector.actions.stopRinging": {
+    "defaultMessage": "Stop ringing"
+  },
+  "ui.deviceInspector.actions.stopping": {
+    "defaultMessage": "Stopping"
   },
   "ui.deviceInspector.actions.syncNow": {
     "defaultMessage": "Sync now"
@@ -1759,6 +3518,12 @@
   },
   "ui.deviceInspector.cmd.appUninstall": {
     "defaultMessage": "Uninstall app"
+  },
+  "ui.deviceInspector.cmd.cancelFailed": {
+    "defaultMessage": "Couldn’t cancel command"
+  },
+  "ui.deviceInspector.cmd.cancelled": {
+    "defaultMessage": "{action} cancelled"
   },
   "ui.deviceInspector.cmd.configApply": {
     "defaultMessage": "Apply configuration"
@@ -1780,6 +3545,9 @@
   },
   "ui.deviceInspector.cmd.powerMode": {
     "defaultMessage": "Connection mode"
+  },
+  "ui.deviceInspector.cmd.queued": {
+    "defaultMessage": "{action} queued"
   },
   "ui.deviceInspector.cmd.reboot": {
     "defaultMessage": "Reboot device"
@@ -1843,6 +3611,9 @@
   },
   "ui.deviceInspector.openFullPage": {
     "defaultMessage": "Open full page ↗"
+  },
+  "ui.deviceInspector.opensAt": {
+    "defaultMessage": "Opens around {time}"
   },
   "ui.deviceInspector.prevDevice": {
     "defaultMessage": "Previous device"
@@ -1910,6 +3681,9 @@
   "ui.deviceInspector.vitals.label": {
     "defaultMessage": "Device vitals"
   },
+  "ui.deviceInspector.waitingCheckIn": {
+    "defaultMessage": "Waiting for check-in"
+  },
   "ui.discard.dialog.description": {
     "defaultMessage": "What you entered in this dialog will be lost."
   },
@@ -1964,6 +3738,21 @@
   "ui.liveChannel.scheduledQuietTip": {
     "defaultMessage": "Outside check-in window — wakes at next scheduled opening."
   },
+  "ui.policyHazard.adb": {
+    "defaultMessage": "Blocking USB debugging immediately ends active USB and wireless ADB sessions (including on emulators) and prevents ADB recovery over USB. Make sure another recovery path works before saving."
+  },
+  "ui.policyHazard.clock": {
+    "defaultMessage": "Locking date and time without working automatic time (NTP) can break HTTPS certificates and TLS connections if the device clock drifts."
+  },
+  "ui.policyHazard.lockout": {
+    "defaultMessage": "A misconfigured lockout policy can block local access to the device. Test on a spare device first."
+  },
+  "ui.policyHazard.usb": {
+    "defaultMessage": "Blocking USB data signaling cuts off wired file transfer, ADB, and USB peripherals until lifted from the console (charging continues)."
+  },
+  "ui.status.outsideSchedule": {
+    "defaultMessage": "Outside schedule"
+  },
   "ui.steps.done": {
     "defaultMessage": "Done"
   },
@@ -1972,6 +3761,66 @@
   },
   "ui.steps.stepOf": {
     "defaultMessage": "Step {n} of {of}"
+  },
+  "ui.timeWindow.day.1.full": {
+    "defaultMessage": "Monday"
+  },
+  "ui.timeWindow.day.1.short": {
+    "defaultMessage": "Mon"
+  },
+  "ui.timeWindow.day.2.full": {
+    "defaultMessage": "Tuesday"
+  },
+  "ui.timeWindow.day.2.short": {
+    "defaultMessage": "Tue"
+  },
+  "ui.timeWindow.day.3.full": {
+    "defaultMessage": "Wednesday"
+  },
+  "ui.timeWindow.day.3.short": {
+    "defaultMessage": "Wed"
+  },
+  "ui.timeWindow.day.4.full": {
+    "defaultMessage": "Thursday"
+  },
+  "ui.timeWindow.day.4.short": {
+    "defaultMessage": "Thu"
+  },
+  "ui.timeWindow.day.5.full": {
+    "defaultMessage": "Friday"
+  },
+  "ui.timeWindow.day.5.short": {
+    "defaultMessage": "Fri"
+  },
+  "ui.timeWindow.day.6.full": {
+    "defaultMessage": "Saturday"
+  },
+  "ui.timeWindow.day.6.short": {
+    "defaultMessage": "Sat"
+  },
+  "ui.timeWindow.day.7.full": {
+    "defaultMessage": "Sunday"
+  },
+  "ui.timeWindow.day.7.short": {
+    "defaultMessage": "Sun"
+  },
+  "ui.timeWindow.days": {
+    "defaultMessage": "Days of week"
+  },
+  "ui.timeWindow.end": {
+    "defaultMessage": "End"
+  },
+  "ui.timeWindow.everyDay": {
+    "defaultMessage": "Applies every day"
+  },
+  "ui.timeWindow.overnightHint": {
+    "defaultMessage": "Overnight window: runs from {start} until {end} the next day."
+  },
+  "ui.timeWindow.sameTimeError": {
+    "defaultMessage": "Start and end times must be different."
+  },
+  "ui.timeWindow.start": {
+    "defaultMessage": "Start"
   },
   "ui.undo.action": {
     "defaultMessage": "Undo"

@@ -45,11 +45,28 @@
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
 }
-/* Table rows: a name keeps one line up to 18em, and a longer one wraps at that width instead of widening the table
-   (mid-word only for a word too long for a line: `anywhere`, unlike `break-word`, also lowers the column's minimum). */
-.v2 .v2-devid--row .v2-devid__name {
-  width: max-content;
+/* Table rows: stack device name over the subtle mono identifier (matching AppsLibrary and UsersSection) and truncate
+   cleanly so Column 2 never collides into Column 3 at any table width. */
+.v2 .v2-devid--row {
+  max-width: 100%;
+}
+.v2 .v2-devid--row .v2-devid__text {
+  flex: 1 1 auto;
+  min-width: 0;
   max-width: 18em;
+}
+.v2 .v2-devid--row .v2-devid__name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.v2 .v2-devid--row .v2-devid__subline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
 }
 .v2 .v2-devid__num {
   min-width: 0;
@@ -59,11 +76,12 @@
   color: var(--secondary);
   overflow-wrap: anywhere;
 }
-/* A number keeps one line while it fits (up to 16em in a row); a longer one wraps instead of widening the table or
-   running off the card. */
 .v2 .v2-devid--row .v2-devid__num {
-  width: max-content;
-  max-width: 16em;
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .v2 .v2-devid--card .v2-devid__num {
   display: inline-block;

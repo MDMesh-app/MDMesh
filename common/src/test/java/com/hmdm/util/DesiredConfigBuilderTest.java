@@ -689,4 +689,331 @@ public class DesiredConfigBuilderTest {
             assertTrue(expected.getCause() instanceof NullPointerException);
         }
     }
+
+    /** Zero-revision-drift proof: null or empty configurations.policies leaves canonical JSON and revision byte-identical. */
+    @Test
+    public void zero_revision_drift_when_policies_null_or_empty() {
+        ObjectMapper mapper = new ObjectMapper();
+        List<Application> kioskApps = Arrays.asList(app(5, 505, "com.acme.pos", 1));
+
+        Configuration kioskNull = kioskConfig();
+        kioskNull.setPolicies(null);
+        DesiredConfig dKioskNull = build(kioskNull, kioskApps);
+        assertEquals(resource("desired-config-kiosk.json"), DesiredConfigBuilder.canonicalJson(dKioskNull));
+        assertEquals(resource("desired-config-kiosk.sha256"), dKioskNull.getRevision());
+
+        Configuration kioskEmpty = kioskConfig();
+        kioskEmpty.setPolicies(mapper.createObjectNode());
+        DesiredConfig dKioskEmpty = build(kioskEmpty, kioskApps);
+        assertEquals(resource("desired-config-kiosk.json"), DesiredConfigBuilder.canonicalJson(dKioskEmpty));
+        assertEquals(resource("desired-config-kiosk.sha256"), dKioskEmpty.getRevision());
+
+        Configuration policiesNull = policiesConfig();
+        policiesNull.setPolicies(null);
+        DesiredConfig dPoliciesNull = build(policiesNull, Collections.<Application>emptyList());
+        assertEquals(resource("desired-config-policies.json"), DesiredConfigBuilder.canonicalJson(dPoliciesNull));
+        assertEquals(resource("desired-config-policies.sha256"), dPoliciesNull.getRevision());
+
+        Configuration policiesEmpty = policiesConfig();
+        policiesEmpty.setPolicies(mapper.createObjectNode());
+        DesiredConfig dPoliciesEmpty = build(policiesEmpty, Collections.<Application>emptyList());
+        assertEquals(resource("desired-config-policies.json"), DesiredConfigBuilder.canonicalJson(dPoliciesEmpty));
+        assertEquals(resource("desired-config-policies.sha256"), dPoliciesEmpty.getRevision());
+    }
+
+    @Test
+    public void systemUpdate_projects_only_from_policies_and_ignores_legacy_columns() {
+        ObjectMapper mapper = new ObjectMapper();
+
+        // Legacy Headwind columns alone must NEVER emit systemUpdate or drift revision.
+        Configuration legacyOnly = policiesConfig();
+        legacyOnly.setSystemUpdateType(2);
+        legacyOnly.setSystemUpdateFrom("02:00");
+        legacyOnly.setSystemUpdateTo("05:00");
+        legacyOnly.setPolicies(mapper.createObjectNode());
+        DesiredConfig dLegacy = build(legacyOnly, Collections.<Application>emptyList());
+        assertNull(dLegacy.getSystemUpdate());
+        assertEquals(resource("desired-config-policies.json"), DesiredConfigBuilder.canonicalJson(dLegacy));
+        assertEquals(resource("desired-config-policies.sha256"), dLegacy.getRevision());
+
+        // Structured policies.systemUpdate projects cleanly into DesiredConfig.systemUpdate.
+        Configuration withUpdate = policiesConfig();
+        ObjectNode policies = mapper.createObjectNode();
+        ObjectNode su = policies.putObject("systemUpdate");
+        su.put("policy", "windowed").put("windowStart", 120).put("windowEnd", 300);
+        su.putArray("freezePeriods").addObject().put("start", "11-20").put("end", "12-31");
+        withUpdate.setPolicies(policies);
+
+        DesiredConfig dWithUpdate = build(withUpdate, Collections.<Application>emptyList());
+        assertNotNull(dWithUpdate.getSystemUpdate());
+        assertEquals("windowed", dWithUpdate.getSystemUpdate().getPolicy());
+        assertEquals(Integer.valueOf(120), dWithUpdate.getSystemUpdate().getWindowStart());
+        assertEquals(Integer.valueOf(300), dWithUpdate.getSystemUpdate().getWindowEnd());
+        assertEquals(1, dWithUpdate.getSystemUpdate().getFreezePeriods().size());
+        assertEquals("11-20", dWithUpdate.getSystemUpdate().getFreezePeriods().get(0).getStart());
+        assertEquals("12-31", dWithUpdate.getSystemUpdate().getFreezePeriods().get(0).getEnd());
+        assertNotEquals(resource("desired-config-policies.sha256"), dWithUpdate.getRevision());
+    }
+
+    @Test
+    public void cellular_and_connectivity_policies_project_when_set_and_omit_when_absent() {
+        ObjectMapper mapper = new ObjectMapper();
+        List<String> keys = Arrays.asList(
+                "mobileNetworks", "dataRoaming", "airplaneMode", "tethering",
+                "outgoingCalls", "sms", "networkReset", "bluetoothSharing");
+        DesiredConfig baseline = build(policiesConfig(), Collections.<Application>emptyList());
+        for (String key : keys) {
+            assertFalse("unmanaged " + key + " must be omitted", baseline.getPolicies().containsKey(key));
+        }
+
+        Configuration blocked = policiesConfig();
+        ObjectNode policies = mapper.createObjectNode();
+        for (String key : keys) {
+            policies.put(key, false);
+        }
+        blocked.setPolicies(policies);
+        DesiredConfig blockedDoc = build(blocked, Collections.<Application>emptyList());
+        for (String key : keys) {
+            assertEquals(key, Boolean.FALSE, blockedDoc.getPolicies().get(key));
+        }
+        assertNotEquals(baseline.getRevision(), blockedDoc.getRevision());
+
+        Configuration allowed = policiesConfig();
+        ObjectNode allowPolicies = mapper.createObjectNode();
+        for (String key : keys) {
+            allowPolicies.put(key, true);
+        }
+        allowed.setPolicies(allowPolicies);
+        DesiredConfig allowedDoc = build(allowed, Collections.<Application>emptyList());
+        for (String key : keys) {
+            assertEquals(key, Boolean.TRUE, allowedDoc.getPolicies().get(key));
+        }
+        assertNotEquals(blockedDoc.getRevision(), allowedDoc.getRevision());
+        assertNotEquals(baseline.getRevision(), allowedDoc.getRevision());
+    }
+
+    @Test
+    public void usb_debugging_projects_from_policies_jsonb_with_zero_drift_when_absent() {
+        ObjectMapper mapper = new ObjectMapper();
+        DesiredConfig unmanaged = build(policiesConfig(), Collections.<Application>emptyList());
+        assertFalse("absent usbDebugging is omitted", unmanaged.getPolicies().containsKey("usbDebugging"));
+
+        Configuration empty = policiesConfig();
+        empty.setPolicies(mapper.createObjectNode());
+        DesiredConfig emptyDoc = build(empty, Collections.<Application>emptyList());
+        assertFalse(emptyDoc.getPolicies().containsKey("usbDebugging"));
+        assertEquals("empty {} policies keeps revision byte-identical", unmanaged.getRevision(), emptyDoc.getRevision());
+
+        Configuration blocked = policiesConfig();
+        blocked.setPolicies(mapper.createObjectNode().put("usbDebugging", false));
+        DesiredConfig blockedDoc = build(blocked, Collections.<Application>emptyList());
+        assertEquals(Boolean.FALSE, blockedDoc.getPolicies().get("usbDebugging"));
+        assertNotEquals(unmanaged.getRevision(), blockedDoc.getRevision());
+
+        Configuration on = policiesConfig();
+        on.setPolicies(mapper.createObjectNode().put("usbDebugging", true));
+        DesiredConfig onDoc = build(on, Collections.<Application>emptyList());
+        assertEquals(Boolean.TRUE, onDoc.getPolicies().get("usbDebugging"));
+        assertNotEquals(unmanaged.getRevision(), onDoc.getRevision());
+        assertNotEquals(blockedDoc.getRevision(), onDoc.getRevision());
+    }
+
+    @Test
+    public void organization_projects_when_set_and_keeps_zero_drift_when_absent_or_empty() {
+        ObjectMapper mapper = new ObjectMapper();
+        DesiredConfig baseline = build(policiesConfig(), Collections.<Application>emptyList());
+        assertNull(baseline.getOrganization());
+
+        Configuration emptyOrg = policiesConfig();
+        ObjectNode emptyPolicies = mapper.createObjectNode();
+        emptyPolicies.putObject("organization").put("name", "   ");
+        emptyOrg.setPolicies(emptyPolicies);
+        DesiredConfig emptyDoc = build(emptyOrg, Collections.<Application>emptyList());
+        assertNull(emptyDoc.getOrganization());
+        assertEquals(resource("desired-config-policies.json"), DesiredConfigBuilder.canonicalJson(emptyDoc));
+        assertEquals(resource("desired-config-policies.sha256"), emptyDoc.getRevision());
+
+        Configuration withOrg = policiesConfig();
+        ObjectNode policies = mapper.createObjectNode();
+        ObjectNode org = policies.putObject("organization");
+        org.put("name", "  Acme Fleet  ");
+        org.put("lockScreenInfo", "Call IT on 555-0100");
+        org.put("shortSupportMessage", "Managed by IT");
+        org.put("longSupportMessage", "Contact help@acme.example");
+        withOrg.setPolicies(policies);
+
+        DesiredConfig doc = build(withOrg, Collections.<Application>emptyList());
+        assertNotNull(doc.getOrganization());
+        assertEquals("Acme Fleet", doc.getOrganization().getName());
+        assertEquals("Call IT on 555-0100", doc.getOrganization().getLockScreenInfo());
+        assertEquals("Managed by IT", doc.getOrganization().getShortSupportMessage());
+        assertEquals("Contact help@acme.example", doc.getOrganization().getLongSupportMessage());
+        assertNotEquals(baseline.getRevision(), doc.getRevision());
+    }
+
+    @Test
+    public void kioskTitle_projects_three_states_into_kiosk_theme_with_zero_drift_when_absent() {
+        ObjectMapper mapper = new ObjectMapper();
+        List<Application> kioskApps = Arrays.asList(app(5, 505, "com.acme.pos", 1));
+
+        // 1. Null / omitted -> default (zero revision drift).
+        Configuration nullTitle = kioskConfig();
+        ObjectNode nullPolicies = mapper.createObjectNode();
+        nullPolicies.putNull("kioskTitle");
+        nullTitle.setPolicies(nullPolicies);
+        DesiredConfig nullDoc = build(nullTitle, kioskApps);
+        assertNull(nullDoc.getKiosk().getTheme().getTitle());
+        assertEquals(resource("desired-config-kiosk.json"), DesiredConfigBuilder.canonicalJson(nullDoc));
+        assertEquals(resource("desired-config-kiosk.sha256"), nullDoc.getRevision());
+
+        // 2. Empty string (or whitespace-only) -> explicitly hidden header (emits "title":"").
+        Configuration hiddenTitle = kioskConfig();
+        hiddenTitle.setPolicies(mapper.createObjectNode().put("kioskTitle", ""));
+        DesiredConfig hiddenDoc = build(hiddenTitle, kioskApps);
+        assertEquals("", hiddenDoc.getKiosk().getTheme().getTitle());
+        assertTrue(DesiredConfigBuilder.canonicalJson(hiddenDoc).contains("\"title\":\"\""));
+        assertNotEquals(resource("desired-config-kiosk.sha256"), hiddenDoc.getRevision());
+
+        Configuration whitespaceTitle = kioskConfig();
+        whitespaceTitle.setPolicies(mapper.createObjectNode().put("kioskTitle", " \u3000 "));
+        DesiredConfig whitespaceDoc = build(whitespaceTitle, kioskApps);
+        assertEquals("", whitespaceDoc.getKiosk().getTheme().getTitle());
+        assertEquals(hiddenDoc.getRevision(), whitespaceDoc.getRevision());
+
+        // 3. Non-empty string -> custom title (trimmed).
+        Configuration titled = kioskConfig();
+        titled.setPolicies(mapper.createObjectNode().put("kioskTitle", "  Warehouse Scanner  "));
+        DesiredConfig titledDoc = build(titled, kioskApps);
+        assertEquals("Warehouse Scanner", titledDoc.getKiosk().getTheme().getTitle());
+        assertNotEquals(resource("desired-config-kiosk.sha256"), titledDoc.getRevision());
+        assertNotEquals(hiddenDoc.getRevision(), titledDoc.getRevision());
+
+        // When kioskMode is off, kioskTitle does not emit a kiosk block.
+        titled.setKioskMode(false);
+        assertNull(build(titled, kioskApps).getKiosk());
+    }
+
+    @Test
+    public void app_and_hardware_lockdown_policies_project_with_zero_drift_when_absent() {
+        ObjectMapper mapper = new ObjectMapper();
+        List<String> keys = Arrays.asList(
+                "installUnknownSources", "uninstallApps", "usbDataSignaling", "keyguard");
+        DesiredConfig baseline = build(policiesConfig(), Collections.<Application>emptyList());
+        for (String key : keys) {
+            assertFalse("unmanaged " + key + " must be omitted", baseline.getPolicies().containsKey(key));
+        }
+
+        Configuration empty = policiesConfig();
+        empty.setPolicies(mapper.createObjectNode());
+        DesiredConfig emptyDoc = build(empty, Collections.<Application>emptyList());
+        assertEquals("empty {} policies keeps revision byte-identical", baseline.getRevision(), emptyDoc.getRevision());
+
+        Configuration blocked = policiesConfig();
+        ObjectNode blockedPolicies = mapper.createObjectNode();
+        for (String key : keys) {
+            blockedPolicies.put(key, false);
+        }
+        blocked.setPolicies(blockedPolicies);
+        DesiredConfig blockedDoc = build(blocked, Collections.<Application>emptyList());
+        for (String key : keys) {
+            assertEquals(key, Boolean.FALSE, blockedDoc.getPolicies().get(key));
+        }
+        assertNotEquals(baseline.getRevision(), blockedDoc.getRevision());
+
+        Configuration allowed = policiesConfig();
+        ObjectNode allowedPolicies = mapper.createObjectNode();
+        for (String key : keys) {
+            allowedPolicies.put(key, true);
+        }
+        allowed.setPolicies(allowedPolicies);
+        DesiredConfig allowedDoc = build(allowed, Collections.<Application>emptyList());
+        for (String key : keys) {
+            assertEquals(key, Boolean.TRUE, allowedDoc.getPolicies().get(key));
+        }
+        assertNotEquals(blockedDoc.getRevision(), allowedDoc.getRevision());
+        assertNotEquals(baseline.getRevision(), allowedDoc.getRevision());
+    }
+
+    @Test
+    public void dateTime_and_system_project_only_from_policies_with_zero_drift_when_absent_or_empty() {
+        ObjectMapper mapper = new ObjectMapper();
+
+        // Legacy Headwind display/system columns must NEVER emit system or drift revision.
+        Configuration legacyOnly = policiesConfig();
+        legacyOnly.setAutoBrightness(true);
+        legacyOnly.setBrightness(180);
+        legacyOnly.setManageTimeout(true);
+        legacyOnly.setTimeout(90);
+        legacyOnly.setTimeZone("America/New_York");
+        legacyOnly.setKioskScreenOn(true);
+        ObjectNode emptySystem = mapper.createObjectNode();
+        emptySystem.putObject("system");
+        legacyOnly.setPolicies(emptySystem);
+
+        DesiredConfig dLegacy = build(legacyOnly, Collections.<Application>emptyList());
+        assertNull(dLegacy.getSystem());
+        assertFalse(dLegacy.getPolicies().containsKey("dateTime"));
+        assertEquals(resource("desired-config-policies.json"), DesiredConfigBuilder.canonicalJson(dLegacy));
+        assertEquals(resource("desired-config-policies.sha256"), dLegacy.getRevision());
+
+        // Structured policies.system + policies.dateTime project cleanly.
+        Configuration managed = policiesConfig();
+        ObjectNode policies = mapper.createObjectNode();
+        policies.put("dateTime", false);
+        ObjectNode sys = policies.putObject("system");
+        sys.put("screenTimeout", 300);
+        sys.put("timeZone", "UTC");
+        sys.put("autoTime", true);
+        sys.put("autoBrightness", false);
+        sys.put("brightness", 80);
+        sys.put("keepScreenOn", true);
+        managed.setPolicies(policies);
+
+        DesiredConfig dManaged = build(managed, Collections.<Application>emptyList());
+        assertEquals(Boolean.FALSE, dManaged.getPolicies().get("dateTime"));
+        assertNotNull(dManaged.getSystem());
+        assertEquals(Integer.valueOf(300), dManaged.getSystem().getScreenTimeout());
+        assertEquals("UTC", dManaged.getSystem().getTimeZone());
+        assertEquals(Boolean.TRUE, dManaged.getSystem().getAutoTime());
+        assertEquals(Boolean.FALSE, dManaged.getSystem().getAutoBrightness());
+        assertEquals(Integer.valueOf(80), dManaged.getSystem().getBrightness());
+        assertEquals(Boolean.TRUE, dManaged.getSystem().getKeepScreenOn());
+        assertNotEquals(resource("desired-config-policies.sha256"), dManaged.getRevision());
+    }
+
+    @Test
+    public void password_policy_and_private_dns_project_with_zero_drift_when_absent_or_empty() {
+        ObjectMapper mapper = new ObjectMapper();
+        DesiredConfig baseline = build(policiesConfig(), Collections.<Application>emptyList());
+        assertNull(baseline.getPasswordPolicy());
+        assertNull(baseline.getPrivateDns());
+        assertEquals(resource("desired-config-policies.sha256"), baseline.getRevision());
+
+        Configuration emptySections = policiesConfig();
+        ObjectNode emptyPolicies = mapper.createObjectNode();
+        emptyPolicies.putObject("passwordPolicy");
+        emptyPolicies.putObject("privateDns");
+        emptySections.setPolicies(emptyPolicies);
+        DesiredConfig emptyDoc = build(emptySections, Collections.<Application>emptyList());
+        assertNull(emptyDoc.getPasswordPolicy());
+        assertNull(emptyDoc.getPrivateDns());
+        assertEquals("empty {} passwordPolicy/privateDns keep revision byte-identical",
+                baseline.getRevision(), emptyDoc.getRevision());
+
+        Configuration configured = policiesConfig();
+        ObjectNode policies = mapper.createObjectNode();
+        policies.putObject("passwordPolicy").put("complexity", "high").put("maxTimeToLockSec", 180);
+        policies.putObject("privateDns").put("mode", "hostname").put("host", "DNS.Google").put("lock", true);
+        configured.setPolicies(policies);
+
+        DesiredConfig doc = build(configured, Collections.<Application>emptyList());
+        assertNotNull(doc.getPasswordPolicy());
+        assertEquals("high", doc.getPasswordPolicy().getComplexity());
+        assertEquals(Integer.valueOf(180), doc.getPasswordPolicy().getMaxTimeToLockSec());
+        assertNotNull(doc.getPrivateDns());
+        assertEquals("hostname", doc.getPrivateDns().getMode());
+        assertEquals("dns.google", doc.getPrivateDns().getHost());
+        assertEquals(Boolean.TRUE, doc.getPrivateDns().getLock());
+        assertNotEquals(baseline.getRevision(), doc.getRevision());
+    }
 }

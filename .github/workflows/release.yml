@@ -348,7 +348,7 @@ jobs:
           release/changelog-section.sh --check "$REF_NAME" "$GITHUB_SHA" \
             || { echo "::error::${REF_NAME} is not its CHANGELOG.md section on ${GITHUB_SHA} (details above; RELEASING.md)"; exit 1; }
 
-      # --- Build + sign the release APK (gated by unit tests + R8 lintVital) ---
+      # --- Test + build + sign the release APK (gated by detekt, unit tests + R8 lintVital) ---
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd  # v4.0.4
         with:
           # Default is "tools platform-tools"; Google removed the legacy "tools" package from the
@@ -359,16 +359,23 @@ jobs:
       - uses: ./.github/actions/ci-kit/setup-gradle
         with:
           java-version: "17"
-      # The android-all jars :core:test runs on, from T0's cache on main: a Maven Central error failed v0.6.0's run here.
+      # The android-all jars the Android unit tests run on, from T0's cache on main: a Maven Central error failed v0.6.0's run here.
       - name: Restore Robolectric SDK jars
         uses: ./.github/actions/robolectric-cache
         with:
           save: "false"
+      # Run T0-matching static checks and every module's JVM unit tests before decoding the release keystore,
+      # so no test code runs while signing secrets or $RUNNER_TEMP/release.jks exist on the runner.
+      # Unqualified detektDebug and testDebugUnitTest cover every Android module in settings.gradle.kts;
+      # :proto is a plain JVM module, so run :proto:test by name (t0-fast.yml does the same).
+      - name: Detekt + unit tests (all Android modules)
+        working-directory: agent-android
+        run: ./gradlew --no-daemon detekt detektDebug testDebugUnitTest :proto:test
       - name: Decode release keystore
         env:
           STORE_B64: ${{ secrets.MDM_RELEASE_STORE_B64 }}
         run: printf '%s' "$STORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-      - name: Test + assemble signed release
+      - name: Assemble signed release
         working-directory: agent-android
         env:
           MDM_RELEASE_STORE_FILE: ${{ runner.temp }}/release.jks
@@ -378,7 +385,7 @@ jobs:
           VERSION: ${{ steps.ver.outputs.version }}
           CODE: ${{ steps.ver.outputs.code }}
         run: |
-          ./gradlew --no-daemon :proto:test :core:test :app:assembleRelease \
+          ./gradlew --no-daemon :app:assembleRelease \
             -PmdmBaseUrl=https://mdm.example.com/ \
             -PversionName="$VERSION" -PversionCode="$CODE"
       # The web image's enrollment QR carries the recorded checksum, so the signed APK must have exactly it: another

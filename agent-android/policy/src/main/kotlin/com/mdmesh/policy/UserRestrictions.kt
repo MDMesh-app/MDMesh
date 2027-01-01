@@ -47,6 +47,15 @@ object UserRestrictions {
     const val DISALLOW_SAFE_BOOT = "no_safe_boot"
     const val DISALLOW_CONFIG_LOCATION = "no_config_location"
     const val DISALLOW_CONFIG_WIFI = "no_config_wifi"
+    const val DISALLOW_CONFIG_MOBILE_NETWORKS = "no_config_mobile_networks"
+    const val DISALLOW_DATA_ROAMING = "no_data_roaming"
+    const val DISALLOW_AIRPLANE_MODE = "no_airplane_mode"
+    const val DISALLOW_CONFIG_TETHERING = "no_config_tethering"
+    const val DISALLOW_OUTGOING_CALLS = "no_outgoing_calls"
+    const val DISALLOW_SMS = "no_sms"
+    const val DISALLOW_NETWORK_RESET = "no_network_reset"
+    const val DISALLOW_BLUETOOTH_SHARING = "no_bluetooth_sharing"
+    const val DISALLOW_CONFIG_DATE_TIME = "no_config_date_time"
 
     /**
      * Blocks adding and removing accounts; accounts already on the device stay. As Android documents, an installed
@@ -57,27 +66,85 @@ object UserRestrictions {
     /** `DISALLOW_MODIFY_ACCOUNTS` was added in API 18 (below the module floor). */
     private const val MODIFY_ACCOUNTS_MIN_SDK = 18
 
+    /** Module floor (Android 7.0, API 24). */
+    private const val MODULE_FLOOR_MIN_SDK = 24
+
+    /** `DISALLOW_BLUETOOTH_SHARING` was added in API 26 (Android 8.0). */
+    private const val BLUETOOTH_SHARING_MIN_SDK = 26
+
+    /** `DISALLOW_AIRPLANE_MODE` and `DISALLOW_CONFIG_DATE_TIME` were added in API 28 (Android 9). */
+    private const val API_28_MIN_SDK = 28
+
     /** API 33. Used by the `wifiRadio` policy (not by [forKey]: it is added only on "off"). */
     const val DISALLOW_CHANGE_WIFI_STATE = "no_change_wifi_state"
+
+    /**
+     * API 21. Used by the `usbDebugging` policy (not by [forKey]: it also manages `ADB_ENABLED` / `adb_wifi_enabled`).
+     */
+    const val DISALLOW_DEBUGGING_FEATURES = "no_debugging_features"
+
+    /**
+     * API 14 (per-user; used by `installUnknownSources` on API 24–28 and by the kiosk guard).
+     */
+    const val DISALLOW_INSTALL_UNKNOWN_SOURCES = "no_install_unknown_sources"
+
+    /**
+     * API 29 (device-wide; used by `installUnknownSources` on API 29+ and by the kiosk guard).
+     */
+    const val DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY = "no_install_unknown_sources_globally"
+
+    /**
+     * API 21. Used by the `uninstallApps` policy (not by [forKey]: managed-app uninstalls coordinate via
+     * `UninstallAppsHold`).
+     */
+    const val DISALLOW_UNINSTALL_APPS = "no_uninstall_apps"
+
+    /**
+     * API 29. Used by the `privateDns` policy when `lock == true`.
+     */
+    const val DISALLOW_CONFIG_PRIVATE_DNS = "no_config_private_dns"
 
     /**
      * The capability keys that are a [UserRestrictionToggle], with the setting's name for outcome reasons. Their
      * restrictions have no other writer: never one that another policy, the kiosk or the wipe also sets.
      */
-    val TOGGLE_KEYS = mapOf("bluetooth" to "Bluetooth", "usbStorage" to "USB storage", "modifyAccounts" to "Accounts")
+    val TOGGLE_KEYS = mapOf(
+        "bluetooth" to "Bluetooth",
+        "usbStorage" to "USB storage",
+        "modifyAccounts" to "Accounts",
+        "mobileNetworks" to "Mobile network settings",
+        "dataRoaming" to "Data roaming",
+        "airplaneMode" to "Airplane mode",
+        "tethering" to "Tethering and hotspot",
+        "outgoingCalls" to "Outgoing calls",
+        "sms" to "SMS",
+        "networkReset" to "Network reset",
+        "bluetoothSharing" to "Bluetooth sharing",
+        "dateTime" to "Date and time",
+    )
+
+    private val RESTRICTIONS_BY_KEY = mapOf(
+        "bluetooth" to setOf(DISALLOW_BLUETOOTH),
+        "usbStorage" to setOf(DISALLOW_USB_FILE_TRANSFER, DISALLOW_MOUNT_PHYSICAL_MEDIA),
+        "factoryReset" to setOf(DISALLOW_FACTORY_RESET),
+        "safeBoot" to setOf(DISALLOW_SAFE_BOOT),
+        "modifyAccounts" to setOf(DISALLOW_MODIFY_ACCOUNTS),
+        "mobileNetworks" to setOf(DISALLOW_CONFIG_MOBILE_NETWORKS),
+        "dataRoaming" to setOf(DISALLOW_DATA_ROAMING),
+        "airplaneMode" to setOf(DISALLOW_AIRPLANE_MODE),
+        "tethering" to setOf(DISALLOW_CONFIG_TETHERING),
+        "outgoingCalls" to setOf(DISALLOW_OUTGOING_CALLS),
+        "sms" to setOf(DISALLOW_SMS),
+        "networkReset" to setOf(DISALLOW_NETWORK_RESET),
+        "bluetoothSharing" to setOf(DISALLOW_BLUETOOTH_SHARING),
+        "dateTime" to setOf(DISALLOW_CONFIG_DATE_TIME),
+    )
 
     /**
      * The set of `DISALLOW_*` restriction keys backing a capability, or `null` if
      * the capability is not implemented via user restrictions.
      */
-    fun forKey(capabilityKey: String): Set<String>? = when (capabilityKey) {
-        "bluetooth" -> setOf(DISALLOW_BLUETOOTH)
-        "usbStorage" -> setOf(DISALLOW_USB_FILE_TRANSFER, DISALLOW_MOUNT_PHYSICAL_MEDIA)
-        "factoryReset" -> setOf(DISALLOW_FACTORY_RESET)
-        "safeBoot" -> setOf(DISALLOW_SAFE_BOOT)
-        "modifyAccounts" -> setOf(DISALLOW_MODIFY_ACCOUNTS)
-        else -> null
-    }
+    fun forKey(capabilityKey: String): Set<String>? = RESTRICTIONS_BY_KEY[capabilityKey]
 
     /**
      * The minimum SDK (API level) at which the restriction(s) for a capability
@@ -92,6 +159,9 @@ object UserRestrictions {
      *    It is device-wide, so only a Device Owner can set it.
      *  - `DISALLOW_MODIFY_ACCOUNTS` exists from API 18, so the module floor is
      *    sufficient.
+     *  - `DISALLOW_AIRPLANE_MODE` was added in API 28 (P); `DISALLOW_BLUETOOTH_SHARING`
+     *    was added in API 26 (O); the remaining cellular and connectivity restrictions
+     *    are supported from the module floor (API 24).
      *
      * Plain `Int` literals (not `Build.VERSION_CODES`) so this stays a pure JVM
      * function, unit-testable without the Android `Build` stub. Returns `null`
@@ -103,6 +173,9 @@ object UserRestrictions {
         "factoryReset" -> 21
         "safeBoot" -> 23
         "modifyAccounts" -> MODIFY_ACCOUNTS_MIN_SDK
+        "mobileNetworks", "dataRoaming", "tethering", "outgoingCalls", "sms", "networkReset" -> MODULE_FLOOR_MIN_SDK
+        "bluetoothSharing" -> BLUETOOTH_SHARING_MIN_SDK
+        "airplaneMode", "dateTime" -> API_28_MIN_SDK
         else -> null
     }
 }

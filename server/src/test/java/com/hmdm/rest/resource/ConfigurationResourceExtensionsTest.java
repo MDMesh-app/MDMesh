@@ -115,7 +115,7 @@ public class ConfigurationResourceExtensionsTest {
         Response r = resource.updateConfiguration(configuration(3, null));
         assertEquals(Response.ResponseStatus.OK, r.getStatus());
         assertEquals(1, dao.updated.size());
-        // Null is what the update statement keeps the stored value for (ConfigurationMapperExtensionsTest).
+        // Null is what the update statement keeps the stored value for (ConfigurationExtensionsPgTest).
         assertNull(dao.updated.get(0).getExtensions());
     }
 

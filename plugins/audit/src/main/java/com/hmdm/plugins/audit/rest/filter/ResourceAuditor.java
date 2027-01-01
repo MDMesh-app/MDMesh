@@ -94,7 +94,12 @@ class ResourceAuditor {
     private final FilterChain chain;
 
     /**
-     * <p>How the request body is stored, or {@code null} if request data is not saved as a payload.</p>
+     * <p>Whether request metadata (method, URI, User-Agent) is saved as the audit record's payload.</p>
+     */
+    private final boolean recordMetadata;
+
+    /**
+     * <p>How the request body is stored, or {@code null} if the request body is never read or saved.</p>
      */
     private final AuditBody body;
 
@@ -119,6 +124,9 @@ class ResourceAuditor {
     /** Who was signed in before the request ran, for {@link #IMPERSONATIONS}. */
     private User actorBefore;
 
+    /** Whether downstream request processing threw an exception or error. */
+    private boolean failed;
+
     /**
      * In a session signed in as another account, the administrator who signed in as it, as the session was when the
      * request came: the actions taken in it are the administrator's, not the account's alone.
@@ -137,18 +145,19 @@ class ResourceAuditor {
      * <p>Constructs new <code>ResourceAuditor</code> instance. This implementation does nothing.</p>
      */
     ResourceAuditor(String auditLogActionKey, ServletRequest request, ServletResponse response,
-                    FilterChain chain, AuditBody body, int bodyCap, boolean checkResponse,
+                    FilterChain chain, boolean recordMetadata, AuditBody body, int bodyCap, boolean checkResponse,
                     String proxyIps, String ipHeader, List<String> trustedProxies, boolean privatePeersAreProxies)
             throws IOException {
         this.auditLogActionKey = auditLogActionKey;
         if (body != null) {
-            // Wrap request only if we need to log it
+            // Wrap request only if we need to read and log the request body
             this.request = new ServletRequestAuditWrapper((HttpServletRequest)request);
         } else {
             this.request = request;
         }
         this.response = new ServletResponseAuditWrapper((HttpServletResponse)response);
         this.chain = chain;
+        this.recordMetadata = recordMetadata;
         this.body = body;
         this.bodyCap = bodyCap;
         this.checkResponse = checkResponse;
@@ -191,11 +200,16 @@ class ResourceAuditor {
      * @throws ServletException if an unexpected error occurs.
      */
     void doProcess() throws IOException, ServletException {
-        if (IMPERSONATIONS.contains(auditLogActionKey)) {
-            actorBefore = actingUser((HttpServletRequest) this.request);
+        try {
+            if (IMPERSONATIONS.contains(auditLogActionKey)) {
+                actorBefore = actingUser((HttpServletRequest) this.request);
+            }
+            impersonatedBy = ConsoleSession.impersonatorOf((HttpServletRequest) this.request);
+            chain.doFilter(this.request, this.response);
+        } catch (Throwable t) {
+            this.failed = true;
+            throw t;
         }
-        impersonatedBy = ConsoleSession.impersonatorOf((HttpServletRequest) this.request);
-        chain.doFilter(this.request, this.response);
     }
 
     /**
@@ -227,6 +241,10 @@ class ResourceAuditor {
                 }
             }
             payloadString += "\nUser-Agent: " + httpRequest.getHeader("User-Agent");
+        } else if (recordMetadata) {
+            payloadString = "Method: " + httpRequest.getMethod() + "\n" +
+                    "URI: " + httpRequest.getRequestURI() + "\n" +
+                    "User-Agent: " + httpRequest.getHeader("User-Agent");
         }
 
         AuditLogRecord logRecord = new AuditLogRecord();
@@ -247,7 +265,9 @@ class ResourceAuditor {
                 logRecord.setLogin(login.length() > MAX_LOGIN ? login.substring(0, MAX_LOGIN) : login);
             }
         }
-        if (this.response.getStatus() == 200) {
+        if (this.failed) {
+            logRecord.setErrorCode(2);
+        } else if (this.response.getStatus() == 200) {
             if (checkResponse && !isOk(this.response.getContent())) {
                 logRecord.setErrorCode(1);
             } else {
@@ -256,7 +276,7 @@ class ResourceAuditor {
         } else {
             logRecord.setErrorCode(2);
         }
-        if (body != null) {
+        if (payloadString != null) {
             logRecord.setPayload(payloadString);
         }
         logRecord.setAction(action);

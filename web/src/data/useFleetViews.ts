@@ -11,9 +11,12 @@ export interface FleetViewFilter {
   status: 'all' | Presence;
   type: 'all' | DeviceKind;
   configFilter: string;
+  group?: string;
   android: string;
   agentVersion: string;
+  dupOnly?: boolean;
   lowBatteryOnly: boolean;
+  batteryMax?: number | null;
 }
 
 export interface SavedFleetView {
@@ -30,9 +33,12 @@ export const EMPTY_VIEW_FILTER: FleetViewFilter = {
   status: 'all',
   type: 'all',
   configFilter: 'all',
+  group: 'all',
   android: 'all',
   agentVersion: 'all',
+  dupOnly: false,
   lowBatteryOnly: false,
+  batteryMax: null,
 };
 
 const builtinViewMessages = defineMessages<
@@ -48,7 +54,7 @@ const builtinViewMessages = defineMessages<
 const BUILTIN_SPECS: readonly { id: string; key: keyof typeof builtinViewMessages; filter: FleetViewFilter }[] = [
   { id: 'builtin:all', key: 'all', filter: { ...EMPTY_VIEW_FILTER } },
   { id: 'builtin:kiosks', key: 'kiosks', filter: { ...EMPTY_VIEW_FILTER, type: 'kiosk' } },
-  { id: 'builtin:lowBattery', key: 'lowBattery', filter: { ...EMPTY_VIEW_FILTER, lowBatteryOnly: true } },
+  { id: 'builtin:lowBattery', key: 'lowBattery', filter: { ...EMPTY_VIEW_FILTER, lowBatteryOnly: true, batteryMax: 25 } },
   { id: 'builtin:attention', key: 'attention', filter: { ...EMPTY_VIEW_FILTER, status: 'attention' } },
   { id: 'builtin:offline', key: 'offline', filter: { ...EMPTY_VIEW_FILTER, status: 'offline' } },
 ];
@@ -62,12 +68,18 @@ export const BUILTIN_FLEET_VIEWS: readonly SavedFleetView[] = BUILTIN_SPECS.map(
 
 export const LOW_BATTERY_THRESHOLD = 25;
 
-const VALID_STATUSES = new Set<FleetViewFilter['status']>(['all', 'online', 'attention', 'offline', 'wiped']);
+const VALID_STATUSES = new Set<FleetViewFilter['status']>(['all', 'online', 'attention', 'outsideSchedule', 'offline', 'wiped']);
 const VALID_TYPES = new Set<FleetViewFilter['type']>(['all', 'kiosk', 'signage', 'tablet', 'phone', 'scanner']);
 
 function sanitizeFilter(raw: unknown): FleetViewFilter {
   if (!raw || typeof raw !== 'object') return { ...EMPTY_VIEW_FILTER };
   const f = raw as Record<string, unknown>;
+  const lowBatteryOnly = typeof f.lowBatteryOnly === 'boolean' ? f.lowBatteryOnly : EMPTY_VIEW_FILTER.lowBatteryOnly;
+  const rawBat = typeof f.batteryMax === 'number' && Number.isInteger(f.batteryMax) && f.batteryMax >= 1 && f.batteryMax <= 100
+    ? f.batteryMax
+    : lowBatteryOnly
+      ? LOW_BATTERY_THRESHOLD
+      : null;
   return {
     q: typeof f.q === 'string' ? f.q : EMPTY_VIEW_FILTER.q,
     status:
@@ -79,10 +91,13 @@ function sanitizeFilter(raw: unknown): FleetViewFilter {
         ? (f.type as FleetViewFilter['type'])
         : EMPTY_VIEW_FILTER.type,
     configFilter: typeof f.configFilter === 'string' ? f.configFilter : EMPTY_VIEW_FILTER.configFilter,
+    group: typeof f.group === 'string' && f.group !== '' ? f.group : 'all',
     android: typeof f.android === 'string' ? f.android : EMPTY_VIEW_FILTER.android,
     agentVersion:
       typeof f.agentVersion === 'string' && f.agentVersion !== '' ? f.agentVersion : EMPTY_VIEW_FILTER.agentVersion,
-    lowBatteryOnly: typeof f.lowBatteryOnly === 'boolean' ? f.lowBatteryOnly : EMPTY_VIEW_FILTER.lowBatteryOnly,
+    dupOnly: typeof f.dupOnly === 'boolean' ? f.dupOnly : false,
+    lowBatteryOnly: rawBat !== null,
+    batteryMax: rawBat,
   };
 }
 
@@ -119,14 +134,18 @@ function writeSavedViews(views: SavedFleetView[]) {
 }
 
 export function sameViewFilter(a: FleetViewFilter, b: FleetViewFilter): boolean {
+  const aBat = a.batteryMax ?? (a.lowBatteryOnly ? LOW_BATTERY_THRESHOLD : null);
+  const bBat = b.batteryMax ?? (b.lowBatteryOnly ? LOW_BATTERY_THRESHOLD : null);
   return (
     a.q.trim() === b.q.trim() &&
     a.status === b.status &&
     a.type === b.type &&
     a.configFilter === b.configFilter &&
+    (a.group ?? 'all') === (b.group ?? 'all') &&
     a.android === b.android &&
     a.agentVersion === b.agentVersion &&
-    a.lowBatteryOnly === b.lowBatteryOnly
+    Boolean(a.dupOnly) === Boolean(b.dupOnly) &&
+    aBat === bBat
   );
 }
 

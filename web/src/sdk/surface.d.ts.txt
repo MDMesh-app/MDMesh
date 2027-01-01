@@ -129,10 +129,12 @@ export interface DeviceState {
     kioskGeneration?: number | null;
     kioskReturnGeneration?: number | null;
     wsConnected?: boolean;
+    quietFrom?: number | null;
+    quietUntil?: number | null;
 }
 
 // ---- api/configSync ----
-export type ConfigSyncState = 'no_configuration' | 'wiped' | 'unsupported' | 'in_sync' | 'in_sync_deferred' | 'applying' | 'apply_failed' | 'app_permissions_unsupported' | 'device_reset' | 'out_of_sync' | 'never_seen';
+export type ConfigSyncState = 'no_configuration' | 'wiped' | 'unsupported' | 'in_sync' | 'in_sync_deferred' | 'applying' | 'apply_failed' | 'app_permissions_unsupported' | 'sections_unsupported' | 'device_reset' | 'out_of_sync' | 'never_seen';
 export interface ConfigStatus {
     configurationId?: number | null;
     currentRevision?: string | null;
@@ -142,6 +144,7 @@ export interface ConfigStatus {
     supported: boolean;
     state?: ConfigSyncState;
     appPermissionsUnsupported?: boolean;
+    unsupportedSections?: string[];
     lastCommand?: {
         id: number;
         status: string;
@@ -184,6 +187,7 @@ export interface Configuration {
     version?: number;
     applications?: ConfigApp[] | null;
     extensions?: Record<string, unknown>;
+    policies?: Record<string, unknown> | null;
     [key: string]: unknown;
 }
 
@@ -220,6 +224,8 @@ export interface DeviceView {
         name: string;
     }[];
     wipedAt?: number;
+    quietFrom?: number;
+    quietUntil?: number;
 }
 
 // ---- api/telemetry ----
@@ -258,6 +264,7 @@ export declare const ORDER: Readonly<{
     configSection: Readonly<{
         identity: 100;
         apps: 200;
+        updates: 250;
         kiosk: 300;
         network: 400;
         security: 500;
@@ -462,6 +469,7 @@ export interface ListBulkActionContribution extends Ordered {
     slot: 'list.bulkAction';
     list: 'devices';
     label: string;
+    pendingLabel?: string;
     icon?: ReactElement;
     danger?: boolean;
     run(rows: readonly DeviceView[], helpers: DeviceActionHelpers): void | Promise<void>;
@@ -981,8 +989,8 @@ export declare function StatCell({ label, value, of, notes }: StatCellProps): im
 
 // ---- ui/Status ----
 export type StatusTone = 'ok' | 'warn' | 'alert' | 'idle';
-export type StatusShape = 'circle' | 'diamond' | 'square' | 'ring';
-export type StatusKind = 'online' | 'onlineUnchecked' | 'attention' | 'offline' | 'wiped' | 'inSync' | 'applying' | 'applyFailed' | 'agentTooOld' | 'notReported' | 'noConfiguration' | 'applied' | 'failed' | 'notSupported' | 'done' | 'pending' | 'expired';
+export type StatusShape = 'circle' | 'diamond' | 'square' | 'ring' | 'half';
+export type StatusKind = 'online' | 'onlineUnchecked' | 'attention' | 'outsideSchedule' | 'offline' | 'wiped' | 'inSync' | 'applying' | 'applyFailed' | 'agentTooOld' | 'notReported' | 'noConfiguration' | 'applied' | 'failed' | 'notSupported' | 'done' | 'pending' | 'expired';
 export interface StatusDotProps {
     tone: StatusTone;
     shape?: StatusShape;

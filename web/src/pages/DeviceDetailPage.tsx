@@ -89,7 +89,16 @@ import {
   setupWaitMessages,
 } from '../data/kiosk';
 import { commandName } from '../data/deviceActivity';
-import { ISSUE_REASON, issueKind, presenceOf } from '../data/fleetHealth';
+import {
+  ISSUE_REASON,
+  effectiveQuietWindow,
+  formatQuietOpeningTime,
+  isCurrentlyQuiet,
+  isInOpeningGrace,
+  issueKind,
+  presenceOf,
+  scheduleDelayFor,
+} from '../data/fleetHealth';
 import { notConnected } from '../data/presence';
 import { useNow } from '../data/useNow';
 import { SYNC_STAGES, useSyncProgress } from '../data/useSyncNow';
@@ -114,6 +123,14 @@ import './DeviceDetailPage.css';
 import { apiErrorText, asSentence } from '../api/errorText';
 
 const POLL_MS = 5000;
+
+const schedulePresenceMessages = defineMessages<{
+  waitingCheckIn: NoMessageValues;
+  opensAt: { time: string };
+}>({
+  waitingCheckIn: { id: 'device.presence.waitingCheckIn', defaultMessage: 'Waiting for check-in' },
+  opensAt: { id: 'device.presence.opensAt', defaultMessage: 'Opens around {time}' },
+});
 
 /* ===============================================================================================================
    Name (description) editing, in the rail header
@@ -200,8 +217,8 @@ function DeviceName({
           }}
         />
         <div className="v2-device-rename__actions">
-          <Button type="submit" variant="primary" size="md" disabled={saving}>
-            {saving ? 'Saving' : 'Save'}
+          <Button type="submit" variant="primary" size="md" pending={saving} pendingLabel="Saving">
+            Save
           </Button>
           <Button size="md" disabled={saving} onClick={cancel}>
             Cancel
@@ -216,16 +233,17 @@ function DeviceName({
     <div className="v2-device-name">
       <h1 className="v2-device-name__h">{named ? device.description : device.number}</h1>
       {canRename ? (
-        <IconButton
-          ref={pencilRef}
-          size="xs"
-          className="v2-device-name__edit"
-          label={named ? 'Rename device' : 'Add a name'}
-          title={named ? 'Rename this device' : 'Add a name'}
-          onClick={() => setEditing(true)}
-        >
-          <IconPencil size={14} />
-        </IconButton>
+        <Tooltip content={named ? 'Rename this device' : 'Add a name'}>
+          <IconButton
+            ref={pencilRef}
+            size="xs"
+            className="v2-device-name__edit"
+            label={named ? 'Rename device' : 'Add a name'}
+            onClick={() => setEditing(true)}
+          >
+            <IconPencil size={14} />
+          </IconButton>
+        </Tooltip>
       ) : null}
     </div>
   );
@@ -246,15 +264,34 @@ const retryMessages = defineMessages({
     id: 'device.retryApply.appPermissionsUnsupported',
     defaultMessage: 'The device applied all but the app permission rules, which its agent can’t apply. Sending it again changes nothing.',
   },
+  sectionsUnsupported: {
+    id: 'device.retryApply.sectionsUnsupported',
+    defaultMessage: 'The device applied all it supports, except sections its agent can’t apply. Sending it again changes nothing.',
+  },
 });
 
-const configAppsMessages = defineMessages<{ someNotQueued: NoMessageValues; notQueued: { failed: number } }>({
+const configAppsMessages = defineMessages<{
+  someNotQueued: NoMessageValues;
+  notQueued: { failed: number };
+  queuedQuiet: { time: string };
+  queuedGrace: NoMessageValues;
+}>({
   someNotQueued: { id: 'device.configApps.someNotQueued', defaultMessage: 'Some configuration apps weren’t queued' },
   notQueued: {
     id: 'device.configApps.notQueued',
     defaultMessage:
       '{failed, plural, one {# app wasn’t queued} other {# apps weren’t queued}}: the device’s Activity tab or the server log says why.',
     description: 'Install configuration apps: apps that got no install command (no SHA-256, or a server error)',
+  },
+  queuedQuiet: {
+    id: 'device.configApps.queuedQuiet',
+    defaultMessage:
+      'Outside connectivity schedule: app installs wait until the window opens around {time} (quiet-hours safety check-ins skip app installs).',
+  },
+  queuedGrace: {
+    id: 'device.configApps.queuedGrace',
+    defaultMessage:
+      'Waiting for check-in: the connectivity window just opened and app installs will start once the device connects.',
   },
 });
 
@@ -667,16 +704,19 @@ export function DeviceDetailPage() {
     if (!number) return;
     setBusy(true);
     try {
-      const { result, connected, powerMode } = await retryConfigApply(number);
+      const { result, connected, powerMode, quietFrom, quietUntil } = await retryConfigApply(number);
       refresh();
       if (result === 'inSync') toast.push('ok', 'Already applied', 'The device has the current configuration.');
       else if (result === 'unsupported' || result === 'noConfiguration')
         toast.push('warn', 'Not sent', result === 'unsupported' ? 'The device’s agent is too old for configurations.' : 'The device has no configuration.');
       else if (result === 'appPermissionsUnsupported')
         toast.push('warn', intl.formatMessage(retryMessages.notSent), intl.formatMessage(retryMessages.appPermissionsUnsupported));
+      else if (result === 'sectionsUnsupported')
+        toast.push('warn', intl.formatMessage(retryMessages.notSent), intl.formatMessage(retryMessages.sectionsUnsupported));
       else if (result === 'buildFailed')
         toast.push('err', intl.formatMessage(retryMessages.notSent), intl.formatMessage(retryMessages.buildFailed));
-      else if (connected === false) toast.push('warn', ...notConnected(intl, number, 'command', powerMode));
+      else if (connected === false)
+        toast.push('warn', ...notConnected(intl, number, 'command', powerMode, { quietFrom, quietUntil }));
       else toast.push('ok', 'Configuration sent again', result === 'alreadyQueued' ? 'It was already on its way; the device was woken.' : '');
     } catch (e) {
       toast.push('err', 'Retry failed', commandErrorText(e));
@@ -691,13 +731,42 @@ export function DeviceDetailPage() {
     try {
       const res = await syncConfigApps(number);
       const queued = `${res.queued} install command${res.queued === 1 ? '' : 's'} queued.`;
+      const freshNow = Date.now();
+      const effectiveQuietNow = effectiveQuietWindow(device, ds, dsLoaded);
+      const delay =
+        res.queued > 0 && device
+          ? scheduleDelayFor(
+              {
+                lastUpdate: Math.max(validTime(device.lastUpdate) ?? 0, validTime(ds?.updatedAt) ?? 0) || undefined,
+                quietFrom: effectiveQuietNow?.quietFrom,
+                quietUntil: effectiveQuietNow?.quietUntil,
+              },
+              'app.install',
+              freshNow,
+            )
+          : null;
+      const scheduleNote =
+        delay?.kind === 'quiet'
+          ? intl.formatMessage(configAppsMessages.queuedQuiet, {
+              time: formatQuietOpeningTime(intl, delay.quietUntil, freshNow),
+            })
+          : delay?.kind === 'openingGrace'
+            ? intl.formatMessage(configAppsMessages.queuedGrace)
+            : '';
       if (res.failed) {
+        const failedText = intl.formatMessage(configAppsMessages.notQueued, { failed: res.failed });
         toast.push(
           'warn',
           intl.formatMessage(configAppsMessages.someNotQueued),
-          `${queued} ${intl.formatMessage(configAppsMessages.notQueued, { failed: res.failed })}`,
+          scheduleNote ? `${queued} ${failedText} ${scheduleNote}` : `${queued} ${failedText}`,
         );
-      } else toast.push('ok', 'Install configuration apps queued', queued);
+      } else {
+        toast.push(
+          scheduleNote ? 'warn' : 'ok',
+          'Install configuration apps queued',
+          scheduleNote ? `${queued} ${scheduleNote}` : queued,
+        );
+      }
       refresh();
     } catch (e) {
       toast.push('err', 'Install configuration apps failed', commandErrorText(e));
@@ -718,13 +787,22 @@ export function DeviceDetailPage() {
     ): Promise<boolean> => {
       if (!number) return false;
       try {
-        const res = await queueCommand(number, request());
+        const req = request();
+        const res = await queueCommand(number, req);
         const cmdId = (res?.id as number | string | undefined) ?? '';
-        if (res?.missingCapability) toast.push('warn', `${label} queued`, capabilityWaitText(intl));
+        if (res?.missingCapability) toast.push('warn', `${label} queued`, capabilityWaitText(intl, undefined, res.expiresAt));
         else toast.push('ok', `${label} queued`, cmdId ? `Command ${cmdId}` : '');
         onQueued?.(res?.id);
         const nudge = await forceSync(number).catch(() => undefined); // nudge the device
-        if (nudge?.connected === false) toast.push('warn', ...notConnected(intl, number, 'command', nudge.powerMode));
+        if (nudge?.connected === false) {
+          toast.push(
+            'warn',
+            ...notConnected(intl, number, 'command', nudge.powerMode, nudge, Date.now(), {
+              type: req.type,
+              expiresAt: res?.expiresAt,
+            }),
+          );
+        }
         refresh();
         return true;
       } catch (e) {
@@ -779,7 +857,19 @@ export function DeviceDetailPage() {
       openKiosk();
       return;
     }
-    if (requiresActionDialog(t)) {
+    const effectiveQuietNow = effectiveQuietWindow(device, ds, dsLoaded);
+    const delay = scheduleDelayFor(
+      device
+        ? {
+            lastUpdate: Math.max(validTime(device.lastUpdate) ?? 0, validTime(ds?.updatedAt) ?? 0) || undefined,
+            quietFrom: effectiveQuietNow?.quietFrom,
+            quietUntil: effectiveQuietNow?.quietUntil,
+          }
+        : null,
+      t.request.type,
+      Date.now(),
+    );
+    if (requiresActionDialog(t) || delay !== null) {
       setDialogSeq((n) => n + 1);
       setDialog(t);
       return;
@@ -787,8 +877,13 @@ export function DeviceDetailPage() {
     void send(t, {});
   }
 
+  const cancellingIdsRef = useRef(new Set<string | number>());
+  const [cancellingIds, setCancellingIds] = useState<ReadonlySet<string | number>>(() => new Set());
+
   async function cancelPending(cmd: CommandHistoryItem) {
-    if (!number) return;
+    if (!number || cancellingIdsRef.current.has(cmd.id)) return;
+    cancellingIdsRef.current.add(cmd.id);
+    setCancellingIds((s) => new Set(s).add(cmd.id));
     try {
       await cancelCommand(number, cmd.id);
       toast.push('ok', intl.formatMessage(commandCancelMessages.cancelled, { name: commandName(cmd.type) }), '');
@@ -797,6 +892,14 @@ export function DeviceDetailPage() {
       const tone = e instanceof ApiError && e.message === 'error.agent.command.notPending' ? 'warn' : 'err';
       toast.push(tone, intl.formatMessage(commandCancelMessages.cancelFailed), commandErrorText(e));
       refresh();
+    } finally {
+      cancellingIdsRef.current.delete(cmd.id);
+      setCancellingIds((s) => {
+        if (!s.has(cmd.id)) return s;
+        const next = new Set(s);
+        next.delete(cmd.id);
+        return next;
+      });
     }
   }
 
@@ -822,7 +925,11 @@ export function DeviceDetailPage() {
   // Last contact: the device row's lastUpdate (loaded once) or the polled state report, whichever is newer, so a
   // device that keeps reporting doesn't turn Offline while the page stays open.
   const lastSeen = Math.max(validTime(device?.lastUpdate) ?? 0, validTime(ds?.updatedAt) ?? 0) || undefined;
-  const presence = device ? presenceOf(lastSeen, issue !== null, now, device.wipedAt) : 'offline';
+  // Once polled DeviceState has answered, its explicit quietFrom/quietUntil (including null/absent clears when a
+  // window opens or a schedule is removed) supersede stale bounds from the initial list row.
+  const effectiveQuiet = effectiveQuietWindow(device, ds, dsLoaded);
+  const presence = device ? presenceOf(lastSeen, issue !== null, now, device.wipedAt, effectiveQuiet) : 'offline';
+  const currentlyQuiet = isCurrentlyQuiet(effectiveQuiet, now);
   // It erased itself, so no command reaches it: the page's own ones are greyed out (extensions' tabs decide theirs).
   const wiped = presence === 'wiped';
   // Its configuration check has never answered (a skeleton covers the first try), so nothing says it is healthy.
@@ -917,7 +1024,7 @@ export function DeviceDetailPage() {
     void forceSync(number) // nudge the device
       .catch(() => undefined)
       .then((nudge) => {
-        if (nudge?.connected === false) toast.push('warn', ...notConnected(intl, number, 'command', nudge.powerMode));
+        if (nudge?.connected === false) toast.push('warn', ...notConnected(intl, number, 'command', nudge.powerMode, nudge));
         refresh();
       });
   }
@@ -1008,7 +1115,12 @@ export function DeviceDetailPage() {
       value:
         !wiped && typeof ds?.wsConnected === 'boolean' ? (
           <span className="v2-device-conn">
-            <LiveChannelBadge wsConnected={ds.wsConnected} powerMode={ds.powerMode} variant="inline" />
+            <LiveChannelBadge
+              wsConnected={ds.wsConnected}
+              powerMode={ds.powerMode}
+              outsideSchedule={currentlyQuiet}
+              variant="inline"
+            />
             {connection !== DASH ? <span className="v2-device-conn__meta">{connection}</span> : null}
           </span>
         ) : (
@@ -1028,16 +1140,22 @@ export function DeviceDetailPage() {
         {
           key: 'src',
           label: 'Source',
-          value: loc.provider ? <span title={loc.provider}>{providerLabel(loc.provider)}</span> : DASH,
+          value: loc.provider ? (
+            <Tooltip content={loc.provider}>
+              <span>{providerLabel(loc.provider)}</span>
+            </Tooltip>
+          ) : (
+            DASH
+          ),
         },
         {
           key: 'age',
           label: 'Fix age',
           value:
             loc.capturedAt && fixIso ? (
-              <time dateTime={fixIso} title={fmtDateTime(loc.capturedAt)}>
-                {fmtAge(loc.capturedAt, now)}
-              </time>
+              <Tooltip content={fmtDateTime(loc.capturedAt)}>
+                <time dateTime={fixIso}>{fmtAge(loc.capturedAt, now)}</time>
+              </Tooltip>
             ) : (
               DASH
             ),
@@ -1098,6 +1216,22 @@ export function DeviceDetailPage() {
 
   const subline = [DEVICE_KIND_LABEL[kind], makeModel(teleStr(hw.manufacturer), model)].filter(Boolean).join(' · ');
   const reasonText = presence === 'attention' && issue ? ISSUE_REASON[issue] : undefined;
+  const scheduleText =
+    presence === 'outsideSchedule'
+      ? isInOpeningGrace(lastSeen, effectiveQuiet, now)
+        ? intl.formatMessage(schedulePresenceMessages.waitingCheckIn)
+        : currentlyQuiet && typeof effectiveQuiet?.quietUntil === 'number'
+          ? intl.formatMessage(schedulePresenceMessages.opensAt, {
+              time: formatQuietOpeningTime(intl, effectiveQuiet.quietUntil, now),
+            })
+          : undefined
+      : undefined;
+  const dialogDevice = {
+    ...device,
+    lastUpdate: lastSeen,
+    quietFrom: effectiveQuiet?.quietFrom ?? undefined,
+    quietUntil: effectiveQuiet?.quietUntil ?? undefined,
+  };
   const lastAge = lastSeen ? fmtAge(lastSeen, now) : null;
   const lastIso = isoTime(lastSeen);
 
@@ -1137,13 +1271,21 @@ export function DeviceDetailPage() {
                 configName={configName}
               />
             ) : null}
-            {canEdit ? (
+            {canEdit ? (() => {
+              const pendingRing = history.find(
+                (c) => c.type === 'device.ring' && (c.status === 'pending' || c.status === 'queued'),
+              );
+              return (
               <RemoteActions
                 busy={busy || wiped}
                 onAction={runAction}
+                pendingRing={pendingRing}
+                ringCancelling={pendingRing ? cancellingIds.has(pendingRing.id) : false}
+                onCancelRing={(cmd) => void cancelPending(cmd)}
                 onEnterKiosk={openKiosk}
                 kioskReturn={kioskReturn}
                 onInstallConfigApps={() => void installConfigApps()}
+                outsideSchedule={currentlyQuiet}
                 powerMode={powerShown}
                 powerPending={!!powerRequested && ds?.powerMode !== powerRequested}
                 configPowerMode={configPowerMode}
@@ -1154,7 +1296,8 @@ export function DeviceDetailPage() {
                 agentVersion={ds?.agentVersion}
                 settling={firstRound}
               />
-            ) : null}
+              );
+            })() : null}
           </>
         ),
         telemetry: <TelemetryTab telemetry={tele} loaded={teleLoaded} reportedAt={ds?.telemetryAt ?? ds?.updatedAt} waitsForSetup={waitsForSetup} />,
@@ -1234,13 +1377,19 @@ export function DeviceDetailPage() {
                   <FormattedMessage id="device.presence.syncUnchecked" defaultMessage="configuration sync could not be checked" />
                 </span>
               ) : null}
+              {scheduleText && !firstRound ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{scheduleText}</span>
+                </>
+              ) : null}
               <span aria-hidden="true">·</span>
               <span>
                 checked in{' '}
                 {lastSeen && lastAge && lastIso ? (
-                  <time dateTime={lastIso} title={fmtDateTime(lastSeen)}>
-                    {lastAge === 'just now' ? lastAge : `${lastAge} ago`}
-                  </time>
+                  <Tooltip content={fmtDateTime(lastSeen)}>
+                    <time dateTime={lastIso}>{lastAge === 'just now' ? lastAge : `${lastAge} ago`}</time>
+                  </Tooltip>
                 ) : (
                   'never'
                 )}
@@ -1326,7 +1475,7 @@ export function DeviceDetailPage() {
           key={`${shownDialog.key}-${dialogSeq}`}
           open={dialog != null}
           template={shownDialog}
-          device={device}
+          device={dialogDevice}
           busy={busy}
           onCancel={() => setDialog(null)}
           onSend={(values) => {

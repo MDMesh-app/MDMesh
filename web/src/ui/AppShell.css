@@ -15,7 +15,8 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  background: var(--app); /* on the page tone, no rule beside it: the page's cards carry the depth */
+  background: var(--surface);
+  border-right: var(--hairline) solid var(--border);
   z-index: var(--z-sticky);
 }
 .v2 .v2-shell__mainwrap {
@@ -44,6 +45,11 @@
 /* Room under the last row for the floating selection bar while it shows. */
 .v2 .v2-shell__main:has(.v2-bulkbar[data-state='open']) {
   padding-bottom: calc(var(--row) + var(--space-12));
+}
+@media (max-width: 860px) {
+  .v2 .v2-shell__main:has(.v2-bulkbar[data-state='open']) {
+    padding-bottom: calc(var(--row) * 3 + var(--space-12));
+  }
 }
 
 /* One page: its sections stacked with the grid gutter; fills shell height so docked stages reach the page bottom. */

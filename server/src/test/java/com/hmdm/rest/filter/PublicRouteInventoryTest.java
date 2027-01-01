@@ -773,13 +773,56 @@ public class PublicRouteInventoryTest {
         return out;
     }
 
-    private static boolean isHttpMethod(Method m) {
+    /** A JAX-RS resource method's HTTP verb, normalized path (under {@code /rest}), and handler name. */
+    static final class JaxRsRoute {
+        final String httpMethod;
+        final String path;
+        final String handler;
+
+        JaxRsRoute(String httpMethod, String path, String handler) {
+            this.httpMethod = httpMethod;
+            this.path = path;
+            this.handler = handler;
+        }
+
+        @Override
+        public String toString() {
+            return httpMethod + " " + path + " (" + handler + ")";
+        }
+    }
+
+    /** Every JAX-RS endpoint on {@code type}, preserving its HTTP verb and normalized {@code /rest/...} path. */
+    static List<JaxRsRoute> jaxRsRoutesOf(Class<?> type) {
+        List<JaxRsRoute> out = new ArrayList<>();
+        Path classPath = type.getAnnotation(Path.class);
+        if (classPath == null) {
+            return out;
+        }
+        String base = "/rest" + slash(classPath.value());
+        for (Method m : type.getDeclaredMethods()) {
+            String verb = httpMethod(m);
+            if (verb == null) {
+                continue;
+            }
+            Path methodPath = m.getAnnotation(Path.class);
+            String fullPath = methodPath != null ? base + slash(methodPath.value()) : base;
+            out.add(new JaxRsRoute(verb, fullPath, type.getSimpleName() + "#" + m.getName()));
+        }
+        return out;
+    }
+
+    static String httpMethod(Method m) {
         for (Annotation a : m.getAnnotations()) {
-            if (a.annotationType().isAnnotationPresent(HttpMethod.class)) {
-                return true;
+            HttpMethod http = a.annotationType().getAnnotation(HttpMethod.class);
+            if (http != null) {
+                return http.value();
             }
         }
-        return false;
+        return null;
+    }
+
+    private static boolean isHttpMethod(Method m) {
+        return httpMethod(m) != null;
     }
 
     private static String slash(String p) {

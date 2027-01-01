@@ -44,6 +44,25 @@ re-sends it only when the revision the device last applied differs from the one 
 `payloads/config-apply.schema.json` for the command payload and `payloads/config-apply-result.schema.json` for the
 per-key outcome shape in the command result's `detail`.
 
+### Configuration sections
+
+`config-sections.json` lists the document's sections (its top-level keys other than `revision` and
+`configurationId`), in the order agents apply them, one row each:
+
+| field | meaning |
+|-------|---------|
+| `name` | the section's key in the document |
+| `since` | the release whose agent first applies it (a release in `VERSIONING.md`) |
+| `capability` | optional: the capability an agent advertises when it applies the section |
+| `label` | the console's message id for the section's name |
+
+The server sends a section with a `capability` only to an agent that advertises it, and every other section to every
+agent. It never decides by the agent's version: leaving a section out can release it on the device (it does for kiosk).
+
+A new section adds one row, with the release it ships in, and its wire change in that release's `VERSIONING.md` row.
+Rows are never removed. A server plugin's policy keys (`policies.x.<pluginId>.<key>`) are part of `policies` and have
+no row of their own.
+
 ## Shared vectors
 
 A format that two planes read has one shared file in `proto/vectors/`, and each reader's test loads it. When the
@@ -55,9 +74,23 @@ readers disagree, a reader's test fails.
 | `vectors/kiosk-scrim.json` | console `kioskScrim.test.ts` and `kioskLabelLines.test.ts`; agent `KioskScrimVectorsTest`, `LabelLineVectorsTest` and `LabelViewTest` |
 | `vectors/wake-signal.json` | server `AgentWakeHubTest`, agent `WakeSignalTest` |
 | `vectors/network-telemetry.json` | agent `NetworkTelemetryVectorsTest`, console `deviceDetailFormat.test.ts` and `deviceTelemetryNetwork.test.tsx` |
+| `vectors/daily-time-window.json` | server `TimeWindowsTest`, agent `DailyTimeWindowTest`, console `timeWindow.test.ts` |
+| `vectors/system-update-policy.json` | server `UpdatePoliciesTest`, agent `SystemUpdateControlTest`, console `systemUpdatePolicy.test.ts` |
+| `vectors/system-settings.json` | server `SystemPoliciesTest`, agent `ConfigCommandTest` and `SystemSettingsControlTest`, console `systemSettingsPolicy.test.ts` |
+| `vectors/private-dns.json` | server `PrivateDnsPoliciesTest`, agent `PrivateDnsControlTest`, console `privateDnsPolicy.test.ts` |
+| `vectors/checkin-schedule.json` | server `ConnectivitySchedulePoliciesTest`, agent `CheckInScheduleTest`, console `checkInSchedulePolicy.test.ts`, `tests/proto/test_proto_schemas.py` |
 
 The console's `configFields.test.ts` also reads `payloads/config-apply.schema.json`. The rules behind
 `kiosk-scrim.json` are in [docs/kiosk-background-scrim.md](../docs/kiosk-background-scrim.md).
+
+JSON Schema enforces structural shapes and per-field bounds only. Cross-field schedule semantics (`startMinute != endMinute`
+and `60..1380`-minute open duration in `vectors/checkin-schedule.json`) are enforced by all three runtime validators, while
+strict integer token syntax (rejecting zero-fraction/exponent JSON numbers like `1.0` and `1e0`) is enforced by the Java and
+Kotlin parsers (JSON Schema Draft 2020-12 and JavaScript `timeWindow.ts` treat `1.0`/`1e0` as integers, matching
+`vectors/daily-time-window.json`). On check-in `state`, the JSON schema enforces pairing and individual bounds
+(`0..691199` / `1..691200`), `AgentDeviceState` decodes representable integral values without coercion or request failure,
+and server-side semantic validation (`0 <= quietInSec < quietForSec <= 691200`) and persistence are deferred to the server
+runtime implementation. These boundaries are pinned in `tests/proto/test_proto_schemas.py`.
 
 ## Transport
 

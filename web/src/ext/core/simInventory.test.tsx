@@ -35,7 +35,7 @@ describe('SIM inventory core rail group', () => {
   it('shows a physical SIM and preserves the ICCID as text', () => {
     render(inventory([{ slotIndex: 0, iccid: '0012345678901234567', carrierName: 'Test Operator', embedded: false }]));
     expect(screen.getByText('SIM inventory')).toBeTruthy();
-    expect(screen.getByText('Slot 1 · Test Operator · Physical SIM')).toBeTruthy();
+    expect(screen.getByText('Slot 1 · Test Operator · Physical SIM').classList.contains('v2-siminv__label')).toBe(true);
     expect(screen.getByText('ICCID: 0012345678901234567').classList.contains('is-mono')).toBe(true);
   });
 

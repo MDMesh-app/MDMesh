@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { cx } from './cx';
-import { revealAndFocus } from './scrollToProblem';
+import { isProgrammaticScroll, revealAndFocus } from './scrollToProblem';
 import { useKeepCurrentInView, useOverflowFade } from './useOverflowFade';
 import './SectionNav.css';
 
@@ -25,8 +25,9 @@ export interface SectionNavProps {
 }
 
 /**
- * Tracks which section's top has passed `offset`; the last one wins, and the final one when a scrolling page is
- * scrolled to its end. A page too short to scroll never jumps to the final section.
+ * Tracks which section's top has passed `offset`; near the end of a scrolling page the threshold sweeps smoothly down
+ * to the viewport bottom so short tail sections activate progressively instead of skipping and teleporting on the last
+ * 2px. A page too short to scroll never jumps to the final section.
  */
 // eslint-disable-next-line react-refresh/only-export-components
 export function useScrollSpy(ids: ReadonlyArray<string>, offset = 120): string | undefined {
@@ -36,13 +37,23 @@ export function useScrollSpy(ids: ReadonlyArray<string>, offset = 120): string |
     let frame = 0;
     const update = () => {
       frame = 0;
+      const doc = document.documentElement;
+      const maxScrollY = Math.max(0, doc.scrollHeight - window.innerHeight);
+      const scrolls = maxScrollY > 2;
+      let effectiveOffset = offset;
+      if (scrolls && window.scrollY > 0) {
+        const remaining = Math.max(0, maxScrollY - window.scrollY);
+        const rampSpan = Math.min(Math.max(0, window.innerHeight - offset), maxScrollY);
+        if (rampSpan > 0 && remaining < rampSpan) {
+          const progress = (rampSpan - remaining) / rampSpan;
+          effectiveOffset = offset + progress * Math.max(0, window.innerHeight - offset);
+        }
+      }
       let current = ids[0];
       for (const id of ids) {
         const el = document.getElementById(id);
-        if (el && el.getBoundingClientRect().top - offset <= 0) current = id;
+        if (el && el.getBoundingClientRect().top - effectiveOffset <= 0) current = id;
       }
-      const doc = document.documentElement;
-      const scrolls = doc.scrollHeight > window.innerHeight + 2;
       if (scrolls && window.scrollY > 0 && window.innerHeight + window.scrollY >= doc.scrollHeight - 2 && ids.length) {
         current = ids[ids.length - 1];
       }
@@ -66,11 +77,14 @@ export function useScrollSpy(ids: ReadonlyArray<string>, offset = 120): string |
 
 /** Keys that scroll the page by hand (they end a pin). */
 const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '];
+/** Silence after the last scroll event that marks a programmatic jump as settled (ms). */
+const SETTLE_IDLE_MS = 160;
+/** Post-settle scroll movement (px) that releases a pinned section (scrollbar drag, autoscroll, etc.). */
+const UNPIN_SCROLL_PX = 8;
 
 /**
  * The section the user jumped to (a side-nav click, or a link to the page's #section) stays current until they
- * scroll by hand. The scroll-spy alone would mark the last section whenever the page is scrolled to its end, which
- * is where a jump to one of the lower sections lands on a tall screen.
+ * scroll by hand — via wheel, touch, keys, scrollbar drag, or any scroll after the jump settles.
  */
 function usePinnedSection(ids: ReadonlyArray<string>): [string | null, (id: string | null) => void] {
   const { hash, key } = useLocation();
@@ -83,24 +97,54 @@ function usePinnedSection(ids: ReadonlyArray<string>): [string | null, (id: stri
   }, [hash, key, idsKey]);
   useEffect(() => {
     if (!pinned) return;
+    let settled = false;
+    let settledY = window.scrollY;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const markSettled = () => {
+      clearTimeout(timer);
+      settled = true;
+      settledY = window.scrollY;
+    };
+    // Programmatic smooth scroll finishes with scrollend or a brief silence; if no scroll happens at all, settle fast.
+    timer = setTimeout(markSettled, SETTLE_IDLE_MS);
     const clear = () => setPinned(null);
     const onKey = (e: KeyboardEvent) => {
       if (SCROLL_KEYS.includes(e.key)) clear();
     };
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.clientX >= document.documentElement.clientWidth) clear();
+    };
+    const onScroll = () => {
+      if (isProgrammaticScroll() || !settled) {
+        settled = false;
+        settledY = window.scrollY;
+        clearTimeout(timer);
+        timer = setTimeout(markSettled, SETTLE_IDLE_MS);
+        return;
+      }
+      if (Math.abs(window.scrollY - settledY) > UNPIN_SCROLL_PX) clear();
+    };
     window.addEventListener('wheel', clear, { passive: true });
     window.addEventListener('touchmove', clear, { passive: true });
     window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scrollend', markSettled, { passive: true });
     return () => {
+      clearTimeout(timer);
       window.removeEventListener('wheel', clear);
       window.removeEventListener('touchmove', clear);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('scrollend', markSettled);
     };
   }, [pinned]);
   return [pinned, setPinned];
 }
 
 /**
- * Section side-nav (configuration editor, Settings): a quiet rail, the current item marked by an ink bar on its left
+ * Section side-nav (configuration editor): a quiet rail, the current item marked by an ink bar on its left
  * edge, ink text at 500 and `aria-current="location"`. Real `href="#id"` anchors. Narrow screens: a scrollable line
  * menu, the current item underlined.
  * The current item follows the scroll position, except that a section jumped to stays current until the user

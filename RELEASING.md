@@ -98,8 +98,9 @@ release](#how-a-deployment-trusts-a-release) · [Verifying a published release](
    a changelog `<property>` with a new name. Every changeSet, property and file rc.1 had stays byte for byte, and a
    property name it had gets no new definition ([Release candidates](#release-candidates)).
 
-   t0-fast's `migrations` job checks those of every `v*` tag, release candidates included, on each PR and push to
-   `main` that touches a changelog. That new changeSets go at the end is for the review to check.
+   t0-fast's `migrations` job checks those of every ancestor `v*` tag, release candidates included, on each PR and push
+   to `main` that touches a changelog, and verifies that new changeSets are appended after the last released changeSet
+   on the same release line.
 
    Run the check on the release branch too. It prints `ok`, and anything else names a changeSet, property or file to
    put back first:

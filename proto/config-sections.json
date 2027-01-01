@@ -1,0 +1,15 @@
+{
+  "sections": [
+    { "name": "policies", "since": "0.3.0", "label": "configSection.policies" },
+    { "name": "kiosk", "since": "0.3.0", "label": "configSection.kiosk" },
+    { "name": "location", "since": "0.3.0", "label": "configSection.location" },
+    { "name": "connectivity", "since": "0.4.0", "label": "configSection.connectivity" },
+    { "name": "appPermissions", "since": "0.5.0", "capability": "app.runtimePermissions", "label": "configSection.appPermissions" },
+    { "name": "systemUpdate", "since": "0.7.0", "capability": "policy.systemUpdatePolicy", "label": "configSection.systemUpdate" },
+    { "name": "organization", "since": "0.7.0", "capability": "device.organization", "label": "configSection.organization" },
+    { "name": "system", "since": "0.7.0", "capability": "policy.systemSettings", "label": "configSection.system" },
+    { "name": "passwordPolicy", "since": "0.7.0", "capability": "policy.password", "label": "configSection.passwordPolicy" },
+    { "name": "privateDns", "since": "0.7.0", "capability": "network.privateDns", "label": "configSection.privateDns" },
+    { "name": "checkInSchedule", "since": "0.7.1", "capability": "device.connectivitySchedule", "label": "configSection.checkInSchedule" }
+  ]
+}

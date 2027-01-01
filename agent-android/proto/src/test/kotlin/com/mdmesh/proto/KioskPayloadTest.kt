@@ -23,7 +23,7 @@ class KioskPayloadTest {
             exitMode = "gesture",
             password = "1234",
             theme = KioskThemeDto(
-                "#000000", "#ffffff", "SMALL",
+                "#000000", "#ffffff", "SMALL", "Store POS",
                 KioskBackgroundImageDto(
                     url = "https://mdm.example/files/kiosk-background.png",
                     sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -78,7 +78,7 @@ class KioskPayloadTest {
 
     @Test fun `a kiosk's identity leaves out its appearance`() {
         val k = KioskApplyPayload(mode = "single", pinPackage = "com.a", allowedPackages = listOf("com.a"))
-        val looks = k.copy(theme = KioskThemeDto(backgroundColor = "#FFFFFF", iconSize = "LARGE"))
+        val looks = k.copy(theme = KioskThemeDto(backgroundColor = "#FFFFFF", iconSize = "LARGE", title = "Lobby"))
         assertEquals(true, k.sameKioskAs(looks))
         assertEquals(false, k.sameKioskAs(k.copy(allowedPackages = listOf("com.a", "com.b"))))
         assertEquals(false, k.sameKioskAs(k.copy(exitMode = "remote")))

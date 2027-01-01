@@ -20,6 +20,12 @@
   height: max(100%, 24px);
   transform: translate(-50%, -50%);
 }
+@media (max-width: 860px) {
+  .v2 .v2-toggletip::before {
+    width: max(100%, var(--touch));
+    height: max(100%, var(--touch));
+  }
+}
 .v2 .v2-toggletip__tip[data-state='open'] {
   animation: v2-fade-in var(--dur-enter) var(--ease);
 }

@@ -29,6 +29,10 @@
 #                 it, with the -v mounts' container paths in ARGS turned back into this host's; unset, the image has none
 : "${STUB_LOG:?docker-stub.sh needs STUB_LOG}"
 echo "docker $*" >> "$STUB_LOG"
+pg_running() {
+  [ "${PG_STOPPED:-}" != 1 ] \
+    || grep -qE '^docker compose (.* )?up -d( --no-recreate)? --wait postgres$|^docker compose (.* )?up -d( --build)?$' "$STUB_LOG"
+}
 case "$*" in
   "info --format {{.Architecture}}") exit 1 ;;
   "volume ls"*com.docker.compose.volume=pgdata) [ -z "${PGDATA_VOL:-}" ] || echo "$PGDATA_VOL" ;;
@@ -51,14 +55,15 @@ case "$*" in
   run*PG_VERSION*)
     [ "${PG14:-}" != fail ] || { echo 'docker: Error response from daemon: no' >&2; exit 125; }
     [ -z "${PG14:-}" ] || echo 14 ;;
-  compose*" ps -q --status running postgres") [ "${PG_STOPPED:-}" = 1 ] || echo pg ;;
+  compose*" ps -q --status running postgres") pg_running && echo pg ;;
   compose*" ps -aq postgres") [ "${PG_STOPPED:-}" != 1 ] || echo pg ;;
   "inspect -f {{range .Mounts}}{{println .Destination}}{{end}} pg") echo "${PG_MOUNTS:-/var/lib/postgresql}" ;;
   *"exec -T -u mdmesh server cat"*) echo OK ;;
-  *psql*"pg_database_size"*) echo "${DB_SIZE:-1024}" ;;
-  *psql*"FROM settings)||"*) echo "${STUB_STATE:-1/0}" ;;
-  *psql*"SELECT passwordreset FROM users"*) echo "${STUB_ADMIN:-}" ;;
+  *psql*"pg_database_size"*) pg_running || { echo 'service "postgres" is not running' >&2; exit 1; }; echo "${DB_SIZE:-1024}" ;;
+  *psql*"FROM settings)||"*) pg_running || { echo 'service "postgres" is not running' >&2; exit 1; }; echo "${STUB_STATE:-1/0}" ;;
+  *psql*"SELECT passwordreset FROM users"*) pg_running || { echo 'service "postgres" is not running' >&2; exit 1; }; echo "${STUB_ADMIN:-}" ;;
   *psql*)
+    pg_running || { echo 'service "postgres" is not running' >&2; exit 1; }
     in=$(cat); printf '%s\n' "$in" >> "$STUB_LOG.stdin"
     case "$(printf '%s\n' "$in" | head -n 1)${STUB_NAMES:-}" in
       "-- Post-seed repairs"*) echo "psql: post-seed repairs" >> "$STUB_LOG"; [ "${STUB_REPAIRS:-1}" = 1 ] || exit 3 ;;

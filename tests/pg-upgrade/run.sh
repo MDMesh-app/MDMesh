@@ -316,11 +316,17 @@ phase_source() {
   local G=(git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main)
   say "source: a from-source install that ran 0.6.0 (pinned PostgreSQL 14), its clone now on a release with 18"
   install "$P-source" "$PG14_PINNED" || { fail "PostgreSQL 14 with data, to move"; return; }
+  q "CREATE TABLE customers (id int PRIMARY KEY, name text); INSERT INTO customers VALUES (1, 'Acme');
+     CREATE TABLE configurations (id int PRIMARY KEY, customerId int, name text);
+     INSERT INTO configurations VALUES (12, 1, 'Kiosk'), (31, 1, ' kiosk ')" >/dev/null
   c0=$(counts)
   # The clone: the installer and this checkout's compose files, at release tag v9.9.0; .env says the install runs 9.8.0.
   cp docker-compose.yml "$WORK/source-14.yml"
   cp -R -- "$ROOT/setup.sh" "$ROOT/install" "$ROOT/docker-compose.release.yml" "$ROOT/docker-compose.domain.yml" .
-  mkdir supervisor scripts; cp -- "$ROOT/supervisor/mode-guard.sh" "$ROOT/supervisor/updater.sh" supervisor/; cp -- "$SCRIPT" scripts/
+  mkdir -p supervisor scripts server/src/main/resources/liquibase
+  cp -- "$ROOT/supervisor/mode-guard.sh" "$ROOT/supervisor/updater.sh" supervisor/
+  cp -- "$SCRIPT" scripts/
+  cp -- "$ROOT/server/src/main/resources/liquibase/configuration-names-check.sql" server/src/main/resources/liquibase/
   { "${G[@]}" init -q && "${G[@]}" add setup.sh && "${G[@]}" commit -qm release && "${G[@]}" tag v9.9.0; } >>"$LOG" 2>&1
   cp -- "$ROOT/docker-compose.yml" docker-compose.yml
 
@@ -357,6 +363,21 @@ phase_source() {
   check "--check has nothing to ask (0)" need 0
   check "the stopped PostgreSQL 14 container is still there" eval '[ "$(docker compose ps -aq postgres)" = "$ctr" ]'
 
+  # Even though the stack is stopped after the move, ./setup.sh must re-run the duplicate configuration-name check
+  # once PostgreSQL 18 starts, and refuse before taking a backup, rewriting .env version pins, or running full `up -d`.
+  setup
+  [ "$RC" = 1 ] || show
+  check "./setup.sh stops on duplicate configuration names even when PostgreSQL 18 started stopped" \
+    eval '[ "$RC" = 1 ] && grep -qF "Configurations were not changed: some have the same name" "$OUT" \
+      && grep -qF "Acme: #12 \"Kiosk\", #31 \" kiosk \"" "$OUT" && grep -qF "The install was not changed" "$OUT"'
+  check "before taking a backup, rewriting .env version pins, or running full docker compose up -d" \
+    eval '[ "$(tr "\n" " " < "$PGU_STUB_LOG")" = "build " ] && [ ! -e backups ] \
+      && grep -qx "CURRENT_VERSION=9.8.0" .env && ! grep -qE "^(SERVER|WEB|SUPERVISOR)_VERSION=" .env'
+  check "without starting the PostgreSQL 14 container: pgdata18 is still the moved database (--check 0)" \
+    eval '[ "$(docker compose ps -aq postgres)" != "$ctr" ] && need 0 && [ "$(major)" = 18 ]'
+
+  # Repair the duplicate configuration name in PostgreSQL 18; ./setup.sh now succeeds.
+  q "UPDATE configurations SET name = 'Lobby' WHERE id = 31" >/dev/null
   setup
   [ "$(tr '\n' ' ' < "$PGU_STUB_LOG")" = "build up " ] || show
   check "./setup.sh now goes on to the build, then up" eval '[ "$(tr "\n" " " < "$PGU_STUB_LOG")" = "build up " ]'

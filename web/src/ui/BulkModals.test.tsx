@@ -4,8 +4,9 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { settled, stubApi } from '../test/console';
 import { render } from '../test/render';
-import { RunActionModal } from './BulkModals';
+import { ChangeConfigurationModal, RunActionModal } from './BulkModals';
 import { ToastProvider } from './toast';
+import { UndoProvider } from './UndoBar';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -42,7 +43,7 @@ describe('bulk Return to configured kiosk', () => {
       </ToastProvider>,
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Return to configured kiosk' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Return to configured kiosk/ }));
     const list = await screen.findByRole('list', { name: 'By configuration' });
     expect(within(list).getByText(/kiosk mode is off/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Return 2 devices to configured kiosk' }));
@@ -74,7 +75,7 @@ describe('bulk Return to configured kiosk', () => {
       </ToastProvider>,
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Return to configured kiosk' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Return to configured kiosk/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Return 1 device to configured kiosk' }));
     const alert = await screen.findByText(/Couldn’t queue the command/);
     await settled();
@@ -98,7 +99,7 @@ const toast = async () => (await screen.findByRole('region', { name: 'Notificati
 describe('bulk results say what happened', () => {
   it('is red, not green, when the server skipped every device', async () => {
     openBulk((p) => (p === '/private/agent/v1/bulk/commands' ? { queued: 0, skipped: [1, 2, 3, 4] } : null));
-    fireEvent.click(await screen.findByRole('button', { name: 'Lock' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Lock\b/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Lock 4 devices' }));
     expect(await screen.findByText('Queued for 0 devices (4 skipped).')).toBeTruthy();
     const t = await toast();
@@ -109,7 +110,7 @@ describe('bulk results say what happened', () => {
 
   it('is amber when the server skipped some devices', async () => {
     openBulk((p) => (p === '/private/agent/v1/bulk/commands' ? { queued: 3, skipped: [4] } : null));
-    fireEvent.click(await screen.findByRole('button', { name: 'Lock' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Lock\b/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Lock 4 devices' }));
     expect(await screen.findByText('Queued for 3 devices (1 skipped).')).toBeTruthy();
     expect((await toast())?.className).toContain('warn');
@@ -118,7 +119,7 @@ describe('bulk results say what happened', () => {
 
   it('is amber, and says why, when some devices don’t report they can run it yet', async () => {
     openBulk((p) => (p === '/private/agent/v1/bulk/commands' ? { queued: 4, skipped: [], withoutCapability: [3, 4] } : null));
-    fireEvent.click(await screen.findByRole('button', { name: 'Lock' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Lock\b/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Lock 4 devices' }));
     const t = (await screen.findByText(/^Queued for 4 devices\./)).closest('.toast');
     expect(t?.className).toContain('warn');
@@ -132,7 +133,7 @@ describe('bulk results say what happened', () => {
       if (p === '/private/agent/v1/bulk/commands') return { queued: 0, skipped: [1, 2, 3, 4] };
       return null;
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Install app' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Install app/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Player' }));
     expect(await screen.findByText('Player → 0 devices (4 skipped).')).toBeTruthy();
     const t = await toast();
@@ -160,7 +161,7 @@ describe('bulk results say what happened', () => {
       }
       return base(input, init);
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Custom kiosk' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Custom kiosk/ }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /Player/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Enter kiosk on 4 devices' }));
 
@@ -192,7 +193,7 @@ describe('bulk results say what happened', () => {
       if (String(input).endsWith('/bulk/commands') && ++calls === 2) return lost();
       return base(input, init);
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Custom kiosk' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Custom kiosk/ }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /Player/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Enter kiosk on 4 devices' }));
 
@@ -219,7 +220,7 @@ describe('bulk results say what happened', () => {
       }
       return null;
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Custom kiosk' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Custom kiosk/ }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /Player/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Enter kiosk on 4 devices' }));
 
@@ -232,10 +233,10 @@ describe('bulk results say what happened', () => {
 describe('bulk Run action with unsaved input', () => {
   it('still asks on Escape after Back from a Custom kiosk with apps picked (the picks are kept)', async () => {
     openBulk((p) => (p === '/private/applications/search' ? [{ id: 1, name: 'Player', pkg: 'com.acme.player' }] : null));
-    fireEvent.click(await screen.findByRole('button', { name: 'Custom kiosk' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Custom kiosk/ }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /Player/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    await screen.findByRole('button', { name: 'Custom kiosk' });
+    await screen.findByRole('button', { name: /^Custom kiosk/ });
 
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(await screen.findByRole('alertdialog', { name: 'Discard changes?' })).toBeTruthy();
@@ -252,7 +253,7 @@ describe('a disabled send button says why', () => {
       if (p === '/private/configurations/search') return [{ id: 3, name: 'Lobby' }];
       return null;
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Custom kiosk' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Custom kiosk/ }));
     const send = await screen.findByRole('button', { name: 'Enter kiosk on 4 devices' });
     expect(send).toHaveProperty('disabled', true);
     expect(reason(send)).toBe('Pick at least one app.');
@@ -264,7 +265,7 @@ describe('a disabled send button says why', () => {
 
   it('Return to configured kiosk says none of the devices has one', async () => {
     openBulk((p) => (p === '/private/configurations/search' ? [{ id: 3, name: 'Lobby', kioskMode: false }] : null));
-    fireEvent.click(await screen.findByRole('button', { name: 'Return to configured kiosk' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Return to configured kiosk/ }));
     await screen.findByRole('list', { name: 'By configuration' });
     const send = screen.getByRole('button', { name: 'Return 0 devices to configured kiosk' });
     expect(send).toHaveProperty('disabled', true);
@@ -285,7 +286,7 @@ describe('a disabled send button says why', () => {
           })
         : original(input, init),
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Return to configured kiosk' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Return to configured kiosk/ }));
     await screen.findByRole('heading', { name: 'Return to configured kiosk?' });
     const send = screen.getByRole('button', { name: 'Return to configured kiosk' });
     expect(send).toHaveProperty('disabled', true);
@@ -313,7 +314,7 @@ describe('bulk Install app', () => {
       }
       return null;
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Install app' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Install app/ }));
     const player = await screen.findByRole('button', { name: 'Player' });
     // An app's name is typed by someone: its button wraps rather than widening the dialog.
     expect(player.classList.contains('v2-btn--wrap')).toBe(true);
@@ -338,18 +339,19 @@ describe('disruptive bulk actions ask before queueing', () => {
       return null;
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: label }));
+    const tilePattern = new RegExp(`^${label}\\b`);
+    fireEvent.click(await screen.findByRole('button', { name: tilePattern }));
     const dialog = await screen.findByRole('dialog', { name: title });
     expect(dialog.textContent).toContain('This will run on 4 devices.');
     expect(sent).toEqual([]);
 
     // Backing out queues nothing.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Back' }));
-    expect(await screen.findByRole('button', { name: label })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: tilePattern })).toBeTruthy();
     expect(sent).toEqual([]);
 
     // Confirming queues the bulk command.
-    fireEvent.click(screen.getByRole('button', { name: label }));
+    fireEvent.click(screen.getByRole('button', { name: tilePattern }));
     fireEvent.click(await screen.findByRole('button', { name: confirmLabel }));
     expect(await screen.findByText('Queued for 4 devices.')).toBeTruthy();
     await settled();
@@ -368,9 +370,168 @@ describe('disruptive bulk actions ask before queueing', () => {
       return null;
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ring' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Ring\b/ }));
     expect(await screen.findByText('Queued for 4 devices.')).toBeTruthy();
     await settled();
     expect(sent.map((s) => s.command.type)).toEqual(['device.ring']);
+  });
+
+  it('groups RunActionModal into semantic icon-led sections including Stop ringing', async () => {
+    openBulk(() => null);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Notify & Locate')).toBeTruthy();
+    expect(within(dialog).getByText('Kiosk')).toBeTruthy();
+    expect(within(dialog).getByText('Apps & Connectivity')).toBeTruthy();
+    expect(within(dialog).getByText('Power & Security')).toBeTruthy();
+    const stopBtn = within(dialog).getByRole('button', { name: /^Stop ringing/ });
+    expect(stopBtn.querySelector('svg')).toBeTruthy();
+    // WCAG 2.5.3: ActionPickerTile must not set aria-label overriding its visible description text.
+    expect(stopBtn.hasAttribute('aria-label')).toBe(false);
+    const lockBtn = within(dialog).getByRole('button', { name: /^Lock\b/ });
+    expect(lockBtn.className).toContain('is-danger');
+    expect(lockBtn.querySelector('svg')).toBeTruthy();
+  });
+});
+
+describe('ChangeConfigurationModal blast-radius confirmation and UndoBar revert', () => {
+  it('requires blast-radius review for multiple devices and reverts prior configurations on Undo (handling null safely)', async () => {
+    const bulkCalls: Array<{ ids: number[]; configurationId: number }> = [];
+    stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest', '');
+      if (p === '/private/devices' && init?.method === 'PUT') {
+        bulkCalls.push(JSON.parse(String(init.body)));
+        return null;
+      }
+      return null;
+    });
+
+    const onDone = vi.fn();
+    render(
+      <ToastProvider>
+        <UndoProvider>
+          <ChangeConfigurationModal
+            open
+            ids={[1, 2, 3]}
+            devices={[
+              { id: 1, configurationId: 10 },
+              { id: 2, configurationId: 11 },
+              { id: 3, configurationId: null },
+            ]}
+            configurations={[
+              { id: 10, name: 'Lobby' },
+              { id: 11, name: 'Warehouse' },
+              { id: 12, name: 'Kiosk Ops' },
+            ]}
+            onClose={() => undefined}
+            onDone={onDone}
+          />
+        </UndoProvider>
+      </ToastProvider>,
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Change configuration' });
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Configuration' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Kiosk Ops' }));
+
+    // Step 1 shows Review move (not immediate commit).
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Review move' }));
+    expect(bulkCalls).toEqual([]);
+    expect(dialog.textContent).toContain('Move 3 devices to Kiosk Ops');
+    expect(dialog.textContent).toContain('Unassigned · 1 device → Kiosk Ops');
+
+    // Step 2 commits the move and opens UndoBar.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Move 3 devices' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(bulkCalls).toEqual([{ ids: [1, 2, 3], configurationId: 12 }]);
+
+    // Clicking Undo restores the 2 previously-assigned devices to their original configurations (and skips null safely).
+    const undoBtn = await screen.findByRole('button', { name: 'Undo' });
+    fireEvent.click(undoBtn);
+    await waitFor(() => expect(bulkCalls).toHaveLength(3));
+    expect(bulkCalls.slice(1)).toEqual([
+      { ids: [1], configurationId: 10 },
+      { ids: [2], configurationId: 11 },
+    ]);
+    await settled();
+  });
+
+  it('refreshes onDone and reports partial restore when mixed-config Undo fails mid-way, and guards same-tick double-submit', async () => {
+    let putCount = 0;
+    let releaseFirstMove!: () => void;
+    const fetch = stubApi((path, init) => {
+      const p = new URL(path, 'http://console').pathname.replace('/rest', '');
+      if (p === '/private/devices' && init?.method === 'PUT') {
+        putCount += 1;
+        return null;
+      }
+      return null;
+    });
+    const base = fetch.getMockImplementation()!;
+    fetch.mockImplementation((input, init) => {
+      const p = new URL(String(input), 'http://console').pathname.replace('/rest', '');
+      if (p === '/private/devices' && init?.method === 'PUT') {
+        putCount += 1;
+        if (putCount === 1) {
+          return new Promise<Response>((resolve) => {
+            releaseFirstMove = () =>
+              resolve(new Response(JSON.stringify({ status: 'OK', message: null, data: null }), { status: 200 }));
+          });
+        }
+        if (putCount === 3) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ status: 'ERROR', message: 'error.permission.denied', data: null }), { status: 200 }),
+          );
+        }
+        return Promise.resolve(new Response(JSON.stringify({ status: 'OK', message: null, data: null }), { status: 200 }));
+      }
+      return base(input, init);
+    });
+
+    const onDone = vi.fn();
+    render(
+      <ToastProvider>
+        <UndoProvider>
+          <ChangeConfigurationModal
+            open
+            ids={[1, 2]}
+            devices={[
+              { id: 1, configurationId: 10 },
+              { id: 2, configurationId: 11 },
+            ]}
+            configurations={[
+              { id: 10, name: 'Lobby' },
+              { id: 11, name: 'Warehouse' },
+              { id: 12, name: 'Kiosk Ops' },
+            ]}
+            onClose={() => undefined}
+            onDone={onDone}
+          />
+        </UndoProvider>
+      </ToastProvider>,
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Change configuration' });
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Configuration' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Kiosk Ops' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Review move' }));
+
+    // Same-tick double-submit sends only one PUT.
+    const moveBtn = within(dialog).getByRole('button', { name: 'Move 2 devices' });
+    fireEvent.click(moveBtn);
+    fireEvent.click(moveBtn);
+    expect(putCount).toBe(1);
+
+    releaseFirstMove();
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+
+    // Undo restores group 1 (putCount=2) then fails on group 2 (putCount=3) with error.permission.denied:
+    // must still call onDone, report partial restore, and never claim "nothing was changed".
+    const undoBtn = await screen.findByRole('button', { name: 'Undo' });
+    fireEvent.click(undoBtn);
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(2));
+    const partialMsg = await screen.findByText(/Restored 1 of 2 devices before an error occurred\./);
+    expect(partialMsg).toBeTruthy();
+    expect(partialMsg.textContent?.toLowerCase()).not.toContain('nothing was changed');
+    await settled();
   });
 });

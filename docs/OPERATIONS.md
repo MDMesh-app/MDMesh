@@ -86,6 +86,7 @@ docker compose logs server | grep AuditLogger
 | Record | What is stored |
 |---|---|
 | A configuration or device change | Only the fields that hold no secret. |
+| Bulk regroup, force sync, device app settings/notify, or device description | Request metadata only (method, URI and User-Agent); the request body is never read or stored. |
 | Any other body | Everything, with passwords, tokens, PINs and signed-URL parameters masked. A body that can't be read as JSON, or is over 1 MB, is not stored. |
 | A sign-in (`/rest/public/auth/login`, `/rest/public/jwt/login`) | At most its first 8 KB, masked, then "(truncated)". Its login is cut to 100 characters. |
 | An action while signed in as another account | Also the admin who signed in (`impersonatedBy`, in the table and the audit API). |

@@ -139,6 +139,194 @@ const common = defineMessages({
     id: 'api.error.configurationUpdateTimeInvalid',
     defaultMessage: 'Enter a valid time in HH:MM format.',
   },
+  'error.policies.tooLarge': {
+    id: 'api.error.policiesTooLarge',
+    defaultMessage: 'Configuration policies exceed the 32 KB limit.',
+  },
+  'error.policies.legacyKey': {
+    id: 'api.error.policiesLegacyKey',
+    defaultMessage: 'That policy uses a dedicated configuration field and cannot be set under policies.',
+  },
+  'error.policies.unknownKey': {
+    id: 'api.error.policiesUnknownKey',
+    defaultMessage: 'Configuration policies contain an unrecognized policy key.',
+  },
+  'error.policies.invalidValue': {
+    id: 'api.error.policiesInvalidValue',
+    defaultMessage: 'Configuration policies contain an invalid policy value.',
+  },
+  'error.policies.systemUpdate.invalid': {
+    id: 'api.error.policiesSystemUpdateInvalid',
+    defaultMessage: 'OS update policy is not valid.',
+  },
+  'error.policies.systemUpdate.policy.invalid': {
+    id: 'api.error.policiesSystemUpdatePolicyInvalid',
+    defaultMessage: 'Choose Automatic, Windowed, or Postpone for the OS update policy.',
+  },
+  'error.policies.systemUpdate.window.required': {
+    id: 'api.error.policiesSystemUpdateWindowRequired',
+    defaultMessage: 'Windowed OS updates require both a start time and an end time.',
+  },
+  'error.policies.systemUpdate.window.forbidden': {
+    id: 'api.error.policiesSystemUpdateWindowForbidden',
+    defaultMessage: 'Install window times can only be set when the OS update policy is Windowed.',
+  },
+  'error.policies.systemUpdate.window.invalid': {
+    id: 'api.error.policiesSystemUpdateWindowInvalid',
+    defaultMessage: 'OS update window start and end times must be different valid times of day.',
+  },
+  'error.policies.systemUpdate.freezePeriods.tooMany': {
+    id: 'api.error.policiesSystemUpdateFreezeTooMany',
+    defaultMessage: 'You can define at most 10 OS update freeze periods.',
+  },
+  'error.policies.systemUpdate.freezePeriods.invalid': {
+    id: 'api.error.policiesSystemUpdateFreezeInvalid',
+    defaultMessage: 'Each freeze period needs valid start and end dates in MM-DD format.',
+  },
+  'error.policies.systemUpdate.freezePeriods.tooLong': {
+    id: 'api.error.policiesSystemUpdateFreezeTooLong',
+    defaultMessage: 'Each OS update freeze period can be at most 90 days long.',
+  },
+  'error.policies.systemUpdate.freezePeriods.tooClose': {
+    id: 'api.error.policiesSystemUpdateFreezeTooClose',
+    defaultMessage: 'OS update freeze periods must be separated by at least 60 days.',
+  },
+  'error.policies.organization.invalid': {
+    id: 'api.error.policiesOrganizationInvalid',
+    defaultMessage: 'Organization policy is not valid.',
+  },
+  'error.policies.organization.unknownKey': {
+    id: 'api.error.policiesOrganizationUnknownKey',
+    defaultMessage: 'Organization policy contains an unrecognized field.',
+  },
+  'error.policies.organization.name.invalid': {
+    id: 'api.error.policiesOrganizationNameInvalid',
+    defaultMessage: 'Organization name must be single-line text without control characters.',
+  },
+  'error.policies.organization.name.tooLong': {
+    id: 'api.error.policiesOrganizationNameTooLong',
+    defaultMessage: 'Organization name must be 128 characters or fewer.',
+  },
+  'error.policies.organization.lockScreenInfo.invalid': {
+    id: 'api.error.policiesOrganizationLockScreenInfoInvalid',
+    defaultMessage: 'Lock-screen text contains invalid control characters.',
+  },
+  'error.policies.organization.lockScreenInfo.tooLong': {
+    id: 'api.error.policiesOrganizationLockScreenInfoTooLong',
+    defaultMessage: 'Lock-screen text must be 256 characters or fewer.',
+  },
+  'error.policies.organization.shortSupportMessage.invalid': {
+    id: 'api.error.policiesOrganizationShortSupportInvalid',
+    defaultMessage: 'Short support message contains invalid control characters.',
+  },
+  'error.policies.organization.shortSupportMessage.tooLong': {
+    id: 'api.error.policiesOrganizationShortSupportTooLong',
+    defaultMessage: 'Short support message must be 200 characters or fewer.',
+  },
+  'error.policies.organization.longSupportMessage.invalid': {
+    id: 'api.error.policiesOrganizationLongSupportInvalid',
+    defaultMessage: 'Long support message contains invalid control characters.',
+  },
+  'error.policies.organization.longSupportMessage.tooLong': {
+    id: 'api.error.policiesOrganizationLongSupportTooLong',
+    defaultMessage: 'Long support message must be 1,000 characters or fewer.',
+  },
+  'error.policies.kioskTitle.invalid': {
+    id: 'api.error.policiesKioskTitleInvalid',
+    defaultMessage: 'Kiosk title must be single-line text without control characters.',
+  },
+  'error.policies.kioskTitle.tooLong': {
+    id: 'api.error.policiesKioskTitleTooLong',
+    defaultMessage: 'Kiosk title must be 80 characters or fewer.',
+  },
+  'error.policies.system.invalid': {
+    id: 'api.error.policiesSystemInvalid',
+    defaultMessage: 'System and display settings are not valid.',
+  },
+  'error.policies.system.screenTimeout.invalid': {
+    id: 'api.error.policiesSystemScreenTimeoutInvalid',
+    defaultMessage: 'Screen timeout must be between 15 and 3,600 seconds.',
+  },
+  'error.policies.system.timeZone.invalid': {
+    id: 'api.error.policiesSystemTimeZoneInvalid',
+    defaultMessage: 'Enter a valid IANA time zone (for example, UTC or America/New_York).',
+  },
+  'error.policies.system.autoTime.invalid': {
+    id: 'api.error.policiesSystemAutoTimeInvalid',
+    defaultMessage: 'Automatic time must be on or off.',
+  },
+  'error.policies.system.autoBrightness.invalid': {
+    id: 'api.error.policiesSystemAutoBrightnessInvalid',
+    defaultMessage: 'Adaptive brightness must be on or off.',
+  },
+  'error.policies.system.brightness.invalid': {
+    id: 'api.error.policiesSystemBrightnessInvalid',
+    defaultMessage: 'Screen brightness must be between 0% and 100%.',
+  },
+  'error.policies.system.keepScreenOn.invalid': {
+    id: 'api.error.policiesSystemKeepScreenOnInvalid',
+    defaultMessage: 'Keep screen on while plugged in must be on or off.',
+  },
+  'error.policies.passwordPolicy.invalid': {
+    id: 'api.error.policiesPasswordPolicyInvalid',
+    defaultMessage: 'Password policy is not valid.',
+  },
+  'error.policies.passwordPolicy.complexity.invalid': {
+    id: 'api.error.policiesPasswordPolicyComplexityInvalid',
+    defaultMessage: 'Choose None, Low, Medium, or High for required passcode complexity.',
+  },
+  'error.policies.passwordPolicy.maxTimeToLockSec.invalid': {
+    id: 'api.error.policiesPasswordPolicyMaxTimeToLockInvalid',
+    defaultMessage: 'Auto-lock timeout must be 0 (no limit) or between 15 and 86,400 seconds.',
+  },
+  'error.policies.passwordPolicy.conflictWithKeyguard': {
+    id: 'api.error.policiesPasswordPolicyConflictWithKeyguard',
+    defaultMessage: 'Passcode complexity cannot be required while the device lock screen is blocked.',
+  },
+  'error.policies.privateDns.invalid': {
+    id: 'api.error.policiesPrivateDnsInvalid',
+    defaultMessage: 'Private DNS policy is not valid.',
+  },
+  'error.policies.privateDns.mode.invalid': {
+    id: 'api.error.policiesPrivateDnsModeInvalid',
+    defaultMessage: 'Choose Automatic or Custom hostname for Private DNS.',
+  },
+  'error.policies.privateDns.host.required': {
+    id: 'api.error.policiesPrivateDnsHostRequired',
+    defaultMessage: 'Enter a DNS-over-TLS hostname when Private DNS uses a custom hostname.',
+  },
+  'error.policies.privateDns.host.forbidden': {
+    id: 'api.error.policiesPrivateDnsHostForbidden',
+    defaultMessage: 'A Private DNS hostname can only be set when Private DNS uses a custom hostname.',
+  },
+  'error.policies.privateDns.host.invalid': {
+    id: 'api.error.policiesPrivateDnsHostInvalid',
+    defaultMessage: 'Enter a valid DNS hostname (for example, dns.quad9.net), without a scheme, port, or IP address.',
+  },
+  'error.policies.privateDns.lock.invalid': {
+    id: 'api.error.policiesPrivateDnsLockInvalid',
+    defaultMessage: 'Private DNS lock must be true or false.',
+  },
+  'error.policies.checkInSchedule.invalid': {
+    id: 'api.error.policiesCheckInScheduleInvalid',
+    defaultMessage: 'Connectivity schedule is not valid.',
+  },
+  'error.policies.checkInSchedule.window.required': {
+    id: 'api.error.policiesCheckInScheduleWindowRequired',
+    defaultMessage: 'Connectivity schedule requires an active time window.',
+  },
+  'error.policies.checkInSchedule.window.invalid': {
+    id: 'api.error.policiesCheckInScheduleWindowInvalid',
+    defaultMessage: 'Choose valid opening and closing times and at least one day of the week.',
+  },
+  'error.policies.checkInSchedule.days.required': {
+    id: 'api.error.policiesCheckInScheduleDaysRequired',
+    defaultMessage: 'Select at least one day of the week for the connectivity schedule.',
+  },
+  'error.policies.checkInSchedule.duration.invalid': {
+    id: 'api.error.policiesCheckInScheduleDurationInvalid',
+    defaultMessage: 'The active window must be at least 1 hour open and at least 1 hour closed.',
+  },
   'error.rollout.version.empty': {
     id: 'api.error.rolloutVersionEmpty',
     defaultMessage: 'Enter a target version.',

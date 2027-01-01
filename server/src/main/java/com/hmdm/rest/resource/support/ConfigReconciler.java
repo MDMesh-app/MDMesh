@@ -2,15 +2,16 @@ package com.hmdm.rest.resource.support;
 
 import com.hmdm.persistence.DeviceGoneException;
 import com.hmdm.persistence.AgentCommandDAO;
+import com.hmdm.persistence.SqlErrors;
 import com.hmdm.persistence.UnsecureDAO;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.Application;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.Device;
-import com.hmdm.rest.json.agent.DesiredAppPermissions;
 import com.hmdm.rest.json.agent.DesiredConfig;
 import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.ConfigReconcileDecision;
+import com.hmdm.util.ConfigSections;
 import com.hmdm.util.DesiredConfigBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +19,7 @@ import org.slf4j.LoggerFactory;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -101,6 +103,19 @@ public class ConfigReconciler {
         });
     }
 
+    /**
+     * Builds the capability-filtered document directly on the caller's existing transaction (no {@code inOneSnapshot}
+     * {@code SET TRANSACTION ISOLATION LEVEL}, which PostgreSQL forbids after locking queries have already run).
+     */
+    private DesiredConfig currentDocumentDirect(Device device, Set<String> deviceTokens) {
+        Configuration cfg = configurationOf(device);
+        if (cfg == null) return null;
+        cfg.setManagedAppPermissions(unsecureDAO.getManagedAppPermissions(cfg.getId()));
+        List<Application> apps = unsecureDAO.getPlainConfigurationAppsOptimized(cfg.getId());
+        DesiredConfig full = DesiredConfigBuilder.build(cfg, apps, extensionPoints.contributors(cfg.getCustomerId()));
+        return forAgent(full, deviceTokens);
+    }
+
     private Configuration configurationOf(Device device) {
         if (device == null || device.getConfigurationId() == null) return null;
         Configuration cfg = unsecureDAO.getConfigurationById(device.getConfigurationId());
@@ -132,9 +147,9 @@ public class ConfigReconciler {
     }
 
     /**
-     * The document as this device receives it. An agent without {@code app.runtimePermissions} gets it without the
-     * appPermissions section, under the revision of what it gets: it can't apply the rules, and must not be sent the
-     * same document again and again for reporting a revision it never had.
+     * The document as this device receives it. Sections whose capability the agent doesn't advertise
+     * ({@link ConfigSections#withheld}) are left out, under the revision of what it gets: it can't apply them, and
+     * must not be sent the same document again and again for reporting a revision it never had.
      */
     DesiredConfig currentDocument(Device device, Set<String> deviceTokens) {
         return forAgent(currentDocument(device), deviceTokens);
@@ -142,60 +157,69 @@ public class ConfigReconciler {
 
     /** {@code doc} as an agent with {@code deviceTokens} receives it ({@link #currentDocument(Device, Set)}). */
     private static DesiredConfig forAgent(DesiredConfig doc, Set<String> deviceTokens) {
-        if (doc != null && doc.getAppPermissions() != null && !managesAppPermissions(deviceTokens)) {
-            doc.setAppPermissions(null);
+        if (doc == null) return null;
+        return forAgent(doc, ConfigSections.withheld(doc, deviceTokens));
+    }
+
+    private static DesiredConfig forAgent(DesiredConfig doc, List<ConfigSections.Section<?>> withheld) {
+        if (doc == null) return null;
+        if (!withheld.isEmpty()) {
+            for (ConfigSections.Section<?> s : withheld) s.clear(doc);
             doc.setRevision(DesiredConfigBuilder.revision(doc));
         }
         return doc;
     }
 
     /**
-     * Whether the device applied all of {@code doc} but its app permission rules, which its agent can't apply: the
-     * document has rules, the agent lacks {@code app.runtimePermissions}, and {@code appliedRevision} is the revision
-     * of the document it gets without them. Such a device stays out of sync ({@link #statusRevision}), and nothing the
-     * server sends changes that: only an agent that can apply the rules does.
+     * The non-empty sections of {@code doc} that were withheld from this agent because it lacks their capability,
+     * when {@code appliedRevision} equals the revision of the document it gets without all withheld sections. Empty
+     * when nothing is missing or the device hasn't applied the rest of the configuration yet.
+     *
+     * @param doc the configuration's document ({@link #statusDocument}), left as it was; null gives empty list
+     */
+    public static List<String> unsupportedSections(DesiredConfig doc, Set<String> deviceTokens,
+                                                   String appliedRevision) {
+        if (doc == null || appliedRevision == null) return Collections.emptyList();
+        return unsupportedSections(doc, appliedRevision, ConfigSections.withheld(doc, deviceTokens));
+    }
+
+    static List<String> unsupportedSections(DesiredConfig doc, String appliedRevision,
+                                            List<ConfigSections.Section<?>> withheld) {
+        if (doc == null || appliedRevision == null || withheld.isEmpty()) return Collections.emptyList();
+        List<String> nonEmpty = new ArrayList<String>();
+        for (ConfigSections.Section<?> s : withheld) {
+            if (!s.isEmpty(doc)) nonEmpty.add(s.name());
+        }
+        if (nonEmpty.isEmpty()) return Collections.emptyList();
+        return appliedRevision.equals(ConfigSections.revisionWithout(doc, withheld))
+                ? Collections.unmodifiableList(nonEmpty)
+                : Collections.emptyList();
+    }
+
+    /**
+     * Whether the device applied all of {@code doc} but its app permission rules, which its agent can't apply.
      *
      * @param doc the configuration's document ({@link #statusDocument}), left as it was; null gives false
      */
     public static boolean appPermissionsUnsupported(DesiredConfig doc, Set<String> deviceTokens,
                                                     String appliedRevision) {
-        if (doc == null || appliedRevision == null || !hasRulesItCantApply(doc, deviceTokens)) return false;
-        return appliedRevision.equals(revisionWithout(doc));
-    }
-
-    private static boolean hasRulesItCantApply(DesiredConfig doc, Set<String> deviceTokens) {
-        return doc.getAppPermissions() != null && !doc.getAppPermissions().isEmpty()
-                && !managesAppPermissions(deviceTokens);
-    }
-
-    /** The revision of {@code doc} without its app permission section; {@code doc} is left as it was. */
-    private static String revisionWithout(DesiredConfig doc) {
-        List<DesiredAppPermissions> rules = doc.getAppPermissions();
-        doc.setAppPermissions(null);
-        try {
-            return DesiredConfigBuilder.revision(doc);
-        } finally {
-            doc.setAppPermissions(rules);
-        }
-    }
-
-    private static boolean managesAppPermissions(Set<String> deviceTokens) {
-        return AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.APP_PERMISSIONS_CAPABILITY, deviceTokens);
+        return unsupportedSections(doc, deviceTokens, appliedRevision).contains("appPermissions");
     }
 
     /**
      * The revision the console compares with the one the device applied, for its sync status. An agent that can apply
-     * app permission rules must have applied the whole document. One that can't is in sync with the document it gets
-     * when the configuration has no rules (nothing is missing), and never when it has some: its device doesn't enforce
-     * them, so it must not show as in sync.
+     * every section must have applied the whole document. One that can't is in sync with the document it gets when
+     * every withheld section is empty (nothing is missing), and never when any withheld section has content: its
+     * device doesn't enforce it, so it must not show as in sync.
      *
      * @param doc the configuration's document ({@link #statusDocument}), left as it was; null gives null
      */
     public static String statusRevision(DesiredConfig doc, Set<String> deviceTokens) {
         if (doc == null) return null;
-        List<DesiredAppPermissions> rules = doc.getAppPermissions();
-        if (rules == null || !rules.isEmpty() || managesAppPermissions(deviceTokens)) return doc.getRevision();
-        return revisionWithout(doc);
+        List<ConfigSections.Section<?>> withheld = ConfigSections.withheld(doc, deviceTokens);
+        if (withheld.isEmpty()) return doc.getRevision();
+        for (ConfigSections.Section<?> s : withheld) if (!s.isEmpty(doc)) return doc.getRevision();
+        return ConfigSections.revisionWithout(doc, withheld);
     }
 
     /**
@@ -262,7 +286,7 @@ public class ConfigReconciler {
                     ConfigReconcileDecision.ABANDONED_DETAIL) > 0) {
                 logger.info("config.apply for {} ended: the agent checked in again without its result", number);
             }
-            refreshQueued(number, doc);
+            refreshQueued(number, doc, agentVersion);
             boolean open = commandDAO.hasOpenOfType(number, DesiredConfigBuilder.COMMAND_TYPE);
             List<AgentCommand> recent = open ? Collections.<AgentCommand>emptyList()
                     : commandDAO.listLatestOfType(number, DesiredConfigBuilder.COMMAND_TYPE, 2);
@@ -305,6 +329,11 @@ public class ConfigReconciler {
          * ({@link #appPermissionsUnsupported}): sending it again changes nothing.
          */
         APP_PERMISSIONS_UNSUPPORTED,
+        /**
+         * The device applied all of the configuration except section(s) its agent can't apply
+         * ({@link #unsupportedSections}): sending it again changes nothing.
+         */
+        SECTIONS_UNSUPPORTED,
         /** The device's agent can't apply configurations. */
         UNSUPPORTED,
         /** The device has no configuration. */
@@ -320,6 +349,10 @@ public class ConfigReconciler {
      * may be applying it now. One still queued is brought up to the current configuration.
      */
     public Retry retryNow(Device device, long now) {
+        return retryNow(device, now, null);
+    }
+
+    Retry retryNow(Device device, long now, List<ConfigSections.Section<?>> sectionsOverride) {
         String number = device.getNumber();
         Set<String> tokens = AgentCapabilityTokens.flatten(commandDAO.getDeviceCapabilities(number));
         if (!AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CAPABILITY, tokens)) return Retry.UNSUPPORTED;
@@ -333,16 +366,30 @@ public class ConfigReconciler {
         if (full == null) return Retry.NO_CONFIGURATION;
         com.hmdm.persistence.domain.DeviceState state = commandDAO.getState(number);
         String applied = state == null ? null : state.getAppliedConfigRevision();
-        boolean rulesUnsupported = appPermissionsUnsupported(full, tokens, applied);
-        DesiredConfig doc = forAgent(full, tokens);
+        List<ConfigSections.Section<?>> withheld = sectionsOverride == null
+                ? ConfigSections.withheld(full, tokens)
+                : ConfigSections.withheld(full, tokens, sectionsOverride);
+        List<String> unsupported = unsupportedSections(full, applied, withheld);
+        DesiredConfig doc = forAgent(full, withheld);
         String agentVersion = state == null ? null : state.getAgentVersion();
         boolean agentChanged = state != null
                 && ConfigReconcileDecision.agentChanged(agentVersion, state.getConfigAgentVersion());
-        refreshQueued(number, doc);
+        if (doc.getRevision().equals(applied) && !agentChanged) {
+            commandDAO.retirePendingOfType(number, DesiredConfigBuilder.COMMAND_TYPE, now,
+                    ConfigReconcileDecision.REDUNDANT_DETAIL);
+        } else {
+            refreshQueued(number, doc, agentVersion);
+        }
         boolean open = commandDAO.hasOpenOfType(number, DesiredConfigBuilder.COMMAND_TYPE);
         if (ConfigReconcileDecision.decideRetry(tokens, doc.getRevision(), applied, open, agentChanged)
                 != ConfigReconcileDecision.Action.ENQUEUE) {
-            return open ? Retry.ALREADY_QUEUED : rulesUnsupported ? Retry.APP_PERMISSIONS_UNSUPPORTED : Retry.IN_SYNC;
+            if (open) return Retry.ALREADY_QUEUED;
+            if (!unsupported.isEmpty()) {
+                return unsupported.size() == 1 && "appPermissions".equals(unsupported.get(0))
+                        ? Retry.APP_PERMISSIONS_UNSUPPORTED
+                        : Retry.SECTIONS_UNSUPPORTED;
+            }
+            return Retry.IN_SYNC;
         }
         if (!enqueue(number, doc, agentVersion, now)) return Retry.ALREADY_QUEUED;
         logger.info("config.apply queued for {} by Retry apply (revision {} -> {})", number, applied, doc.getRevision());
@@ -350,12 +397,94 @@ public class ConfigReconciler {
     }
 
     /**
-     * A config.apply still queued for another revision gets {@code doc} instead: the device is sent the configuration
-     * as it is when the command is delivered, not as it was when it was queued.
+     * Delivery-time freshness check for a pending {@code config.apply} row, atomically coupled with claim. Rebuilds
+     * the current capability-filtered document before handing out any pending {@code config.apply}:
+     * <ul>
+     *   <li>Transient build failure holds delivery rather than serving a stale payload.</li>
+     *   <li>Unassigned configuration ({@code doc == null}) retires the pending row as {@code NO_CONFIG_DETAIL}.</li>
+     *   <li>Redundant revision (matches {@code appliedRevision} with unchanged agent version, e.g. {@code A -> B -> A}
+     *       revert or capability loss reducing back to {@code A}) retires the pending row as {@code REDUNDANT_DETAIL}
+     *       and delivers nothing.</li>
+     *   <li>Drifted or agent-changed configuration atomically refreshes {@code payload} + {@code agentVersion} and
+     *       claims the row in one UPDATE.</li>
+     * </ul>
      */
-    private void refreshQueued(String number, DesiredConfig doc) {
+    /** True when this reconciler is wired to live DAOs (false only for no-op test stand-ins). */
+    public boolean supportsFreshDelivery() {
+        return unsecureDAO != null && commandDAO != null;
+    }
+
+    private static final int MAX_SERIALIZATION_RETRIES = 5;
+
+    public AgentCommand claimFreshForDelivery(Device device, Set<String> deviceTokens, String appliedRevision,
+                                              String agentVersion, String configAgentVersion,
+                                              AgentCommand stored, long now) {
+        if (!supportsFreshDelivery()) {
+            return commandDAO == null ? null : commandDAO.claimForDelivery(stored, now);
+        }
+        if (!AgentCapabilityTokens.isAllowed(DesiredConfigBuilder.CAPABILITY, deviceTokens)) {
+            return null;
+        }
+        for (int attempt = 1; attempt <= MAX_SERIALIZATION_RETRIES; attempt++) {
+            try {
+                return commandDAO.claimFreshConfigApply(device, stored, now, (freshDevice, locked) -> {
+                    String number = freshDevice.getNumber();
+                    DesiredConfig doc;
+                    try {
+                        doc = currentDocumentDirect(freshDevice, deviceTokens);
+                    } catch (DeviceGoneException e) {
+                        throw e;
+                    } catch (Exception e) {
+                        Integer cfgId = freshDevice.getConfigurationId();
+                        if (shouldWarn(cfgId == null ? Integer.valueOf(-1) : cfgId, now)) {
+                            logger.warn("config.apply delivery held for {} (configuration {}): build failed",
+                                    number, cfgId, e);
+                        } else {
+                            logger.debug("config.apply delivery held for {} (configuration {}): build failed",
+                                    number, cfgId, e);
+                        }
+                        return AgentCommandDAO.FreshConfigDecision.hold();
+                    }
+                    if (doc == null) {
+                        logger.info("pending config.apply {} for {} retired: device has no configuration",
+                                locked.getId(), number);
+                        return AgentCommandDAO.FreshConfigDecision.retire(ConfigReconcileDecision.NO_CONFIG_DETAIL);
+                    }
+                    boolean agentChanged = ConfigReconcileDecision.agentChanged(agentVersion, configAgentVersion);
+                    if (doc.getRevision().equals(appliedRevision) && !agentChanged) {
+                        logger.info("pending config.apply {} for {} retired: already matches current revision {}",
+                                locked.getId(), number, doc.getRevision());
+                        return AgentCommandDAO.FreshConfigDecision.retire(ConfigReconcileDecision.REDUNDANT_DETAIL);
+                    }
+                    String freshPayload = DesiredConfigBuilder.toPayloadJson(doc);
+                    String effectiveAgentVersion = agentVersion != null ? agentVersion : locked.getAgentVersion();
+                    return AgentCommandDAO.FreshConfigDecision.claim(freshPayload, effectiveAgentVersion);
+                });
+            } catch (RuntimeException e) {
+                if (SqlErrors.isSqlState(e, SqlErrors.SERIALIZATION_FAILURE)) {
+                    if (attempt < MAX_SERIALIZATION_RETRIES) {
+                        logger.debug("config.apply {} claim for {} hit serialization failure (attempt {}/{}), retrying",
+                                stored.getId(), device.getNumber(), attempt, MAX_SERIALIZATION_RETRIES);
+                        continue;
+                    }
+                    logger.warn("config.apply {} claim for {} held back after {} serialization retries",
+                            stored.getId(), device.getNumber(), MAX_SERIALIZATION_RETRIES, e);
+                    return null;
+                }
+                throw e;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A config.apply still queued for another revision gets {@code doc} (and its current {@code agentVersion}
+     * baseline) instead: the device is sent the configuration as it is when the command is delivered, not as it was
+     * when it was queued.
+     */
+    private void refreshQueued(String number, DesiredConfig doc, String agentVersion) {
         String payload = DesiredConfigBuilder.toPayloadJson(doc);
-        if (commandDAO.refreshPending(number, DesiredConfigBuilder.COMMAND_TYPE, payload)) {
+        if (commandDAO.refreshPendingConfig(number, payload, agentVersion)) {
             logger.info("queued config.apply for {} brought up to revision {}", number, doc.getRevision());
         }
     }

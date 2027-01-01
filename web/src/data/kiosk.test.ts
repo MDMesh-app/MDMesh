@@ -63,6 +63,11 @@ describe('kioskTheme', () => {
       sha256: IMAGE_SHA256,
     });
   });
+  it('maps all 3 kioskTitle states: absent omits title, "" hides header, non-empty sets custom title', () => {
+    expect(kioskTheme(configuration({ policies: {} }))?.title).toBeUndefined();
+    expect(kioskTheme(configuration({ policies: { kioskTitle: '' } }))?.title).toBe('');
+    expect(kioskTheme(configuration({ policies: { kioskTitle: '  Store #42 POS  ' } }))?.title).toBe('Store #42 POS');
+  });
 });
 
 const command = (type: string, createdAt: number, extra: Partial<CommandHistoryItem> = {}): CommandHistoryItem => ({
@@ -162,6 +167,29 @@ describe('kioskTheme fit and focal point (protocol 1.10)', () => {
     const fit = kioskTheme({ ...base, backgroundImageFit: 'fit', backgroundImageFocalX: 0.2 })?.backgroundImage;
     expect(fit).toMatchObject({ fit: 'fit' });
     expect(fit?.focalX).toBeUndefined();
+  });
+
+  it('maps all 3 policies.kioskTitle states on theme (absent omitted, "" hidden, custom trimmed)', async () => {
+    const { kioskTheme } = await import('./kiosk');
+    expect(kioskTheme({ name: 'k', policies: {} })).toBeUndefined();
+    expect(kioskTheme({ name: 'k', policies: { kioskTitle: '' } })).toEqual({
+      backgroundColor: undefined,
+      textColor: undefined,
+      iconSize: undefined,
+      title: '',
+    });
+    expect(kioskTheme({ name: 'k', policies: { kioskTitle: '   ' } })).toEqual({
+      backgroundColor: undefined,
+      textColor: undefined,
+      iconSize: undefined,
+      title: '',
+    });
+    expect(kioskTheme({ name: 'k', policies: { kioskTitle: '  Store #42 POS  ' } })).toEqual({
+      backgroundColor: undefined,
+      textColor: undefined,
+      iconSize: undefined,
+      title: 'Store #42 POS',
+    });
   });
 });
 

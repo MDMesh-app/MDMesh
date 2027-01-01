@@ -2,7 +2,7 @@
 //   node scripts/shots/v2-parity/overview.mjs [--dist <dir>]
 import { chromium } from 'playwright';
 import { fx, newContext, startServer, restData } from '../harness.mjs';
-import { dist } from './lib.mjs';
+import { dist, routeApi } from './lib.mjs';
 
 const { server, base } = await startServer(dist);
 const browser = await chromium.launch();
@@ -32,12 +32,14 @@ async function page(opts = {}, setup) {
 {
   const { ctx, p, errors } = await page({}, async (ctx) => {
     // Make KIOSK-FRONT out of sync so a "Sync now" row exists; record sync posts.
-    await ctx.route('**/rest/private/agent/v1/devices/KIOSK-FRONT/configStatus', (r) => r.fulfill({ contentType: 'application/json', body: ok({ configurationId: 5, currentRevision: 'b', appliedRevision: 'a', inSync: false, supported: true, lastCommand: { id: 5, status: 'done' } }) }));
+    await routeApi(ctx, 'GET', '/rest/private/agent/v1/devices/KIOSK-FRONT/configStatus', (r) => r.fulfill({ contentType: 'application/json', body: ok({ configurationId: 5, currentRevision: 'b', appliedRevision: 'a', inSync: false, supported: true, lastCommand: { id: 5, status: 'done' } }) }));
   });
   const text = await p.locator('#v2-main').innerText();
   check('title', (await p.title()).startsWith('Overview'));
   check('subtitle', /3 devices need attention, and 2 are offline\./.test(text), text.split('\n')[1]);
-  check('freshness pill', (await p.getByRole('button', { name: 'Live', exact: true }).count()) === 1);
+  check('no header freshness pill', (await p.getByRole('button', { name: 'Live', exact: true }).count()) === 0);
+  check('server card telemetry', /Updated/.test(text) && /Next refresh/.test(text) && /Configuration check/.test(text));
+  check('server card refresh button', (await p.getByRole('button', { name: 'Refresh overview' }).count()) === 1);
   check('fleet total', /FLEET\s*8\s*devices enrolled/i.test(text));
   check('legend', /Online\s*3\s*38%/.test(text) && /Needs attention\s*3\s*38%/.test(text) && /Offline\s*2\s*25%/.test(text));
   check('legend links', (await p.locator('a.v2-fleet__item').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).join() === '/devices?status=online,/devices?status=attention,/devices?status=offline');
@@ -80,7 +82,7 @@ async function page(opts = {}, setup) {
   check('sync toast', /Sync requested/.test(await p.locator('body').innerText()));
 
   // Sync failure → toast
-  await ctx.route('**/devices/KIOSK-FRONT/sync', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
+  await routeApi(ctx, 'POST', '/rest/private/agent/v1/devices/KIOSK-FRONT/sync', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
   await p.getByRole('button', { name: /Sync now: Front-desk kiosk/ }).click();
   await p.waitForTimeout(400);
   check('sync fail toast', /Sync failed/.test(await p.locator('body').innerText()));
@@ -104,7 +106,7 @@ async function page(opts = {}, setup) {
 {
   let fail = true;
   const { ctx, p } = await page({}, async (ctx) => {
-    await ctx.route('**/rest/private/devices/search', (r) => fail
+    await routeApi(ctx, 'POST', '/rest/private/devices/search', (r) => fail
       ? r.fulfill({ status: 500, contentType: 'application/json', body: '{}' })
       : r.fulfill({ contentType: 'application/json', body: ok({ configurations: fx.configurations, devices: { items: fx.devices, totalItemsCount: fx.devices.length } }) }));
   });
@@ -120,14 +122,14 @@ async function page(opts = {}, setup) {
 // 3. Empty fleet, no supervisor
 {
   const { ctx, p, errors } = await page({}, async (ctx) => {
-    await ctx.route('**/rest/private/devices/search', (r) => r.fulfill({ contentType: 'application/json', body: ok({ configurations: {}, devices: { items: [], totalItemsCount: 0 } }) }));
-    await ctx.route('**/rest/private/agent/v1/rollout/active', (r) => r.fulfill({ contentType: 'application/json', body: ok(null) }));
-    await ctx.route('**/update/**', (r) => r.fulfill({ status: 502, body: '' }));
+    await routeApi(ctx, 'POST', '/rest/private/devices/search', (r) => r.fulfill({ contentType: 'application/json', body: ok({ configurations: {}, devices: { items: [], totalItemsCount: 0 } }) }));
+    await routeApi(ctx, 'GET', '/rest/private/agent/v1/rollout/active', (r) => r.fulfill({ contentType: 'application/json', body: ok(null) }));
+    await ctx.route((u) => u.pathname.startsWith('/update/'), (r) => r.fulfill({ status: 502, body: '' }));
   });
   const t = await p.locator('#v2-main').innerText();
   check('empty subtitle', /No devices enrolled yet/.test(t));
   check('empty states', (t.match(/No devices yet/g) ?? []).length === 2 && /No recent events/.test(t));
-  check('server card hidden', !/Running/.test(t));
+  check('server card fallback without supervisor', !/Running/.test(t) && /Supervisor status unavailable/.test(t));
   await ctx.close();
 }
 
@@ -136,8 +138,8 @@ async function page(opts = {}, setup) {
   const now = Date.now();
   const devs = fx.devices.map((d) => ({ ...d, lastUpdate: now - 60_000 }));
   const { ctx, p } = await page({}, async (ctx) => {
-    await ctx.route('**/rest/private/devices/search', (r) => r.fulfill({ contentType: 'application/json', body: ok({ configurations: fx.configurations, devices: { items: devs, totalItemsCount: devs.length } }) }));
-    await ctx.route('**/configurations/syncSummary', (r) => r.fulfill({ contentType: 'application/json', body: ok([{ configurationId: 4, total: 3, inSync: 3, outOfSync: 0, unsupported: 0, neverSeen: 0 }, { configurationId: 5, total: 3, inSync: 3, outOfSync: 0, unsupported: 0, neverSeen: 0 }, { configurationId: 6, total: 2, inSync: 2, outOfSync: 0, unsupported: 0, neverSeen: 0 }]) }));
+    await routeApi(ctx, 'POST', '/rest/private/devices/search', (r) => r.fulfill({ contentType: 'application/json', body: ok({ configurations: fx.configurations, devices: { items: devs, totalItemsCount: devs.length } }) }));
+    await routeApi(ctx, 'GET', '/rest/private/agent/v1/configurations/syncSummary', (r) => r.fulfill({ contentType: 'application/json', body: ok([{ configurationId: 4, total: 3, inSync: 3, outOfSync: 0, unsupported: 0, neverSeen: 0 }, { configurationId: 5, total: 3, inSync: 3, outOfSync: 0, unsupported: 0, neverSeen: 0 }, { configurationId: 6, total: 2, inSync: 2, outOfSync: 0, unsupported: 0, neverSeen: 0 }]) }));
   });
   const t = await p.locator('#v2-main').innerText();
   check('healthy subtitle', /Every device is online and in sync\./.test(t));
@@ -157,7 +159,7 @@ async function page(opts = {}, setup) {
 for (const [name, error, failedShown] of [['not polled yet', 'not polled yet', false], ['real error', 'GitHub API rate limited', true]]) {
   const status = { ...fx.updateStatus, latest: '0.1.14', updateAvailable: false, error, checkedAt: null };
   const { ctx, p } = await page({}, async (ctx) => {
-    await ctx.route('**/update/**', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(status) }));
+    await ctx.route((u) => u.pathname === '/update/status', (r) => (r.request().method() === 'GET' ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(status) }) : r.fallback()));
   });
   // The Server card (the old .v2-ov-side column is now part of the page grid).
   const t = await p.locator('[aria-labelledby="v2-ov-srv"]').innerText();
@@ -169,7 +171,7 @@ for (const [name, error, failedShown] of [['not polled yet', 'not polled yet', f
 {
   const status = { ...fx.updateStatus, current: '0.1.15', updateAvailable: false };
   const { ctx, p } = await page({}, async (ctx) => {
-    await ctx.route('**/update/**', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(status) }));
+    await ctx.route((u) => u.pathname === '/update/status', (r) => (r.request().method() === 'GET' ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(status) }) : r.fallback()));
   });
   const t = await p.locator('#v2-main').innerText();
   check('rollout stat, running', /Agent 0\.1\.15 rollout\s*2\/4\s*Canary devices first\s*1 installing/.test(t));
@@ -218,7 +220,7 @@ for (const [name, error, failedShown] of [['not polled yet', 'not polled yet', f
   const { ctx, p, errors } = await page({}, async (ctx) => {
     const now = Date.now();
     // One device reports a crash loop (the newest event), every other one a PIN lockout.
-    await ctx.route('**/rest/private/agent/v1/devices/*/events**', (r) => r.fulfill({ contentType: 'application/json', body: ok(
+    await routeApi(ctx, 'GET', /^\/rest\/private\/agent\/v1\/devices\/[^/]+\/events$/, (r) => r.fulfill({ contentType: 'application/json', body: ok(
       r.request().url().includes('/devices/KIOSK-FRONT/')
         ? [{ id: 1, type: 'kioskCrashLoop', ts: now - 30_000, detail: null }]
         : [{ id: 2, type: 'kioskPinLockout', ts: now - 60_000, detail: null }],
@@ -226,7 +228,13 @@ for (const [name, error, failedShown] of [['not polled yet', 'not polled yet', f
   });
   const feed = await p.locator('ol.v2-activity').innerText();
   check('kiosk events: PIN lockout', feed.includes('locked the exit PIN'));
-  check('kiosk events: crash loop', feed.includes('reported the kiosk app keeps closing'));
+  check('kiosk events: pause reopening', feed.includes('paused automatic reopening of the kiosk app'));
+  check(
+    'kiosk events: pause reopening detail',
+    feed.includes(
+      'Repeated returns to the kiosk can follow Back presses or an app problem. Check whether the app stays open without input.',
+    ),
+  );
   check('kiosk events: no raw type', !/kioskPinLockout|kioskCrashLoop/.test(feed));
   check('kiosk events: no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();

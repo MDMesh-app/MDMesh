@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import type { Presence } from '../data/fleetHealth';
 import { Badge } from './Badge';
 import { ProgressBar, batteryTone } from './Bars';
 import { DEVICE_KIND_LABEL, DeviceGlyph, DeviceTile, type DeviceKind } from './DeviceGlyph';
@@ -61,6 +62,24 @@ export function DeviceIdentity({ name, number, kind, model, dupCount, to, varian
           </span>
         </span>
       </>
+    ) : variant === 'row' ? (
+      <>
+        <Tooltip content={type}>
+          <span className="v2-devid__glyph">
+            <DeviceGlyph kind={kind} size={16} />
+            <span className="v2-visually-hidden">{type}: </span>
+          </span>
+        </Tooltip>
+        <span className="v2-devid__text">
+          <span className={cx('v2-devid__name', sameId && 'is-mono')}>{name}</span>
+          {!sameId || dup ? (
+            <span className="v2-devid__subline">
+              {sameId ? null : <span className="v2-devid__num">{number}</span>}
+              {dup}
+            </span>
+          ) : null}
+        </span>
+      </>
     ) : (
       <>
         <Tooltip content={type}>
@@ -85,7 +104,7 @@ export function DeviceIdentity({ name, number, kind, model, dupCount, to, varian
 }
 
 export interface PresenceStatusProps {
-  status: 'online' | 'attention' | 'offline' | 'wiped';
+  status: Presence;
   /** Online, but whether anything is wrong with it isn't known: the mark is neutral, not the healthy one. */
   unchecked?: boolean;
   /** Why ("Kiosk running", "Battery low, not charging", "Last seen on Wi-Fi “WH-North”", "Wiped 2h ago"). */

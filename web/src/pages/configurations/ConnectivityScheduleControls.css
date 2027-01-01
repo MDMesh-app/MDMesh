@@ -1,0 +1,328 @@
+/* Connectivity schedule controls inside the Network card (#534).
+   Uses only MDMesh design tokens from web/src/tokens.css. */
+
+.v2 .v2-sched-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.v2 .v2-sched-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-3) 0 var(--space-4);
+}
+
+.v2 .v2-sched-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.v2 .v2-sched-label-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.v2 .v2-sched-label {
+  font-size: var(--text-ui);
+  line-height: var(--lh-ui);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+
+.v2 .v2-sched-meta {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+
+/* Day-of-week pills (Mon–Sun). Container padding prevents outer focus outlines from clipping. */
+.v2 .v2-sched-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-1);
+  margin: calc(var(--space-1) * -1);
+}
+
+.v2 .v2-sched-day {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--control-lg);
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border: var(--hairline) solid var(--input-border);
+  border-radius: var(--radius-control);
+  background: var(--select-bg);
+  color: var(--text-2);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-micro) var(--ease),
+    border-color var(--dur-micro) var(--ease),
+    color var(--dur-micro) var(--ease);
+}
+
+.v2 .v2-sched-day:hover:not(:disabled) {
+  border-color: var(--input-border-hover);
+  background: var(--select-bg-hover);
+  color: var(--text);
+}
+
+.v2 .v2-sched-day.is-selected {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.v2 .v2-sched-day.is-selected:hover:not(:disabled) {
+  border-color: var(--ink-hover);
+  background: var(--ink-hover);
+  color: var(--on-ink);
+}
+
+.v2 .v2-sched-day.is-invalid {
+  border-color: var(--alert);
+}
+
+.v2 .v2-sched-day:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: not-allowed;
+}
+
+.v2 .v2-sched-day:focus-visible {
+  outline: var(--indicator) solid var(--focus);
+  outline-offset: var(--indicator);
+}
+
+@media (max-width: 860px), (pointer: coarse) {
+  .v2 .v2-sched-day {
+    min-width: var(--touch);
+    min-height: var(--touch);
+    padding: 0 var(--space-3);
+  }
+
+  .v2 .v2-sched-actions {
+    gap: var(--space-3);
+  }
+
+  .v2 .v2-sched-actions .v2-btn {
+    min-width: var(--touch);
+    min-height: var(--touch);
+  }
+}
+
+/* Time inputs row */
+.v2 .v2-sched-times {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.v2 .v2-sched-time-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.v2 .v2-sched-time-lbl {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-medium);
+  color: var(--text-2);
+}
+
+.v2 .v2-sched-time-input {
+  width: 136px;
+  font-family: var(--font-mono);
+}
+
+.v2 .v2-sched-overnight {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-md);
+}
+
+/* 24-hour visual timeline */
+.v2 .v2-sched-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-sunken);
+}
+
+.v2 .v2-sched-timeline__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.v2 .v2-sched-timeline__title {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-medium);
+  color: var(--text-2);
+}
+
+.v2 .v2-sched-timeline__dur {
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+
+.v2 .v2-sched-track {
+  position: relative;
+  height: var(--space-3);
+  overflow: hidden;
+  border: var(--hairline) solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--bar-idle);
+}
+
+.v2 .v2-sched-track__seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--online);
+}
+
+.v2 .v2-sched-track__seg.is-invalid {
+  background: var(--alert);
+}
+
+.v2 .v2-sched-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-caps);
+  line-height: var(--lh-caps);
+  color: var(--secondary);
+}
+
+.v2 .v2-sched-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+}
+
+.v2 .v2-sched-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.v2 .v2-sched-legend__swatch {
+  display: inline-block;
+  width: var(--dot-lg);
+  height: var(--dot-lg);
+  border-radius: var(--radius-full);
+}
+
+.v2 .v2-sched-legend__swatch--active {
+  background: var(--online);
+}
+
+.v2 .v2-sched-legend__swatch--quiet {
+  border: var(--hairline) solid var(--muted);
+  background: var(--bar-idle);
+}
+
+.v2 .v2-sched-error {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--alert-ink);
+}
+
+.v2 .v2-sched-note {
+  margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
+  max-width: 72ch;
+}
+
+.v2 .v2-sched-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.v2 .v2-sched-malformed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.v2 .v2-sched-malformed .v2-sched-actions {
+  gap: var(--space-3);
+}
+
+.v2 .v2-sched-malformed__text {
+  margin: 0;
+}
+
+@media (forced-colors: active) {
+  .v2 .v2-sched-day {
+    forced-color-adjust: none;
+    border: var(--hairline) solid ButtonText;
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  /* Active/selected uses Highlight border + fill; focus uses CanvasText outer outline so both stay distinct. */
+  .v2 .v2-sched-day.is-selected {
+    border: var(--indicator) solid Highlight;
+    background: Highlight;
+    color: Canvas;
+    font-weight: var(--weight-semibold);
+  }
+
+  .v2 .v2-sched-day:focus-visible {
+    outline: var(--indicator) solid CanvasText;
+    outline-offset: var(--indicator);
+  }
+
+  .v2 .v2-sched-track {
+    forced-color-adjust: none;
+    background: Canvas;
+    border: var(--hairline) solid CanvasText;
+    box-shadow: none;
+  }
+
+  .v2 .v2-sched-track__seg {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .v2 .v2-sched-legend__swatch--active {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .v2 .v2-sched-legend__swatch--quiet {
+    forced-color-adjust: none;
+    background: Canvas;
+    border: var(--hairline) solid CanvasText;
+    box-shadow: none;
+  }
+}

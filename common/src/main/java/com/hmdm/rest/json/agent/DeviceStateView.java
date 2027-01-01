@@ -37,6 +37,10 @@ public class DeviceStateView {
     private Long kioskReturnGeneration;
     private String configAgentVersion;
     private String appsRevision;
+    /** Server-clock epoch ms when the current or next scheduled quiet window starts. */
+    private Long quietFrom;
+    /** Server-clock epoch ms when the current or next scheduled quiet window ends. */
+    private Long quietUntil;
     /** Whether the device holds an open wake WebSocket right now. */
     private boolean wsConnected;
 
@@ -68,6 +72,8 @@ public class DeviceStateView {
         v.setKioskReturnGeneration(state.getKioskReturnGeneration());
         v.setConfigAgentVersion(state.getConfigAgentVersion());
         v.setAppsRevision(state.getAppsRevision());
+        v.setQuietFrom(state.getQuietFrom());
+        v.setQuietUntil(state.getQuietUntil());
         v.setWsConnected(wsConnected);
         return v;
     }

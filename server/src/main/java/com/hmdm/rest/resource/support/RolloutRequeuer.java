@@ -14,6 +14,8 @@ import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Queues a rollout's {@code app.install}, and from every check-in queues it again for a device the active rollout
@@ -45,6 +47,7 @@ public class RolloutRequeuer {
         cmd.setRequiresCapability(RolloutProgress.INSTALL_CAPABILITY);
         cmd.setStatus("pending");
         cmd.setCreatedAt(now);
+        cmd.setRolloutId(r.getId());
         return rolloutDAO.insertIfNotInFlight(cmd);
     }
 
@@ -70,6 +73,7 @@ public class RolloutRequeuer {
             AgentCommand latest = null;
             int attempts = 0;   // commands that reached the device
             for (AgentCommand c : rolloutDAO.listInstallsSince(number, r.getCreatedAt() == null ? 0L : r.getCreatedAt())) {
+                if (c.getRolloutId() != null && !c.getRolloutId().equals(r.getId())) continue;
                 if (!RolloutProgress.isFor(r.getPackageName(), c)) continue;
                 if (latest == null) latest = c;   // newest first
                 if (c.getDeliveredAt() != null) attempts++;
@@ -88,13 +92,29 @@ public class RolloutRequeuer {
         }
     }
 
+    /** Moves {@code r} from {@code from} to {@code done}, recording version-confirmed completion for
+     *  {@code updatedVersions} (deviceNumber -> reported agent version) and retiring any remaining pending installs in
+     *  one atomic transaction. @return false when another request moved or cancelled {@code r} first. */
+    public boolean completeStage(AgentRollout r, String from, Map<String, String> updatedVersions, long now) {
+        if (r == null || r.getId() == null || r.getCustomerId() == null) return false;
+        Map<String, String> details = new LinkedHashMap<>();
+        if (updatedVersions != null) {
+            for (Map.Entry<String, String> entry : updatedVersions.entrySet()) {
+                details.put(entry.getKey(), "agent reports version " + entry.getValue());
+            }
+        }
+        return rolloutDAO.completeStage(r.getId(), r.getCustomerId(), from, installPayload(r),
+                r.getCreatedAt() == null ? 0L : r.getCreatedAt(), now, details);
+    }
+
     /** The device runs the target version or a newer one ({@code reported}): this rollout's app.install still open
      *  there, or expired after reaching it, did its job. The agent replaces itself while running it, so its result can
      *  be lost with the old process; without this the command stays delivered until the 6 h expiry and then reads as
      *  expired. One UPDATE that usually matches nothing. Also called when a whole-fleet canary moves to done, since
      *  a check-in after that finds no active rollout. */
     public void completeInstalls(AgentRollout r, String number, String reported, long now) {
-        int ended = rolloutDAO.completeOpenInstalls(number, installPayload(r),
+        if (r == null || r.getId() == null || r.getCustomerId() == null) return;
+        int ended = rolloutDAO.completeOpenInstalls(r.getId(), r.getCustomerId(), number, installPayload(r),
                 r.getCreatedAt() == null ? 0L : r.getCreatedAt(), now, "agent reports version " + reported);
         if (ended > 0) {
             logger.info("Rollout {}: {} reports {}, its app.install ended as done ({})", r.getId(), number,

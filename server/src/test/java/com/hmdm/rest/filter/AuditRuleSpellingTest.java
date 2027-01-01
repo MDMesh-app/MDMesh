@@ -27,7 +27,6 @@ import java.lang.reflect.Proxy;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -50,21 +49,19 @@ import static org.junit.Assert.assertTrue;
  */
 public class AuditRuleSpellingTest {
 
-    /** A plain request for each audit rule that has a route, as the console sends it. */
+    /** A plain request for each audit rule, as the console sends it. */
     private static final Map<ResourceAuditInfo, String[]> SAMPLES = new LinkedHashMap<>();
-
-    /** Rules with no route in this tree: no request can reach them, whatever its spelling. */
-    private static final Set<ResourceAuditInfo> NO_ROUTE = EnumSet.of(
-            ResourceAuditInfo.DEVICE_PASSWORD_RESET,   // the devicereset plugin is not part of MDMesh
-            ResourceAuditInfo.DEVICE_FACTORY_RESET,
-            ResourceAuditInfo.DEVICE_LOCK,
-            ResourceAuditInfo.UPDATE_FILE);            // FilesResource has /update, not /move
 
     static {
         sample(ResourceAuditInfo.LOGIN, "POST", "/rest/public/auth/login");
         sample(ResourceAuditInfo.JWT_LOGIN, "POST", "/rest/public/jwt/login");
         sample(ResourceAuditInfo.UPDATE_DEVICE, "PUT", "/rest/private/devices");
         sample(ResourceAuditInfo.REMOVE_DEVICE, "DELETE", "/rest/private/devices/1");
+        sample(ResourceAuditInfo.REMOVE_DEVICES, "POST", "/rest/private/devices/deleteBulk");
+        sample(ResourceAuditInfo.GROUP_DEVICES, "POST", "/rest/private/devices/groupBulk");
+        sample(ResourceAuditInfo.NOTIFY_DEVICE_APP_SETTINGS, "POST", "/rest/private/devices/1/applicationSettings/notify");
+        sample(ResourceAuditInfo.UPDATE_DEVICE_APP_SETTINGS, "POST", "/rest/private/devices/1/applicationSettings");
+        sample(ResourceAuditInfo.UPDATE_DEVICE_DESCRIPTION, "POST", "/rest/private/devices/1/description");
         sample(ResourceAuditInfo.UPDATE_CONFIG, "PUT", "/rest/private/configurations");
         sample(ResourceAuditInfo.COPY_CONFIG, "PUT", "/rest/private/configurations/copy");
         sample(ResourceAuditInfo.REMOVE_CONFIG, "DELETE", "/rest/private/configurations/1");
@@ -99,6 +96,8 @@ public class AuditRuleSpellingTest {
         sample(ResourceAuditInfo.BULK_DEVICE_COMMAND, "POST", "/rest/private/agent/v1/bulk/commands");
         sample(ResourceAuditInfo.SYNC_DEVICE_APPS, "POST", "/rest/private/agent/v1/devices/h0001/syncApps");
         sample(ResourceAuditInfo.RETRY_DEVICE_CONFIG, "POST", "/rest/private/agent/v1/devices/h0001/retryConfig");
+        sample(ResourceAuditInfo.SYNC_DEVICE, "POST", "/rest/private/agent/v1/devices/h0001/sync");
+        sample(ResourceAuditInfo.BULK_SYNC_DEVICES, "POST", "/rest/private/agent/v1/bulk/sync");
         sample(ResourceAuditInfo.MINT_ENROLL_TOKEN, "POST", "/rest/private/agent/v1/token");
         sample(ResourceAuditInfo.REVOKE_ENROLL_TOKENS, "POST", "/rest/private/agent/v1/token/revoke-all");
         sample(ResourceAuditInfo.START_AGENT_ROLLOUT, "POST", "/rest/private/agent/v1/rollout");
@@ -120,7 +119,7 @@ public class AuditRuleSpellingTest {
     @Test
     public void everyRuleHasASampleThatRoutesToAResourceMethod() {
         for (ResourceAuditInfo rule : ResourceAuditInfo.values()) {
-            assertTrue(rule + " has a sample or no route", SAMPLES.containsKey(rule) || NO_ROUTE.contains(rule));
+            assertTrue(rule + " has a sample", SAMPLES.containsKey(rule));
         }
         for (Map.Entry<ResourceAuditInfo, String[]> e : SAMPLES.entrySet()) {
             String method = e.getValue()[0];
@@ -194,6 +193,33 @@ public class AuditRuleSpellingTest {
             assertEquals(r[1], guiceFilters(plain), guiceFilters(r[1]));
             assertEquals(r[1], Optional.of(ResourceAuditInfo.valueOf(r[2])),
                     ResourceAuditInfo.findAuditInfo(r[0], r[1]));
+        }
+    }
+
+    @Test
+    public void signedAndUnicodeIntegerDeviceIdsRouteAndAreAudited() {
+        Map<ResourceAuditInfo, String> suffixByRule = new LinkedHashMap<>();
+        suffixByRule.put(ResourceAuditInfo.NOTIFY_DEVICE_APP_SETTINGS, "/applicationSettings/notify");
+        suffixByRule.put(ResourceAuditInfo.UPDATE_DEVICE_APP_SETTINGS, "/applicationSettings");
+        suffixByRule.put(ResourceAuditInfo.UPDATE_DEVICE_DESCRIPTION, "/description");
+
+        String[] integerSpellings = {"+42", "%2B42", "%2b42", "-42", "%2D42", "%EF%BC%94%EF%BC%92", "+%EF%BC%94%EF%BC%92"};
+        for (Map.Entry<ResourceAuditInfo, String> entry : suffixByRule.entrySet()) {
+            ResourceAuditInfo expectedRule = entry.getKey();
+            String suffix = entry.getValue();
+            String plain = "/rest/private/devices/42" + suffix;
+            String plainTarget = routedTo("POST", plain);
+            assertNotNull("plain route resolves: " + plain, plainTarget);
+            List<String> plainFilters = guiceFilters(plain);
+
+            for (String idSpelling : integerSpellings) {
+                String variant = "/rest/private/devices/" + idSpelling + suffix;
+                assertTrue("edge allows " + variant, AmbiguousPathFilter.isUnambiguous(variant));
+                assertEquals("Jersey routes " + variant + " to same method", plainTarget, routedTo("POST", variant));
+                assertEquals("Guice applies same filters to " + variant, plainFilters, guiceFilters(variant));
+                assertEquals("Audit rule matches " + variant, Optional.of(expectedRule),
+                        ResourceAuditInfo.findAuditInfo("POST", variant));
+            }
         }
     }
 

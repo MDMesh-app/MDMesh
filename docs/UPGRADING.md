@@ -111,6 +111,11 @@ From 0.6.x, in this order:
   Configurations get a column for blocking accounts (`modifyAccounts`) and a JSONB `policies` column (defaulting to
   `{}`) for the new policy engine; existing configurations leave those policies unmanaged.
 
+  For the connectivity schedule, `device_state` gets `quietFrom` and `quietUntil`, `devices` gets
+  `capabilitiesUpdatedAt` and `scheduleRevokedAt`, and commands (`agentCommand`) get `pendingExpiresAt` and
+  `configManaged`. Commands also get `rolloutId`, the agent rollout that queued them. Commands queued before the update
+  have no `rolloutId`: when you cancel or finish a rollout, its installs from before the update stay queued.
+
   Devices and the configuration for new devices get a key to their configuration (see the next bullet). Where a device
   has more than one install of the same app waiting, the update keeps the newest, ends the others as expired and logs
   how many.
@@ -174,6 +179,34 @@ From 0.6.x, in this order:
   start with one, in 0.6.x either. With `--update` the clone is already on the new release by then, and
   `git checkout -` takes it back (native: `sudo git checkout -`). Enrolled devices keep the address they have, so if this
   install has any, open an issue before you change `BASE_URL`.
+- **Native: the installer refuses a new `http://` base URL.** The agent on Android 9 and later can't enroll against an
+  `http://` address, and the address can't change once devices have enrolled. If your install already uses an
+  `http://` address, a re-run or an update keeps it.
+
+  For a lab or test install, set `MDMESH_ALLOW_HTTP=1` to allow a new one
+  ([Native installer options](SETTINGS.md#native-installer-options)):
+
+  ```sh
+  sudo MDMESH_ALLOW_HTTP=1 BASE_URL=http://192.168.1.10:8080 ./setup.sh --native
+  ```
+- **Native: a database password with special characters is replaced.** The installer reads `JDBC.password` in
+  `ROOT.xml`. It keeps a password of only letters and digits, such as the 48 hex characters the installer itself writes.
+  If you set one by hand with any other character, each run of the installer replaces it, updates included, as earlier
+  releases did with every password. The new one is in `ROOT.xml`: update any script that uses the old one.
+
+  If a run stops after it replaced the password, finish it before you rely on the server:
+  - **Duplicate configuration names stopped it:** the running server may not reach its database. Rename the
+    configurations with SQL (above), then run the installer again.
+  - **The backup failed:** the server stays stopped. Fix the cause, then run the installer again.
+- **`UPDATE_CHANNEL=beta` now brings release candidates.** MDMesh publishes release candidates (`vX.Y.0-rc.N`) as GitHub
+  pre-releases, for testing. A Docker install with `UPDATE_CHANNEL=beta` in `.env` is offered them, and installs them
+  unattended while **Install updates automatically** is on. To get releases only, set `UPDATE_CHANNEL=stable` (the
+  default), then run `docker compose up -d supervisor`: `restart` keeps the old setting. Native installs are always on
+  `stable`. To test a release candidate, use a test server ([Testing a release candidate](TESTING-RC.md)).
+- **The connectivity schedule needs agent 0.7.0 (protocol 1.15).** Roll out the agent before you rely on a
+  [Connectivity schedule](CONFIGURATION_SETTINGS.md#connectivity-schedule). Devices on an older agent, those on
+  0.7.0-rc.1 and 0.7.0-rc.2 included, stay connected as before and apply the rest of the configuration. The console
+  shows **Some configuration sections not applied** for them and names **Connectivity schedule**.
 - **Console extensions: the icons are Lucide's.** Every icon `@mdmesh/console` exports is drawn on Lucide's 24-unit
   grid, with round ends and a 1.25-pixel line at any size. What an extension passes keeps its meaning: `size`,
   `className`, and a `strokeWidth` prop or `style.strokeWidth`, which draws the line it drew in 0.6 and scales with the

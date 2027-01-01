@@ -21,14 +21,21 @@ Core fleet management already in stable releases:
 
 ## In release candidate testing (`0.7.0`)
 
-Live in `v0.7.0-rc.1` and open for feedback in [the v0.7.0 testing thread](https://github.com/MDMesh-app/MDMesh/issues/578)
-([how to test an RC](docs/TESTING-RC.md)):
+Live in the `v0.7.0` [release candidates](https://github.com/MDMesh-app/MDMesh/releases) and open for feedback in
+[the v0.7.0 testing thread](https://github.com/MDMesh-app/MDMesh/issues/578) ([how to test an RC](docs/TESTING-RC.md)):
 
 - **Redesigned console:** live per-step configuration sync progress, fleet attention lists, location history ranges
   (`30m` through `3d`), and mobile-friendly layouts.
 - **App access and permissions:** required apps, plus per-app `Default` (removes the override), `Grant`, and `Deny`
   runtime permission policies.
-- **Enrollment and setup:** extra provisioning QR parameters, hidden setup apps, and setup-wizard-aware kiosk entry.
+- **Android policies:** OS updates with freeze periods, passcode complexity and auto-lock, Private DNS, time zone and
+  display controls, and blocks for accounts, app installs, mobile networks and USB
+  ([Configuration settings](docs/CONFIGURATION_SETTINGS.md)).
+- **Connectivity schedule:** days and hours when devices stay connected, with quiet hours outside them
+  ([Connectivity schedule](docs/CONFIGURATION_SETTINGS.md#connectivity-schedule)).
+- **Enrollment and setup:** enrollment over ADB, extra provisioning QR parameters, hidden setup apps, and
+  setup-wizard-aware kiosk entry.
+- **Telemetry:** the Wi-Fi MAC address, real and randomized, SIMs and eSIMs, network details, and pending OS updates.
 - **Platform and recovery:** PostgreSQL 18 support, native database backup before every update with documented native
   rollback steps, and `react-intl` console translation groundwork ([how translations work](web/README.md#translatable-text)).
 
@@ -40,10 +47,7 @@ Planned for minor follow-up releases after `0.7.0`:
   ([#537](https://github.com/MDMesh-app/MDMesh/pull/537)).
 - **Device naming and reset continuity:** name devices at enrollment ([#186](https://github.com/MDMesh-app/MDMesh/issues/186))
   and keep one record when a device re-enrolls after a factory reset ([#197](https://github.com/MDMesh-app/MDMesh/issues/197)).
-- **Network and OS policies:** Android Private DNS ([#184](https://github.com/MDMesh-app/MDMesh/pull/184)), system
-  update policies ([#161](https://github.com/MDMesh-app/MDMesh/pull/161)), and screen timeout / time zone controls.
-- **Kiosk app updates and telemetry:** letting a pinned kiosk app self-update cleanly ([#558](https://github.com/MDMesh-app/MDMesh/issues/558))
-  and richer device telemetry such as Wi-Fi MAC addresses ([#561](https://github.com/MDMesh-app/MDMesh/issues/561)).
+- **Kiosk app updates:** letting a pinned kiosk app self-update cleanly ([#558](https://github.com/MDMesh-app/MDMesh/issues/558)).
 - **Console translations:** expanding translated console coverage, starting with Russian and French
   ([web/README.md](web/README.md#translatable-text)).
 

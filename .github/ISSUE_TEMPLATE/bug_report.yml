@@ -44,7 +44,7 @@ body:
     attributes:
       label: MDMesh version or commit
       description: Console version (Settings → Server → Server and console), release tag, or git commit SHA.
-      placeholder: v0.7.0-rc.1, v0.6.5, or commit SHA
+      placeholder: v0.7.0-rc.3, v0.6.5, or commit SHA
     validations:
       required: true
   - type: textarea

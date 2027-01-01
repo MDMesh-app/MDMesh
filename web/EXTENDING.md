@@ -859,6 +859,24 @@ On the server, a plugin's own JUnit tests run with `mvn -pl server -am package`,
   breaking change to any of them gets the same CHANGELOG notice and one release of deprecation. New methods arrive as
   default methods, so they are not breaking.
 
+### Additions in 0.7.0
+
+These come on top of what 0.6 had. Except for an extension that lists every `StatusKind`, adding them changes nothing
+for existing extensions.
+
+- **A reason on a menu item.** `reason` is the text a menu shows under an action that can't run for that row
+  ([list.rowAction](#listrowaction)).
+- **Motion tokens.** `--ease-clock` is linear, for a change that keeps time with a clock. `--dur-expand` is 240 ms, for
+  a section that opens in place.
+- **A colour token.** `--map-latest` marks the latest fix on the location map.
+- **Statuses.** `onlineUnchecked` is a grey "Online", for a device whose configuration check hasn't answered.
+  `outsideSchedule` is for a device in the quiet hours of its connectivity schedule. An extension that lists every
+  `StatusKind` in a type of its own needs to add both.
+
+`SectionLayout`'s `contentBasis` is deprecated. Passing it still compiles, but it no longer changes the layout.
+
+`web/src/sdk/surface.txt` lists every token.
+
 ## Troubleshooting
 
 - **`npm run build` stops with "These v0.3 console files were removed or replaced in 0.4.0".** A merge of 0.4.0 kept

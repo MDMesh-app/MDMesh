@@ -86,12 +86,7 @@ public class PgDatabase extends ExternalResource {
             Database db = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(c));
             new Liquibase("liquibase/db.changelog.xml", new ClassLoaderResourceAccessor(), db).update("common,private");
         }
-        Map<String, String> jdbc = new HashMap<>();
-        jdbc.put("JDBC.driver", "org.postgresql.Driver");
-        jdbc.put("JDBC.url", url);
-        jdbc.put("JDBC.username", user());
-        jdbc.put("JDBC.password", password());
-        injector = Guice.createInjector(new PersistenceModule(servletContext(jdbc)), new AbstractModule() {
+        injector = Guice.createInjector(new PersistenceModule(servletContext(contextParams())), new AbstractModule() {
             @Override
             protected void configure() {
                 Properties props = new Properties();
@@ -120,6 +115,17 @@ public class PgDatabase extends ExternalResource {
 
     public <T> T get(Class<T> type) {
         return injector.getInstance(type);
+    }
+
+    /** The context parameters of a server that runs on this database. */
+    public Map<String, String> contextParams() {
+        Map<String, String> params = new HashMap<>();
+        params.put("JDBC.driver", "org.postgresql.Driver");
+        params.put("JDBC.url", url);
+        params.put("JDBC.username", user());
+        params.put("JDBC.password", password());
+        params.put("usage.scenario", "private");
+        return params;
     }
 
     public Connection connect() throws SQLException {
@@ -206,12 +212,16 @@ public class PgDatabase extends ExternalResource {
         }
     }
 
-    private static ServletContext servletContext(Map<String, String> params) {
+    /** A servlet context with those parameters, and attributes. */
+    public static ServletContext servletContext(Map<String, String> params) {
+        Map<String, Object> attributes = new HashMap<>();
         return (ServletContext) Proxy.newProxyInstance(ServletContext.class.getClassLoader(),
                 new Class<?>[]{ServletContext.class}, (proxy, method, args) -> {
                     switch (method.getName()) {
                         case "getInitParameterNames": return Collections.enumeration(params.keySet());
                         case "getInitParameter": return params.get((String) args[0]);
+                        case "getAttribute": return attributes.get((String) args[0]);
+                        case "setAttribute": return attributes.put((String) args[0], args[1]);
                         default: throw new UnsupportedOperationException(method.getName());
                     }
                 });

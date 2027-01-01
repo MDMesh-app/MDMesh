@@ -28,6 +28,9 @@ import liquibase.database.Database;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.exception.LiquibaseException;
+import liquibase.lockservice.DatabaseChangeLogLock;
+import liquibase.lockservice.LockService;
+import liquibase.lockservice.LockServiceFactory;
 import liquibase.resource.ClassLoaderResourceAccessor;
 import liquibase.resource.ResourceAccessor;
 import org.slf4j.Logger;
@@ -36,7 +39,13 @@ import org.slf4j.LoggerFactory;
 import javax.servlet.ServletContext;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Properties;
+import java.util.Set;
 
 /**
  * <p>An abstract module used for initializing or modifying the database based on the provided Liquibase change log.</p>
@@ -44,6 +53,30 @@ import java.sql.SQLException;
  * @author isv
  */
 public abstract class AbstractLiquibaseModule extends AbstractModule {
+
+    /**
+     * <p>The PostgreSQL advisory lock a server holds while it migrates the database ("MDMesh" in ASCII). PostgreSQL
+     * frees it when the connection ends, however the server died.</p>
+     */
+    static final long MIGRATION_LOCK = 0x4D444D657368L;
+
+    /** The start's deadline for reaching the database: one for all modules, so each doesn't wait again. */
+    private static final String DATABASE_DEADLINE = AbstractLiquibaseModule.class.getName() + ".databaseDeadline";
+
+    /**
+     * SQL states, besides class 08 (no connection), of a PostgreSQL that is starting, stopping or full. Anything else,
+     * such as a wrong password, doesn't get better by waiting.
+     */
+    private static final Set<String> NOT_READY = new HashSet<>(Arrays.asList("57P01", "57P02", "57P03", "53300"));
+
+    /** How long a start waits for the database before it gives up. This and the next two are shorter in tests. */
+    long databaseWaitMs = 60_000;
+
+    /** How long a module waits for another server's migrations. */
+    long migrationLockWaitMs = 300_000;
+
+    /** The pause between two attempts at either. */
+    long retryPauseMs = 2_000;
 
     /**
      * <p>A context for module usage.</p>
@@ -70,7 +103,9 @@ public abstract class AbstractLiquibaseModule extends AbstractModule {
      */
     protected final void configure() {
         try (Connection connection = this.getConnection()) {
+            lockMigrations(connection);
             Database database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));
+            clearStaleLock(database);
             Liquibase liquibase = new Liquibase(getChangeLogResourcePath(), getResourceAccessor(), database);
             String usageScenario = this.context.getInitParameter("usage.scenario");
             String contexts = getContexts(usageScenario);
@@ -122,21 +157,104 @@ public abstract class AbstractLiquibaseModule extends AbstractModule {
     }
 
     /**
-     * <p>Connects to target database using the parameters from the context.</p>
+     * <p>Connects to target database using the parameters from the context. Waits up to {@link #databaseWaitMs} for a
+     * PostgreSQL that isn't ready yet: after a host reboot it can start after the server, or still be recovering.</p>
      *
      * @return a connection to target database.
      */
     private Connection getConnection() {
         try {
             Class.forName(this.context.getInitParameter("JDBC.driver"));
-            return DriverManager.getConnection(
-                    this.context.getInitParameter("JDBC.url"),
-                    this.context.getInitParameter("JDBC.username"),
-                    this.context.getInitParameter("JDBC.password")
-            );
+            Properties login = new Properties();
+            login.setProperty("user", this.context.getInitParameter("JDBC.username"));
+            login.setProperty("password", this.context.getInitParameter("JDBC.password"));
+            login.setProperty("loginTimeout", "10");   // seconds: a host that doesn't answer can't hang an attempt
+            long deadline = databaseDeadline();
+            while (true) {
+                try {
+                    return DriverManager.getConnection(this.context.getInitParameter("JDBC.url"), login);
+                } catch (SQLException e) {
+                    long left = deadline - System.nanoTime();
+                    if (left <= 0 || !notReady(e)) {
+                        throw e;
+                    }
+                    log.warn("The database is not ready yet, trying again for up to {} s: {}",
+                            left / 1_000_000_000L + 1, e.getMessage());
+                    Thread.sleep(retryPauseMs);
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
         } catch (Exception e) {
             log.error("Error during open JDBC connection", e);
             throw new RuntimeException(e);
         }
+    }
+
+    private long databaseDeadline() {
+        Long deadline = (Long) this.context.getAttribute(DATABASE_DEADLINE);
+        if (deadline == null) {
+            deadline = System.nanoTime() + databaseWaitMs * 1_000_000L;
+            this.context.setAttribute(DATABASE_DEADLINE, deadline);
+        }
+        return deadline;
+    }
+
+    private static boolean notReady(SQLException e) {
+        String state = e.getSQLState();
+        return state != null && (state.startsWith("08") || NOT_READY.contains(state));
+    }
+
+    /**
+     * <p>Takes {@link #MIGRATION_LOCK} for as long as the connection lives. It is the migrations' own connection on
+     * purpose: while PostgreSQL still runs a dead server's last statement, the lock is still held.</p>
+     */
+    private void lockMigrations(Connection connection) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            // A server whose host went down can't close its connection: have PostgreSQL notice within about a minute.
+            statement.execute("SET tcp_keepalives_idle = 30; SET tcp_keepalives_interval = 10; SET tcp_keepalives_count = 3");
+            long deadline = System.nanoTime() + migrationLockWaitMs * 1_000_000L;
+            boolean waiting = false;
+            while (!tryLock(statement)) {
+                if (System.nanoTime() - deadline >= 0) {
+                    throw new SQLException("Another server is still migrating the database after "
+                            + migrationLockWaitMs / 1000 + " s (it holds the advisory lock " + MIGRATION_LOCK + ")");
+                }
+                if (!waiting) {
+                    log.warn("Another server is migrating the database: waiting up to {} s for it",
+                            migrationLockWaitMs / 1000);
+                    waiting = true;
+                }
+                Thread.sleep(retryPauseMs);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new SQLException("Interrupted while waiting for another server's migrations", e);
+        }
+    }
+
+    private static boolean tryLock(Statement statement) throws SQLException {
+        try (ResultSet result = statement.executeQuery("SELECT pg_try_advisory_lock(" + MIGRATION_LOCK + ")")) {
+            return result.next() && result.getBoolean(1);
+        }
+    }
+
+    /**
+     * <p>Clears a lock row (DATABASECHANGELOGLOCK) that a killed server left behind, which Liquibase would wait for and
+     * then fail on at every start. Every server takes {@link #MIGRATION_LOCK} first, so while this one holds it no other
+     * can own the row.</p>
+     */
+    private void clearStaleLock(Database database) throws LiquibaseException {
+        LockService lockService = LockServiceFactory.getInstance().getLockService(database);
+        DatabaseChangeLogLock[] stale = lockService.listLocks();
+        if (stale.length == 0) {
+            return;
+        }
+        for (DatabaseChangeLogLock lock : stale) {
+            log.warn("Clearing the database migration lock a stopped server left behind: {}, since {}",
+                    lock.getLockedBy(), lock.getLockGranted());
+        }
+        lockService.forceReleaseLock();
     }
 }

@@ -1438,7 +1438,7 @@ case "$(port_owner)" in
   legacy) info "port ${HTTP_PORT} is held by a Tomcat from a previous install run — stopping it"; stop_tomcat ;;
 esac
 [ "$(port_owner)" = free ] || refuse_foreign_port
-rm -f "$BASE_DIR/initialized.txt"   # Initializer only writes the completion marker when it is absent
+rm -f "$BASE_DIR/initialized.txt"   # the previous start's: _migrate_wait waits for the new one
 if have_systemd; then
   cat > "/etc/systemd/system/${SVC_UNIT}.service" <<UNIT
 [Unit]
@@ -1482,8 +1482,8 @@ else
 fi
 
 # Readiness = the server's own completion signal. Initializer writes $BASE_DIR/initialized.txt only after
-# the Guice injector — every Liquibase module, plugins included — has finished, and only if the file is
-# absent, so we delete the previous run's marker before starting Tomcat and wait for a fresh one. Waiting
+# the Guice injector — every Liquibase module, plugins included — has finished (or failed), so we
+# delete the previous run's marker before starting Tomcat and wait for a fresh one. Waiting
 # on the `users` table alone was a race: the main change log creates it early while plugin change logs
 # (e.g. the `plugins` table the seed updates) are still running. The users check stays as a sanity bound.
 # Under the systemd unit Tomcat's stdout goes to the journal (there is no catalina.out); read the latest line

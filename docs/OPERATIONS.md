@@ -198,11 +198,41 @@ A trailing slash works too.
 | `https://<host>/healthz` | `server unavailable`: the API server is stopped, starting, or erroring. This includes the minute or so an update takes. |
 | `https://<host>/healthz/supervisor` | `supervisor unavailable`: devices and the console still work, but updates, `/recovery` and the `/files/agent.apk` mirror don't. |
 
-No answer means the edge is down. For the database, `docker compose ps` shows whether `postgres` is healthy.
+No answer means the edge is down. `docker compose ps` shows whether `postgres` and `server` are healthy. A quick start
+set up before 0.7.0 shows no health for `server`, as updates leave its compose file alone. Docker doesn't restart a
+container because it is unhealthy.
 
 Native installs answer `404` on both paths, and one from before v0.3.2 answers with the console
 ([Older installs](#older-installs)). Point the monitor at `https://<host>/rest/public/name`. On the host, check
 `curl -fsS 127.0.0.1:9000/healthz` or `systemctl is-active mdmesh-supervisor`.
+
+### When the server doesn't start
+
+At a start the server waits up to a minute for the database, then migrates it. If that fails, it logs a line with
+`FATAL` and the cause, and exits about 15 seconds later. Docker or systemd starts it again, so a server that restarts
+over and over has its reason in the [log](#server-logs).
+
+A server that was killed in the middle of a migration leaves a lock in the table `databasechangeloglock`. The next
+start clears it and logs `Clearing the database migration lock`. To do that by hand, for example before going back to a
+release older than 0.7.0, which waits for the lock and then fails:
+
+1. Stop the server: `docker compose stop server`, or `systemctl stop mdmesh-server` on a native install.
+2. Look at the lock. On a native install, run the SQL of this step and the next with `sudo -u postgres psql mdmesh`.
+
+   ```bash
+   docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "SELECT locked, lockgranted, lockedby FROM databasechangeloglock"
+   docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "SELECT pid, state, query_start, left(query, 80) AS query FROM pg_stat_activity WHERE datname = 'mdmesh' AND pid <> pg_backend_pid()"
+   ```
+
+   The second command must list no connection of a server: one there may still be finishing a migration, so wait until
+   it is gone.
+3. If `locked` is `t`, clear it:
+
+   ```bash
+   docker compose exec -T postgres psql -U mdmesh -d mdmesh -c "UPDATE databasechangeloglock SET locked = false, lockgranted = NULL, lockedby = NULL"
+   ```
+
+4. Start the server: `docker compose start server`, or `systemctl start mdmesh-server`.
 
 ### Moving to a new BASE_URL
 

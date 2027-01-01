@@ -194,6 +194,9 @@ From 0.6.x, in this order:
   If you set one by hand with any other character, each run of the installer replaces it, updates included, as earlier
   releases did with every password. The new one is in `ROOT.xml`: update any script that uses the old one.
 
+  It also replaces a password of only letters and digits in one case: an interrupted run left `ROOT.xml` owned by root.
+  The installer then says that `ROOT.xml` is root-owned, and can read it only after it has set a new password.
+
   If a run stops after it replaced the password, finish it before you rely on the server:
   - **Duplicate configuration names stopped it:** the running server may not reach its database. Rename the
     configurations with SQL (above), then run the installer again.

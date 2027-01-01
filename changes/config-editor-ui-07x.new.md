@@ -1,3 +1,3 @@
-Configuration editor: switch from a stacked two-sidebar scroll page to focused horizontal section tabs, quiet inline
-requirement tags, grouped security policies with an All / Configured filter, and calmer contrast between unmanaged and
-enforced controls.
+Configuration editor: the sections are tabs across the top. Network and Security can show all settings or only the
+configured ones, kiosk settings fold away while kiosk mode is off, and a live preview shows the kiosk you are setting
+up.

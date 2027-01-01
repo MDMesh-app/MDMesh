@@ -11,6 +11,7 @@ const SRC = resolve(import.meta.dirname, '..');
 const TOKENS_CSS = readFileSync(resolve(SRC, 'tokens.css'), 'utf8');
 const INPUT_CSS = readFileSync(resolve(SRC, 'ui/Input.css'), 'utf8');
 const USERS_CSS = readFileSync(resolve(SRC, 'pages/users/UsersSection.css'), 'utf8');
+const CONFIG_EDITOR_CSS = readFileSync(resolve(SRC, 'pages/ConfigEditorPage.css'), 'utf8');
 
 /** Resolve nested var(--x) references inside a CSS custom property value. */
 function expandVars(tokens: Record<string, string>, raw: string, depth = 0): string {
@@ -100,6 +101,15 @@ describe('focus > hover precedence in Input.css', () => {
   it('bumps --text-input to 16px on mobile/touch viewports to prevent iOS Safari focus auto-zoom', () => {
     expect(TOKENS_CSS).toMatch(/@media \(max-width: 860px\), \(hover: none\) and \(pointer: coarse\)[\s\S]*?--text-input:\s*16px;/);
     expect(INPUT_CSS).toMatch(/\.v2 \.v2-search__input\s*\{[\s\S]*?font-size:\s*var\(--text-input\);/);
+  });
+
+  it('replaces browser-native number spinners, autofill washes, Firefox scrollbars, and range slider chrome', () => {
+    expect(INPUT_CSS).toContain(".v2 .v2-input[type='number']::-webkit-inner-spin-button");
+    expect(INPUT_CSS).toContain(".v2 .v2-input[type='time']::-webkit-calendar-picker-indicator");
+    expect(TOKENS_CSS).toContain('.v2 .v2-input:-webkit-autofill');
+    expect(TOKENS_CSS).toContain('scrollbar-width: thin;');
+    expect(CONFIG_EDITOR_CSS).toContain('.v2 .v2-cfged-sys__slider::-webkit-slider-thumb');
+    expect(CONFIG_EDITOR_CSS).toContain('.v2 .v2-cfged-sys__slider::-moz-range-thumb');
   });
 });
 

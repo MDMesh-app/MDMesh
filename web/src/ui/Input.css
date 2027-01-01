@@ -56,6 +56,35 @@
   color: var(--disabled-ink);
   cursor: default;
 }
+/* Suppress browser-native number spin arrows (keyboard Up/Down still step values cleanly). */
+.v2 .v2-input[type='number'] {
+  appearance: textfield;
+}
+.v2 .v2-input[type='number']::-webkit-inner-spin-button,
+.v2 .v2-input[type='number']::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+/* Tabular digits and a calmer, interactive hover pill on native time-picker clock icons. */
+.v2 .v2-input[type='time'] {
+  font-variant-numeric: tabular-nums;
+}
+.v2 .v2-input[type='time']::-webkit-calendar-picker-indicator {
+  margin-inline-end: calc(var(--space-1) * -1);
+  padding: var(--space-1);
+  border-radius: var(--radius-chip);
+  opacity: 0.62;
+  cursor: pointer;
+  transition-property: background-color, opacity;
+  transition-duration: var(--dur-micro);
+  transition-timing-function: var(--ease);
+}
+@media (hover: hover) {
+  .v2 .v2-input[type='time']:not(:disabled, [readonly])::-webkit-calendar-picker-indicator:hover {
+    background-color: var(--hover);
+    opacity: 1;
+  }
+}
 
 /* Textarea: grows with its content from three lines (field-sizing where supported; else rows + resize). */
 .v2 .v2-textarea {

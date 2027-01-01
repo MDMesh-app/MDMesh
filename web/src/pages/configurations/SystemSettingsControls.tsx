@@ -1,4 +1,4 @@
-import { useId, useMemo, type ReactNode } from 'react';
+import { useId, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { defineMessages, useIntl } from 'react-intl';
 import { DEFAULT_SEGMENTS } from '../../data/configFields';
 import {
@@ -191,6 +191,12 @@ export function SystemSettingsControls({
     brightnessNum != null
       ? Math.max(MIN_BRIGHTNESS_PERCENT, Math.min(MAX_BRIGHTNESS_PERCENT, Math.round(brightnessNum)))
       : 50;
+  const sliderPct =
+    brightnessNum != null
+      ? Math.round(
+          ((sliderVal - MIN_BRIGHTNESS_PERCENT) / (MAX_BRIGHTNESS_PERCENT - MIN_BRIGHTNESS_PERCENT)) * 100,
+        )
+      : 0;
 
   return (
     <>
@@ -426,6 +432,8 @@ export function SystemSettingsControls({
                     : intl.formatMessage(messages.brightnessPlaceholder)
                 }
                 className="v2-cfged-sys__slider"
+                data-unmanaged={brightnessNum == null ? 'true' : undefined}
+                style={{ '--slider-pct': `${sliderPct}%` } as CSSProperties}
                 value={sliderVal}
                 disabled={readOnly}
                 onChange={(e) => update('brightness', Number(e.target.value))}

@@ -6,16 +6,27 @@
 /** The @media features this helper knows, on a screen with a mouse, motion and no forced colours. */
 const MEDIA: Record<string, boolean> = {
   '(hover: hover)': true,
+  '(hover: none)': false,
+  '(pointer: coarse)': false,
   '(forced-colors: active)': false,
   '(prefers-reduced-motion: reduce)': false,
 };
 
+function mediaFeatureHolds(feature: string, width: number, full: string): boolean {
+  const max = /^\(max-width: (\d+)px\)$/.exec(feature);
+  if (max) return width <= Number(max[1]);
+  if (feature in MEDIA) return MEDIA[feature];
+  throw new Error(`applyCssAt can't evaluate @media ${full}`);
+}
+
 /** Whether an @media condition holds at `width`. One it can't read throws, so a test can't pass on the wrong look. */
 function mediaHolds(media: string, width: number): boolean {
-  const max = /^\(max-width: (\d+)px\)$/.exec(media);
-  if (max) return width <= Number(max[1]);
-  if (media in MEDIA) return MEDIA[media];
-  throw new Error(`applyCssAt can't evaluate @media ${media}`);
+  // Evaluate every branch and clause without short-circuiting so an unknown feature never hides behind a true branch.
+  const branches = media.split(',').map((branch) => {
+    const clauses = branch.trim().split(/\s+and\s+/);
+    return clauses.map((c) => mediaFeatureHolds(c.trim(), width, media)).every(Boolean);
+  });
+  return branches.some(Boolean);
 }
 
 /**

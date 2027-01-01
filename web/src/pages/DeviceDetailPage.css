@@ -359,9 +359,25 @@
 .v2 .v2-device-actions__row:last-child {
   padding-bottom: 0;
 }
-/* Reset and wipe: a closed row at the end. */
+/* Reset and wipe: isolated in its own closed card below Remote actions and Power & reporting. */
+.v2 .v2-device-actions--reset {
+  padding-block: var(--space-4);
+}
 .v2 .v2-device-actions__reset {
   display: block;
+}
+.v2 .v2-device-actions__reset > summary {
+  font-size: var(--text-section);
+  line-height: var(--lh-section);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+  cursor: pointer;
+}
+.v2 .v2-device-actions__reset-sub {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  color: var(--secondary);
 }
 .v2 .v2-device-actions__reset > .v2-device-actions__tiles {
   padding-top: var(--space-3);
@@ -788,8 +804,12 @@
   gap: var(--space-2);
   min-width: 0;
 }
-.v2 .v2-device-loclist > h3 {
+.v2 .v2-device-loclist__title {
   margin: 0;
+  font-size: var(--text-meta);
+  line-height: var(--lh-meta);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
 }
 .v2 .v2-device-loclist > ol {
   max-height: clamp(280px, 50vh, 460px);

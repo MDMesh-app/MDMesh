@@ -36,6 +36,22 @@ describe('applyCssAt', () => {
     expect(getComputedStyle(el).height).toBe('auto');
   });
 
+  it('evaluates comma-separated and-joined media queries and still throws if any branch is unknown', () => {
+    const css = `
+      .probe { width: 1px; }
+      @media (max-width: 860px), (hover: none) and (pointer: coarse) { .probe { width: 2px; } }`;
+    const el = probe();
+    sheet = applyCssAt(css, 900);
+    expect(getComputedStyle(el).width).toBe('1px');
+    sheet.remove();
+    sheet = applyCssAt(css, 860);
+    expect(getComputedStyle(el).width).toBe('2px');
+    sheet.remove();
+    expect(() =>
+      applyCssAt('@media (max-width: 860px), (orientation: portrait) { .probe { width: 2px; } }', 390),
+    ).toThrow(/can't evaluate/);
+  });
+
   it('throws on a condition it can’t evaluate, at any depth, and leaves nothing in the document', () => {
     const styles = () => document.head.querySelectorAll('style').length;
     const before = styles();

@@ -145,6 +145,12 @@
 .v2 .v2-cmd__input:focus-visible {
   outline: none;
 }
+@media (max-width: 860px), (hover: none) and (pointer: coarse) {
+  .v2 .v2-cmd__input {
+    font-size: var(--text-input);
+    line-height: var(--lh-input);
+  }
+}
 .v2 .v2-cmd__status {
   font-size: var(--text-caps);
   line-height: var(--lh-caps);

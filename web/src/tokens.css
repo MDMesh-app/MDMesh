@@ -41,7 +41,7 @@
   --surface-raised: #ffffff; /* dialogs and floating bars (lighter than cards in dark) */
   --surface-2: #eef0f3; /* current nav item, letter tiles */
   --surface-sunken: #f8f9fa; /* recessed panels inside a card, the dialog footer band */
-  --field: #fafbfc; /* the inside of a text field, a checkbox: subtly recessed from white cards */
+  --field: #f6f7f9; /* the inside of a text field, a checkbox: subtly recessed from white cards */
   --select-bg: #ffffff; /* raised picker trigger (Select), distinct from recessed text wells */
   --select-bg-hover: #f7f8fa;
   --row-selected: rgba(21, 24, 29, 0.045); /* selected table row (translucent: on an opaque row, lay it over --surface) */
@@ -460,6 +460,14 @@
   }
 }
 
+/* Phones and touch screens: 16px text in fields prevents iOS Safari from auto-zooming when focusing an input. */
+@media (max-width: 860px), (hover: none) and (pointer: coarse) {
+  .v2 {
+    --text-input: 16px;
+    --lh-input: 22px;
+  }
+}
+
 /* ----------------------------------------------------------------------------
    Reset. Border-box sizing, no default body margin, a full-height root. The theme switch crossfades through a
    View Transition only (ui/theme.tsx); nothing else animates colour on the page.
@@ -495,6 +503,12 @@ body,
 }
 .v2 ::-webkit-scrollbar-track {
   background: transparent;
+}
+@supports not selector(::-webkit-scrollbar) {
+  :where(.v2, .v2 *) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
 }
 
 /* ----------------------------------------------------------------------------
@@ -541,6 +555,24 @@ body,
 .v2 ::placeholder {
   color: var(--placeholder);
   opacity: 1;
+}
+/* Keep browser/password-manager autofill on the console's own editable field surfaces instead of native blue/yellow fills. */
+.v2 .v2-input:not(:disabled, [data-disabled], [readonly]):-webkit-autofill,
+.v2 .v2-input:not(:disabled, [data-disabled], [readonly]):-webkit-autofill:hover {
+  -webkit-text-fill-color: var(--text);
+  caret-color: var(--text);
+  box-shadow: inset 0 0 0 1000px var(--field), var(--elev-field);
+  transition: background-color 99999s ease-out;
+}
+.v2 .v2-input:not(:disabled, [data-disabled], [readonly]):-webkit-autofill:focus-visible {
+  -webkit-text-fill-color: var(--text);
+  caret-color: var(--text);
+  box-shadow: inset 0 0 0 1000px var(--surface), var(--elev-field-focus);
+}
+.v2 .v2-input:not(:disabled, [data-disabled], [readonly]):autofill {
+  color: var(--text);
+  background-color: var(--field);
+  filter: none;
 }
 
 /* Disclosures (ui/Disclosure & <details>): one look everywhere, a drawn chevron that turns as it opens. */

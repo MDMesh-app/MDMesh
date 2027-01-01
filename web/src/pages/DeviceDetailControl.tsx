@@ -558,7 +558,17 @@ export interface KioskReturnOffer {
   onReturn: () => void;
 }
 
-const remoteActionMessages = defineMessages<Record<'cancelRing' | 'cancelRingTip' | 'installConfigAppsQuietTip', NoMessageValues>>({
+const remoteActionMessages = defineMessages<
+  Record<
+    | 'cancelRing'
+    | 'cancelRingTip'
+    | 'installConfigAppsQuietTip'
+    | 'powerReportingTitle'
+    | 'powerReportingSub'
+    | 'resetWipeSub',
+    NoMessageValues
+  >
+>({
   cancelRing: { id: 'device.actions.cancelRing', defaultMessage: 'Cancel ring' },
   cancelRingTip: {
     id: 'device.actions.cancelRingTip',
@@ -568,6 +578,15 @@ const remoteActionMessages = defineMessages<Record<'cancelRing' | 'cancelRingTip
     id: 'device.actions.installConfigAppsQuietTip',
     defaultMessage:
       'Sends every app the configuration marks Install again. App installs wait until the next scheduled connectivity window opens (quiet-hours safety check-ins skip app installs).',
+  },
+  powerReportingTitle: { id: 'device.actions.powerReporting.title', defaultMessage: 'Power & reporting' },
+  powerReportingSub: {
+    id: 'device.actions.powerReporting.sub',
+    defaultMessage: 'How often the device checks in and reports location',
+  },
+  resetWipeSub: {
+    id: 'device.actions.resetWipe.sub',
+    defaultMessage: 'Clears the lock passcode or erases everything on the device.',
   },
 });
 
@@ -620,6 +639,7 @@ export function RemoteActions({
   settling?: boolean;
 }) {
   const titleId = useId();
+  const powerId = useId();
   const intl = useIntl();
   // Unknown (not reported yet) stays available: the server holds the command from an agent that can't run it.
   const lockoutTooOld = versionAtLeast(agentVersion, CLEAR_PIN_LOCKOUT_AGENT) === false;
@@ -652,132 +672,145 @@ export function RemoteActions({
       : tile('ring-stop', 'Stop ringing', <IconStopRing />);
 
   return (
-    <Card id={REMOTE_ACTIONS_ID} tabIndex={-1} aria-labelledby={titleId} className="v2-device-actions">
-      <CardHeader title="Remote actions" titleId={titleId} className="v2-device-actions__h" />
-      <ActionRow
-        title="Message"
-        sub="Get someone’s attention"
-        busy={busy}
-        tiles={[
-          tile('alert', 'Send alert', <IconAlert />),
-          tile('lockscreen-message', 'Lock-screen message', <IconScreenMessage />),
-          tile('ring', 'Ring', <IconRing />),
-          ringInverseTile,
-        ]}
-      />
-      <ActionRow
-        title="Kiosk & apps"
-        sub="What runs on screen"
-        busy={busy}
-        hint={kioskHint}
-        tiles={[
-          ...(kioskReturn.offered
-            ? [
-                {
-                  key: 'kiosk-return',
-                  label: 'Return to configured kiosk',
-                  icon: <IconEnterKiosk />,
-                  tip: 'Puts the device back into the kiosk its configuration defines.',
-                  variant: 'primary' as const,
-                  disabled: kioskReturn.disabled,
-                  run: kioskReturn.onReturn,
-                },
-              ]
-            : []),
-          { key: 'kiosk-enter', label: 'Custom kiosk', icon: <IconEnterKiosk />, tip: TEMPLATE['kiosk-enter'].description, run: onEnterKiosk },
-          tile('kiosk-exit', 'Exit kiosk', <IconExitKiosk />),
-          { ...tile('kiosk-clear-lockout', 'Clear PIN lockout', <IconKey />), disabled: lockoutTooOld, loading: settling },
-          {
-            key: 'config-apps',
-            label: 'Install configuration apps',
-            icon: <IconDownload size={16} />,
-            tip: outsideSchedule
-              ? intl.formatMessage(remoteActionMessages.installConfigAppsQuietTip)
-              : 'Sends every app the configuration marks Install again. Apps added to it install at the next check-in.',
-            run: onInstallConfigApps,
-          },
-        ]}
-      />
-      {/* Lock is the page header's quick action, so it isn't repeated here. */}
-      <ActionRow title="Device" sub="Interrupts the user" busy={busy} tiles={[tile('reboot', 'Reboot', <IconPower />)]}
-      />
-      <div className="v2-device-actions__row" role="group" aria-labelledby={`${titleId}-pw`}>
-        <ActionHead id={`${titleId}-pw`} title="Power use" sub="How often it reports" />
-        {/* Two label / control pairs on one grid: both Segmented controls start at the same x (I14). */}
-        <div className="v2-device-actions__power">
-          <span className="v2-device-actions__seglabel" id={`${titleId}-conn`}>
-            Connection
-          </span>
-          <span className="v2-device-actions__segctl">
-            {settling && powerMode === undefined ? (
-              <Skeleton width="15em" height="control" />
-            ) : (
+    <>
+      <Card id={REMOTE_ACTIONS_ID} tabIndex={-1} aria-labelledby={titleId} className="v2-device-actions">
+        <CardHeader title="Remote actions" titleId={titleId} className="v2-device-actions__h" />
+        <ActionRow
+          title="Message"
+          sub="Get someone’s attention"
+          busy={busy}
+          tiles={[
+            tile('alert', 'Send alert', <IconAlert />),
+            tile('lockscreen-message', 'Lock-screen message', <IconScreenMessage />),
+            tile('ring', 'Ring', <IconRing />),
+            ringInverseTile,
+          ]}
+        />
+        <ActionRow
+          title="Kiosk & apps"
+          sub="What runs on screen"
+          busy={busy}
+          hint={kioskHint}
+          tiles={[
+            ...(kioskReturn.offered
+              ? [
+                  {
+                    key: 'kiosk-return',
+                    label: 'Return to configured kiosk',
+                    icon: <IconEnterKiosk />,
+                    tip: 'Puts the device back into the kiosk its configuration defines.',
+                    variant: 'primary' as const,
+                    disabled: kioskReturn.disabled,
+                    run: kioskReturn.onReturn,
+                  },
+                ]
+              : []),
+            { key: 'kiosk-enter', label: 'Custom kiosk', icon: <IconEnterKiosk />, tip: TEMPLATE['kiosk-enter'].description, run: onEnterKiosk },
+            tile('kiosk-exit', 'Exit kiosk', <IconExitKiosk />),
+            { ...tile('kiosk-clear-lockout', 'Clear PIN lockout', <IconKey />), disabled: lockoutTooOld, loading: settling },
+            {
+              key: 'config-apps',
+              label: 'Install configuration apps',
+              icon: <IconDownload size={16} />,
+              tip: outsideSchedule
+                ? intl.formatMessage(remoteActionMessages.installConfigAppsQuietTip)
+                : 'Sends every app the configuration marks Install again. Apps added to it install at the next check-in.',
+              run: onInstallConfigApps,
+            },
+          ]}
+        />
+        {/* Lock is the page header's quick action, so it isn't repeated here. */}
+        <ActionRow title="Device" sub="Interrupts the user" busy={busy} tiles={[tile('reboot', 'Reboot', <IconPower />)]} />
+      </Card>
+
+      <Card aria-labelledby={powerId} className="v2-device-actions">
+        <CardHeader
+          title={intl.formatMessage(remoteActionMessages.powerReportingTitle)}
+          subtitle={intl.formatMessage(remoteActionMessages.powerReportingSub)}
+          titleId={powerId}
+          className="v2-device-actions__h"
+        />
+        <div className="v2-device-actions__row">
+          {/* Two label / control pairs on one grid: both Segmented controls start at the same x (I14). */}
+          <div className="v2-device-actions__power">
+            <span className="v2-device-actions__seglabel" id={`${titleId}-conn`}>
+              Connection
+            </span>
+            <span className="v2-device-actions__segctl">
+              {settling && powerMode === undefined ? (
+                <Skeleton width="15em" height="control" />
+              ) : (
+                <Segmented<string>
+                  aria-labelledby={`${titleId}-conn`}
+                  aria-describedby={configPowerMode ? `${titleId}-connhint` : undefined}
+                  value={powerMode}
+                  disabled={busy}
+                  onChange={(v) => send(v === 'alwaysOn' ? 'power-always' : 'power-adaptive')}
+                  options={[
+                    { value: 'alwaysOn', label: 'Always-on' },
+                    { value: 'adaptive', label: 'Battery-saver' },
+                  ]}
+                />
+              )}
+              {powerPending ? <span className="v2-device-actions__pending">Waiting for the device</span> : null}
+            </span>
+            {configPowerMode ? (
+              <p id={`${titleId}-connhint`} className="v2-device-actions__hint v2-device-actions__seghint">
+                This device’s configuration sets Connectivity: {configPowerMode === 'alwaysOn' ? 'Always-on' : 'Battery-saver'}. A
+                change here lasts until the configuration changes, the device restarts or the agent updates; to keep a mode,
+                set it in the configuration.
+              </p>
+            ) : null}
+            <span className="v2-device-actions__seglabel" id={`${titleId}-loc`}>
+              Location
+            </span>
+            <span className="v2-device-actions__segctl">
               <Segmented<string>
-                aria-labelledby={`${titleId}-conn`}
-                aria-describedby={configPowerMode ? `${titleId}-connhint` : undefined}
-                value={powerMode}
-                disabled={busy}
-                onChange={(v) => send(v === 'alwaysOn' ? 'power-always' : 'power-adaptive')}
+                aria-labelledby={`${titleId}-loc`}
+                aria-describedby={doNotTrack || locationUnknown ? `${titleId}-lochint` : undefined}
+                value={doNotTrack ? undefined : locationMode}
+                disabled={busy || doNotTrack === true}
+                onChange={(v) => send(v === 'active' ? 'location-active' : 'location-passive')}
                 options={[
-                  { value: 'alwaysOn', label: 'Always-on' },
-                  { value: 'adaptive', label: 'Battery-saver' },
+                  { value: 'active', label: 'Accurate' },
+                  { value: 'passive', label: 'Battery-saver' },
                 ]}
               />
-            )}
-            {powerPending ? <span className="v2-device-actions__pending">Waiting for the device</span> : null}
-          </span>
-          {configPowerMode ? (
-            <p id={`${titleId}-connhint`} className="v2-device-actions__hint v2-device-actions__seghint">
-              This device’s configuration sets Connectivity: {configPowerMode === 'alwaysOn' ? 'Always-on' : 'Battery-saver'}. A
-              change here lasts until the configuration changes, the device restarts or the agent updates; to keep a mode,
-              set it in the configuration.
-            </p>
-          ) : null}
-          <span className="v2-device-actions__seglabel" id={`${titleId}-loc`}>
-            Location
-          </span>
-          <span className="v2-device-actions__segctl">
-            <Segmented<string>
-              aria-labelledby={`${titleId}-loc`}
-              aria-describedby={doNotTrack || locationUnknown ? `${titleId}-lochint` : undefined}
-              value={doNotTrack ? undefined : locationMode}
-              disabled={busy || doNotTrack === true}
-              onChange={(v) => send(v === 'active' ? 'location-active' : 'location-passive')}
-              options={[
-                { value: 'active', label: 'Accurate' },
-                { value: 'passive', label: 'Battery-saver' },
-              ]}
-            />
-            {locationPending && !doNotTrack ? <span className="v2-device-actions__pending">Sent</span> : null}
-          </span>
-          {doNotTrack ? (
-            <p id={`${titleId}-lochint`} className="v2-device-actions__hint v2-device-actions__seghint">
-              {DO_NOT_TRACK_HINT}
-            </p>
-          ) : locationUnknown ? (
-            <p id={`${titleId}-lochint`} className="v2-device-actions__hint v2-device-actions__seghint">
-              The device doesn’t report its location mode; the last change was sent from this console.
-            </p>
-          ) : null}
+              {locationPending && !doNotTrack ? <span className="v2-device-actions__pending">Sent</span> : null}
+            </span>
+            {doNotTrack ? (
+              <p id={`${titleId}-lochint`} className="v2-device-actions__hint v2-device-actions__seghint">
+                {DO_NOT_TRACK_HINT}
+              </p>
+            ) : locationUnknown ? (
+              <p id={`${titleId}-lochint`} className="v2-device-actions__hint v2-device-actions__seghint">
+                The device doesn’t report its location mode; the last change was sent from this console.
+              </p>
+            ) : null}
+          </div>
         </div>
-      </div>
-      {/* Closed at the end, so they never sit beside Ring; each opens a confirmation. */}
-      <details className="v2-device-actions__row v2-device-actions__reset">
-        <summary>Reset and wipe</summary>
-        <div className="v2-device-actions__tiles">
-          <Tooltip content={TEMPLATE['passcode-reset'].description}>
-            <Button variant="danger" icon={<IconKey />} pending={busy} onClick={() => send('passcode-reset')}>
-              Reset passcode
-            </Button>
-          </Tooltip>
-          <Tooltip content={TEMPLATE.wipe.description}>
-            <Button variant="danger" icon={<IconFactoryReset />} pending={busy} onClick={() => send('wipe')}>
-              Factory reset
-            </Button>
-          </Tooltip>
-        </div>
-      </details>
-    </Card>
+      </Card>
+
+      {/* Isolated in its own card and closed by default, so destructive actions never sit beside Ring; each opens a confirmation. */}
+      <Card className="v2-device-actions v2-device-actions--reset">
+        <details className="v2-device-actions__reset">
+          <summary>Reset and wipe</summary>
+          <p className="v2-device-actions__reset-sub">{intl.formatMessage(remoteActionMessages.resetWipeSub)}</p>
+          <div className="v2-device-actions__tiles">
+            <Tooltip content={TEMPLATE['passcode-reset'].description}>
+              <Button variant="danger" icon={<IconKey />} pending={busy} onClick={() => send('passcode-reset')}>
+                Reset passcode
+              </Button>
+            </Tooltip>
+            <Tooltip content={TEMPLATE.wipe.description}>
+              <Button variant="danger" icon={<IconFactoryReset />} pending={busy} onClick={() => send('wipe')}>
+                Factory reset
+              </Button>
+            </Tooltip>
+          </div>
+        </details>
+      </Card>
+    </>
   );
 }
 

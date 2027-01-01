@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { defineMessages, FormattedMessage, useIntl, type NoMessageValues } from 'react-intl';
 import { fetchCurrentUser } from '../../api/auth';
 import {
@@ -12,11 +12,15 @@ import {
   type UserRole,
 } from '../../api/users';
 import {
+  Badge,
   Button,
   Callout,
   Checkbox,
   Field,
-  IconCheck,
+  IconCheckSmall,
+  IconConfigurations,
+  IconDevices,
+  IconLock,
   Input,
   Modal,
   PasswordInput,
@@ -30,6 +34,7 @@ import { MIN_LENGTH } from '../settings/ChangePasswordModal';
 
 export function AccessPicker({
   label,
+  icon,
   all,
   allLocked = false,
   allStored = false,
@@ -39,6 +44,7 @@ export function AccessPicker({
   onSelect,
 }: {
   label: string;
+  icon?: ReactNode;
   all: boolean;
   /** The caller doesn't reach all of these themselves, so the server would refuse to grant it. */
   allLocked?: boolean;
@@ -49,42 +55,69 @@ export function AccessPicker({
   selected: AccessItem[];
   onSelect: (items: AccessItem[]) => void;
 }) {
+  const intl = useIntl();
+  const titleId = useId();
+  const countId = useId();
   // Keep a selected item even if a list no longer returns it; editing a name must not silently broaden access.
   const choices = [...items, ...selected.filter((s) => !items.some((i) => i.id === s.id))];
+  const allDisabled = allLocked && !all && !allStored;
+  const badgeTone = all ? 'ink' : selected.length > 0 ? 'neutral' : 'idle';
+  const badgeLabel = all
+    ? intl.formatMessage(userEditorMessages.scopeAll)
+    : selected.length > 0
+      ? intl.formatMessage(userEditorMessages.scopeSelected, { count: selected.length })
+      : intl.formatMessage(userEditorMessages.scopeNone);
+  const footHelp = allDisabled
+    ? intl.formatMessage(userEditorMessages.scopeCallerLimited)
+    : !all && choices.length === 0
+      ? intl.formatMessage(userEditorMessages.scopeEmpty, { kind: label.toLowerCase() })
+      : !all && selected.length === 0
+        ? intl.formatMessage(userEditorMessages.scopeNoneHelp)
+        : null;
   return (
-    <fieldset className="v2-users-scope">
-      <legend>{label}</legend>
-      <Checkbox
-        className="v2-users-choice"
-        checked={all}
-        // Never a checked box greyed out: a stored "all" can still be cleared, and checked again in the same edit
-        disabled={allLocked && !all && !allStored}
-        onChange={(e) => onAll(e.target.checked)}
-        label={`All ${label.toLowerCase()}`}
-      />
-      {allLocked && !all && !allStored ? (
-        <p className="v2-users-help">Your own access is limited, so you can give only what you have.</p>
-      ) : null}
-      {!all && (
-        <>
-          <div className="v2-users-choices">
-            {choices.map((item) => (
+    <fieldset className="v2-users-scope" aria-labelledby={titleId} aria-describedby={countId}>
+      <legend>
+        <span id={titleId} className="v2-users-scope__title">
+          {icon}
+          <span>{label}</span>
+        </span>
+        <Badge id={countId} tone={badgeTone} size="xs" className="v2-users-scope__badge">
+          {badgeLabel}
+        </Badge>
+      </legend>
+      <div className={cx('v2-users-scope__all', !all && 'has-list')}>
+        <Checkbox
+          className={cx('v2-users-choice', 'v2-users-choice--all', all && 'is-on')}
+          checked={all}
+          // Never a checked box greyed out: a stored "all" can still be cleared, and checked again in the same edit
+          disabled={allDisabled}
+          onChange={(e) => onAll(e.target.checked)}
+          label={`All ${label.toLowerCase()}`}
+        />
+      </div>
+      {!all && choices.length > 0 ? (
+        <div className="v2-users-choices">
+          {choices.map((item) => {
+            const on = selected.some((s) => s.id === item.id);
+            return (
               <Checkbox
                 key={item.id}
-                className="v2-users-choice"
-                checked={selected.some((s) => s.id === item.id)}
+                className={cx('v2-users-choice', on && 'is-on')}
+                checked={on}
                 onChange={(e) =>
                   onSelect(e.target.checked ? [...selected, item] : selected.filter((s) => s.id !== item.id))
                 }
                 label={item.name}
               />
-            ))}
-          </div>
-          <p className="v2-users-help">
-            {choices.length ? 'With none selected, this account reaches none.' : `No ${label.toLowerCase()} to choose from.`}
-          </p>
-        </>
-      )}
+            );
+          })}
+        </div>
+      ) : null}
+      {footHelp ? (
+        <div className="v2-users-scope__foot">
+          <p className="v2-users-help">{footHelp}</p>
+        </div>
+      ) : null}
     </fieldset>
   );
 }
@@ -127,6 +160,10 @@ const userEditorMessages = defineMessages<
     | 'fleetAccess'
     | 'fleetScope'
     | 'fleetScopeHelp'
+    | 'scopeAll'
+    | 'scopeNone'
+    | 'scopeCallerLimited'
+    | 'scopeNoneHelp'
     | 'credentials'
     | 'confirmPasswordLabel'
     | 'confirmPasswordNewHelp'
@@ -134,6 +171,8 @@ const userEditorMessages = defineMessages<
     NoMessageValues
   > & {
     rolePermCount: { count: number };
+    scopeSelected: { count: number };
+    scopeEmpty: { kind: string };
   }
 >({
   description: {
@@ -161,6 +200,21 @@ const userEditorMessages = defineMessages<
   fleetScopeHelp: {
     id: 'users.editor.section.fleetScopeHelp',
     defaultMessage: 'Choose which device groups and configurations this account can see.',
+  },
+  scopeAll: { id: 'users.editor.scope.all', defaultMessage: 'All' },
+  scopeNone: { id: 'users.editor.scope.none', defaultMessage: 'None' },
+  scopeSelected: { id: 'users.editor.scope.selected', defaultMessage: '{count} selected' },
+  scopeCallerLimited: {
+    id: 'users.editor.scope.callerLimited',
+    defaultMessage: 'Your own access is limited, so you can give only what you have.',
+  },
+  scopeNoneHelp: {
+    id: 'users.editor.scope.noneHelp',
+    defaultMessage: 'With none selected, this account reaches none.',
+  },
+  scopeEmpty: {
+    id: 'users.editor.scope.empty',
+    defaultMessage: 'No {kind} to choose from.',
   },
   credentials: { id: 'users.editor.section.credentials', defaultMessage: 'Credentials' },
   confirmPasswordLabel: { id: 'users.editor.confirmPassword.label', defaultMessage: 'Confirm with your password' },
@@ -356,7 +410,7 @@ export function UserEditor({
           <fieldset disabled={busy} className="v2-users-fields">
             <section className="v2-user-section" aria-label={intl.formatMessage(userEditorMessages.accountDetails)}>
               <div className="v2-user-section__head">
-                <span className="v2-eyebrow">{intl.formatMessage(userEditorMessages.accountHeading)}</span>
+                <h3 className="v2-user-section__title">{intl.formatMessage(userEditorMessages.accountHeading)}</h3>
               </div>
               <div className="v2-user-grid">
                 <Field label="Login">
@@ -391,7 +445,7 @@ export function UserEditor({
 
             <section className="v2-user-section" aria-label={intl.formatMessage(userEditorMessages.roleSection)}>
               <div className="v2-user-section__head">
-                <span className="v2-eyebrow">{intl.formatMessage(userEditorMessages.roleSection)}</span>
+                <h3 className="v2-user-section__title">{intl.formatMessage(userEditorMessages.roleSection)}</h3>
                 <span className="v2-users-help">{intl.formatMessage(userEditorMessages.roleHelp)}</span>
               </div>
               <div className="v2-role-cards" role="radiogroup" aria-label={intl.formatMessage(userEditorMessages.roleSection)}>
@@ -412,13 +466,13 @@ export function UserEditor({
                       className={cx('v2-role-card', active && 'is-active')}
                       onClick={() => update({ userRole: r })}
                     >
-                      <span className="v2-role-card__top">
+                      <span className="v2-role-card__body">
                         <span className="v2-role-card__name">{r.name}</span>
-                        <span className="v2-role-card__mark" aria-hidden="true">
-                          {active ? <IconCheck size={13} /> : null}
-                        </span>
+                        <span className="v2-role-card__meta">{summary}</span>
                       </span>
-                      <span className="v2-role-card__meta">{summary}</span>
+                      <span className="v2-role-card__mark" aria-hidden="true">
+                        {active ? <IconCheckSmall /> : null}
+                      </span>
                     </button>
                   );
                 })}
@@ -427,12 +481,13 @@ export function UserEditor({
 
             <section className="v2-user-section" aria-label={intl.formatMessage(userEditorMessages.fleetAccess)}>
               <div className="v2-user-section__head">
-                <span className="v2-eyebrow">{intl.formatMessage(userEditorMessages.fleetScope)}</span>
+                <h3 className="v2-user-section__title">{intl.formatMessage(userEditorMessages.fleetScope)}</h3>
                 <span className="v2-users-help">{intl.formatMessage(userEditorMessages.fleetScopeHelp)}</span>
               </div>
               <div className="v2-user-scopes">
                 <AccessPicker
                   label="Device groups"
+                  icon={<IconDevices size={14} />}
                   all={draft.allDevicesAvailable}
                   allLocked={callerLimited.devices}
                   allStored={storedAll.devices}
@@ -443,6 +498,7 @@ export function UserEditor({
                 />
                 <AccessPicker
                   label="Configurations"
+                  icon={<IconConfigurations size={14} />}
                   all={draft.allConfigAvailable}
                   allLocked={callerLimited.configs}
                   allStored={storedAll.configs}
@@ -456,7 +512,7 @@ export function UserEditor({
 
             <section className="v2-user-section" aria-label={intl.formatMessage(userEditorMessages.credentials)}>
               <div className="v2-user-section__head">
-                <span className="v2-eyebrow">{intl.formatMessage(userEditorMessages.credentials)}</span>
+                <h3 className="v2-user-section__title">{intl.formatMessage(userEditorMessages.credentials)}</h3>
                 <span className="v2-users-help">
                   {target === 'new'
                     ? 'The server’s password reset policy applies at first sign-in.'
@@ -491,7 +547,12 @@ export function UserEditor({
             {needsCurrentPassword && (
               <div className="v2-user-verify">
                 <Field
-                  label={intl.formatMessage(userEditorMessages.confirmPasswordLabel)}
+                  label={
+                    <span className="v2-user-verify__label">
+                      <IconLock size={14} />
+                      {intl.formatMessage(userEditorMessages.confirmPasswordLabel)}
+                    </span>
+                  }
                   help={intl.formatMessage(
                     target === 'new' ? userEditorMessages.confirmPasswordNewHelp : userEditorMessages.confirmPasswordEditHelp,
                   )}

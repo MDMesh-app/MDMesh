@@ -535,3 +535,29 @@ describe('ChangeConfigurationModal blast-radius confirmation and UndoBar revert'
     await settled();
   });
 });
+
+describe('bulk Run action catalog chrome', () => {
+  it('omits the redundant bottom Close footer on the catalog while keeping header close and sub-step footers', async () => {
+    const onClose = vi.fn();
+    render(
+      <ToastProvider>
+        <RunActionModal deviceIds={[1, 2]} devices={DEVICES.slice(0, 2)} onClose={onClose} onDone={() => undefined} />
+      </ToastProvider>,
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Run action on 2 devices' });
+    expect(within(dialog).getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+    expect(dialog.querySelector('.v2-modal__foot')).toBeNull();
+
+    // Entering a sub-step still renders Back and the action button in the footer.
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Lock\b/ }));
+    expect(dialog.querySelector('.v2-modal__foot')).not.toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Back' })).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Back' }));
+    expect(dialog.querySelector('.v2-modal__foot')).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

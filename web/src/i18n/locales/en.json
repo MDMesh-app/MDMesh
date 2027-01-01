@@ -1786,6 +1786,15 @@
   "device.actions.installConfigAppsQuietTip": {
     "defaultMessage": "Sends every app the configuration marks Install again. App installs wait until the next scheduled connectivity window opens (quiet-hours safety check-ins skip app installs)."
   },
+  "device.actions.powerReporting.sub": {
+    "defaultMessage": "How often the device checks in and reports location"
+  },
+  "device.actions.powerReporting.title": {
+    "defaultMessage": "Power & reporting"
+  },
+  "device.actions.resetWipe.sub": {
+    "defaultMessage": "Clears the lock passcode or erases everything on the device."
+  },
   "device.command.someWaitForCapability": {
     "defaultMessage": "{count, plural, one {# device’s agent doesn’t report that it} other {# devices’ agents don’t report that they}} can do this yet. The command stays queued for them until it expires."
   },
@@ -3732,6 +3741,9 @@
   "ui.policyHazard.usb": {
     "defaultMessage": "Blocking USB data signaling cuts off wired file transfer, ADB, and USB peripherals until lifted from the console (charging continues)."
   },
+  "ui.search.clear": {
+    "defaultMessage": "Clear search"
+  },
   "ui.status.outsideSchedule": {
     "defaultMessage": "Outside schedule"
   },
@@ -3866,6 +3878,24 @@
   },
   "users.editor.role.standard": {
     "defaultMessage": "Standard console role"
+  },
+  "users.editor.scope.all": {
+    "defaultMessage": "All"
+  },
+  "users.editor.scope.callerLimited": {
+    "defaultMessage": "Your own access is limited, so you can give only what you have."
+  },
+  "users.editor.scope.empty": {
+    "defaultMessage": "No {kind} to choose from."
+  },
+  "users.editor.scope.none": {
+    "defaultMessage": "None"
+  },
+  "users.editor.scope.noneHelp": {
+    "defaultMessage": "With none selected, this account reaches none."
+  },
+  "users.editor.scope.selected": {
+    "defaultMessage": "{count} selected"
   },
   "users.editor.section.accountDetails": {
     "defaultMessage": "Account details"

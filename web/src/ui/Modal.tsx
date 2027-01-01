@@ -252,6 +252,11 @@ export function Modal({
             else if (document.activeElement === document.body || !document.activeElement) focusMain();
           }}
           onEscapeKeyDown={(e) => {
+            const target = e.target as HTMLElement | null;
+            if (target?.matches?.('.v2-search__input[data-search-clearable="true"]:not(:disabled):not([readonly])')) {
+              e.preventDefault();
+              return;
+            }
             if (!dirty) return;
             e.preventDefault();
             setAsking(true);

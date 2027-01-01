@@ -72,18 +72,20 @@ describe('Clear PIN lockout', () => {
 });
 
 describe('Reset and wipe', () => {
-  it('keeps Reset passcode and Factory reset in a closed row at the end of Remote actions', async () => {
+  it('keeps Reset passcode and Factory reset in a closed card below Remote actions', async () => {
     openControl();
     const actions = await screen.findByRole('region', { name: 'Remote actions' });
     await settled();
-    const reset = actions.lastElementChild as HTMLDetailsElement;
-    expect(reset.tagName).toBe('DETAILS');
+    const summary = screen.getByText('Reset and wipe');
+    const reset = summary.closest('details') as HTMLDetailsElement;
+    expect(reset).not.toBeNull();
     expect(reset.open).toBe(false);
-    expect(reset.querySelector('summary')!.textContent).toBe('Reset and wipe');
+    expect(actions.contains(reset)).toBe(false);
     for (const name of ['Reset passcode', 'Factory reset']) {
       expect(screen.getByRole('button', { name, hidden: true }).closest('details')).toBe(reset);
     }
     expect(within(actions).queryByText('Destructive')).toBeNull();
+    expect(within(reset).queryByText('Destructive')).toBeNull();
   });
 
   it('asks before Reset passcode and Factory reset, and sends nothing until confirmed', async () => {

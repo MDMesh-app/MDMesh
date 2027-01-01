@@ -158,7 +158,7 @@ function ReleaseNotesEntry({ entry, folded }: { entry: ReleaseEntry; folded: boo
       {!folded && entry.intro.length ? <NotesBlocks blocks={entry.intro} folded={false} /> : null}
       {groups.map((g, i) => (
         <div key={i} className="v2-relnotes__group">
-          <h4 className="v2-eyebrow v2-relnotes__label">
+          <h4 className="v2-relnotes__label">
             {g.title}
             <span className="v2-relnotes__count v2-num">{sectionSize(g)}</span>
           </h4>
@@ -273,13 +273,13 @@ function UpdatePlan({
         ))}
       </ul>
       <div className="v2-settings-plan__part">
-        <h3 className="v2-eyebrow">
+        <h3 className="v2-settings-plan__heading">
           <FormattedMessage id="settings.updates.plan.now" defaultMessage="Right now" />
         </h3>
         <KeyValueList variant="facts" items={now} />
       </div>
       <div className="v2-settings-plan__part">
-        <h3 className="v2-eyebrow">
+        <h3 className="v2-settings-plan__heading">
           <FormattedMessage id="settings.updates.plan.keep" defaultMessage="Keep this" />
         </h3>
         <p className="v2-settings-modal-text">

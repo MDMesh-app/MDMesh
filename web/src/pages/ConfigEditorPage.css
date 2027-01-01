@@ -27,6 +27,10 @@
   width: 100%;
   max-width: 980px;
 }
+/* Only there to go inert during a reload: the sections stay laid out by the stage. */
+.v2 .v2-cfged-sections {
+  display: contents;
+}
 .v2 .v2-cfged-panel[hidden] {
   display: none;
 }

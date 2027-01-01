@@ -391,6 +391,11 @@ const conflictMessages = defineMessages({
   dismiss: { id: 'configEditor.conflict.dismiss', defaultMessage: 'Dismiss' },
   reloading: { id: 'configEditor.conflict.reloading', defaultMessage: 'Reloading' },
   reloadFailedTitle: { id: 'configEditor.conflict.reloadFailed', defaultMessage: 'Couldn’t reload configuration' },
+  reloadEdited: {
+    id: 'configEditor.conflict.reloadEdited',
+    defaultMessage:
+      'A setting changed here while it was loading, so nothing was replaced. Reload again to drop your changes.',
+  },
 });
 const usbDebuggingKioskWarn = defineMessage({
   id: 'configEditor.restrictions.usbDebugging.kioskOnWarning',
@@ -966,6 +971,9 @@ function Editor({
   // The unmodified starting point for change detection. Kept separate from `initial` because the configuration
   // endpoint omits `applications`: once the real assigned apps load, both draft and baseline get them.
   const [baseline, setBaseline] = useState<Configuration>(() => ({ ...initial }));
+  // The draft as last drawn, for a reload to see whether it changed while it waited.
+  const shownDraft = useRef(draft);
+  shownDraft.current = draft;
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [reloading, setReloading] = useState(false);
@@ -1353,6 +1361,7 @@ function Editor({
   };
 
   function requestSave() {
+    if (reloading) return;
     saving.retry();
     if (backgroundUploading) {
       saving.fail('Image still uploading', 'Wait for the selected background image to finish uploading before saving.');
@@ -1480,7 +1489,7 @@ function Editor({
   }
 
   async function doSave() {
-    if (backgroundUploading) return;
+    if (backgroundUploading || reloading) return;
     setBusy(true);
     try {
       // The whole configuration goes back (the server replaces every column and list), with the name as validated.
@@ -1556,13 +1565,24 @@ function Editor({
 
   async function reloadLatest() {
     const configId = initial.id;
-    if (configId == null || reloading) return;
+    if (configId == null || reloading || busy) return;
+    // The sections, Save and Discard are off meanwhile. What they don't cover (an image upload that finishes) still
+    // changes the draft: then the reload gives way, it never drops an edit made after the click.
+    const replaced = shownDraft.current;
     setReloading(true);
     try {
       // The configuration before its apps: an app change between the two reads then leaves the older version here, and
       // the next save conflicts instead of overwriting it.
       const fresh = await getConfiguration(configId);
       const assigned = await getConfigurationApps(configId);
+      if (shownDraft.current !== replaced) {
+        toast.push(
+          'err',
+          intl.formatMessage(conflictMessages.reloadFailedTitle),
+          intl.formatMessage(conflictMessages.reloadEdited),
+        );
+        return;
+      }
       const latest: Configuration = { ...fresh, applications: assigned.map((a) => ({ ...a })) };
       setBaseline(latest);
       setAppsError(false);
@@ -1588,6 +1608,7 @@ function Editor({
   }
 
   function discard() {
+    if (reloading) return;
     // Back to the loaded values; the leave guard then drops its extra history entry by itself.
     resetTo(baseline);
   }
@@ -2724,7 +2745,9 @@ function Editor({
       <div className="v2-cfged-shell">
         <SectionTabs items={host.nav} idBase={ids} active={activeSection} onSelect={selectSection} />
         <div className="v2-cfged-stage">
-          <CoreConfigProvider parts={coreParts}>{host.sections}</CoreConfigProvider>
+          <div className="v2-cfged-sections" inert={reloading}>
+            <CoreConfigProvider parts={coreParts}>{host.sections}</CoreConfigProvider>
+          </div>
 
           {conflict && !readOnly ? (
             <Callout tone="alert" role="alert" icon={<IconWarning size={16} />} className="v2-cfged-conflict">
@@ -2735,6 +2758,7 @@ function Editor({
                     size="sm"
                     variant="primary"
                     onClick={() => void reloadLatest()}
+                    disabled={busy}
                     pending={reloading}
                     pendingLabel={intl.formatMessage(conflictMessages.reloading)}
                   >
@@ -2755,8 +2779,8 @@ function Editor({
               onDiscard={discard}
               onSave={requestSave}
               saveLabel={isNew ? 'Create configuration' : 'Save and apply'}
-              busy={busy}
-              busyLabel={isNew ? 'Creating' : 'Saving'}
+              busy={busy || reloading}
+              busyLabel={reloading ? intl.formatMessage(conflictMessages.reloading) : isNew ? 'Creating' : 'Saving'}
               saveDisabled={!appsReady || backgroundUploading}
               saveDisabledReason={saveBlocked}
             />

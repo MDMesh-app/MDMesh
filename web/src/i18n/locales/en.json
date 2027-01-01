@@ -545,6 +545,9 @@
   "configEditor.conflict.reload": {
     "defaultMessage": "Reload latest"
   },
+  "configEditor.conflict.reloadEdited": {
+    "defaultMessage": "A setting changed here while it was loading, so nothing was replaced. Reload again to drop your changes."
+  },
   "configEditor.conflict.reloadFailed": {
     "defaultMessage": "Couldn’t reload configuration"
   },

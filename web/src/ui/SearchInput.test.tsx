@@ -136,4 +136,17 @@ describe('SearchInput', () => {
     expect((input as HTMLInputElement).value).toBe('locked');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('does not clear a committed search when Escape cancels an IME composition', () => {
+    render(<ControlledSearch initial="tokyo" />);
+    const input = screen.getByRole('searchbox', { name: 'Filter items' });
+
+    const composing = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: true });
+    input.dispatchEvent(composing);
+    expect((input as HTMLInputElement).value).toBe('tokyo');
+
+    const imeKeyCode = new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true, cancelable: true });
+    input.dispatchEvent(imeKeyCode);
+    expect((input as HTMLInputElement).value).toBe('tokyo');
+  });
 });

@@ -528,7 +528,9 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
             e.defaultPrevented === wasPrevented &&
             e.key === 'Escape' &&
             canClear &&
-            !e.currentTarget.matches(':disabled')
+            !e.currentTarget.matches(':disabled') &&
+            !e.nativeEvent.isComposing &&
+            e.nativeEvent.keyCode !== 229
           ) {
             e.preventDefault();
             e.stopPropagation();

@@ -1,6 +1,7 @@
 package com.mdmesh.core.install
 
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,7 +48,7 @@ class InstallManagerDownloadTest {
     private fun leftovers() =
         context.cacheDir.listFiles().orEmpty().filter { it.name.startsWith(DownloadSweep.PREFIX) }
 
-    private fun manager(interceptor: Interceptor) = InstallManager(
+    private fun manager(context: Context = this.context, interceptor: Interceptor) = InstallManager(
         context,
         InstallResultBus(),
         OkHttpClient.Builder().addInterceptor(interceptor).build(),
@@ -104,6 +105,18 @@ class InstallManagerDownloadTest {
             .install(request())
         assertEquals("apk fetch failed: connection reset", (outcome as InstallOutcome.Failure).reason)
         assertEquals(emptyList<java.io.File>(), leftovers())
+    }
+
+    @Test
+    fun `an install that fails before its commit abandons the session`() = runBlocking {
+        val installer = context.packageManager.packageInstaller
+        // The result sender is built after the APK is written and before the commit: it needs the package name.
+        val failing = object : ContextWrapper(context) {
+            override fun getPackageName(): String = throw IOException("no space left on device")
+        }
+        val outcome = manager(failing) { chain -> respond(chain, 200, apk) }.install(request())
+        assertEquals("install session error: no space left on device", (outcome as InstallOutcome.Failure).reason)
+        assertEquals(emptyList<Int>(), installer.allSessions.map { it.sessionId })
     }
 
     @Test

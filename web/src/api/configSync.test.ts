@@ -48,6 +48,9 @@ describe('a configuration out of date on the device', () => {
     expect(staleCause([{ id: 1, type: 'configReapplyFailed', ts: appliedAt + 5000 }], { appliedAt })).toBe(
       'The device couldn’t fully apply its configuration again after a restart.',
     );
+    expect(staleCause([{ id: 1, type: 'privateDnsFallback', ts: appliedAt }], { appliedAt })).toMatchObject({
+      defaultMessage: 'The device set Private DNS to automatic after losing contact with the server.',
+    });
   });
 
   it('names a cause recorded shortly before the report (device clock skew, the check-in after it)', () => {

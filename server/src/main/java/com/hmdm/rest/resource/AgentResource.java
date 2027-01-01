@@ -30,6 +30,7 @@ import com.hmdm.rest.json.agent.AgentTelemetryEvent;
 import com.hmdm.rest.resource.support.AppReconciler;
 import com.hmdm.util.AgentCapabilityTokens;
 import com.hmdm.util.AgentTelemetrySanitizer;
+import com.hmdm.util.CommandPayloads;
 import com.hmdm.util.CryptoUtil;
 import com.hmdm.util.WindowLimiter;
 import com.hmdm.util.DesiredConfigBuilder;
@@ -677,8 +678,10 @@ public class AgentResource {
             if (!AgentCapabilityTokens.isAllowed(stored.getRequiresCapability(), liveDeviceTokens)) {
                 continue;
             }
-            if (closedWindowCheckIn && InstallIntegrity.INSTALL_TYPE.equals(stored.getType())) {
+            if (closedWindowCheckIn && InstallIntegrity.INSTALL_TYPE.equals(stored.getType())
+                    && !RolloutResource.AGENT_PACKAGE.equals(CommandPayloads.packageNameOf(stored.getPayload()))) {
                 // Defer APK downloads before claim on closed-window bypasses; leave pending for the next opening.
+                // Not the agent's own: an update that repairs the agent can't wait for a schedule.
                 continue;
             }
             if (DesiredConfigBuilder.COMMAND_TYPE.equals(stored.getType()) && configReconciler.supportsFreshDelivery()) {

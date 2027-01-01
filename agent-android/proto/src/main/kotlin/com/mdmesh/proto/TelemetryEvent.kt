@@ -39,4 +39,7 @@ object EventType {
 
     /** Launchers the enrollment hid, shown again after setup since no other was left; detail as [APPS_NOT_HIDDEN]. */
     const val LAUNCHERS_UNHIDDEN = "launchersUnhidden"
+
+    /** A strict Private DNS host kept the device from its server, so the agent fell back to automatic Private DNS. */
+    const val PRIVATE_DNS_FALLBACK = "privateDnsFallback"
 }

@@ -249,7 +249,7 @@ class CheckInService : LifecycleService() {
             ScheduleLoadState.Unscheduled -> ScheduleEvaluator.ScheduleEvaluation.Unscheduled
             is ScheduleLoadState.Scheduled -> {
                 val id = wake.current?.deviceId ?: deviceIdStore.cachedId.orEmpty()
-                ScheduleEvaluator.evaluate(s.schedule, id, now, zone())
+                ScheduleEvaluator.evaluateOrUnscheduled(s.schedule, id, now, zone)
             }
         }
 
@@ -383,8 +383,9 @@ class CheckInService : LifecycleService() {
     private fun startAsForeground(): Boolean {
         // Every start path (launcher, kiosk, boot, provisioning) comes through here, so the "MDMesh active"
         // notification shows on Android 13+ even when the agent was enrolled by QR and its screen never opened.
-        notificationPermission.ensure()
-        ensureChannel()
+        // Neither is worth the service: without them the notification may not show.
+        runCatching { notificationPermission.ensure() }.onFailure { Log.w(TAG, "notification permission", it) }
+        runCatching { ensureChannel() }.onFailure { Log.w(TAG, "notification channel", it) }
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.checkin_notification_title))
             .setContentText(getString(R.string.checkin_notification_text))

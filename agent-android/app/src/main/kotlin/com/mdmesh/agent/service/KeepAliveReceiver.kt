@@ -18,6 +18,7 @@ import com.mdmesh.core.sync.Heartbeat
 import com.mdmesh.core.sync.PendingResults
 import com.mdmesh.core.sync.SyncStatus
 import com.mdmesh.core.telemetry.EventSink
+import com.mdmesh.proto.EventType
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +36,8 @@ import javax.inject.Inject
  *
  * It fires with or without a network, so it is also where a `wifiRadio` Off after which the device could not reach
  * the server is undone ([ConfigApplier.selfHealWifiRadio]). Wi-Fi still has to connect after that, so a healed
- * device usually reaches the server on a later check-in, not this one.
+ * device usually reaches the server on a later check-in, not this one. A strict Private DNS host is undone the same
+ * way ([ConfigApplier.selfHealPrivateDns]), with an event for the admin.
  *
  * It is also the clock of a kiosk waiting for the setup wizard ([AndroidUserSetup.resume]): the wait is released here
  * once its cap has passed, under this heartbeat's wakelock. So are crash dialogs held back during setup ([SetupQuiet]),
@@ -91,25 +93,34 @@ class KeepAliveReceiver : BroadcastReceiver() {
                     scheduleGate.shouldSkipRedundantHeartbeat(id, pendingResults, eventSink)
                 },
             ) {
-                try {
-                    // Resolve persisted device identity before computing self-heal schedule context so a
-                    // cold-start null cache is never misinterpreted as an overdue safety baseline.
-                    val resolvedId = runCatching { deviceIdStore.current() }.getOrNull() ?: deviceIdStore.cachedId
-                    val identityLoaded = deviceIdStore.isLoaded
-                    configApplier.selfHealWifiRadio(
-                        lastCheckInOkMs = { syncStatus.lastSuccessAtMs },
-                        scheduleContext = {
-                            scheduleGate.selfHealContext(resolvedId, identityLoaded = identityLoaded)
-                        },
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "wifi radio self-heal check failed", e)
+                // Resolve persisted device identity before computing self-heal schedule context so a
+                // cold-start null cache is never misinterpreted as an overdue safety baseline.
+                val resolvedId = runCatching { deviceIdStore.current() }.getOrNull() ?: deviceIdStore.cachedId
+                val identityLoaded = deviceIdStore.isLoaded
+                val schedule = { scheduleGate.selfHealContext(resolvedId, identityLoaded = identityLoaded) }
+                selfHeal("wifi radio") {
+                    configApplier.selfHealWifiRadio(schedule) { syncStatus.lastSuccessAtMs }
+                }
+                selfHeal("private DNS") {
+                    if (configApplier.selfHealPrivateDns(schedule) { syncStatus.lastSuccessAtMs }) {
+                        Log.w(TAG, "private DNS self-heal: $PRIVATE_DNS_FALLBACK_DETAIL")
+                        eventSink.record(EventType.PRIVATE_DNS_FALLBACK, PRIVATE_DNS_FALLBACK_DETAIL)
+                    }
                 }
             }
             // Recompute next alarm delay after check-in / late wake so boundary or safety changes take effect.
             runCatching { WakeKeepAlive.schedule(context) }
+        }
+    }
+
+    /** Runs one heal check; a failing one never stops the next, nor the check-in after them. */
+    private suspend fun selfHeal(what: String, check: suspend () -> Unit) {
+        try {
+            check()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "$what self-heal check failed", e)
         }
     }
 
@@ -125,5 +136,7 @@ class KeepAliveReceiver : BroadcastReceiver() {
 
     private companion object {
         const val TAG = "KeepAliveReceiver"
+        const val PRIVATE_DNS_FALLBACK_DETAIL =
+            "No contact with the server; Private DNS set to automatic until the configuration is applied again"
     }
 }

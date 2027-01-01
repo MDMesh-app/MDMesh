@@ -111,9 +111,9 @@ describe('an eventsDropped event', () => {
   });
 });
 
-describe('the enrollment hide’s events', () => {
+describe('events that report a problem the agent handled', () => {
   const intl = createIntl({ locale: 'en', messages: {} }, createIntlCache());
-  it.each(['appsNotHidden', 'launchersUnhidden'])('%s is a warning on the device page and the Overview', (type) => {
+  it.each(['appsNotHidden', 'launchersUnhidden', 'privateDnsFallback'])('%s is a warning on the device page and the Overview', (type) => {
     expect(eventTone(type)).toBe('warn');
     expect(eventView(intl, { id: 1, type, ts: 0, detail: 'x' }, {}).tone).toBe('warn');
   });

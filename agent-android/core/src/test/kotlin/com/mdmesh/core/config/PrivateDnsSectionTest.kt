@@ -7,6 +7,7 @@ import com.mdmesh.core.testing.fixedToggles
 import com.mdmesh.core.testing.noKiosk
 import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.privatedns.PrivateDnsControl
+import com.mdmesh.policy.wifi.ScheduleSelfHealContext
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigOutcome
 import com.mdmesh.proto.ConfigPrivateDns
@@ -35,6 +36,14 @@ class PrivateDnsSectionTest {
         override fun release(): PolicyOutcome {
             releaseCount++
             return nextReleaseOutcome
+        }
+
+        val healChecks = mutableListOf<Pair<Long?, ScheduleSelfHealContext?>>()
+        var nextHeal = false
+
+        override fun selfHeal(lastCheckInOkMs: Long?, schedule: ScheduleSelfHealContext?): Boolean {
+            healChecks += lastCheckInOkMs to schedule
+            return nextHeal
         }
     }
 
@@ -208,4 +217,40 @@ class PrivateDnsSectionTest {
             assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
             assertEquals(1, retry.recoveredCalls)
         }
+
+    @Test fun `a healed strict host marks the configuration stale until the server re-sends it`() = runTest {
+        val store = InMemoryConfigStateStore()
+        val control = FakePrivateDnsControl()
+        val applier = ConfigApplier(fixedToggles(), noKiosk(), {}, store, privateDns = control)
+        val doc = ConfigApplyPayload(
+            revision = "r1",
+            privateDns = ConfigPrivateDns(mode = "hostname", host = "dns.quad9.net", lock = true),
+        )
+        applier.apply(doc)
+
+        assertFalse("not due, or not strict", applier.selfHealPrivateDns { 5L })
+        assertEquals("r1", store.reportedRevision())
+
+        control.nextHeal = true
+        val closed = ScheduleSelfHealContext(effectiveOpen = false)
+        assertTrue(applier.selfHealPrivateDns({ closed }) { 7L })
+        assertEquals(listOf(5L to null, 7L to closed), control.healChecks)
+        assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
+        assertEquals("the document is kept for the boot re-apply", doc, store.load())
+
+        applier.apply(doc)
+        assertEquals("the host is set again", 2, control.applied.size)
+        assertEquals("r1", store.reportedRevision())
+    }
+
+    @Test fun `a host no configuration manages is never healed`() = runTest {
+        val store = InMemoryConfigStateStore()
+        val control = FakePrivateDnsControl().apply { nextHeal = true }
+        val applier = ConfigApplier(fixedToggles(), noKiosk(), {}, store, privateDns = control)
+        assertFalse("no configuration yet", applier.selfHealPrivateDns { null })
+        applier.apply(ConfigApplyPayload(revision = "r1"))
+        assertFalse(applier.selfHealPrivateDns { null })
+        assertEquals(emptyList<Any>(), control.healChecks)
+        assertEquals("r1", store.reportedRevision())
+    }
 }

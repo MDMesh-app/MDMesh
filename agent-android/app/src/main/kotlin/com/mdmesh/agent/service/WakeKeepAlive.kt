@@ -52,34 +52,29 @@ object WakeKeepAlive {
 
     @VisibleForTesting
     internal fun schedule(context: Context, deps: ScheduleAlarmDeps?) {
+        // First, whatever is still loading or fails below: a device with no alarm set never wakes to recover. The
+        // schedule's own times replace it as soon as they are known.
+        armAlarm(context, boundaryDelayMs = null, safetyDelayMs = null)
         val deferred = deps != null && (deps.scheduleGate().isLoading() || deferForColdIdentity(context, deps))
         if (deferred) return
         val (boundaryDelayMs, safetyDelayMs) = runCatching {
             deps?.scheduleGate()?.nextWakeAlarmDelays(deps.deviceIdStore().cachedId)
-        }.getOrNull() ?: (null to null)
+        }.getOrNull() ?: return
         armAlarm(context, boundaryDelayMs, safetyDelayMs)
     }
 
     /**
      * When a schedule is active and [DeviceIdStore] has not loaded the persisted device ID yet, resolve
-     * identity off the main thread and re-arm with the real device ID's jitter instead of arming with `""`.
+     * identity off the main thread and re-arm with the real device ID's jitter instead of arming with `""`. Until
+     * then, or if it can't be read, the plain alarm stands.
      */
     private fun deferForColdIdentity(context: Context, deps: ScheduleAlarmDeps): Boolean {
         if (!deps.scheduleGate().isScheduled() || deps.deviceIdStore().isLoaded) return false
         if (resolvingIdentity.compareAndSet(false, true)) {
             val appContext = context.applicationContext
             deps.scope().launch(Dispatchers.IO) {
-                try {
-                    val loaded = runCatching { deps.deviceIdStore().current() }
-                    if (loaded.isSuccess) {
-                        schedule(appContext, deps)
-                    } else {
-                        armAlarm(appContext, boundaryDelayMs = null, safetyDelayMs = null)
-                    }
-                } finally {
-                    resolvingIdentity.set(false)
-                }
-            }
+                runCatching { deps.deviceIdStore().current() }.onSuccess { schedule(appContext, deps) }
+            }.invokeOnCompletion { resolvingIdentity.set(false) } // also when cancelled before it started
         }
         return true
     }

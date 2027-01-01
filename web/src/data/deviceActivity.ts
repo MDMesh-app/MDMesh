@@ -115,6 +115,7 @@ export const eventLabelMessages: Record<string, MessageDescriptor> = defineMessa
   kioskCrashLoop: { id: 'devices.event.kioskCrashLoop', defaultMessage: 'Kiosk paused automatic reopening' },
   appsNotHidden: { id: 'devices.event.appsNotHidden', defaultMessage: 'Apps not hidden at enrollment' },
   launchersUnhidden: { id: 'devices.event.launchersUnhidden', defaultMessage: 'Hidden launchers shown again' },
+  privateDnsFallback: { id: 'devices.event.privateDnsFallback', defaultMessage: 'Private DNS set to automatic' },
 });
 
 /** An event's label, or its raw type for an event this console doesn't know. */
@@ -148,6 +149,10 @@ export const eventVerbMessages: Record<string, MessageDescriptor> = defineMessag
   kioskCrashLoop: {
     id: 'devices.event.kioskCrashLoop.verb',
     defaultMessage: 'paused automatic reopening of the kiosk app',
+  },
+  privateDnsFallback: {
+    id: 'devices.event.privateDnsFallback.verb',
+    defaultMessage: 'set Private DNS to automatic after losing contact',
   },
 });
 

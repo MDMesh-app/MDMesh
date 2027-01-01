@@ -109,6 +109,7 @@ import com.mdmesh.policy.DeviceOwnerAppRuntimePermissions
 import com.mdmesh.policy.DpmRestrictionAccess
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.RestrictionAccess
+import com.mdmesh.policy.SharedPrefsOfflineHealState
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
@@ -197,8 +198,12 @@ object AgentModule {
 
     @Provides
     @Singleton
-    fun providePrivateDnsControl(handle: DpmHandle, restrictions: RestrictionAccess): PrivateDnsControl =
-        DpmPrivateDnsControl(handle, restrictions)
+    fun providePrivateDnsControl(
+        @ApplicationContext context: Context,
+        handle: DpmHandle,
+        restrictions: RestrictionAccess,
+    ): PrivateDnsControl =
+        DpmPrivateDnsControl(handle, restrictions, SharedPrefsOfflineHealState(context, "mdm_private_dns"))
 
     @Provides
     @Singleton

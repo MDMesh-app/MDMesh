@@ -12,7 +12,6 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.annotation.VisibleForTesting
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -174,7 +173,7 @@ class KioskLauncherActivity : ComponentActivity() {
         unavailableFor = savedInstanceState?.getString(UNAVAILABLE_FOR_KEY)
         // A kiosk device boots straight into HOME (this); keep the command channel alive even if
         // the user never opens the status screen.
-        ContextCompat.startForegroundService(this, Intent(this, CheckInService::class.java))
+        CheckInService.start(this)
         apps = KioskAppLoader(this)
         densityDpi = resources.configuration.densityDpi
         renderer = KioskRenderer(this, Actions())

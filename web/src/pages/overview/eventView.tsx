@@ -68,6 +68,7 @@ export function eventView(
     case 'eventsDropped':
     case 'appsNotHidden':
     case 'launchersUnhidden':
+    case 'privateDnsFallback':
       return { icon: <IconAlert size={15} />, tone: 'warn', what, detail };
     default:
       return { icon: <IconInfo size={15} />, tone: 'idle', what, detail };

@@ -1,6 +1,9 @@
 package com.mdmesh.policy.privatedns
 
+import com.mdmesh.policy.InMemoryOfflineHealState
+import com.mdmesh.policy.OfflineHealState
 import com.mdmesh.policy.PolicyOutcome
+import com.mdmesh.policy.wifi.ScheduleSelfHealContext
 import com.mdmesh.proto.ConfigPrivateDns
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -207,5 +210,95 @@ class PrivateDnsControlTest {
             "unlock readback mismatch in release must fail, got $releaseOutcome",
             releaseOutcome is PolicyOutcome.Failed,
         )
+    }
+
+    private val min = 60_000L
+
+    /** A strict host applied and seen by the heartbeat at minute 100, its last check-in then too. */
+    private fun strict(platform: FakePlatform, state: OfflineHealState, now: () -> Long): DpmPrivateDnsControl {
+        val control = DpmPrivateDnsControl(platform, state, now)
+        assertEquals(PolicyOutcome.Applied,
+            control.apply(ConfigPrivateDns(mode = "hostname", host = "dns.quad9.net", lock = true)))
+        assertFalse(control.selfHeal(now()))
+        platform.calls.clear()
+        return control
+    }
+
+    @Test fun `30 minutes offline with a strict host falls back to opportunistic, the lock kept`() {
+        var now = 100 * min
+        val platform = FakePlatform()
+        val state = InMemoryOfflineHealState()
+        val control = strict(platform, state) { now }
+
+        now = 130 * min - 1
+        assertFalse(control.selfHeal(100 * min))
+        assertEquals(PrivateDnsControl.MODE_PROVIDER_HOSTNAME, platform.mode)
+        // A restart in between (a new instance, the same store) keeps the time already counted.
+        now = 130 * min
+        assertTrue(DpmPrivateDnsControl(platform, state, { now }).selfHeal(100 * min))
+        assertEquals(PrivateDnsControl.MODE_OPPORTUNISTIC, platform.mode)
+        assertEquals(listOf("opportunistic"), platform.calls)
+        assertTrue("the user still can't change it", platform.locked)
+        now = 300 * min
+        assertFalse("nothing left to heal", control.selfHeal(100 * min))
+    }
+
+    @Test fun `a strict host is never undone while check-ins succeed`() {
+        var now = 100 * min
+        val platform = FakePlatform()
+        val control = strict(platform, InMemoryOfflineHealState()) { now }
+        repeat(20) {
+            now += 10 * min
+            assertFalse(control.selfHeal(now - 10 * min))
+        }
+        assertEquals(emptyList<String>(), platform.calls)
+    }
+
+    @Test fun `a mode that is not strict is left alone, however long the device is offline`() {
+        for (mode in listOf(PrivateDnsControl.MODE_OFF, PrivateDnsControl.MODE_OPPORTUNISTIC)) {
+            var now = 100 * min
+            val platform = FakePlatform().apply { this.mode = mode }
+            val control = DpmPrivateDnsControl(platform, InMemoryOfflineHealState(), { now })
+            assertFalse(control.selfHeal(null))
+            now = 1000 * min
+            assertFalse(control.selfHeal(null))
+            assertEquals(emptyList<String>(), platform.calls)
+        }
+    }
+
+    @Test fun `a strict host set while offline gets its own 30 minutes`() {
+        var now = 100 * min
+        val platform = FakePlatform()
+        val control = DpmPrivateDnsControl(platform, InMemoryOfflineHealState(), { now })
+        platform.setSpecifiedHost("dns.quad9.net")
+        assertFalse("last contact long ago, but the host is new", control.selfHeal(1 * min))
+        now = 130 * min
+        assertTrue(control.selfHeal(1 * min))
+    }
+
+    @Test fun `an unreadable mode or a refused write heals nothing, and the next heartbeat retries`() {
+        var now = 100 * min
+        val platform = FakePlatform()
+        val control = strict(platform, InMemoryOfflineHealState()) { now }
+        now = 130 * min
+        platform.modeReadOverride = Result.failure(SecurityException("no"))
+        assertFalse(control.selfHeal(100 * min))
+        platform.modeReadOverride = null
+        platform.nextOpportunisticStatus = PrivateDnsControl.SET_ERROR_FAILURE_SETTING
+        assertFalse(control.selfHeal(100 * min))
+        platform.nextOpportunisticStatus = PrivateDnsControl.SET_NO_ERROR
+        assertTrue(control.selfHeal(100 * min))
+    }
+
+    @Test fun `closed hours of a connectivity schedule don't count as offline`() {
+        var now = 100 * min
+        val platform = FakePlatform()
+        val control = strict(platform, InMemoryOfflineHealState()) { now }
+        now = 900 * min
+        assertFalse(control.selfHeal(100 * min, ScheduleSelfHealContext(effectiveOpen = false)))
+        val open = ScheduleSelfHealContext(effectiveOpen = true, currentEffectiveOpenAtMs = 890 * min)
+        assertFalse(control.selfHeal(100 * min, open))
+        now = 920 * min
+        assertTrue(control.selfHeal(100 * min, open))
     }
 }

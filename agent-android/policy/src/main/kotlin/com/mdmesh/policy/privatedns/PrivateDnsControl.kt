@@ -2,10 +2,14 @@ package com.mdmesh.policy.privatedns
 
 import android.os.Build
 import androidx.annotation.RequiresApi
+import com.mdmesh.policy.InMemoryOfflineHealState
+import com.mdmesh.policy.OfflineHeal
+import com.mdmesh.policy.OfflineHealState
 import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.RestrictionAccess
 import com.mdmesh.policy.UserRestrictions
 import com.mdmesh.policy.wifi.DpmHandle
+import com.mdmesh.policy.wifi.ScheduleSelfHealContext
 import com.mdmesh.proto.ConfigPrivateDns
 
 /**
@@ -19,6 +23,18 @@ interface PrivateDnsControl {
     fun isSupported(): Boolean
     fun apply(config: ConfigPrivateDns): PolicyOutcome
     fun release(): PolicyOutcome
+
+    /**
+     * Heartbeat check: a strict host that serves no DNS (or not the server's name) leaves the device without names on
+     * every network, so no configuration that would fix it can arrive. When the mode is strict and the device has not
+     * reached the server for [OfflineHeal.AFTER_MS], falls back to opportunistic. The settings lock stays as it is.
+     *
+     * @param lastCheckInOkMs when the last check-in succeeded (wall clock), null when never.
+     * @param schedule active connectivity schedule context, or null when unscheduled.
+     * @return true when the mode is now opportunistic (the caller then has the configuration re-sent). False when the
+     *   platform refused: the next heartbeat retries.
+     */
+    fun selfHeal(lastCheckInOkMs: Long?, schedule: ScheduleSelfHealContext? = null): Boolean = false
 
     companion object {
         const val CAPABILITY_KEY = "privateDns"
@@ -58,10 +74,17 @@ interface PrivateDnsPlatform {
 /** Device Owner [PrivateDnsControl] backed by [PrivateDnsPlatform]. */
 class DpmPrivateDnsControl(
     private val platform: PrivateDnsPlatform,
+    private val healState: OfflineHealState = InMemoryOfflineHealState(),
+    private val clock: () -> Long = System::currentTimeMillis,
 ) : PrivateDnsControl {
 
-    constructor(handle: DpmHandle, restrictions: RestrictionAccess) :
-        this(DpmPrivateDnsPlatform(handle, restrictions))
+    constructor(
+        handle: DpmHandle,
+        restrictions: RestrictionAccess,
+        healState: OfflineHealState = InMemoryOfflineHealState(),
+    ) : this(DpmPrivateDnsPlatform(handle, restrictions), healState)
+
+    private val heal = OfflineHeal(healState)
 
     override fun isSupported(): Boolean =
         platform.sdkInt >= MIN_SDK && platform.isDeviceOwner()
@@ -100,6 +123,25 @@ class DpmPrivateDnsControl(
         val unlockOutcome = applyLock(false)
         if (unlockOutcome != PolicyOutcome.Applied) return unlockOutcome
         return applyOpportunistic()
+    }
+
+    override fun selfHeal(lastCheckInOkMs: Long?, schedule: ScheduleSelfHealContext?): Boolean {
+        // An unreadable mode says nothing: the time already counted stays.
+        val mode = if (isSupported()) platform.getMode().getOrNull() else null
+        return when (mode) {
+            null -> false
+            PrivateDnsControl.MODE_PROVIDER_HOSTNAME -> healStrict(lastCheckInOkMs, schedule)
+            else -> false.also { heal.clear() }
+        }
+    }
+
+    private fun healStrict(lastCheckInOkMs: Long?, schedule: ScheduleSelfHealContext?): Boolean {
+        val now = clock()
+        // Counted from the first heartbeat that saw the strict mode, so one applied just now is never undone at once.
+        val since = heal.storedSince(now) ?: now.also { healState.offSinceMs = it }
+        val healed = heal.isDue(now, since, lastCheckInOkMs, schedule) && applyOpportunistic() == PolicyOutcome.Applied
+        if (healed) heal.clear()
+        return healed
     }
 
     @Suppress("ReturnCount")

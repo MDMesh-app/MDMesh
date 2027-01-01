@@ -23,9 +23,13 @@ import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -274,6 +278,57 @@ class CheckInServiceScheduleTest {
         controller.destroy()
     }
 
+    private val alarms = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+    private fun findWakeAlarm() = Shadows.shadowOf(alarms).scheduledAlarms.firstOrNull { scheduled ->
+        scheduled.operation?.let { Shadows.shadowOf(it).savedIntent.component?.className } ==
+            KeepAliveReceiver::class.java.name
+    }
+
+    private fun clearStartupAlarms() {
+        // Synchronize on actual MdmApplication startup completion (including its final WakeKeepAlive.schedule())
+        // before cancelling startup alarms so nothing from startup can overwrite our test alarm.
+        runBlocking { (app as MdmApplication).startupReconcileJob?.join() }
+        // Robolectric's scheduledAlarms returns a copy: cancel the startup WakeKeepAlive alarm via AlarmManager.
+        Shadows.shadowOf(alarms).scheduledAlarms.forEach { it.operation?.let(alarms::cancel) }
+        assertEquals("startup WakeKeepAlive alarm must be cleared before test", null, findWakeAlarm())
+    }
+
+    /** Dependencies whose identity never loads: [DeviceIdStore.current] waits for ever. */
+    private fun coldDeps(store: CheckInScheduleStore, testScope: CoroutineScope, now: Instant) =
+        object : WakeKeepAlive.ScheduleAlarmDeps {
+            private val safety = SafetyContactTracker.inMemory(elapsedMs = { 10_000L }).apply { recordSuccess("dev-1") }
+            private val gate = ScheduleGate(store, safety, clock = { now }, zone = { ZoneId.of("UTC") })
+            private val ids = DeviceIdStore(object : DataStore<Preferences> {
+                override val data: Flow<Preferences> = flow { awaitCancellation() }
+                override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                    awaitCancellation()
+            })
+            override fun scheduleGate(): ScheduleGate = gate
+            override fun deviceIdStore(): DeviceIdStore = ids
+            override fun scope(): CoroutineScope = testScope
+        }
+
+    @Test
+    fun `WakeKeepAlive arms the plain 10-minute alarm while the schedule or the device ID is still loading`() {
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val now = Instant.parse("2026-03-03T07:59:00Z")
+        val loading = CheckInScheduleStore.inMemory(autoLoad = false)
+        val scheduled = CheckInScheduleStore.inMemory().apply { set(weekdaySchedule) }
+        try {
+            for ((what, store) in listOf("schedule" to loading, "device ID" to scheduled)) {
+                clearStartupAlarms()
+                val before = SystemClock.elapsedRealtime()
+                WakeKeepAlive.schedule(app, coldDeps(store, testScope, now))
+                val alarm = findWakeAlarm()
+                assertNotNull("no alarm while the $what is loading", alarm)
+                assertEquals("while the $what is loading", 600_000L, alarm!!.triggerAtTime - before)
+            }
+        } finally {
+            runBlocking { testScope.coroutineContext.job.cancelAndJoin() }
+        }
+    }
+
     @Test
     fun `WakeKeepAlive resolves cold persisted device ID and arms alarm for real jitter delay`() {
         val zone = ZoneId.of("UTC")
@@ -307,26 +362,16 @@ class CheckInServiceScheduleTest {
             override fun scope(): CoroutineScope = testScope
         }
 
-        val am = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val shadowAm = Shadows.shadowOf(am)
-        fun findWakeAlarm() = shadowAm.scheduledAlarms.firstOrNull { scheduled ->
-            scheduled.operation?.let { Shadows.shadowOf(it).savedIntent.component?.className } ==
-                KeepAliveReceiver::class.java.name
-        }
-        // Synchronize on actual MdmApplication startup completion (including its final WakeKeepAlive.schedule())
-        // before cancelling startup alarms so nothing from startup can overwrite our test alarm.
-        runBlocking { (app as MdmApplication).startupReconcileJob?.join() }
-        // Robolectric's scheduledAlarms returns a copy: cancel the startup WakeKeepAlive alarm via AlarmManager.
-        shadowAm.scheduledAlarms.forEach { it.operation?.let(am::cancel) }
-        assertEquals("startup WakeKeepAlive alarm must be cleared before test", null, findWakeAlarm())
+        clearStartupAlarms()
 
         val elapsedBefore = SystemClock.elapsedRealtime()
         WakeKeepAlive.schedule(app, deps)
 
-        // Wait for background identity resolution & automatic re-arm (no manual external re-arm!).
+        // Wait for background identity resolution & automatic re-arm (no manual external re-arm!): the plain 10-minute
+        // alarm is set at once, and the one for the opening replaces it.
         val deadline = System.currentTimeMillis() + 5_000L
         while (
-            (!coldDeviceIdStore.isLoaded || findWakeAlarm() == null) &&
+            (findWakeAlarm()?.triggerAtTime ?: Long.MAX_VALUE) - elapsedBefore >= 600_000L &&
             System.currentTimeMillis() < deadline
         ) {
             Thread.sleep(10)

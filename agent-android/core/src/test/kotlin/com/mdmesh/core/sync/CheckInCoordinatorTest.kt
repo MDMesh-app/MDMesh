@@ -47,6 +47,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -178,6 +179,31 @@ class CheckInCoordinatorTest {
         assertEquals(1, buffered.size)
         assertEquals("c1", buffered.first().commandId)
         assertEquals(CommandStatus.DONE, buffered.first().status)
+    }
+
+    @Test
+    fun `bookkeeping that fails after the response does not drop the delivered batch`() = runTest {
+        val api = FakeMdmApi().apply {
+            checkInResponse = ResponseEnvelope(
+                status = "OK",
+                data = AgentCheckInResponse(commands = listOf(command("c1"), command("c2"))),
+            )
+        }
+        val diskFull = IllegalStateException("no space left on device")
+        val lastCheckIn = object : LastCheckIn {
+            override var okAtMs: Long?
+                get() = null
+                set(_) = throw diskFull
+            override val okAtMsChanges = flowOf<Long?>(null)
+        }
+        val events = object : com.mdmesh.core.telemetry.EventSink by NoopEventSink {
+            override fun record(type: String, detail: String?) = throw diskFull
+        }
+        val pending = PendingResults()
+
+        coordinator(api, pending, syncStatus = SyncStatus(lastCheckIn), events = events).runOnce()
+
+        assertEquals(listOf("c1", "c2"), pending.drain().map { it.commandId })
     }
 
     @Test

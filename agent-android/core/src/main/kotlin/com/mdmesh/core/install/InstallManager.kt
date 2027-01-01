@@ -284,19 +284,26 @@ class InstallManager @Inject constructor(
             }
 
             val sessionId = packageInstaller.createSession(params)
-            packageInstaller.openSession(sessionId).use { session ->
-                // Each split needs a distinct name within the session; the platform reads the real
-                // split identity from each APK's manifest, so index-based names are fine.
-                apks.forEachIndexed { i, apk ->
-                    FileInputStream(apk).use { input ->
-                        session.openWrite("part_$i.apk", 0, apk.length()).use { output ->
-                            input.copyTo(output, bufferSize = 64 * 1024)
-                            session.fsync(output)
+            try {
+                packageInstaller.openSession(sessionId).use { session ->
+                    // Each split needs a distinct name within the session; the platform reads the real
+                    // split identity from each APK's manifest, so index-based names are fine.
+                    apks.forEachIndexed { i, apk ->
+                        FileInputStream(apk).use { input ->
+                            session.openWrite("part_$i.apk", 0, apk.length()).use { output ->
+                                input.copyTo(output, bufferSize = 64 * 1024)
+                                session.fsync(output)
+                            }
                         }
                     }
+                    resultBus.expect(sessionId)
+                    session.commit(resultSender(sessionId).intentSender)
                 }
-                resultBus.expect(sessionId)
-                session.commit(resultSender(sessionId).intentSender)
+            } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
+                // Android keeps an uncommitted session, and the copy of the APK in it, for days; on a full disk each
+                // retry would add one more.
+                runCatching { packageInstaller.abandonSession(sessionId) }
+                throw t
             }
 
             resultBus.await(sessionId, RESULT_TIMEOUT_MS)?.let(::mapResult) ?: run {

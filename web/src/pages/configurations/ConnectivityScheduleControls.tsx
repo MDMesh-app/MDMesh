@@ -322,7 +322,7 @@ export function ConnectivityScheduleControls({
         adornment={
           <>
             <FieldMore label={enableLabel} more={intl.formatMessage(messages.enableMore)} />
-            <AgentTag version="0.7.1" />
+            <AgentTag version="0.7.0" />
             {changed && !readOnly ? <ChangedChip /> : null}
           </>
         }

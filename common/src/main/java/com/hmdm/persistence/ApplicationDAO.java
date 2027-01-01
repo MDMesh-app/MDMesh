@@ -655,6 +655,7 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
         final int customerId = user.getCustomerId();
         // Links change for the persisted application only, and within the caller's configurations only
         final int applicationId = getLinkableApplication(user, request.getApplicationId()).getId();
+        lockForLinkEdit(customerId, applicationId);
         retainEditableConfigurations(user, request.getConfigurations(), ApplicationConfigurationLink::getConfigurationId);
         final Map<Integer, String> before = configurationLinkStates(customerId, applicationId);
 
@@ -709,6 +710,7 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
     public Set<Integer> updateApplicationVersionConfigurations(LinkConfigurationsToAppVersionRequest request, User user) {
         final int applicationVersionId = request.getApplicationVersionId();
         final int applicationId = findApplicationVersionById(applicationVersionId).getApplicationId();
+        lockForLinkEdit(user.getCustomerId(), applicationId);
         final Map<Integer, String> before = configurationLinkStates(user.getCustomerId(), applicationId);
         this.removeApplicationConfigurationsByVersionId(applicationVersionId, user);
 
@@ -747,6 +749,15 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
             this.mapper.bumpConfigurationVersions(changed);
         }
         return changed;
+    }
+
+    /**
+     * Before any link changes, in the order a configuration save takes them (application, configurations by id, then
+     * links): in another order the two deadlock. The application lock keeps a new version from being published meanwhile.
+     */
+    private void lockForLinkEdit(int customerId, int applicationId) {
+        this.mapper.lockApplicationsByIds(Collections.singletonList(applicationId));
+        this.mapper.lockCustomerConfigurations(customerId);
     }
 
     private Map<Integer, String> configurationLinkStates(int customerId, int applicationId) {
@@ -1414,6 +1425,8 @@ public class ApplicationDAO extends AbstractLinkedDAO<Application, ApplicationCo
      * @return the ids of the configurations whose app links, main app or content app moved.
      */
     private Set<Integer> doAutoUpdateToApplicationVersion(ApplicationVersion newApplicationVersion) {
+        // The configurations, in id order, before their links: as a configuration save and a link edit take them.
+        this.mapper.lockConfigurationsUsingApplication(newApplicationVersion.getApplicationId());
         List<Integer> appIds = this.mapper.autoUpdateConfigurationsApplication(
                 newApplicationVersion.getApplicationId(), newApplicationVersion.getId()
         );

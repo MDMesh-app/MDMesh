@@ -432,6 +432,27 @@ public interface ApplicationMapper {
                                                            @Param("ids") List<Integer> incomingIds);
 
     /**
+     * Locks every configuration of the customer, in id order, before a link edit changes app links: its main and
+     * content app re-checks write to all of them. {@code NO KEY}: a device enrolling into one (its foreign key) needn't
+     * wait. Lock order: applications (by id) -> configurations (by id) -> configurationApplications.
+     */
+    @Select("SELECT id FROM configurations WHERE customerId = #{customerId} ORDER BY id FOR NO KEY UPDATE")
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    List<Integer> lockCustomerConfigurations(@Param("customerId") int customerId);
+
+    /**
+     * Locks, in id order, every configuration that uses the application (a link, its main or its content app), before a
+     * new latest version moves those links. Same lock order as {@link #lockCustomerConfigurations}.
+     */
+    @Select("SELECT id FROM configurations " +
+            "WHERE id IN (SELECT configurationId FROM configurationApplications WHERE applicationId = #{appId}) " +
+            "OR mainAppId IN (SELECT id FROM applicationVersions WHERE applicationId = #{appId}) " +
+            "OR contentAppId IN (SELECT id FROM applicationVersions WHERE applicationId = #{appId}) " +
+            "ORDER BY id FOR NO KEY UPDATE")
+    @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+    List<Integer> lockConfigurationsUsingApplication(@Param("appId") Integer applicationId);
+
+    /**
      * Moves a following configuration's non-Remove app links to each app's latest version (used when a save enables or
      * keeps following without sending the applications list).
      */

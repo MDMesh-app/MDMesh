@@ -448,6 +448,9 @@ public class ConfigurationDAO extends AbstractLinkedDAO<Configuration, Applicati
         updateLinkedData(configurationId,
                 this.mapper::getConfigurationById,
                 configuration -> {
+                    // Lock order as in updateConfiguration: the application, the configuration, then its app links.
+                    this.applicationMapper.lockApplicationsByIds(Collections.singletonList(applicationId));
+                    this.mapper.lockConfiguration(configuration.getId());
                     this.mapper.upgradeConfigurationApplication(configuration.getId(), applicationId);
                     this.mapper.bumpVersion(configuration.getId());
                     log.debug("Upgraded application #{} to most recent version for configuration #{}",

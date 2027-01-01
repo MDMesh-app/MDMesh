@@ -37,6 +37,9 @@ The script:
    check that keeps PostgreSQL 18 from starting on an unfinished or out-of-date `pgdata18` (the original is kept in
    `./pg-upgrade-18/`), then starts the stack.
 
+While an update, **Roll back** or `./setup.sh` runs in the install, the script stops before it changes anything, and
+they don't start while it runs. On a machine without `flock` (macOS) it can't tell, and says so.
+
 The script never changes or removes the PostgreSQL 14 volume. Run it again and it says there is nothing to move.
 
 ## What the script doesn't move

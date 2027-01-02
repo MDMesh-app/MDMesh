@@ -16,7 +16,11 @@ import java.sql.Driver;
 import java.sql.DriverManager;
 import java.sql.DriverPropertyInfo;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.logging.Logger;
@@ -31,14 +35,25 @@ public class LiquibaseModuleStartTest {
     /** A PostgreSQL that refuses every connection with one SQL state. */
     private static final class RefusingDriver implements Driver {
         private String sqlState;
-        private int attempts;
+        /** The login timeout each attempt got, in seconds. */
+        private final List<Integer> attempts = new ArrayList<>();
+        /** Like a host that doesn't answer: an attempt takes all the time it may. */
+        private boolean silent;
 
         @Override public boolean acceptsURL(String url) { return url.startsWith("jdbc:refusing:"); }
         @Override public Connection connect(String url, Properties info) throws SQLException {
+            int seconds = Integer.parseInt(info.getProperty("loginTimeout", "0"));
+            attempts.add(seconds);   // before the URL: DriverManager asks every driver at each attempt
             if (!acceptsURL(url)) {
                 return null;
             }
-            attempts++;
+            if (silent) {
+                try {
+                    Thread.sleep(seconds * 1000L);
+                } catch (InterruptedException e) {
+                    throw new SQLException(e);
+                }
+            }
             throw new SQLException("refused", sqlState);
         }
         @Override public DriverPropertyInfo[] getPropertyInfo(String url, Properties info) {
@@ -56,9 +71,15 @@ public class LiquibaseModuleStartTest {
     @Before
     public void setUp() throws SQLException {
         DriverManager.registerDriver(database);
+        useContext("jdbc:refusing:db");
+    }
+
+    /** A new server start: nothing of the last one is left. */
+    private void useContext(String url) {
+        database.attempts.clear();
         Map<String, String> params = new HashMap<>();
         params.put("JDBC.driver", "org.postgresql.Driver");
-        params.put("JDBC.url", "jdbc:refusing:db");
+        params.put("JDBC.url", url);
         params.put("JDBC.username", "mdmesh");
         params.put("JDBC.password", "x");
         params.put("usage.scenario", "private");
@@ -77,11 +98,11 @@ public class LiquibaseModuleStartTest {
         return module;
     }
 
-    private void startFails(LiquibaseModule... modules) {
+    private void startFails(String reason, LiquibaseModule... modules) {
         try {
             Guice.createInjector(modules);
         } catch (CreationException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("refused"));
+            assertTrue(e.getMessage(), e.getMessage().contains(reason));
             return;
         }
         fail("the start must fail without a database");
@@ -91,10 +112,9 @@ public class LiquibaseModuleStartTest {
     public void aDatabaseThatIsNotReadyIsTriedAgainForABoundedTime() {
         for (String notReady : new String[]{"08001", "08006", "57P01", "57P02", "57P03", "53300"}) {
             database.sqlState = notReady;
-            database.attempts = 0;
-            setContextAfresh();
-            startFails(module(100));
-            assertTrue(notReady + ": " + database.attempts + " attempts", database.attempts > 1);
+            useContext("jdbc:refusing:db");
+            startFails("refused", module(100));
+            assertTrue(notReady + ": " + database.attempts.size() + " attempts", database.attempts.size() > 1);
         }
     }
 
@@ -102,29 +122,41 @@ public class LiquibaseModuleStartTest {
     public void anErrorThatWaitingDoesNotFixFailsAtOnce() {
         for (String permanent : new String[]{"28P01", "3D000", null}) {
             database.sqlState = permanent;
-            database.attempts = 0;
-            setContextAfresh();
-            startFails(module(60_000));
-            assertEquals(permanent, 1, database.attempts);
+            useContext("jdbc:refusing:db");
+            startFails("refused", module(60_000));
+            assertEquals(permanent, 1, database.attempts.size());
         }
     }
 
-    /** Guice configures the other modules after one failed: they share the wait, so a start can't take it many times. */
+    /** DriverManager has the SQL state of a refused connection for it, 08001. */
+    @Test(timeout = 30_000)
+    public void aUrlNoDriverKnowsFailsAtOnce() {
+        useContext("jdbc:postgreql://127.0.0.1:5432/mdmesh");
+        startFails("No suitable driver", module(1_000));
+        assertEquals("no attempt to connect", Collections.emptyList(), database.attempts);
+    }
+
+    /** Guice configures the other modules after one failed: they fail with it, so a start can't wait many times. */
     @Test(timeout = 30_000)
     public void theModulesOfAStartShareOneWait() {
-        database.sqlState = "57P03";
-        startFails(module(100));
-        database.attempts = 0;
-        startFails(module(60_000), module(60_000));
-        assertEquals("one attempt by each module", 2, database.attempts);
+        database.sqlState = "08001";
+        database.silent = true;
+        LiquibaseModule[] modules = new LiquibaseModule[10];
+        Arrays.setAll(modules, i -> module(2_500));
+        long start = System.nanoTime();
+        startFails("refused", modules);
+        long tookMs = (System.nanoTime() - start) / 1_000_000;
+
+        // 2 s, which leaves less than a second for the last attempt; a second attempt has at least that.
+        assertEquals("only the first module tried, within what was left", Arrays.asList(2, 1), database.attempts);
+        assertTrue("took " + tookMs + " ms", tookMs < 10_000);
     }
 
-    private void setContextAfresh() {
-        try {
-            tearDown();
-            setUp();
-        } catch (SQLException e) {
-            throw new IllegalStateException(e);
-        }
+    /** With an error that waiting doesn't fix, too. */
+    @Test(timeout = 30_000)
+    public void noModuleTriesAgainAfterOneFailed() {
+        database.sqlState = "28P01";
+        startFails("refused", module(60_000), module(60_000), module(60_000));
+        assertEquals(1, database.attempts.size());
     }
 }

@@ -5,11 +5,13 @@ package com.hmdm.guice.module;
 
 import com.google.inject.CreationException;
 import com.google.inject.Guice;
+import com.hmdm.notification.guice.module.NotificationLiquibaseModule;
 import com.hmdm.testsupport.PgDatabase;
 import org.junit.Before;
 import org.junit.ClassRule;
 import org.junit.Test;
 
+import javax.servlet.ServletContext;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.util.concurrent.ExecutorService;
@@ -19,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -42,10 +45,35 @@ public class LiquibaseModulePgTest {
     }
 
     private static void start(long lockWaitMs) {
-        LiquibaseModule module = new LiquibaseModule(PgDatabase.servletContext(DB.contextParams()));
+        Guice.createInjector(module(PgDatabase.servletContext(DB.contextParams()), lockWaitMs));
+    }
+
+    private static LiquibaseModule module(ServletContext context, long lockWaitMs) {
+        LiquibaseModule module = new LiquibaseModule(context);
         module.migrationLockWaitMs = lockWaitMs;
         module.retryPauseMs = 20;
-        Guice.createInjector(module);
+        return module;
+    }
+
+    /** The wait for the database is for connecting: migrations that take longer don't fail the modules after them. */
+    @Test(timeout = 60_000)
+    public void aLongMigrationLeavesTheNextModuleItsWait() throws Exception {
+        ServletContext context = PgDatabase.servletContext(DB.contextParams());
+        LiquibaseModule first = module(context, 30_000);
+        first.databaseWaitMs = 1_500;
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (Connection other = DB.connect(); Statement s = other.createStatement()) {
+            // The first module connects, then takes longer than the wait.
+            s.execute("SELECT pg_advisory_lock(" + AbstractLiquibaseModule.MIGRATION_LOCK + ")");
+            Future<?> start = pool.submit(() -> Guice.createInjector(first, new NotificationLiquibaseModule(context)));
+            Thread.sleep(2_000);
+            assertFalse(start.isDone());
+            other.close();
+            start.get(30, TimeUnit.SECONDS);
+            assertEquals(1, DB.scalar(COUNT_PENDING));
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     /** Without the fix Liquibase waits 5 minutes for the row and fails, at every start. */
@@ -85,12 +113,17 @@ public class LiquibaseModulePgTest {
     public void theWaitForARunningServerIsBounded() throws Exception {
         try (Connection other = DB.connect(); Statement s = other.createStatement()) {
             s.execute("SELECT pg_advisory_lock(" + AbstractLiquibaseModule.MIGRATION_LOCK + ")");
+            ServletContext context = PgDatabase.servletContext(DB.contextParams());
+            long start = System.nanoTime();
             try {
-                start(200);
+                // The modules after the one that gave up don't wait again.
+                Guice.createInjector(module(context, 200), module(context, 30_000));
                 fail("the start must give up");
             } catch (CreationException e) {
                 assertTrue(e.getMessage(), e.getMessage().contains("Another server is still migrating the database"));
             }
+            long tookMs = (System.nanoTime() - start) / 1_000_000;
+            assertTrue("took " + tookMs + " ms", tookMs < 15_000);
             assertEquals("and leaves the running server's lock row alone", 1, DB.scalar(COUNT_LOCKED));
         }
     }

@@ -60,8 +60,11 @@ public abstract class AbstractLiquibaseModule extends AbstractModule {
      */
     static final long MIGRATION_LOCK = 0x4D444D657368L;
 
-    /** The start's deadline for reaching the database: one for all modules, so each doesn't wait again. */
-    private static final String DATABASE_DEADLINE = AbstractLiquibaseModule.class.getName() + ".databaseDeadline";
+    /** What is left of {@link #databaseWaitMs}, in nanoseconds: one wait for all modules of a start. */
+    private static final String DATABASE_WAIT_LEFT = AbstractLiquibaseModule.class.getName() + ".databaseWaitLeft";
+
+    /** The error that ended the start: Guice configures the other modules after one failed. */
+    private static final String FAILURE = AbstractLiquibaseModule.class.getName() + ".failure";
 
     /**
      * SQL states, besides class 08 (no connection), of a PostgreSQL that is starting, stopping or full. Anything else,
@@ -99,9 +102,23 @@ public abstract class AbstractLiquibaseModule extends AbstractModule {
 
     /**
      * <p>Configures this module. Applies the recent changes from the {@link #getChangeLogResourcePath()} change log to
-     * database.</p>
+     * database. Once a module has failed, the ones after it fail with the same error at once: the start is over, and
+     * each could wait for the database or for another server's migrations again.</p>
      */
     protected final void configure() {
+        RuntimeException failure = (RuntimeException) this.context.getAttribute(FAILURE);
+        if (failure != null) {
+            throw failure;
+        }
+        try {
+            migrate();
+        } catch (RuntimeException e) {
+            this.context.setAttribute(FAILURE, e);
+            throw e;
+        }
+    }
+
+    private void migrate() {
         try (Connection connection = this.getConnection()) {
             lockMigrations(connection);
             Database database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));
@@ -158,24 +175,32 @@ public abstract class AbstractLiquibaseModule extends AbstractModule {
 
     /**
      * <p>Connects to target database using the parameters from the context. Waits up to {@link #databaseWaitMs} for a
-     * PostgreSQL that isn't ready yet: after a host reboot it can start after the server, or still be recovering.</p>
+     * PostgreSQL that isn't ready yet: after a host reboot it can start after the server, or still be recovering. Only
+     * the time it takes to connect counts, so long migrations leave the modules after them their wait.</p>
      *
      * @return a connection to target database.
      */
     private Connection getConnection() {
         try {
             Class.forName(this.context.getInitParameter("JDBC.driver"));
+            String url = this.context.getInitParameter("JDBC.url");
+            DriverManager.getDriver(url);   // a URL no driver knows fails here, and not as a database that isn't ready
             Properties login = new Properties();
             login.setProperty("user", this.context.getInitParameter("JDBC.username"));
             login.setProperty("password", this.context.getInitParameter("JDBC.password"));
-            login.setProperty("loginTimeout", "10");   // seconds: a host that doesn't answer can't hang an attempt
-            long deadline = databaseDeadline();
+            Long waitLeft = (Long) this.context.getAttribute(DATABASE_WAIT_LEFT);
+            long deadline = System.nanoTime() + (waitLeft == null ? databaseWaitMs * 1_000_000L : waitLeft);
             while (true) {
+                // A host that doesn't answer can't hang an attempt, or the last one past the deadline.
+                long seconds = (deadline - System.nanoTime()) / 1_000_000_000L;
+                login.setProperty("loginTimeout", String.valueOf(Math.max(1, Math.min(10, seconds))));
                 try {
-                    return DriverManager.getConnection(this.context.getInitParameter("JDBC.url"), login);
+                    Connection connection = DriverManager.getConnection(url, login);
+                    this.context.setAttribute(DATABASE_WAIT_LEFT, deadline - System.nanoTime());
+                    return connection;
                 } catch (SQLException e) {
                     long left = deadline - System.nanoTime();
-                    if (left <= 0 || !notReady(e)) {
+                    if (left <= retryPauseMs * 1_000_000L || !notReady(e)) {
                         throw e;
                     }
                     log.warn("The database is not ready yet, trying again for up to {} s: {}",
@@ -190,15 +215,6 @@ public abstract class AbstractLiquibaseModule extends AbstractModule {
             log.error("Error during open JDBC connection", e);
             throw new RuntimeException(e);
         }
-    }
-
-    private long databaseDeadline() {
-        Long deadline = (Long) this.context.getAttribute(DATABASE_DEADLINE);
-        if (deadline == null) {
-            deadline = System.nanoTime() + databaseWaitMs * 1_000_000L;
-            this.context.setAttribute(DATABASE_DEADLINE, deadline);
-        }
-        return deadline;
     }
 
     private static boolean notReady(SQLException e) {

@@ -969,11 +969,17 @@ public class AgentCommandDAO {
      * Append a location fix to the device's trail, skipping it if it isn't newer than the last
      * stored fix — passive last-known reporting returns the same fix until the OS refreshes it, so
      * de-duping on capturedAt keeps the trail meaningful without a distance calc. The dedupe lives
-     * inside the INSERT itself (single statement), so concurrent check-ins can't double-insert.
+     * inside the INSERT itself, which can't see a fix another check-in hasn't committed yet, so the device's row is
+     * locked first: concurrent check-ins can't double-insert.
      */
+    @Transactional
     public void recordLocation(DeviceLocation location) {
+        String deviceNumber = location.getDeviceNumber();
+        if (deviceMapper.lockDeviceNoKeyUpdate(deviceNumber) == null) {
+            throw new DeviceGoneException(deviceNumber, null);
+        }
         location.setRecordedAt(System.currentTimeMillis());
-        DeviceGoneException.guard(location.getDeviceNumber(), () -> deviceMapper.insertLocation(location));
+        DeviceGoneException.guard(deviceNumber, () -> deviceMapper.insertLocation(location));
     }
 
     public List<DeviceLocation> listLocations(String deviceNumber, long since, int limit) {

@@ -74,6 +74,8 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -522,9 +524,55 @@ public class AgentEventIngestPgTest {
         assertEquals((real - 10_000) + " " + (real - 5_000), trail());
     }
 
-    /** Runs {@link #beforeLocation} before it stores a fix. */
+    /**
+     * A refused state's fix is stored on its own, here while another check-in has stored the same one and not committed
+     * yet: it waits for that check-in and finds the fix there.
+     */
+    @Test(timeout = 60_000)
+    public void aRefusedStatesFixIsNotStoredTwice() throws Exception {
+        long real = System.currentTimeMillis();
+        JsonNode sameFix = fix(52.1, real - 5_000);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (Connection watcher = connect()) {
+            CountDownLatch stored = new CountDownLatch(1);
+            CompletableFuture<Void> refusedDone = new CompletableFuture<>();
+            HeldUpDAO uncommitted = injector.getInstance(HeldUpDAO.class);
+            uncommitted.afterLocation = () -> {
+                stored.countDown();
+                PgDatabase.awaitLockWaits(watcher, 1, refusedDone);
+                return null;
+            };
+            AtomicReference<Future<?>> valid = new AtomicReference<>();
+            // The refused state never gets to its fix, so this runs when the fix is stored on its own.
+            HeldUpDAO refused = injector.getInstance(HeldUpDAO.class);
+            refused.beforeLocation = () -> {
+                valid.set(pool.submit(() -> {
+                    checkInReport(resourceAt(new AtomicLong(real), uncommitted), 15, "0.7.0", "lock", sameFix);
+                    return null;
+                }));
+                assertTrue(stored.await(10, TimeUnit.SECONDS));
+                return null;
+            };
+            AgentCheckInRequest req = checkinWithState("22001", 12);
+            req.setTelemetry(sameFix);
+            try {
+                assertEquals(Response.ResponseStatus.OK, resourceAt(new AtomicLong(real), refused)
+                        .checkin("Bearer " + AgentCheckInLimitsTest.SECRET, null, req).getStatus());
+            } finally {
+                refusedDone.complete(null);
+            }
+            valid.get().get(30, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals("15 0.7.0 {\"device\":[\"lock\"]} 52.1", report());
+        assertEquals(String.valueOf(real - 5_000), trail());
+    }
+
+    /** Runs {@link #beforeLocation} before it stores a fix and {@link #afterLocation} after it. */
     static class HeldUpDAO extends AgentCommandDAO {
-        private Callable<Void> beforeLocation;
+        private Callable<Void> beforeLocation = () -> null;
+        private Callable<Void> afterLocation = () -> null;
 
         @Inject
         HeldUpDAO(AgentCommandMapper commands, AgentDeviceMapper devices, DeviceStateMapper states,
@@ -536,10 +584,13 @@ public class AgentEventIngestPgTest {
         public void recordLocation(DeviceLocation location) {
             try {
                 beforeLocation.call();
+                super.recordLocation(location);
+                afterLocation.call();
+            } catch (RuntimeException e) {
+                throw e;
             } catch (Exception e) {
                 throw new IllegalStateException(e);
             }
-            super.recordLocation(location);
         }
     }
 

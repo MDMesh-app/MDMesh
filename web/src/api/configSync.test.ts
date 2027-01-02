@@ -89,6 +89,8 @@ describe('a configuration out of date on the device', () => {
   it('names no cause when no such event is known', () => {
     expect(staleCause([], { appliedAt })).toBeNull();
     expect(staleCause([{ id: 1, type: 'boot', ts: appliedAt }], { appliedAt })).toBeNull();
+    expect(staleCause([{ id: 1, type: 'toString', ts: appliedAt }], { appliedAt })).toBeNull();
+    expect(staleCause([{ id: 1, type: 'constructor', ts: appliedAt }], { appliedAt })).toBeNull();
     expect(staleCause(undefined, { appliedAt })).toBeNull();
   });
 });

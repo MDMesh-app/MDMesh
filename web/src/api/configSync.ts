@@ -130,7 +130,7 @@ export function staleCause(
   const applied = status.lastCommand?.status === 'done' ? status.lastCommand.completedAt : undefined;
   let latest: DeviceEvent | null = null;
   for (const e of events ?? []) {
-    if (!(e.type in STALE_CAUSES) || e.ts < since || (applied != null && e.ts <= applied)) continue;
+    if (!Object.prototype.hasOwnProperty.call(STALE_CAUSES, e.type) || e.ts < since || (applied != null && e.ts <= applied)) continue;
     if (!latest || e.ts > latest.ts) latest = e;
   }
   return latest ? STALE_CAUSES[latest.type] : null;

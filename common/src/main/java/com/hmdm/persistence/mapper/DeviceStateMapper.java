@@ -51,6 +51,12 @@ public interface DeviceStateMapper {
             "FROM device_state WHERE deviceNumber = #{deviceNumber}"})
     DeviceState findByDeviceNumber(@Param("deviceNumber") String deviceNumber);
 
+    /** A snapshot stamped after {@code latest}, by a server clock that ran ahead, counts as from {@code before}. */
+    @Update({"UPDATE device_state SET updatedAt = #{before} " +
+            "WHERE deviceNumber = #{deviceNumber} AND updatedAt > #{latest}"})
+    void rewindUpdatedAt(@Param("deviceNumber") String deviceNumber, @Param("latest") long latest,
+                         @Param("before") long before);
+
     /** Advance the server-owned kiosk order, invalidate earlier local-return evidence, stamp it on the command. */
     @Update({"WITH g AS (INSERT INTO device_state (deviceNumber, updatedAt, kioskGeneration) " +
             "VALUES (#{deviceNumber}, #{now}, 1) " +

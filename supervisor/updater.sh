@@ -31,6 +31,7 @@ dc_within() {
 # the reason as their ERR line and no PHASE line (lib.js refusal). Returns 1 when it can't be taken at all (a lock file
 # this user can't open, any other flock error): a failure. Each after its ERR line; the caller exits with it. A file
 # system without locks (ENOLCK: NFSv3 without lockd) gets a warning and runs unlocked, as before the lock existed.
+# >>> update_lock >>>  scripts/pg-upgrade-18.sh has the same lines (tests/pg-upgrade compares them)
 UPDATE_LOCK_HELD="Another update, Roll back or ./setup.sh is running in this install; nothing was changed. Try again once it has finished. The updater also holds this lock while it updates itself."
 update_lock() {
   local f="$1/.update.lock" why owner
@@ -64,6 +65,7 @@ update_lock() {
   esac
   errln "could not lock the install directory $1 ($why): nothing was changed."; return 1
 }
+# <<< update_lock <<<
 
 # set_env KEY VALUE [KEY VALUE ...]: writes the keys to $ENV_FILE in one sed -i, which is one rename, so all of them
 # change or none (and the file keeps its owner and mode). Every KEY= line is replaced; a missing key is appended.

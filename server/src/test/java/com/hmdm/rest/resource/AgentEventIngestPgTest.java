@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.inject.Guice;
+import com.google.inject.Inject;
 import com.google.inject.Injector;
 import com.google.inject.name.Names;
 import com.hmdm.persistence.AgentCommandDAO;
@@ -15,6 +16,7 @@ import com.hmdm.persistence.AgentEnrollmentTokenDAO;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.AgentEnrollmentToken;
 import com.hmdm.persistence.domain.Device;
+import com.hmdm.persistence.domain.DeviceLocation;
 import com.hmdm.persistence.mapper.AgentCommandMapper;
 import com.hmdm.persistence.mapper.AgentDeviceMapper;
 import com.hmdm.persistence.mapper.AgentEnrollmentTokenMapper;
@@ -34,6 +36,7 @@ import com.hmdm.rest.resource.support.KioskLockoutAlert;
 import com.hmdm.security.Actor;
 import com.hmdm.security.SecurityContext;
 import com.hmdm.testsupport.Fakes;
+import com.hmdm.testsupport.PgDatabase;
 import com.hmdm.util.CryptoUtil;
 import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
@@ -70,7 +73,15 @@ import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -359,16 +370,7 @@ public class AgentEventIngestPgTest {
     @Test
     public void clampedRepeatedLocationFixIsDeduplicatedInBreadcrumbTrail() throws Exception {
         AtomicLong nowMs = new AtomicLong(1_700_000_000_000L);
-        Clock testClock = new Clock() {
-            @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
-            @Override public Clock withZone(java.time.ZoneId zone) { return this; }
-            @Override public Instant instant() { return Instant.ofEpochMilli(nowMs.get()); }
-        };
-        AgentResource timed = new AgentResource(new AgentCheckInLimitsTest.FakeUnsecureDAO(), null,
-                injector.getInstance(AgentCommandDAO.class),
-                new AgentCheckInLimitsTest.NoopReconciler(), new AppReconciler(null, null, null, null),
-                new AgentCheckInLimitsTest.NoopRequeuer(), new InstallHashes(null, null),
-                new KioskLockoutAlert(null, null, null), null, testClock);
+        AgentResource timed = resourceAt(nowMs);
 
         long futureTs = nowMs.get() + 3_600_000L;
         ObjectMapper mapper = new ObjectMapper();
@@ -399,6 +401,230 @@ public class AgentEventIngestPgTest {
         checkInLocation(timed, mapper.readTree(
                 "{\"dynamic\":{\"location\":{\"lat\":52.2,\"lon\":4.4,\"capturedAt\":" + nowMs.get() + "}}}"));
         assertEquals(3, locationCount());
+    }
+
+    /** The resource of a server whose clock shows {@code nowMs}. */
+    private static AgentResource resourceAt(AtomicLong nowMs) {
+        return resourceAt(nowMs, injector.getInstance(AgentCommandDAO.class));
+    }
+
+    private static AgentResource resourceAt(AtomicLong nowMs, AgentCommandDAO commandDAO) {
+        Clock testClock = new Clock() {
+            @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public Instant instant() { return Instant.ofEpochMilli(nowMs.get()); }
+        };
+        return new AgentResource(new AgentCheckInLimitsTest.FakeUnsecureDAO(), null,
+                commandDAO,
+                new AgentCheckInLimitsTest.NoopReconciler(), new AppReconciler(null, null, null, null),
+                new AgentCheckInLimitsTest.NoopRequeuer(), new InstallHashes(null, null),
+                new KioskLockoutAlert(null, null, null), null, testClock);
+    }
+
+    /** A check-in's telemetry with a fix the phone stamped {@code capturedAt}. */
+    private static JsonNode fix(double lat, long capturedAt) throws Exception {
+        return new ObjectMapper().readTree("{\"dynamic\":{\"location\":{\"lat\":" + lat
+                + ",\"lon\":4.3,\"capturedAt\":" + capturedAt + "}}}");
+    }
+
+    private static void checkInReport(AgentResource target, int battery, String agentVersion, String capability,
+                                      JsonNode telemetry) {
+        AgentDeviceState state = new AgentDeviceState();
+        state.setBattery(battery);
+        state.setAgentVersion(agentVersion);
+        ObjectNode capabilities = JsonNodeFactory.instance.objectNode();
+        capabilities.putArray("device").add(capability);
+        AgentCheckInRequest req = new AgentCheckInRequest();
+        req.setDeviceId(AgentCheckInLimitsTest.DEVICE);
+        req.setState(state);
+        req.setCapabilities(new AgentCapabilities(capabilities));
+        req.setTelemetry(telemetry);
+        assertEquals(Response.ResponseStatus.OK,
+                target.checkin("Bearer " + AgentCheckInLimitsTest.SECRET, null, req).getStatus());
+    }
+
+    /** What the console and a rollout read of the device: battery, agent version, capabilities, newest fix. */
+    private static String report() throws Exception {
+        try (Connection c = connect(); Statement s = c.createStatement(); ResultSet rs = s.executeQuery(
+                "SELECT s.battery || ' ' || s.agentVersion || ' ' || d.agentCapabilities || ' ' || (SELECT lat FROM "
+                        + schema + ".device_location ORDER BY capturedAt DESC LIMIT 1) FROM " + schema
+                        + ".device_state s JOIN " + schema + ".devices d ON d.number = s.deviceNumber")) {
+            assertTrue(rs.next());
+            return rs.getString(1);
+        }
+    }
+
+    /**
+     * The server's clock ran two hours ahead and was corrected, while the phone's was right all along: the phone's next
+     * report counts at once, with its fix, which is a little older than the check-in that brings it.
+     */
+    @Test
+    public void reportsCountAgainAtOnceAfterTheServersClockWasCorrected() throws Exception {
+        long real = System.currentTimeMillis();
+        AtomicLong nowMs = new AtomicLong(real + 2 * 3_600_000L);
+        AgentResource timed = resourceAt(nowMs);
+        checkInReport(timed, 80, "0.6.5", "lock", fix(52.1, real - 10_000));
+        assertEquals("80 0.6.5 {\"device\":[\"lock\"]} 52.1", report());
+
+        nowMs.set(real);
+        checkInReport(timed, 15, "0.7.0", "reboot", fix(52.2, real - 5_000));
+        assertEquals("15 0.7.0 {\"device\":[\"reboot\"]} 52.2", report());
+        nowMs.set(real + 1_000);
+        checkInReport(timed, 14, "0.7.0", "lock", fix(52.3, real));
+        assertEquals("14 0.7.0 {\"device\":[\"lock\"]} 52.3", report());
+
+        // The order of the reports after that is kept: one that was held up still doesn't replace a newer one.
+        nowMs.set(real - 30_000);
+        checkInReport(timed, 99, "0.6.5", "reboot", fix(52.4, real + 500));
+        assertEquals("14 0.7.0 {\"device\":[\"lock\"]} 52.3", report());
+        assertEquals("every fix keeps the phone's time", (real - 10_000) + " " + (real - 5_000) + " " + real, trail());
+    }
+
+    /**
+     * The phone stamps its fixes, so the server never changes their times. Its own clock can be the wrong one: here it
+     * runs 12 minutes behind, and two right fixes look like the future's.
+     */
+    @Test
+    public void aClockThatRunsBehindLeavesTheTrailAlone() throws Exception {
+        long behind = System.currentTimeMillis();
+        storeFix(52.1, behind + 480_000);
+        storeFix(52.2, behind + 600_000);
+        checkInReport(resourceAt(new AtomicLong(behind)), 80, "0.7.0", "lock", fix(52.3, behind - 5_000));
+        assertEquals((behind + 480_000) + " " + (behind + 600_000), trail());
+        assertEquals("80 0.7.0 {\"device\":[\"lock\"]} 52.2", report());
+    }
+
+    /**
+     * A check-in from before the correction is held up while it stores its fix, and the first one after it arrives:
+     * they take turns, so neither's state or fix is lost.
+     */
+    @Test(timeout = 60_000)
+    public void checkInsStoreTheirStateAndFixInTurns() throws Exception {
+        long real = System.currentTimeMillis();
+        AgentResource corrected = resourceAt(new AtomicLong(real));
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (Connection watcher = connect()) {
+            AtomicReference<Future<?>> second = new AtomicReference<>();
+            HeldUpDAO heldUp = injector.getInstance(HeldUpDAO.class);
+            heldUp.beforeLocation = () -> {
+                second.set(pool.submit(() -> {
+                    checkInReport(corrected, 15, "0.7.0", "reboot", fix(52.2, real - 5_000));
+                    return null;
+                }));
+                PgDatabase.awaitLockWaits(watcher, 1, second.get());
+                return null;
+            };
+            checkInReport(resourceAt(new AtomicLong(real + 2 * 3_600_000L), heldUp), 80, "0.6.5", "lock",
+                    fix(52.1, real - 10_000));
+            second.get().get(30, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals("15 0.7.0 {\"device\":[\"reboot\"]} 52.2", report());
+        assertEquals((real - 10_000) + " " + (real - 5_000), trail());
+    }
+
+    /**
+     * A refused state's fix is stored on its own, here while another check-in has stored the same one and not committed
+     * yet: it waits for that check-in and finds the fix there.
+     */
+    @Test(timeout = 60_000)
+    public void aRefusedStatesFixIsNotStoredTwice() throws Exception {
+        long real = System.currentTimeMillis();
+        JsonNode sameFix = fix(52.1, real - 5_000);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (Connection watcher = connect()) {
+            CountDownLatch stored = new CountDownLatch(1);
+            CompletableFuture<Void> refusedDone = new CompletableFuture<>();
+            HeldUpDAO uncommitted = injector.getInstance(HeldUpDAO.class);
+            uncommitted.afterLocation = () -> {
+                stored.countDown();
+                PgDatabase.awaitLockWaits(watcher, 1, refusedDone);
+                return null;
+            };
+            AtomicReference<Future<?>> valid = new AtomicReference<>();
+            // The refused state never gets to its fix, so this runs when the fix is stored on its own.
+            HeldUpDAO refused = injector.getInstance(HeldUpDAO.class);
+            refused.beforeLocation = () -> {
+                valid.set(pool.submit(() -> {
+                    checkInReport(resourceAt(new AtomicLong(real), uncommitted), 15, "0.7.0", "lock", sameFix);
+                    return null;
+                }));
+                assertTrue(stored.await(10, TimeUnit.SECONDS));
+                return null;
+            };
+            AgentCheckInRequest req = checkinWithState("22001", 12);
+            req.setTelemetry(sameFix);
+            try {
+                assertEquals(Response.ResponseStatus.OK, resourceAt(new AtomicLong(real), refused)
+                        .checkin("Bearer " + AgentCheckInLimitsTest.SECRET, null, req).getStatus());
+            } finally {
+                refusedDone.complete(null);
+            }
+            valid.get().get(30, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals("15 0.7.0 {\"device\":[\"lock\"]} 52.1", report());
+        assertEquals(String.valueOf(real - 5_000), trail());
+    }
+
+    /** Runs {@link #beforeLocation} before it stores a fix and {@link #afterLocation} after it. */
+    static class HeldUpDAO extends AgentCommandDAO {
+        private Callable<Void> beforeLocation = () -> null;
+        private Callable<Void> afterLocation = () -> null;
+
+        @Inject
+        HeldUpDAO(AgentCommandMapper commands, AgentDeviceMapper devices, DeviceStateMapper states,
+                  DeviceEventMapper events) {
+            super(commands, devices, states, events);
+        }
+
+        @Override
+        public void recordLocation(DeviceLocation location) {
+            try {
+                beforeLocation.call();
+                super.recordLocation(location);
+                afterLocation.call();
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    /** A state the database refuses doesn't take the fix with it. */
+    @Test
+    public void aRefusedStateStillStoresItsFix() throws Exception {
+        long real = System.currentTimeMillis();
+        AgentCheckInRequest req = checkinWithState("22001", 12);
+        req.setTelemetry(fix(52.1, real));
+        assertEquals(Response.ResponseStatus.OK, checkin(req).getStatus());
+        assertNull(value("battery", "device_state"));
+        assertEquals("52.1", value("lat", "device_location"));
+    }
+
+    /** The times of the stored fixes, in the order they were stored. */
+    private static String trail() throws Exception {
+        return value("string_agg(capturedAt::text, ' ' ORDER BY id)", "device_location");
+    }
+
+    private static void storeFix(double lat, long capturedAt) throws Exception {
+        sql("INSERT INTO " + schema + ".device_location (deviceNumber, lat, lon, capturedAt, recordedAt) VALUES ('"
+                + AgentCheckInLimitsTest.DEVICE + "', " + lat + ", 4.3, " + capturedAt + ", 0)");
+    }
+
+    /** Within the tolerance a stored report that is ahead still counts as newer. */
+    @Test
+    public void aReportSecondsAheadOfTheClockStillOrdersTheNextOnes() throws Exception {
+        long real = System.currentTimeMillis();
+        AtomicLong nowMs = new AtomicLong(real + 30_000);
+        AgentResource timed = resourceAt(nowMs);
+        checkInReport(timed, 80, "0.7.0", "lock", fix(52.1, real));
+        nowMs.set(real);
+        checkInReport(timed, 15, "0.6.5", "reboot", fix(52.2, real - 1));
+        assertEquals("80 0.7.0 {\"device\":[\"lock\"]} 52.1", report());
     }
 
     private static void checkInLocation(AgentResource target, JsonNode telemetry) {

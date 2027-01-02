@@ -28,7 +28,6 @@ import com.google.inject.Module;
 import com.google.inject.Stage;
 import com.google.inject.servlet.GuiceServletContextListener;
 
-import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -48,72 +47,86 @@ import com.hmdm.plugin.guice.module.PluginPlatformTaskModule;
 import com.hmdm.plugin.guice.module.PluginRestModule;
 
 public final class Initializer extends GuiceServletContextListener {
+    /**
+     * How long a start that failed keeps the error in the signal file before the JVM ends: the installers look for it
+     * every 5 seconds, and the container's next start removes it (docker/entrypoint.sh).
+     */
+    private static final long FAILURE_SHOWN_MS = 15_000;
+
+    private final Runnable exit;
     private ServletContext context;
     private Injector injector;
 
     public Initializer() {
+        this(Initializer::endJvm);
+    }
+
+    /** @param exit what ends the process after a start that failed; tests pass their own */
+    Initializer(Runnable exit) {
+        this.exit = exit;
+    }
+
+    /**
+     * Ends the JVM with status 1, so that Docker ({@code restart: unless-stopped}) or systemd
+     * ({@code Restart=on-failure}) starts the server again. Without it Tomcat would stay up and answer 404 for good.
+     * {@code halt}, as {@code System.exit} runs Tomcat's shutdown hook, which waits for the start this is called from.
+     */
+    private static void endJvm() {
+        try {
+            Thread.sleep(FAILURE_SHOWN_MS);
+        } catch (InterruptedException e) {
+            // The JVM ends now.
+        }
+        Runtime.getRuntime().halt(1);
     }
 
     protected Injector getInjector() {
-        boolean success = false;
-
-        final StringWriter errorOut = new StringWriter();
-        PrintWriter errorWriter = new PrintWriter(errorOut);
-        try {
-            this.injector = Guice.createInjector(Stage.PRODUCTION, this.getModules());
-            success = true;
-        } catch (Exception e){
-            System.err.println("[HMDM-INITIALIZER]: Unexpected error during injector initialization: " + e);
-            e.printStackTrace();
-            e.printStackTrace(errorWriter);
-        }
-        if (success) {
-            System.out.println("[HMDM-INITIALIZER]: Application initialization was successful");
-            onInitializationCompletion(null);
-        } else {
-            System.out.println("[HMDM-INITIALIZER]: Application initialization has failed");
-            onInitializationCompletion(errorOut);
-        }
+        this.injector = Guice.createInjector(Stage.PRODUCTION, this.getModules());
         return injector;
     }
 
     /**
-     * <p>Signals on application initialization completion.</p>
+     * <p>Signals that the application's initialization is over: "OK", or the error.</p>
      */
-    private void onInitializationCompletion(StringWriter errorOut) {
-
+    private void onInitializationCompletion(String result) {
         final String signalFilePath = this.context.getInitParameter("initialization.completion.signal.file");
-        if (signalFilePath != null && !signalFilePath.trim().isEmpty()) {
-            File signalFile  = new File(signalFilePath);
-            if (!signalFile.exists()) {
-                try {
-                    FileWriter fw = new FileWriter(signalFile);
-                    PrintWriter pw = new PrintWriter(fw);
-                    if (errorOut == null) {
-                        pw.print("OK");
-                    } else {
-                        pw.print(errorOut.toString());
-                    }
-                    pw.close();
-                    fw.close();
-                    System.out.println("[HMDM-INITIALIZER]: Created a signal file for application " +
-                            "initialization completion: " + signalFile.getAbsolutePath());
-                } catch (IOException e) {
-                    System.err.println("[HMDM-INITIALIZER]: Failed to create and write to signal file '" + signalFile.getAbsolutePath()
-                            + "' for application initialization completion" + e);
-                }
-            } else {
-                System.out.println("[HMDM-INITIALIZER]: The signal file for application initialization completion " +
-                        "already exists: " + signalFile.getAbsolutePath());
-            }
-        } else {
+        if (signalFilePath == null || signalFilePath.trim().isEmpty()) {
             System.out.println("Could not find 'initialization.completion.signal.file' parameter in context. " +
                     "Signaling on application initialization completion will be skipped.");
+            return;
+        }
+        // Overwrites the previous start's: after a start that failed, the next one may work.
+        try (FileWriter out = new FileWriter(signalFilePath)) {
+            out.write(result);
+            System.out.println("[HMDM-INITIALIZER]: Wrote the signal file for application initialization completion: "
+                    + signalFilePath);
+        } catch (IOException e) {
+            System.err.println("[HMDM-INITIALIZER]: Failed to write the signal file '" + signalFilePath
+                    + "' for application initialization completion: " + e);
         }
     }
 
     public void contextInitialized(ServletContextEvent servletContextEvent) {
         this.context = servletContextEvent.getServletContext();
+        try {
+            initialize(servletContextEvent);
+        } catch (Throwable e) {
+            try {
+                StringWriter trace = new StringWriter();
+                e.printStackTrace(new PrintWriter(trace, true));
+                System.err.println("[HMDM-INITIALIZER]: FATAL: the server could not start and will exit, to be "
+                        + "started again: " + trace);
+                onInitializationCompletion(trace.toString());
+            } finally {
+                exit.run();
+            }
+            return;
+        }
+        System.out.println("[HMDM-INITIALIZER]: Application initialization was successful");
+        onInitializationCompletion("OK");
+    }
+
+    private void initialize(ServletContextEvent servletContextEvent) {
         // The session cookie is Secure when the install's public address is https (SecureTransport says why that is
         // the signal). Only possible while the context starts, so before anything else here.
         try {

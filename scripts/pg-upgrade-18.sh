@@ -25,6 +25,9 @@
 # out the old release) and `docker compose up -d`, losing what was written since. Remove it by hand once the install
 # has run well on 18 for a while (docs/UPGRADING.md, PostgreSQL 18).
 #
+# It holds the install's update lock (.update.lock) to the end, as an update, Roll back and ./setup.sh do, and stops if
+# one of them has it: none of them may be running when the stack stops.
+#
 # Run it in the install directory (the one with .env and docker-compose.yml), as the user who runs docker compose there.
 # It takes the PostgreSQL 18 service from the release's docker-compose.release.yml, one directory up from the script:
 # a clone's own, or the one downloaded and checked with it (docs/UPGRADING.md, PostgreSQL 18).
@@ -61,6 +64,54 @@ command -v docker >/dev/null || die "docker is not on PATH"
 docker compose version >/dev/null 2>&1 || die "docker compose is not available"
 # compose would read the files COMPOSE_ENV_FILES names instead of this install's .env (as setup.sh, it is ignored).
 unset COMPOSE_ENV_FILES
+
+# One updater at a time in this install: stopping the stack in the middle of a one-click update, a Roll back or
+# ./setup.sh would cut off its backup or database update. This is their lock (supervisor/updater.sh has what it does
+# and when it refuses), repeated here as a quick start downloads this script alone. --check changes nothing and runs
+# inside setup.sh, so it takes none.
+errln() { printf '✗ %s\n' "$*" >&2; }
+# >>> update_lock >>>
+UPDATE_LOCK_HELD="Another update, Roll back or ./setup.sh is running in this install; nothing was changed. Try again once it has finished. The updater also holds this lock while it updates itself."
+update_lock() {
+  local f="$1/.update.lock" why owner
+  if ! [ /dev/fd/9 -ef "$f" ]; then
+    # Never through a link: as root, that would open, and then give away, another file.
+    if [ -L "$f" ]; then errln "$f is a symbolic link, not a file: nothing was changed. Remove it, then try again."; return 1; fi
+    if ! exec 9<>"$f"; then
+      why=''
+      if [ -O "$f" ]; then why=" Make it writable (chmod 600 $f), then try again."
+      elif [ -e "$f" ]; then why=" Give it to this user (sudo chown $(id -u) $f), then try again."; fi
+      errln "could not open $f (see the line above): nothing was changed.$why"; return 1
+    fi
+    if [ "$EUID" = 0 ]; then
+      # Given away through fd 9, the file that is open, and only while it is still DIR's own entry with no other name:
+      # a link swapped in since the check above, or a hard link to another file, is refused before anything is given away.
+      if [ -L "$f" ] || ! [ /dev/fd/9 -ef "$f" ] || [ "$(stat -L -c %h /dev/fd/9)" != 1 ]; then
+        errln "$f is a link, not a file: nothing was changed. Remove it, then try again."; return 1
+      fi
+      owner="$(stat -c %u:%g "$1")"
+      if [ "$(stat -L -c %u:%g /dev/fd/9)" != "$owner" ] && ! chown "$owner" /dev/fd/9; then
+        echo "WARNING: could not give $f to the owner of $1 ($owner); ./setup.sh run as that user will ask for it." >&2
+      fi
+    fi
+  fi
+  why="$(LC_ALL=C flock -n 9 2>&1)" && return 0
+  # flock says nothing when another holder has the lock; any other failure says why. busybox and util-linux both print
+  # ENOLCK's strerror, kept in English by LC_ALL=C.
+  if [ -z "$why" ]; then errln "$UPDATE_LOCK_HELD"; return 75; fi
+  case $why in *": No locks available")
+    echo "WARNING: this file system doesn't support locks ($why); running without the update lock." >&2; return 0;;
+  esac
+  errln "could not lock the install directory $1 ($why): nothing was changed."; return 1
+}
+# <<< update_lock <<<
+if [ "$CHECK" != 1 ]; then
+  if command -v flock >/dev/null; then
+    update_lock . || exit
+  else   # macOS
+    echo "WARNING: no flock on this machine, so this can't tell whether an update is running: make sure none is, and start none until this is done." >&2
+  fi
+fi
 
 # The release's postgres service (the region between its markers, which docker-compose.yml repeats) and its image as
 # compose resolves it: what a quick start's compose file is moved to, and what the throwaway containers run.

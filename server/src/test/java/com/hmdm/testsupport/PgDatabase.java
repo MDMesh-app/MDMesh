@@ -86,12 +86,7 @@ public class PgDatabase extends ExternalResource {
             Database db = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(c));
             new Liquibase("liquibase/db.changelog.xml", new ClassLoaderResourceAccessor(), db).update("common,private");
         }
-        Map<String, String> jdbc = new HashMap<>();
-        jdbc.put("JDBC.driver", "org.postgresql.Driver");
-        jdbc.put("JDBC.url", url);
-        jdbc.put("JDBC.username", user());
-        jdbc.put("JDBC.password", password());
-        injector = Guice.createInjector(new PersistenceModule(servletContext(jdbc)), new AbstractModule() {
+        injector = Guice.createInjector(new PersistenceModule(servletContext(contextParams())), new AbstractModule() {
             @Override
             protected void configure() {
                 Properties props = new Properties();
@@ -122,6 +117,17 @@ public class PgDatabase extends ExternalResource {
         return injector.getInstance(type);
     }
 
+    /** The context parameters of a server that runs on this database. */
+    public Map<String, String> contextParams() {
+        Map<String, String> params = new HashMap<>();
+        params.put("JDBC.driver", "org.postgresql.Driver");
+        params.put("JDBC.url", url);
+        params.put("JDBC.username", user());
+        params.put("JDBC.password", password());
+        params.put("usage.scenario", "private");
+        return params;
+    }
+
     public Connection connect() throws SQLException {
         return DriverManager.getConnection(url, user(), password());
     }
@@ -139,7 +145,13 @@ public class PgDatabase extends ExternalResource {
     }
 
     public String text(String query) throws SQLException {
-        try (Connection c = connect(); Statement s = c.createStatement(); ResultSet r = s.executeQuery(query)) {
+        try (Connection c = connect()) {
+            return text(c, query);
+        }
+    }
+
+    private static String text(Connection c, String query) throws SQLException {
+        try (Statement s = c.createStatement(); ResultSet r = s.executeQuery(query)) {
             r.next();
             return r.getString(1);
         }
@@ -195,10 +207,17 @@ public class PgDatabase extends ExternalResource {
 
     /** Waits until {@code count} statements wait for a lock, or {@code until} is done; fails after 10 seconds. */
     public void awaitLockWaits(int count, Future<?> until) throws Exception {
+        try (Connection c = connect()) {
+            awaitLockWaits(c, count, until);
+        }
+    }
+
+    /** As {@link #awaitLockWaits(int, Future)}, asking through {@code c}. */
+    public static void awaitLockWaits(Connection c, int count, Future<?> until) throws Exception {
         String waiting = "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = "
                 + "current_database()";
         long deadline = System.currentTimeMillis() + 10_000L;
-        while (scalar(waiting) < count && !until.isDone()) {
+        while (Integer.parseInt(text(c, waiting)) < count && !until.isDone()) {
             if (System.currentTimeMillis() > deadline) {
                 fail(count + " statements did not wait for a lock within 10 seconds");
             }
@@ -206,12 +225,16 @@ public class PgDatabase extends ExternalResource {
         }
     }
 
-    private static ServletContext servletContext(Map<String, String> params) {
+    /** A servlet context with those parameters, and attributes. */
+    public static ServletContext servletContext(Map<String, String> params) {
+        Map<String, Object> attributes = new HashMap<>();
         return (ServletContext) Proxy.newProxyInstance(ServletContext.class.getClassLoader(),
                 new Class<?>[]{ServletContext.class}, (proxy, method, args) -> {
                     switch (method.getName()) {
                         case "getInitParameterNames": return Collections.enumeration(params.keySet());
                         case "getInitParameter": return params.get((String) args[0]);
+                        case "getAttribute": return attributes.get((String) args[0]);
+                        case "setAttribute": return attributes.put((String) args[0], args[1]);
                         default: throw new UnsupportedOperationException(method.getName());
                     }
                 });

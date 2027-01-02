@@ -88,6 +88,14 @@ services:
       JAVA_OPTS: ${SERVER_JAVA_OPTS:-}
     volumes:
       - mdmeshdata:/opt/mdmesh
+    # For `docker compose ps` and monitoring: Docker doesn't restart an unhealthy container. A failed start exits by
+    # itself (Initializer.java). The start period covers a long database update.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/rest/public/name"]
+      interval: 15s
+      timeout: 10s
+      retries: 4
+      start_period: 10m
 
   caddy:
     # The web image (Caddy + baked SPA). Same pull/build duality as `server`; WEB_VERSION tracks the

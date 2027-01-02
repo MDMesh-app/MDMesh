@@ -3,15 +3,16 @@
 # postgres guard and setup.sh's part in it, on real PostgreSQL 14 and 18 containers.
 #
 # Usage: tests/pg-upgrade/run.sh [static] [quick] [source] [errors]      (default: all four)
-#   static  both compose files run the same postgres service; the script stops without the release's compose file.
-#   quick   a quick start from before 0.7.0 (a compose file of its own, "image: postgres:14" on pgdata, no setup.sh): the
-#           question before the stack stops, answered no; a configuration compose can't print and too little free
-#           space, which stop it before anything changes; a failure once the stack is stopped, which says how to start
-#           it again; a move killed part way, then run again; the data in 18 (row counts, the role's password, which
-#           was on no command line); the compose file the script writes runs the release's postgres service, guard
-#           included; going back to 14, the guard refusing the out-of-date pgdata18, the script stopping next to it,
-#           and once it is removed, the move done again from what 14 wrote since. Then the same move from 0.6.0's
-#           pinned image line.
+#   static  both compose files run the same postgres service; the script stops without the release's compose file; its
+#           copy of the update lock is supervisor/updater.sh's.
+#   quick   a quick start from before 0.7.0 (a compose file of its own, "image: postgres:14" on pgdata, no setup.sh):
+#           the question before the stack stops, answered no; an update running in the install, a configuration compose
+#           can't print and too little free space, which stop it before anything changes; a failure once the stack is
+#           stopped, which says how to start it again; a move killed part way, then run again; the data in 18 (row
+#           counts, the role's password, which was on no command line); the compose file the script writes runs the
+#           release's postgres service, guard included; going back to 14, the guard refusing the out-of-date pgdata18,
+#           the script stopping next to it, and once it is removed, the move done again from what 14 wrote since. Then
+#           the same move from 0.6.0's pinned image line.
 #   source  a from-source install (setup.sh, a release tag, this checkout's docker-compose.yml) that ran 0.6.0's pinned
 #           PostgreSQL 14: the guard refuses to start 18 next to the 14 data; ./setup.sh stops before it writes,
 #           starts or backs up anything; a move that fails says how to start 14 again, and that works; after the move,
@@ -24,13 +25,13 @@
 # -errors; PGU_PREFIX defaults to pgu-<pid>) in a temporary directory; only those projects' containers, volumes and
 # networks are created, and they are removed by name at the end. docker is wrapped (a stub in front of the real one)
 # only to inject one fault at a time and to stop setup.sh at its build. PGU_KEEP=1 keeps the work directory.
-# Needs: bash, docker, git, python3.
+# Needs: bash, docker, flock, git, python3.
 # shellcheck disable=SC2016,SC2034  # check's `eval '…'` conditions: expanded when they run, with the phase's variables
 set -uo pipefail
 unset CDPATH
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SCRIPT="$ROOT/scripts/pg-upgrade-18.sh"
-for c in docker git python3; do command -v "$c" >/dev/null || { echo "$c is required" >&2; exit 2; }; done
+for c in docker flock git python3; do command -v "$c" >/dev/null || { echo "$c is required" >&2; exit 2; }; done
 P=${PGU_PREFIX:-pgu-$$}
 case "$P" in *[!a-z0-9-]*|'') echo "PGU_PREFIX: lower-case letters, digits and - only" >&2; exit 2 ;; esac
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/pg-upgrade.XXXXXX")"
@@ -197,6 +198,8 @@ pg_service() {
 d = json.load(sys.stdin)
 print(json.dumps([d["services"]["postgres"], {k: v for k, v in d["volumes"].items() if k.startswith("pgdata")}], sort_keys=True))'
 }
+# lock_lines FILE: the update_lock lines between FILE's markers.
+lock_lines() { sed -n '/^# >>> update_lock >>>/,/^# <<< update_lock <<<$/p' "$1" | sed '1d;$d'; }
 same_service() { local a b; a=$(pg_service "$1") && b=$(pg_service "$2") && [ -n "$a" ] && [ "$a" = "$b" ]; }
 # untouched COUNTS: PostgreSQL 14 still runs with those counts, and there is no pgdata18.
 untouched() { [ "$(major):$(counts)" = "14:$1" ] && ! vol "${PROJECT}_pgdata18"; }
@@ -214,6 +217,8 @@ phase_static() {
   RC=0; bash scripts/pg-upgrade-18.sh --check > "$OUT" 2>&1 || RC=$?
   check "the script without the release's docker-compose.release.yml stops, saying so" \
     eval '[ "$RC" = 1 ] && grep -q "no PostgreSQL 18 service in" "$OUT"'
+  check "the script has supervisor/updater.sh's update_lock, line for line" \
+    eval '[ -n "$(lock_lines "$SCRIPT")" ] && [ "$(lock_lines "$SCRIPT")" = "$(lock_lines "$ROOT/supervisor/updater.sh")" ]'
 }
 
 phase_quick() {
@@ -227,6 +232,14 @@ phase_quick() {
   cat "$OUT" >> "$LOG"
   check "asked first, and answered no, the script changes nothing: PostgreSQL 14 still runs" \
     eval '[ "$RC" = 1 ] && grep -q "Nothing was changed" "$OUT" && untouched "$c0"'
+  # Held as a one-click update holds it, from a process of its own.
+  exec 8<>.update.lock; flock -n 8; : > "$PGU_ARGS_LOG"
+  move -- -y
+  check "while an update runs in the install, the script refuses (75) and stops nothing" \
+    eval '[ "$RC" = 75 ] && grep -q "Another update, Roll back or ./setup.sh is running" "$OUT" \
+      && ! grep -q "^compose stop" "$PGU_ARGS_LOG" && untouched "$c0"'
+  check "--check, which setup.sh runs under that lock, still answers (10)" need 10
+  exec 8>&-
   move PGU_FAULT=config -- -y
   check "a configuration compose can't print stops the script with compose's words; nothing changes" \
     eval '[ "$RC" = 1 ] && grep -q "a fault tests/pg-upgrade injects" "$OUT" && untouched "$c0"'

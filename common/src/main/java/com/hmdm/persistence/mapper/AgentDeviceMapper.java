@@ -41,6 +41,15 @@ public interface AgentDeviceMapper {
                                              @Param("updatedAt") long updatedAt,
                                              @Param("scheduleRevokedAt") Long scheduleRevokedAt);
 
+    /** As {@link DeviceStateMapper#rewindUpdatedAt}, for the capabilities' and the revocation's timestamps. */
+    @Update({"UPDATE devices SET " +
+            "capabilitiesUpdatedAt = CASE WHEN capabilitiesUpdatedAt > #{latest} THEN #{before} " +
+            "                             ELSE capabilitiesUpdatedAt END, " +
+            "scheduleRevokedAt = CASE WHEN scheduleRevokedAt > #{latest} THEN #{before} ELSE scheduleRevokedAt END " +
+            "WHERE number = #{deviceNumber}"})
+    void rewindReportTimes(@Param("deviceNumber") String deviceNumber, @Param("latest") long latest,
+                           @Param("before") long before);
+
     /** Clears schedule revocation once a fresh valid schedule window is confirmed by a capable agent. */
     @Update({"UPDATE devices SET scheduleRevokedAt = NULL WHERE number = #{deviceNumber} AND scheduleRevokedAt IS NOT NULL"})
     void clearScheduleRevokedAt(@Param("deviceNumber") String deviceNumber);

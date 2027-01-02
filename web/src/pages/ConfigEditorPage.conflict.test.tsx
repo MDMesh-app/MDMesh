@@ -17,9 +17,12 @@ function setupServer(initial: Configuration) {
   let currentApps: Array<Record<string, unknown>> = [];
   const puts: Record<string, unknown>[] = [];
   const reads: string[] = [];
+  const uploads: string[] = [];
   let configGets = 0;
   let appGets = 0;
   let held: Promise<void> | null = null;
+  let heldApps: Promise<void> | null = null;
+  let heldUpload: Promise<void> | null = null;
 
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const p = new URL(String(input), 'http://console').pathname.replace('/rest', '');
@@ -58,7 +61,17 @@ function setupServer(initial: Configuration) {
     if (p === `/private/configurations/applications/${current.id}`) {
       appGets++;
       reads.push('apps');
+      await heldApps;
       return new Response(JSON.stringify({ status: 'OK', message: null, data: currentApps }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (p === '/private/web-ui-files/raw' || p === '/private/web-ui-files/update') {
+      uploads.push(p);
+      if (p.endsWith('/update')) await heldUpload;
+      const data = p.endsWith('/raw') ? { serverPath: '/tmp/shelf.png' } : { id: 55 };
+      return new Response(JSON.stringify({ status: 'OK', message: null, data }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       });
@@ -90,6 +103,7 @@ function setupServer(initial: Configuration) {
   return {
     puts,
     reads,
+    uploads,
     get configGets() {
       return configGets;
     },
@@ -100,6 +114,18 @@ function setupServer(initial: Configuration) {
     holdReads() {
       let release = () => {};
       held = new Promise((r) => (release = r));
+      return release;
+    },
+    /** The apps read waits from here on, until the returned function is called. */
+    holdApps() {
+      let release = () => {};
+      heldApps = new Promise((r) => (release = r));
+      return release;
+    },
+    /** The same for the last step of an upload. */
+    holdUpload() {
+      let release = () => {};
+      heldUpload = new Promise((r) => (release = r));
       return release;
     },
     advanceRemote(patch: Partial<Configuration>, apps: Array<Record<string, unknown>> = []) {
@@ -215,9 +241,9 @@ describe('ConfigEditorPage optimistic-lock conflicts', () => {
     await waitFor(() => expect(server.reads).toEqual(['configuration', 'configuration answered', 'apps']));
   });
 
-  /** A stale edit refused with a conflict, and a Reload latest whose answer waits for `release`. */
-  async function reloadInFlight() {
-    const server = setupServer({ id: 7, name: 'Warehouse', kioskMode: false, version: 3, extensions: {} });
+  /** A stale edit refused with a conflict. */
+  async function conflicted(kioskMode = false) {
+    const server = setupServer({ id: 7, name: 'Warehouse', kioskMode, version: 3, extensions: {} });
     renderInConsole(<AppRoutes />, { path: '/configurations/7', user: ROLES.superAdmin });
     const nameInput = (await screen.findByLabelText(/^Name/)) as HTMLInputElement;
     await waitFor(() => expect(server.appGets).toBe(1));
@@ -227,11 +253,22 @@ describe('ConfigEditorPage optimistic-lock conflicts', () => {
     const save = within(saveBar).getByRole('button', { name: 'Save and apply' }) as HTMLButtonElement;
     await waitFor(() => expect(save.disabled).toBe(false));
     fireEvent.click(save);
-    const reload = await screen.findByRole('button', { name: 'Reload latest' });
-    const release = server.holdReads();
-    fireEvent.click(reload);
-    await waitFor(() => expect(server.configGets).toBe(2));
-    return { server, nameInput, saveBar, save, release };
+    const reload = (await screen.findByRole('button', { name: 'Reload latest' })) as HTMLButtonElement;
+    return { server, nameInput, saveBar, save, reload };
+  }
+
+  /** The same, and a Reload latest whose answer waits for `release`. */
+  async function reloadInFlight() {
+    const page = await conflicted();
+    const release = page.server.holdReads();
+    fireEvent.click(page.reload);
+    await waitFor(() => expect(page.server.configGets).toBe(2));
+    return { ...page, release };
+  }
+
+  function pickBackgroundImage() {
+    const input = document.querySelector<HTMLInputElement>('#kiosk input[type="file"]')!;
+    fireEvent.change(input, { target: { files: [new File(['image'], 'shelf.png', { type: 'image/png' })] } });
   }
 
   it('turns editing, Save and Discard off while a reload is in flight, and back on after it', async () => {
@@ -257,7 +294,7 @@ describe('ConfigEditorPage optimistic-lock conflicts', () => {
   it('keeps a change that still lands while a reload is in flight, and the conflict with it', async () => {
     const { server, nameInput, release } = await reloadInFlight();
 
-    // As an image upload that finishes meanwhile does: inert doesn't stop it.
+    // jsdom lets it through; in a browser only what inert doesn't cover gets here (next test).
     fireEvent.change(nameInput, { target: { value: 'Typed during the reload' } });
     release();
 
@@ -275,6 +312,51 @@ describe('ConfigEditorPage optimistic-lock conflicts', () => {
     const again = (await screen.findByRole('button', { name: 'Reload latest' })) as HTMLButtonElement;
     await waitFor(() => expect(again.disabled).toBe(false));
     fireEvent.click(again);
+    await waitFor(() => expect(nameInput.value).toBe('Warehouse North'));
+  });
+
+  it('keeps an image whose upload finishes right before the reload is answered, with no render in between', async () => {
+    const { server, nameInput, reload } = await conflicted(true);
+    const answerApps = server.holdApps();
+    const finishUpload = server.holdUpload();
+    fireEvent.click(reload);
+    await waitFor(() => expect(server.appGets).toBe(2));
+    // Picked in a file dialog that was open before the reload.
+    pickBackgroundImage();
+    await waitFor(() => expect(server.uploads).toHaveLength(2));
+
+    // Only microtasks between the two answers: the upload's change is made, and React, which draws in a later task,
+    // hasn't drawn it when the reload's answer comes.
+    finishUpload();
+    for (let i = 0; i < 100; i++) await Promise.resolve();
+    expect(screen.queryByText('Background image uploaded')).toBeNull();
+    answerApps();
+
+    expect(await screen.findByText(/so nothing was replaced/)).toBeTruthy();
+    expect(nameInput.value).toBe('Stale');
+    const saveBar = screen.getByRole('region', { name: 'Unsaved changes' });
+    const save = within(saveBar).getByRole('button', { name: 'Save and apply' }) as HTMLButtonElement;
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.click(save);
+    // A kiosk change is confirmed first.
+    const confirm = await screen.findByRole('dialog');
+    fireEvent.click(within(confirm).getAllByRole('button', { name: /save/i })[0]);
+    await waitFor(() => expect(server.puts).toHaveLength(2));
+    expect(server.puts[1]).toMatchObject({ version: 3, name: 'Stale', backgroundImageFileId: 55 });
+  });
+
+  it('turns Reload latest off while a background image uploads', async () => {
+    const { server, nameInput, reload } = await conflicted(true);
+    const finishUpload = server.holdUpload();
+    pickBackgroundImage();
+    await waitFor(() => expect(server.uploads).toHaveLength(2));
+    expect(reload.disabled).toBe(true);
+    fireEvent.click(reload);
+    expect(server.configGets).toBe(1);
+
+    finishUpload();
+    await waitFor(() => expect(reload.disabled).toBe(false));
+    fireEvent.click(reload);
     await waitFor(() => expect(nameInput.value).toBe('Warehouse North'));
   });
 });

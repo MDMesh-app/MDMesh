@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type SetStateAction } from 'react';
 import { flushSync } from 'react-dom';
 import { defineMessage, defineMessages, FormattedMessage, useIntl, type IntlShape, type MessageDescriptor, type NoMessageValues } from 'react-intl';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
@@ -967,13 +967,17 @@ function Editor({
   const libraryReady = Array.isArray(library);
   const isNew = initial.id == null;
   const readOnly = !isNew && isLocked(initial);
-  const [draft, setDraft] = useState<Configuration>(() => ({ ...initial }));
+  const [draft, setDraftState] = useState<Configuration>(() => ({ ...initial }));
+  // Counts the draft's changes as they are made, for a reload to see whether one came while it waited. The draft
+  // itself can't tell: a change made just before the reload's answer isn't drawn yet.
+  const draftChanges = useRef(0);
+  const setDraft = useCallback((next: SetStateAction<Configuration>) => {
+    draftChanges.current++;
+    setDraftState(next);
+  }, []);
   // The unmodified starting point for change detection. Kept separate from `initial` because the configuration
   // endpoint omits `applications`: once the real assigned apps load, both draft and baseline get them.
   const [baseline, setBaseline] = useState<Configuration>(() => ({ ...initial }));
-  // The draft as last drawn, for a reload to see whether it changed while it waited.
-  const shownDraft = useRef(draft);
-  shownDraft.current = draft;
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [reloading, setReloading] = useState(false);
@@ -1565,17 +1569,17 @@ function Editor({
 
   async function reloadLatest() {
     const configId = initial.id;
-    if (configId == null || reloading || busy) return;
-    // The sections, Save and Discard are off meanwhile. What they don't cover (an image upload that finishes) still
-    // changes the draft: then the reload gives way, it never drops an edit made after the click.
-    const replaced = shownDraft.current;
+    if (configId == null || reloading || busy || backgroundUploading) return;
+    // The sections, Save and Discard are off meanwhile. What they don't cover (an image picked in a file dialog that
+    // was already open) still changes the draft: then the reload gives way, it never drops a change made after the click.
+    const changesAtStart = draftChanges.current;
     setReloading(true);
     try {
       // The configuration before its apps: an app change between the two reads then leaves the older version here, and
       // the next save conflicts instead of overwriting it.
       const fresh = await getConfiguration(configId);
       const assigned = await getConfigurationApps(configId);
-      if (shownDraft.current !== replaced) {
+      if (draftChanges.current !== changesAtStart) {
         toast.push(
           'err',
           intl.formatMessage(conflictMessages.reloadFailedTitle),
@@ -2758,7 +2762,8 @@ function Editor({
                     size="sm"
                     variant="primary"
                     onClick={() => void reloadLatest()}
-                    disabled={busy}
+                    disabled={busy || backgroundUploading}
+                    disabledReason={saveBlocked}
                     pending={reloading}
                     pendingLabel={intl.formatMessage(conflictMessages.reloading)}
                   >

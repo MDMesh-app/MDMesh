@@ -38,11 +38,15 @@ class PrivateDnsSectionTest {
             return nextReleaseOutcome
         }
 
-        val healChecks = mutableListOf<Pair<Long?, ScheduleSelfHealContext?>>()
+        val healChecks = mutableListOf<Triple<ConfigPrivateDns, Long?, ScheduleSelfHealContext?>>()
         var nextHeal = false
 
-        override fun selfHeal(lastCheckInOkMs: Long?, schedule: ScheduleSelfHealContext?): Boolean {
-            healChecks += lastCheckInOkMs to schedule
+        override fun selfHeal(
+            managed: ConfigPrivateDns,
+            lastCheckInOkMs: Long?,
+            schedule: ScheduleSelfHealContext?,
+        ): Boolean {
+            healChecks += Triple(managed, lastCheckInOkMs, schedule)
             return nextHeal
         }
     }
@@ -222,10 +226,8 @@ class PrivateDnsSectionTest {
         val store = InMemoryConfigStateStore()
         val control = FakePrivateDnsControl()
         val applier = ConfigApplier(fixedToggles(), noKiosk(), {}, store, privateDns = control)
-        val doc = ConfigApplyPayload(
-            revision = "r1",
-            privateDns = ConfigPrivateDns(mode = "hostname", host = "dns.quad9.net", lock = true),
-        )
+        val managed = ConfigPrivateDns(mode = "hostname", host = "dns.quad9.net", lock = true)
+        val doc = ConfigApplyPayload(revision = "r1", privateDns = managed)
         applier.apply(doc)
 
         assertFalse("not due, or not strict", applier.selfHealPrivateDns { 5L })
@@ -234,7 +236,7 @@ class PrivateDnsSectionTest {
         control.nextHeal = true
         val closed = ScheduleSelfHealContext(effectiveOpen = false)
         assertTrue(applier.selfHealPrivateDns({ closed }) { 7L })
-        assertEquals(listOf(5L to null, 7L to closed), control.healChecks)
+        assertEquals(listOf(Triple(managed, 5L, null), Triple(managed, 7L, closed)), control.healChecks)
         assertEquals(ConfigStateStore.STALE_REVISION, store.reportedRevision())
         assertEquals("the document is kept for the boot re-apply", doc, store.load())
 

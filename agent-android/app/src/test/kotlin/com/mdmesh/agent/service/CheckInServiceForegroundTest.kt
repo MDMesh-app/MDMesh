@@ -1,5 +1,6 @@
 package com.mdmesh.agent.service
 
+import android.app.Application
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,7 +26,8 @@ import org.robolectric.shadows.ShadowNotificationManager
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class CheckInServiceForegroundTest {
-    private val intent = Intent(ApplicationProvider.getApplicationContext(), CheckInService::class.java)
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private val intent = Intent(app, CheckInService::class.java)
     private val service = Robolectric.buildService(CheckInService::class.java, intent).create().get()
 
     @Test fun `a background start Android refuses stops the service`() {
@@ -40,9 +43,25 @@ class CheckInServiceForegroundTest {
     }
 
     @Config(shadows = [NoChannels::class])
-    @Test fun `a notification channel Android refuses does not stop the service`() {
-        assertEquals(Service.START_STICKY, service.onStartCommand(intent, 0, 1))
-        assertFalse(shadowOf(service).isStoppedBySelf)
+    @Test fun `a notification channel Android refuses stops the service before it goes to the foreground`() {
+        assertEquals(Service.START_NOT_STICKY, service.onStartCommand(intent, 0, 1))
+        assertTrue(shadowOf(service).isStoppedBySelf)
+        assertNull(shadowOf(service).lastForegroundNotification)
+    }
+
+    // Started for the foreground, a service that stops without going there ends the process.
+    @Config(shadows = [NoChannels::class])
+    @Test fun `the service is not started while its notification channel is refused`() {
+        while (shadowOf(app).nextStartedService != null) Unit
+        CheckInService.start(app)
+        assertNull(shadowOf(app).nextStartedService)
+    }
+
+    @Test fun `the service is started once its notification channel exists`() {
+        while (shadowOf(app).nextStartedService != null) Unit
+        CheckInService.start(app)
+        assertEquals(CheckInService::class.java.name, shadowOf(app).nextStartedService?.component?.className)
+        assertNotNull(app.getSystemService(NotificationManager::class.java).getNotificationChannel("mdm_checkin"))
     }
 
     @Test fun `an allowed start runs in the foreground as before`() {

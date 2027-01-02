@@ -379,13 +379,13 @@ class CheckInService : LifecycleService() {
         super.onDestroy()
     }
 
-    /** False when Android refuses the foreground (see [foregroundAllowed]). */
+    /** False when Android refuses the foreground (see [foregroundAllowed]) or the channel its notification needs. */
     private fun startAsForeground(): Boolean {
         // Every start path (launcher, kiosk, boot, provisioning) comes through here, so the "MDMesh active"
         // notification shows on Android 13+ even when the agent was enrolled by QR and its screen never opened.
-        // Neither is worth the service: without them the notification may not show.
+        // Not worth the service: without it the notification may not show.
         runCatching { notificationPermission.ensure() }.onFailure { Log.w(TAG, "notification permission", it) }
-        runCatching { ensureChannel() }.onFailure { Log.w(TAG, "notification channel", it) }
+        if (!ensureChannel(this)) return false
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.checkin_notification_title))
             .setContentText(getString(R.string.checkin_notification_text))
@@ -410,29 +410,37 @@ class CheckInService : LifecycleService() {
         )
     }
 
-    private fun ensureChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    getString(R.string.checkin_notification_channel),
-                    NotificationManager.IMPORTANCE_LOW,
-                ),
-            )
-        }
-    }
-
     companion object {
         /**
          * Start the instant command channel from outside the app's screens (provisioning). A Device Owner may start a
          * foreground service from the background; if an OEM refuses anyway, the scheduled check-ins still run.
+         * So they do without the notification channel. That is checked before the start: once started this way, a
+         * service that stops without going to the foreground ends the process.
          */
         fun start(context: Context, fromHeartbeat: Boolean = false) {
+            if (!ensureChannel(context)) return
             val intent = Intent(context, CheckInService::class.java).putExtra(EXTRA_FROM_HEARTBEAT, fromHeartbeat)
             runCatching { ContextCompat.startForegroundService(context, intent) }
         }
+
+        /**
+         * Whether the channel of the service's notification exists, created when missing. Android ends the process of a
+         * service that goes to the foreground without it, later and where nothing here can catch it.
+         */
+        private fun ensureChannel(context: Context): Boolean = runCatching {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        CHANNEL_ID,
+                        context.getString(R.string.checkin_notification_channel),
+                        NotificationManager.IMPORTANCE_LOW,
+                    ),
+                )
+            }
+            checkNotNull(manager.getNotificationChannel(CHANNEL_ID)) { "not created" }
+        }.onFailure { Log.w(TAG, "no notification channel; not running in the foreground", it) }.isSuccess
 
         /** Started by the heartbeat to revive the service: see [StartPlan.of]. */
         private const val EXTRA_FROM_HEARTBEAT = "com.mdmesh.agent.extra.FROM_HEARTBEAT"

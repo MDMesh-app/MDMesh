@@ -109,7 +109,6 @@ import com.mdmesh.policy.DeviceOwnerAppRuntimePermissions
 import com.mdmesh.policy.DpmRestrictionAccess
 import com.mdmesh.policy.PermissionGrantLock
 import com.mdmesh.policy.RestrictionAccess
-import com.mdmesh.policy.SharedPrefsOfflineHealState
 import com.mdmesh.policy.factoryreset.FactoryResetPolicy
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import com.mdmesh.policy.factoryreset.SharedPrefsWipeHoldStore
@@ -120,6 +119,7 @@ import com.mdmesh.policy.password.DpmPasswordPolicyControl
 import com.mdmesh.policy.password.PasswordPolicyControl
 import com.mdmesh.policy.privatedns.DpmPrivateDnsControl
 import com.mdmesh.policy.privatedns.PrivateDnsControl
+import com.mdmesh.policy.privatedns.SharedPrefsPrivateDnsHealState
 import com.mdmesh.policy.systemsettings.DpmSystemSettingsControl
 import com.mdmesh.policy.systemsettings.SystemSettingsControl
 import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
@@ -203,7 +203,7 @@ object AgentModule {
         handle: DpmHandle,
         restrictions: RestrictionAccess,
     ): PrivateDnsControl =
-        DpmPrivateDnsControl(handle, restrictions, SharedPrefsOfflineHealState(context, "mdm_private_dns"))
+        DpmPrivateDnsControl(handle, restrictions, SharedPrefsPrivateDnsHealState(context))
 
     @Provides
     @Singleton

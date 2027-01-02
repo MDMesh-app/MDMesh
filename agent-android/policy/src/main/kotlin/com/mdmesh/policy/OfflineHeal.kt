@@ -1,6 +1,5 @@
 package com.mdmesh.policy
 
-import android.content.Context
 import android.content.SharedPreferences
 import com.mdmesh.policy.wifi.ScheduleSelfHealContext
 
@@ -49,9 +48,6 @@ open class InMemoryOfflineHealState : OfflineHealState {
 
 /** [OfflineHealState] in SharedPreferences, one file per setting (commit, not apply: on disk before it returns). */
 open class SharedPrefsOfflineHealState(private val prefs: SharedPreferences) : OfflineHealState {
-    constructor(context: Context, file: String) :
-        this(context.applicationContext.getSharedPreferences(file, Context.MODE_PRIVATE))
-
     override var offSinceMs: Long?
         get() = prefs.getLong(KEY_SINCE, -1L).takeIf { it >= 0 }
         set(v) { prefs.edit().putLong(KEY_SINCE, v ?: -1L).commit() }

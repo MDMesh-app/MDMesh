@@ -29,6 +29,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -46,6 +47,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.TimeZone
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Tests for connectivity-schedule enforcement in [WakeKeepAlive], [CheckInService], and [BootReceiver].
@@ -386,6 +389,48 @@ class CheckInServiceScheduleTest {
             "expected ~53s opening alarm for persisted device ID, got ${actualDelayMs}ms",
             actualDelayMs in 52_000L..55_000L,
         )
+    }
+
+    @Test
+    fun `a WakeKeepAlive calculation that finishes late does not replace a newer alarm`() {
+        val id = "dev-1"
+        val jitter = ScheduleEvaluator.jitterSeconds(id, LocalDate.of(2026, 3, 3)).toLong()
+        val now = Instant.parse("2026-03-03T08:00:00Z").plusSeconds(jitter - 53)
+        val calculating = CountDownLatch(1)
+        val newerArmed = CountDownLatch(1)
+        val ids = DeviceIdStore(object : DataStore<Preferences> {
+            override val data = flowOf(preferencesOf(stringPreferencesKey("server_device_id") to id))
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                error("not written here")
+        })
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        fun deps(schedule: ConfigCheckInSchedule, clock: () -> Instant) = object : WakeKeepAlive.ScheduleAlarmDeps {
+            private val store = CheckInScheduleStore.inMemory().apply { set(schedule) }
+            private val safety = SafetyContactTracker.inMemory(elapsedMs = { 10_000L }).apply { recordSuccess(id) }
+            private val gate = ScheduleGate(store, safety, clock, zone = { ZoneId.of("UTC") })
+            override fun scheduleGate(): ScheduleGate = gate
+            override fun deviceIdStore(): DeviceIdStore = ids
+            override fun scope(): CoroutineScope = testScope
+        }
+        clearStartupAlarms()
+        val before = SystemClock.elapsedRealtime()
+
+        // The older schedule opens in hours. Its calculation, started by the cold device ID's load, waits half-way.
+        val opensLater = weekdaySchedule.copy(
+            window = DailyTimeWindow(days = listOf(1, 2, 3, 4, 5), startMinute = 1_200, endMinute = 1_260),
+        )
+        WakeKeepAlive.schedule(app, deps(opensLater) {
+            calculating.countDown()
+            assertTrue(newerArmed.await(10, TimeUnit.SECONDS))
+            now
+        })
+        assertTrue("the older calculation started", calculating.await(10, TimeUnit.SECONDS))
+        WakeKeepAlive.schedule(app, deps(weekdaySchedule) { now })
+        assertEquals("the newer alarm", 53_000L, findWakeAlarm()!!.triggerAtTime - before)
+
+        newerArmed.countDown()
+        runBlocking { testScope.coroutineContext.job.children.forEach { it.join() } }
+        assertEquals("the newer alarm stands", 53_000L, findWakeAlarm()!!.triggerAtTime - before)
     }
 
     @Test

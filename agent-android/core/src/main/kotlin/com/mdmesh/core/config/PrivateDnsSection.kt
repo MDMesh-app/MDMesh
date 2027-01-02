@@ -22,9 +22,9 @@ class PrivateDnsSection(
 
     override fun release(): PolicyOutcome = control.release()
 
-    /** [PrivateDnsControl.selfHeal] when [doc] manages Private DNS; a host the user chose is theirs to change. */
+    /** [PrivateDnsControl.selfHeal] when [doc] manages Private DNS. */
     fun selfHeal(doc: ConfigApplyPayload, lastCheckInOkMs: Long?, schedule: ScheduleSelfHealContext?): Boolean =
-        doc.privateDns != null && control.selfHeal(lastCheckInOkMs, schedule)
+        doc.privateDns?.let { control.selfHeal(it, lastCheckInOkMs, schedule) } ?: false
 
     companion object {
         const val NAME = "privateDns"

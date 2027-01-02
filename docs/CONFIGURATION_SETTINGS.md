@@ -143,7 +143,8 @@ DNS** and configures system-wide DNS-over-TLS:
   automatically every 30 minutes while connected until it applies.
   If the device then can't reach MDMesh for 30 minutes (outside its quiet hours), the agent switches Private DNS to
   **Automatic**, so a resolver that stopped working can't cut the device off. The device's activity shows **Private DNS
-  set to automatic**, and the custom hostname is applied again once the device checks in.
+  set to automatic**, and the custom hostname is tried again within about an hour of reconnecting. This fallback
+  doesn't touch a hostname the user set themselves, which they can while the settings aren't locked.
 - **Lock Private DNS settings**: holds `DISALLOW_CONFIG_PRIVATE_DNS` so users cannot change or turn off Private DNS
   in Android Settings.
 - **Not managed**: clears `DISALLOW_CONFIG_PRIVATE_DNS` (if held) and resets Private DNS to **Automatic**.

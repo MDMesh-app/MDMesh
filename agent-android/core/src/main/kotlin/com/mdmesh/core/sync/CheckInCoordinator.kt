@@ -488,8 +488,8 @@ class CheckInCoordinator @Inject constructor(
         // so downstream exceptions or cancellation can never leave PendingResults.inFlight out of sync.
         withContext(NonCancellable) {
             onHandled()
-            pending.delivered(data.resultsAccepted)
-            eventSink.delivered(data.eventsAccepted)
+            afterResponse("settling the sent results") { pending.delivered(data.resultsAccepted) }
+            afterResponse("settling the sent events") { eventSink.delivered(data.eventsAccepted) }
             // A server that says how many events it took (protocol 1.12) takes up to the whole buffer; one that
             // doesn't (an older one, or after a rollback) keeps only the first 100.
             eventBatch = if (data.eventsAccepted != null) EventLog.CAP else EventLog.OLD_SERVER_EVENTS

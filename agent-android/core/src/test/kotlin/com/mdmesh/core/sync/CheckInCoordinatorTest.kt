@@ -207,6 +207,34 @@ class CheckInCoordinatorTest {
     }
 
     @Test
+    fun `a sent batch that can't be settled does not drop the delivered one`() = runTest {
+        val api = FakeMdmApi().apply {
+            checkInResponse = ResponseEnvelope(
+                status = "OK",
+                data = AgentCheckInResponse(commands = listOf(command("c1"), command("c2"))),
+            )
+        }
+        val diskFull = IllegalStateException("no space left on device")
+        val pending = PendingResults(object : PendingResults.Backup by PendingResults.Backup.None {
+            override fun write(raw: String?) =
+                if (api.checkInRequests.isNotEmpty()) throw diskFull else Unit
+        })
+        pending.add(listOf(CommandResults.done(command("c0"))))
+        var eventsSettled = 0
+        val events = object : com.mdmesh.core.telemetry.EventSink by NoopEventSink {
+            override fun delivered(accepted: Int?) {
+                eventsSettled++
+                throw diskFull
+            }
+        }
+
+        coordinator(api, pending, events = events).runOnce()
+
+        assertEquals("the results' failure is not the events'", 1, eventsSettled)
+        assertEquals("both ran, and c0 is settled", listOf("c1", "c2"), pending.drain().map { it.commandId })
+    }
+
+    @Test
     fun `the cycle and its commands run off the caller's thread`() = runTest {
         // The foreground service calls runOnce from the main thread, which the kiosk HOME shares: an apps.scan,
         // apps.icons or APK hash there must not block it.

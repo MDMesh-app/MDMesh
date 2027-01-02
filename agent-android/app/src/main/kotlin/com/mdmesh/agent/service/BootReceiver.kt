@@ -3,7 +3,6 @@ package com.mdmesh.agent.service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.core.content.ContextCompat
 import com.mdmesh.core.kiosk.KioskApplier
 import com.mdmesh.core.schedule.SafetyContactTracker
 import dagger.hilt.EntryPoint
@@ -50,14 +49,9 @@ class BootReceiver : BroadcastReceiver() {
                 // the OS allows it from this broadcast).
                 runCatching { CheckInWorker.scheduleNow(context) }
                 // The service starts as specialUse on API 34+ (see the manifest note), which —
-                // unlike dataSync — Android 15 permits from BOOT_COMPLETED. runCatching stays as
-                // the belt-and-braces: if an OEM still refuses, the worker above covers.
-                runCatching {
-                    ContextCompat.startForegroundService(
-                        context,
-                        Intent(context, CheckInService::class.java),
-                    )
-                }
+                // unlike dataSync — Android 15 permits from BOOT_COMPLETED. If Android still
+                // refuses, or refuses the service's notification channel, the worker above covers.
+                CheckInService.start(context)
                 // Re-arm the doze-proof heartbeat (AlarmManager alarms don't survive reboot).
                 runCatching { WakeKeepAlive.schedule(context) }
             }

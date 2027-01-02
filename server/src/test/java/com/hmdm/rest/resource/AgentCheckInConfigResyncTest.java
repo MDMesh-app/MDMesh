@@ -458,6 +458,8 @@ public class AgentCheckInConfigResyncTest {
     private final List<AgentCommandResult> outbox = new ArrayList<>();
     /** The capabilities the "agent" advertises. */
     private String agentCaps = CAPS;
+    /** Whether the "agent" checks in outside its connectivity schedule's window (a safety contact, say). */
+    private boolean quietHours;
 
     @Before
     public void setUp() {
@@ -496,6 +498,10 @@ public class AgentCheckInConfigResyncTest {
         AgentDeviceState s = new AgentDeviceState();
         s.setAgentVersion(agentVersion);
         s.setAppliedConfigRevision(appliedRevision);
+        if (quietHours) {
+            s.setQuietInSec(0L);
+            s.setQuietForSec(3_600L);
+        }
         req.setState(s);
         req.setResults(new ArrayList<>(outbox));
         outbox.clear();
@@ -510,6 +516,38 @@ public class AgentCheckInConfigResyncTest {
             outbox.add(done);
         }
         return got;
+    }
+
+    private void queueInstall(String packageName) {
+        AgentCommand c = new AgentCommand();
+        c.setDeviceNumber(NUMBER);
+        c.setType("app.install");
+        c.setPayload("{\"url\":\"https://mdm.example.com/files/a.apk\",\"packageName\":\"" + packageName
+                + "\",\"sha256\":\"" + String.join("", Collections.nCopies(32, "ab")) + "\"}");
+        c.setStatus("pending");
+        commandDAO.insert(c);
+    }
+
+    private static List<String> installed(List<com.hmdm.rest.json.agent.AgentCommand> sent) {
+        List<String> packages = new ArrayList<>();
+        for (com.hmdm.rest.json.agent.AgentCommand c : sent) {
+            if ("app.install".equals(c.getType())) packages.add(c.getPayload().get("packageName").asText());
+        }
+        return packages;
+    }
+
+    @Test
+    public void an_agent_update_is_sent_in_quiet_hours_and_other_installs_wait_for_the_window() throws Exception {
+        agentCaps = CAPS.replace("\"configApply\"", "\"configApply\",\"connectivitySchedule\"");
+        queueInstall("com.example.app");
+        queueInstall("com.mdmesh.agent");
+
+        quietHours = true;
+        assertEquals(Collections.singletonList("com.mdmesh.agent"), installed(checkIn("0.7.0", revision)));
+        assertEquals("held, not ended", "pending", commandDAO.commands.get(0).getStatus());
+
+        quietHours = false;
+        assertEquals(Collections.singletonList("com.example.app"), installed(checkIn("0.7.0", revision)));
     }
 
     private int configApplies() {

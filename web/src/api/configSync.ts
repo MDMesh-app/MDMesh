@@ -1,3 +1,4 @@
+import { defineMessages, type MessageDescriptor } from 'react-intl';
 import { apiClient } from './client';
 import type { DeviceEvent } from './events';
 
@@ -80,18 +81,27 @@ export function parseOutcomes(detail: string | null | undefined): ConfigOutcomes
 
 /**
  * Applied revision an agent reports when its configuration is out of date on the device, so the server re-sends it:
- * after turning Wi-Fi back on by itself (Wi-Fi radio self-heal, 0.3.4+), recovering storage, lifting Factory reset:
- * Block for a wipe, holding a newer configuration that didn't fully apply, failing to re-apply it after a restart, or
- * holding none (its store was lost, or nothing was applied yet; 0.6.0+).
+ * after turning Wi-Fi back on by itself (Wi-Fi radio self-heal, 0.3.4+) or a strict Private DNS host off, recovering
+ * storage, lifting Factory reset: Block for a wipe, holding a newer configuration that didn't fully apply, failing to
+ * re-apply it after a restart, or holding none (its store was lost, or nothing was applied yet; 0.6.0+).
  */
 export const DEVICE_RESET_REVISION = '0'.repeat(64);
 export const DEVICE_RESET_LABEL = 'Out of date on the device';
 
+/** Causes written as messages: new ones start here, and the ones below move over as the console is translated. */
+const staleCauseMessages = defineMessages({
+  privateDnsFallback: {
+    id: 'devices.config.staleCause.privateDnsFallback',
+    defaultMessage: 'The device set Private DNS to automatic after losing contact with the server.',
+  },
+});
+
 /** Device events that leave the configuration out of date on the device, and what each means for it. */
-const STALE_CAUSES: Readonly<Record<string, string>> = {
+const STALE_CAUSES: Readonly<Record<string, string | MessageDescriptor>> = {
   storageRecovered: 'The device restored settings its storage had damaged.',
   wipeNotStarted: 'A factory reset didn’t start, so the device went back to its settings.',
   configReapplyFailed: 'The device couldn’t fully apply its configuration again after a restart.',
+  ...staleCauseMessages,
 };
 
 /**
@@ -114,13 +124,13 @@ export const STALE_CAUSE_WINDOW_MS = 15 * 60_000;
 export function staleCause(
   events: ReadonlyArray<DeviceEvent> | undefined,
   status: Pick<ConfigStatus, 'appliedAt' | 'lastCommand'>,
-): string | null {
+): string | MessageDescriptor | null {
   if (status.appliedAt == null) return null;
   const since = status.appliedAt - STALE_CAUSE_WINDOW_MS;
   const applied = status.lastCommand?.status === 'done' ? status.lastCommand.completedAt : undefined;
   let latest: DeviceEvent | null = null;
   for (const e of events ?? []) {
-    if (!(e.type in STALE_CAUSES) || e.ts < since || (applied != null && e.ts <= applied)) continue;
+    if (!Object.prototype.hasOwnProperty.call(STALE_CAUSES, e.type) || e.ts < since || (applied != null && e.ts <= applied)) continue;
     if (!latest || e.ts > latest.ts) latest = e;
   }
   return latest ? STALE_CAUSES[latest.type] : null;

@@ -7,8 +7,12 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.Build
+import com.mdmesh.policy.InMemoryOfflineHealState
+import com.mdmesh.policy.OfflineHeal
+import com.mdmesh.policy.OfflineHealState
 import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.ReleasablePolicy
+import com.mdmesh.policy.SharedPrefsOfflineHealState
 import com.mdmesh.policy.TogglePolicy
 import com.mdmesh.policy.UserRestrictions
 
@@ -24,7 +28,7 @@ interface WifiRadio {
 }
 
 /**
- * Connectivity-schedule snapshot supplied to [WifiRadioPolicy.selfHeal]. Null means unscheduled
+ * Connectivity-schedule snapshot supplied to [OfflineHeal.isDue]. Null means unscheduled
  * (preserving existing 24/7 self-heal behavior).
  */
 data class ScheduleSelfHealContext(
@@ -53,83 +57,36 @@ data class ScheduleSelfHealContext(
  * What [WifiRadioPolicy] must remember across reboots. Written synchronously (before the radio is switched), so a
  * process death in between cannot lose it.
  */
-interface WifiRadioOffState {
+interface WifiRadioOffState : OfflineHealState {
     /** When the policy turned Wi-Fi off (wall clock); null = Wi-Fi is not off because of the policy. */
-    var offSinceMs: Long?
+    override var offSinceMs: Long?
 
     /** [WifiRadioPolicy.selfHeal] turned Wi-Fi back on: Off is deferred until the configuration changes. */
     var heldOn: Boolean
-
-    /**
-     * Wall-clock timestamp when safety contact first became overdue while Wi-Fi is off by policy; null when no
-     * overdue failure is being tracked. Started once, never reset on repeated heartbeats, and NOT erased when the
-     * schedule reopens — cleared only when a check-in actually succeeds (or Wi-Fi is no longer off by policy).
-     */
-    var safetyOverdueSinceMs: Long?
-        get() = null
-        set(_) = Unit
-
-    /**
-     * Monotonic accepted-contact sequence active when [safetyOverdueSinceMs] was recorded; null when untracked.
-     * Prevents a stale pre-contact overdue timestamp from surviving a check-in + reboot before the next heartbeat.
-     */
-    var safetyOverdueContactSeq: Long?
-        get() = null
-        set(_) = Unit
-
-    /**
-     * Atomically persists (or clears when [sinceMs] is null) both [safetyOverdueSinceMs] and
-     * [safetyOverdueContactSeq] in a single synchronous commit so an interrupted write can never leave
-     * an overdue timestamp without its contact sequence.
-     */
-    fun setSafetyOverdue(sinceMs: Long?, contactSeq: Long?) {
-        safetyOverdueSinceMs = sinceMs
-        safetyOverdueContactSeq = if (sinceMs == null) null else contactSeq
-    }
 }
 
 /** Not persisted: for tests and devices without a store. */
-class InMemoryWifiRadioOffState : WifiRadioOffState {
-    override var offSinceMs: Long? = null
+class InMemoryWifiRadioOffState : InMemoryOfflineHealState(), WifiRadioOffState {
     override var heldOn: Boolean = false
-    override var safetyOverdueSinceMs: Long? = null
-    override var safetyOverdueContactSeq: Long? = null
 }
 
 /** [WifiRadioOffState] in SharedPreferences (commit, not apply: it must be on disk before the radio changes). */
 class SharedPrefsWifiRadioOffState internal constructor(
     private val prefs: SharedPreferences,
-) : WifiRadioOffState {
+) : SharedPrefsOfflineHealState(prefs), WifiRadioOffState {
     constructor(context: Context) : this(
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
     )
 
-    override var offSinceMs: Long?
-        get() = prefs.getLong(KEY_SINCE, -1L).takeIf { it >= 0 }
-        set(v) { prefs.edit().putLong(KEY_SINCE, v ?: -1L).commit() }
     override var heldOn: Boolean
         get() = prefs.getBoolean(KEY_HELD, false)
         set(v) { prefs.edit().putBoolean(KEY_HELD, v).commit() }
-    override var safetyOverdueSinceMs: Long?
-        get() = prefs.getLong(KEY_SAFETY_OVERDUE_SINCE, -1L).takeIf { it >= 0 }
-        set(v) { prefs.edit().putLong(KEY_SAFETY_OVERDUE_SINCE, v ?: -1L).commit() }
-    override var safetyOverdueContactSeq: Long?
-        get() = prefs.getLong(KEY_SAFETY_OVERDUE_SEQ, -1L).takeIf { it >= 0 }
-        set(v) { prefs.edit().putLong(KEY_SAFETY_OVERDUE_SEQ, v ?: -1L).commit() }
-
-    override fun setSafetyOverdue(sinceMs: Long?, contactSeq: Long?) {
-        prefs.edit()
-            .putLong(KEY_SAFETY_OVERDUE_SINCE, sinceMs ?: -1L)
-            .putLong(KEY_SAFETY_OVERDUE_SEQ, if (sinceMs == null) -1L else (contactSeq ?: -1L))
-            .commit()
-    }
 
     internal companion object {
         const val PREFS_NAME = "mdm_wifi_radio"
-        const val KEY_SINCE = "offSince"
         const val KEY_HELD = "heldOn"
-        const val KEY_SAFETY_OVERDUE_SINCE = "safetyOverdueSince"
-        const val KEY_SAFETY_OVERDUE_SEQ = "safetyOverdueSeq"
+        const val KEY_SAFETY_OVERDUE_SINCE = SharedPrefsOfflineHealState.KEY_SAFETY_OVERDUE_SINCE
+        const val KEY_SAFETY_OVERDUE_SEQ = SharedPrefsOfflineHealState.KEY_SAFETY_OVERDUE_SEQ
     }
 }
 
@@ -162,6 +119,8 @@ class WifiRadioPolicy(
     private val isDeviceOwner: () -> Boolean,
 ) : TogglePolicy, ReleasablePolicy {
 
+    private val heal = OfflineHeal(state)
+
     override val capabilityKey: String = CAPABILITY_KEY
 
     override fun isSupported(): Boolean = isDeviceOwner()
@@ -175,8 +134,7 @@ class WifiRadioPolicy(
         state.heldOn = false
         // Still off because of the policy: keep the self-heal armed, the device may not reach the server.
         if (radio.isEnabled()) {
-            state.offSinceMs = null
-            clearSafetyOverdue()
+            heal.clear()
         }
         PolicyOutcome.Applied
     }.getOrElse { PolicyOutcome.Failed(it.message ?: "wifi radio release failed") }
@@ -201,14 +159,7 @@ class WifiRadioPolicy(
 
     private fun selfHealUnguarded(lastCheckInOkMs: Long?, schedule: ScheduleSelfHealContext?): Boolean {
         val now = clock()
-        val offSince = resolveOffSince(now)
-        // Always clear any stale safetyOverdue state when confirmed not overdue (or unscheduled),
-        // even when offSince == null. Preserve untouched when schedule.safetyOverdue == null (unknown/Loading).
-        if (schedule == null || schedule.safetyOverdue == false) {
-            clearSafetyOverdue()
-        }
-        val validLastSuccess = lastCheckInOkMs?.takeIf { it <= now }
-        return if (offSince == null || !isHealDue(now, offSince, validLastSuccess, schedule)) {
+        return if (!heal.isDue(now, resolveOffSince(now), lastCheckInOkMs, schedule)) {
             false
         } else {
             unlock()
@@ -217,75 +168,16 @@ class WifiRadioPolicy(
                 state.heldOn = true
                 // Not cleared: next heartbeat seeing Wi-Fi on clears it; if radio never came up, this retries.
                 state.offSinceMs = now
-                clearSafetyOverdue()
+                heal.clearSafetyOverdue()
             }
             on
         }
     }
 
-    private fun clearSafetyOverdue() {
-        if (state.safetyOverdueSinceMs != null || state.safetyOverdueContactSeq != null) {
-            state.setSafetyOverdue(sinceMs = null, contactSeq = null)
-        }
-    }
-
-    private fun resolveOffSince(now: Long): Long? = state.offSinceMs?.let { since ->
-        when {
-            // Wi-Fi is on again (the user below Android 13, or after Not managed): nothing to heal any more.
-            radio.isEnabled() -> null.also {
-                state.offSinceMs = null
-                clearSafetyOverdue()
-            }
-            // The clock went back: restart from now rather than wait for the old time to come round again.
-            now < since -> now.also { state.offSinceMs = it }
-            else -> since
-        }
-    }
-
-    private fun isHealDue(
-        now: Long,
-        offSince: Long,
-        validLastSuccess: Long?,
-        schedule: ScheduleSelfHealContext?,
-    ): Boolean = if (schedule == null) {
-        now - maxOf(offSince, validLastSuccess ?: 0L) >= HEAL_AFTER_MS
-    } else {
-        val overdueSince = resolveOverdueSince(now, schedule)
-        val overdueDue = overdueSince != null && now - maxOf(offSince, overdueSince) >= HEAL_AFTER_MS
-        if (!schedule.effectiveOpen) {
-            overdueDue
-        } else {
-            val validOpenAt = schedule.currentEffectiveOpenAtMs?.takeIf { it <= now } ?: 0L
-            val openBaseline = maxOf(offSince, validLastSuccess ?: 0L, validOpenAt)
-            overdueDue || now - openBaseline >= HEAL_AFTER_MS
-        }
-    }
-
-    /**
-     * Resolves the durable overdue timestamp:
-     * - `null` (Loading/unknown) or `false` (already cleared above): returns null without mutating state.
-     * - `true`: starts once on the first overdue heartbeat, or resets to `now` when `acceptedContactSeq`
-     *   advanced (meaning a genuine accepted check-in succeeded since the previous overdue episode began,
-     *   even if the device rebooted before the next heartbeat); otherwise preserves the existing timestamp
-     *   across heartbeats and wall-clock rollbacks.
-     */
-    private fun resolveOverdueSince(now: Long, schedule: ScheduleSelfHealContext): Long? {
-        if (schedule.safetyOverdue != true) return null
-        val currentSeq = schedule.acceptedContactSeq
-        val storedSeq = state.safetyOverdueContactSeq
-        val existing = state.safetyOverdueSinceMs
-        val contactAdvanced = currentSeq != null && storedSeq != null && currentSeq != storedSeq
-        val untaggedAfterContact = storedSeq == null && currentSeq != null && currentSeq > 0L
-        return if (existing == null || contactAdvanced || untaggedAfterContact) {
-            state.setSafetyOverdue(sinceMs = now, contactSeq = currentSeq)
-            now
-        } else {
-            val clamped = if (now < existing) now else existing
-            if (clamped != existing || (storedSeq == null && currentSeq != null)) {
-                state.setSafetyOverdue(sinceMs = clamped, contactSeq = currentSeq ?: storedSeq)
-            }
-            clamped
-        }
+    private fun resolveOffSince(now: Long): Long? {
+        // Wi-Fi is on again (the user below Android 13, or after Not managed): nothing to heal any more.
+        if (state.offSinceMs != null && radio.isEnabled()) heal.clear()
+        return heal.storedSince(now)
     }
 
     private fun unlock() {
@@ -295,8 +187,7 @@ class WifiRadioPolicy(
     private fun turnOn(): PolicyOutcome {
         unlock()
         state.heldOn = false
-        state.offSinceMs = null
-        clearSafetyOverdue()
+        heal.clear()
         val on = radio.isEnabled() || radio.setEnabled(true)
         return if (on) PolicyOutcome.Applied else PolicyOutcome.Failed("platform refused to turn Wi-Fi on")
     }
@@ -330,11 +221,8 @@ class WifiRadioPolicy(
         /** `UserManager.DISALLOW_CHANGE_WIFI_STATE` was added in API 33. */
         const val TOGGLE_LOCK_SDK = 33
 
-        /**
-         * How long Wi-Fi may stay off by policy without a check-in before [selfHeal] turns it back on: about three
-         * heartbeats (10 minutes each, and they fire late on an idle device), so one late heartbeat never heals.
-         */
-        const val HEAL_AFTER_MS: Long = 30L * 60L * 1000L
+        /** How long Wi-Fi may stay off by policy without a check-in before [selfHeal] turns it back on. */
+        const val HEAL_AFTER_MS: Long = OfflineHeal.AFTER_MS
 
         private const val ONLY_NETWORK = "no other network: Wi-Fi left on, it is the device's only connection"
         private const val HELD_ON = "no connection to the server without Wi-Fi: Wi-Fi turned back on"

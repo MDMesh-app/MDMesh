@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Doze-proof reconcile heartbeat. WorkManager's periodic floor gets deferred in deep Doze, and a
@@ -33,6 +34,9 @@ object WakeKeepAlive {
     private val INTERVAL_MS = TimeUnit.MINUTES.toMillis(10)
     private const val MIN_DELAY_MS = 1_000L
     private val resolvingIdentity = AtomicBoolean(false)
+
+    /** Counts [schedule] calls: one that took long must not replace the alarm of a later one. */
+    private val latest = AtomicLong()
 
     @EntryPoint
     @InstallIn(SingletonComponent::class)
@@ -52,39 +56,38 @@ object WakeKeepAlive {
 
     @VisibleForTesting
     internal fun schedule(context: Context, deps: ScheduleAlarmDeps?) {
+        // First, whatever is still loading or fails below: a device with no alarm set never wakes to recover. The
+        // schedule's own times replace it as soon as they are known.
+        val call = latest.incrementAndGet()
+        armAlarm(context, call, boundaryDelayMs = null, safetyDelayMs = null)
         val deferred = deps != null && (deps.scheduleGate().isLoading() || deferForColdIdentity(context, deps))
         if (deferred) return
         val (boundaryDelayMs, safetyDelayMs) = runCatching {
             deps?.scheduleGate()?.nextWakeAlarmDelays(deps.deviceIdStore().cachedId)
-        }.getOrNull() ?: (null to null)
-        armAlarm(context, boundaryDelayMs, safetyDelayMs)
+        }.getOrNull() ?: return
+        armAlarm(context, call, boundaryDelayMs, safetyDelayMs)
     }
 
     /**
      * When a schedule is active and [DeviceIdStore] has not loaded the persisted device ID yet, resolve
-     * identity off the main thread and re-arm with the real device ID's jitter instead of arming with `""`.
+     * identity off the main thread and re-arm with the real device ID's jitter instead of arming with `""`. Until
+     * then, or if it can't be read, the plain alarm stands.
      */
     private fun deferForColdIdentity(context: Context, deps: ScheduleAlarmDeps): Boolean {
         if (!deps.scheduleGate().isScheduled() || deps.deviceIdStore().isLoaded) return false
         if (resolvingIdentity.compareAndSet(false, true)) {
             val appContext = context.applicationContext
             deps.scope().launch(Dispatchers.IO) {
-                try {
-                    val loaded = runCatching { deps.deviceIdStore().current() }
-                    if (loaded.isSuccess) {
-                        schedule(appContext, deps)
-                    } else {
-                        armAlarm(appContext, boundaryDelayMs = null, safetyDelayMs = null)
-                    }
-                } finally {
-                    resolvingIdentity.set(false)
-                }
-            }
+                runCatching { deps.deviceIdStore().current() }.onSuccess { schedule(appContext, deps) }
+            }.invokeOnCompletion { resolvingIdentity.set(false) } // also when cancelled before it started
         }
         return true
     }
 
-    private fun armAlarm(context: Context, boundaryDelayMs: Long?, safetyDelayMs: Long?) {
+    /** Sets the alarm, unless a [schedule] call later than [call] has set its own. */
+    @Synchronized
+    private fun armAlarm(context: Context, call: Long, boundaryDelayMs: Long?, safetyDelayMs: Long?) {
+        if (call != latest.get()) return
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = pendingIntent(context)
         // Inexact and allowed while idle: fires in Doze maintenance windows without the exact-alarm permission.

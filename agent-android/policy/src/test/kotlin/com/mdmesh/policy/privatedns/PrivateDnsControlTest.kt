@@ -1,6 +1,7 @@
 package com.mdmesh.policy.privatedns
 
 import com.mdmesh.policy.PolicyOutcome
+import com.mdmesh.policy.wifi.ScheduleSelfHealContext
 import com.mdmesh.proto.ConfigPrivateDns
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -207,5 +208,181 @@ class PrivateDnsControlTest {
             "unlock readback mismatch in release must fail, got $releaseOutcome",
             releaseOutcome is PolicyOutcome.Failed,
         )
+    }
+
+    private val min = 60_000L
+
+    private fun hostname(host: String, lock: Boolean? = null) =
+        ConfigPrivateDns(mode = "hostname", host = host, lock = lock)
+
+    private val quad9 = hostname("dns.quad9.net", lock = true)
+
+    /** A strict host applied and seen by the heartbeat at minute 100, its last check-in then too. */
+    private fun strict(platform: FakePlatform, state: PrivateDnsHealState, now: () -> Long): DpmPrivateDnsControl {
+        val control = DpmPrivateDnsControl(platform, state, now)
+        assertEquals(PolicyOutcome.Applied, control.apply(quad9))
+        assertFalse(control.selfHeal(quad9, now()))
+        platform.calls.clear()
+        return control
+    }
+
+    @Test fun `30 minutes offline with a strict host falls back to opportunistic, the lock kept`() {
+        var now = 100 * min
+        val platform = FakePlatform()
+        val state = InMemoryPrivateDnsHealState()
+        val control = strict(platform, state) { now }
+
+        now = 130 * min - 1
+        assertFalse(control.selfHeal(quad9, 100 * min))
+        assertEquals(PrivateDnsControl.MODE_PROVIDER_HOSTNAME, platform.mode)
+        // A restart in between (a new instance, the same store) keeps the time already counted.
+        now = 130 * min
+        assertTrue(DpmPrivateDnsControl(platform, state, { now }).selfHeal(quad9, 100 * min))
+        assertEquals(PrivateDnsControl.MODE_OPPORTUNISTIC, platform.mode)
+        assertEquals(listOf("opportunistic"), platform.calls)
+        assertTrue("the user still can't change it", platform.locked)
+        now = 300 * min
+        assertFalse("nothing left to heal", control.selfHeal(quad9, 100 * min))
+    }
+
+    @Test fun `a strict host is never undone while check-ins succeed`() {
+        var now = 100 * min
+        val platform = FakePlatform()
+        val control = strict(platform, InMemoryPrivateDnsHealState()) { now }
+        repeat(20) {
+            now += 10 * min
+            assertFalse(control.selfHeal(quad9, now - 10 * min))
+        }
+        assertEquals(emptyList<String>(), platform.calls)
+    }
+
+    @Test fun `a mode that is not strict is left alone, however long the device is offline`() {
+        for (mode in listOf(PrivateDnsControl.MODE_OFF, PrivateDnsControl.MODE_OPPORTUNISTIC)) {
+            var now = 100 * min
+            val platform = FakePlatform().apply { this.mode = mode }
+            val control = DpmPrivateDnsControl(platform, InMemoryPrivateDnsHealState(), { now })
+            assertFalse(control.selfHeal(quad9, null))
+            now = 1000 * min
+            assertFalse(control.selfHeal(quad9, null))
+            assertEquals(emptyList<String>(), platform.calls)
+        }
+    }
+
+    @Test fun `a strict host set while offline gets its own 30 minutes`() {
+        var now = 100 * min
+        val platform = FakePlatform()
+        val control = DpmPrivateDnsControl(platform, InMemoryPrivateDnsHealState(), { now })
+        platform.setSpecifiedHost("dns.quad9.net")
+        assertFalse("last contact long ago, but the host is new", control.selfHeal(quad9, 1 * min))
+        now = 130 * min
+        assertTrue(control.selfHeal(quad9, 1 * min))
+    }
+
+    @Test fun `an unreadable mode or a refused write heals nothing, and the next heartbeat retries`() {
+        var now = 100 * min
+        val platform = FakePlatform()
+        val control = strict(platform, InMemoryPrivateDnsHealState()) { now }
+        now = 130 * min
+        platform.modeReadOverride = Result.failure(SecurityException("no"))
+        assertFalse(control.selfHeal(quad9, 100 * min))
+        platform.modeReadOverride = null
+        platform.nextOpportunisticStatus = PrivateDnsControl.SET_ERROR_FAILURE_SETTING
+        assertFalse(control.selfHeal(quad9, 100 * min))
+        platform.nextOpportunisticStatus = PrivateDnsControl.SET_NO_ERROR
+        assertTrue(control.selfHeal(quad9, 100 * min))
+    }
+
+    @Test fun `closed hours of a connectivity schedule don't count as offline`() {
+        var now = 100 * min
+        val platform = FakePlatform()
+        val control = strict(platform, InMemoryPrivateDnsHealState()) { now }
+        now = 900 * min
+        assertFalse(control.selfHeal(quad9, 100 * min, ScheduleSelfHealContext(effectiveOpen = false)))
+        val open = ScheduleSelfHealContext(effectiveOpen = true, currentEffectiveOpenAtMs = 890 * min)
+        assertFalse(control.selfHeal(quad9, 100 * min, open))
+        now = 920 * min
+        assertTrue(control.selfHeal(quad9, 100 * min, open))
+    }
+
+    @Test fun `a host the user chose is never replaced, whatever the configuration asks for`() {
+        val automatic = ConfigPrivateDns(mode = "opportunistic")
+        for (managed in listOf(automatic, hostname("managed.example"), ConfigPrivateDns(mode = "hostname"))) {
+            var now = 100 * min
+            val platform = FakePlatform()
+            val control = DpmPrivateDnsControl(platform, InMemoryPrivateDnsHealState(), { now })
+            control.apply(managed)
+            assertFalse(control.selfHeal(managed, 100 * min))
+            platform.setSpecifiedHost("user.example")
+            platform.calls.clear()
+            repeat(5) {
+                now += 30 * min
+                assertFalse("$managed", control.selfHeal(managed, 100 * min))
+            }
+            assertEquals("user.example", platform.host)
+            assertEquals(emptyList<String>(), platform.calls)
+        }
+    }
+
+    @Test fun `the managed host set again after the user's own gets its own 30 minutes`() {
+        var now = 100 * min
+        val platform = FakePlatform()
+        val control = strict(platform, InMemoryPrivateDnsHealState()) { now }
+        platform.host = "user.example"
+        now = 120 * min
+        assertFalse(control.selfHeal(quad9, 100 * min))
+        platform.host = "DNS.Quad9.net" // the same host, as Android may hand it back
+        now = 130 * min
+        assertFalse(control.selfHeal(quad9, 100 * min))
+        now = 160 * min
+        assertTrue(control.selfHeal(quad9, 100 * min))
+    }
+
+    @Test fun `a new strict host never inherits the time of the one before it`() {
+        val next = hostname("next.example")
+        val changes = mapOf<String, (DpmPrivateDnsControl, FakePlatform) -> Unit>(
+            "released, then replaced" to { control, _ -> control.release(); control.apply(next) },
+            "replaced" to { control, _ -> control.apply(next) },
+            "replaced without this control seeing it" to { _, platform -> platform.setSpecifiedHost("next.example") },
+        )
+        for ((what, change) in changes) {
+            var now = 100 * min
+            val platform = FakePlatform()
+            val control = strict(platform, InMemoryPrivateDnsHealState()) { now }
+            now = 130 * min
+            change(control, platform)
+            assertFalse(what, control.selfHeal(next, 100 * min))
+            assertEquals(what, "next.example", platform.host)
+            now = 160 * min - 1
+            assertFalse(what, control.selfHeal(next, 100 * min))
+            now = 160 * min
+            assertTrue(what, control.selfHeal(next, 100 * min))
+        }
+    }
+
+    @Test fun `a strict host released or replaced, then set again, starts over`() {
+        val changes = mapOf<String, (DpmPrivateDnsControl) -> Unit>(
+            "released" to { it.release() },
+            "replaced" to { it.apply(hostname("next.example")) },
+        )
+        for ((what, change) in changes) {
+            var now = 100 * min
+            val control = strict(FakePlatform(), InMemoryPrivateDnsHealState()) { now }
+            now = 130 * min
+            change(control)
+            control.apply(quad9)
+            assertFalse(what, control.selfHeal(quad9, 100 * min))
+        }
+    }
+
+    @Test fun `the same host applied again, or unreadable for a while, keeps the time already counted`() {
+        var now = 100 * min
+        val platform = FakePlatform()
+        val control = strict(platform, InMemoryPrivateDnsHealState()) { now }
+        now = 130 * min
+        control.apply(quad9)
+        platform.hostReadOverride = Result.failure(SecurityException("no"))
+        assertFalse(control.selfHeal(quad9, 100 * min))
+        platform.hostReadOverride = null
+        assertTrue(control.selfHeal(quad9, 100 * min))
     }
 }

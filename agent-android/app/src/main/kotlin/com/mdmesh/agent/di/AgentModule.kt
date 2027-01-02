@@ -119,6 +119,7 @@ import com.mdmesh.policy.password.DpmPasswordPolicyControl
 import com.mdmesh.policy.password.PasswordPolicyControl
 import com.mdmesh.policy.privatedns.DpmPrivateDnsControl
 import com.mdmesh.policy.privatedns.PrivateDnsControl
+import com.mdmesh.policy.privatedns.SharedPrefsPrivateDnsHealState
 import com.mdmesh.policy.systemsettings.DpmSystemSettingsControl
 import com.mdmesh.policy.systemsettings.SystemSettingsControl
 import com.mdmesh.policy.systemupdate.DpmSystemUpdateControl
@@ -197,8 +198,12 @@ object AgentModule {
 
     @Provides
     @Singleton
-    fun providePrivateDnsControl(handle: DpmHandle, restrictions: RestrictionAccess): PrivateDnsControl =
-        DpmPrivateDnsControl(handle, restrictions)
+    fun providePrivateDnsControl(
+        @ApplicationContext context: Context,
+        handle: DpmHandle,
+        restrictions: RestrictionAccess,
+    ): PrivateDnsControl =
+        DpmPrivateDnsControl(handle, restrictions, SharedPrefsPrivateDnsHealState(context))
 
     @Provides
     @Singleton

@@ -2,12 +2,10 @@ package com.mdmesh.agent
 
 import android.app.ActivityManager
 import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -59,7 +57,7 @@ class StatusActivity : ComponentActivity() {
         // the Doze exemption silently, so the safest behaviour is to not interrupt.
         // Start the near-real-time command channel (foreground poll loop). Starting from the
         // launcher activity keeps us in the foreground-start allowance on Android 12+.
-        ContextCompat.startForegroundService(this, Intent(this, CheckInService::class.java))
+        CheckInService.start(this)
         // Reopen the confirmation a rotation closed, if returning is still possible (the button says so).
         dialogs.restore(savedInstanceState)
         if (dialogs.takeRestored() == DIALOG_RETURN && model.state.value.kiosk.returnEnabled) confirmReturnToKiosk()

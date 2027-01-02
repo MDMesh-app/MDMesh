@@ -18,6 +18,7 @@ import com.mdmesh.proto.AgentCheckInRequest
 import com.mdmesh.proto.CommandEnvelope
 import com.mdmesh.proto.DeviceAction
 import com.mdmesh.proto.EventType
+import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.mdmesh.policy.factoryreset.FactoryResetWipeHold
 import kotlinx.coroutines.CancellationException
@@ -461,6 +462,21 @@ class CheckInCoordinator @Inject constructor(
         return data
     }
 
+    /**
+     * Runs one piece of bookkeeping once the server answered. It never sends a delivered command again, so a failure
+     * here (a full disk, say) is logged and the batch goes on. Returns whether [step] succeeded.
+     */
+    private inline fun afterResponse(what: String, step: () -> Unit): Boolean =
+        try {
+            step()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            runCatching { Log.w("CheckInCoordinator", "$what failed", e) } // plain JVM tests have no Log
+            false
+        }
+
     private suspend fun cycle(onHandled: () -> Unit): Boolean {
         wipeHold.expireIfDue()
         val prepared = prepareCycle()
@@ -472,15 +488,18 @@ class CheckInCoordinator @Inject constructor(
         // so downstream exceptions or cancellation can never leave PendingResults.inFlight out of sync.
         withContext(NonCancellable) {
             onHandled()
-            pending.delivered(data.resultsAccepted)
-            eventSink.delivered(data.eventsAccepted)
+            afterResponse("settling the sent results") { pending.delivered(data.resultsAccepted) }
+            afterResponse("settling the sent events") { eventSink.delivered(data.eventsAccepted) }
             // A server that says how many events it took (protocol 1.12) takes up to the whole buffer; one that
             // doesn't (an older one, or after a rollback) keeps only the first 100.
             eventBatch = if (data.eventsAccepted != null) EventLog.CAP else EventLog.OLD_SERVER_EVENTS
         }
         // The server answered: recorded now, not after the commands (an app.install can download for minutes).
-        syncStatus.recordSuccess()
-        scheduleGate.recordCheckInSuccess(deviceId)
+        afterResponse("recording the check-in") { syncStatus.recordSuccess() }
+        if (!afterResponse("recording the safety contact") { scheduleGate.recordCheckInSuccess(deviceId) }) {
+            // Still overdue as far as the store knows: back off, or quiet hours would see a check-in every 30 seconds.
+            afterResponse("backing off the safety contact") { scheduleGate.recordCheckInFailureIfOverdue(deviceId) }
+        }
         // Before this batch runs: its installs are judged by what this server guarantees.
         installIntegrity.update(data.installIntegrity)
 
@@ -492,9 +511,11 @@ class CheckInCoordinator @Inject constructor(
                 val result = dispatcher.dispatch(command)
                 // Saved one by one: a later command can end the process (an agent self-update does), and the results
                 // before it must still reach the server.
-                pending.add(listOf(result))
+                afterResponse("saving a command's result") { pending.add(listOf(result)) }
                 // Record each command outcome as a timeline event (flushed next cycle).
-                eventSink.record(EventType.COMMAND_RESULT, "${result.commandId}:${result.status}")
+                afterResponse("recording a command's event") {
+                    eventSink.record(EventType.COMMAND_RESULT, "${result.commandId}:${result.status}")
+                }
                 // Its install ended: installed, it opens; failed, the kiosk says it's missing, without waiting for the
                 // rest of the batch. Unless a later install in the batch names it too.
                 val later = installPackages(data.commands.subList(i + 1, data.commands.size)).toSet()

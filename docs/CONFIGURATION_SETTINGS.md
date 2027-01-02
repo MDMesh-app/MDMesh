@@ -141,6 +141,10 @@ DNS** and configures system-wide DNS-over-TLS:
   schemes, ports, whitespace, and IP literals are rejected). If the resolver cannot be reached when config applies
   (`PRIVATE_DNS_SET_ERROR_HOST_NOT_SERVING`), the agent reports **Deferred** instead of **Failed** and retries
   automatically every 30 minutes while connected until it applies.
+  If the device then can't reach MDMesh for 30 minutes (outside its quiet hours), the agent switches Private DNS to
+  **Automatic**, so a resolver that stopped working can't cut the device off. The device's activity shows **Private DNS
+  set to automatic**, and the custom hostname is tried again within about an hour of reconnecting. This fallback
+  doesn't touch a hostname the user set themselves, which they can while the settings aren't locked.
 - **Lock Private DNS settings**: holds `DISALLOW_CONFIG_PRIVATE_DNS` so users cannot change or turn off Private DNS
   in Android Settings.
 - **Not managed**: clears `DISALLOW_CONFIG_PRIVATE_DNS` (if held) and resets Private DNS to **Automatic**.
@@ -183,7 +187,8 @@ Outside the active window, the agent pauses its live wake socket and routine che
 - Standard queued commands stay pending for up to 7 days and run when the window opens.
 - Time-sensitive commands (`device.reboot`, `device.ring`, `device.ringStop`, and `device.alert`) expire after 60
   minutes; see [Scheduled quiet hours](REMOTE_ACTIONS.md#scheduled-quiet-hours).
-- APK downloads, app installs, and kiosk background image downloads wait until the active window opens.
+- APK downloads, app installs, and kiosk background image downloads wait until the active window opens. A queued
+  update of the MDMesh agent itself doesn't wait.
 - Devices still check in outside the window for urgent kiosk events and pending command results. They also attempt a
   best-effort safety check-in after boot or after 24 hours since the last successful server contact.
 

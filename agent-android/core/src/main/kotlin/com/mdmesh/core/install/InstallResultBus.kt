@@ -1,6 +1,7 @@
 package com.mdmesh.core.install
 
 import android.content.pm.PackageInstaller
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
@@ -62,6 +63,14 @@ class InstallResultBus @Inject constructor() {
             pending[sessionId] = CompletableDeferred()
         }
     }
+
+    /** Undoes [expect] when [sessionId] never reached the platform: no result will come. */
+    fun forget(sessionId: Int) {
+        synchronized(lock) { pending.remove(sessionId) }
+    }
+
+    @VisibleForTesting
+    internal fun isExpecting(sessionId: Int): Boolean = synchronized(lock) { sessionId in pending }
 
     /** Suspends until the result for [sessionId] is published, then returns it. */
     suspend fun await(sessionId: Int): InstallResultEvent {

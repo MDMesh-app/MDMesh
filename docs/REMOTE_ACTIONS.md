@@ -34,6 +34,7 @@ window, the agent pauses its live wake connection and routine check-ins.
   since the last successful server contact.
 - App installs and rollouts wait until the active window opens. During quiet-hours safety check-ins, the server skips
   app reconciliation and rollout requeue and holds pending `app.install` commands until the scheduled window opens.
+  A queued update of the MDMesh agent itself is the exception: it goes out with the next check-in, quiet hours or not.
 - Time-sensitive actions (**Reboot**, **Ring**, **Stop ringing**, and **Alert**) expire after 60 minutes. If the window
   opens more than 60 minutes later, the dialog warns that the command will expire unless the device checks in early.
 - Right after the active window opens, before the device checks in, the console shows **Waiting for check-in** instead

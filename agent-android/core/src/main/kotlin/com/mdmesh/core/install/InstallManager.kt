@@ -259,6 +259,7 @@ class InstallManager @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            resultBus.forget(sessionId)
             InstallOutcome.Failure(null, "uninstall error: ${e.message}")
         }
     }
@@ -284,19 +285,33 @@ class InstallManager @Inject constructor(
             }
 
             val sessionId = packageInstaller.createSession(params)
-            packageInstaller.openSession(sessionId).use { session ->
-                // Each split needs a distinct name within the session; the platform reads the real
-                // split identity from each APK's manifest, so index-based names are fine.
-                apks.forEachIndexed { i, apk ->
-                    FileInputStream(apk).use { input ->
-                        session.openWrite("part_$i.apk", 0, apk.length()).use { output ->
-                            input.copyTo(output, bufferSize = 64 * 1024)
-                            session.fsync(output)
+            var committed = false
+            try {
+                packageInstaller.openSession(sessionId).use { session ->
+                    // Each split needs a distinct name within the session; the platform reads the real
+                    // split identity from each APK's manifest, so index-based names are fine.
+                    apks.forEachIndexed { i, apk ->
+                        FileInputStream(apk).use { input ->
+                            session.openWrite("part_$i.apk", 0, apk.length()).use { output ->
+                                input.copyTo(output, bufferSize = 64 * 1024)
+                                session.fsync(output)
+                            }
                         }
                     }
+                    resultBus.expect(sessionId)
+                    session.commit(resultSender(sessionId).intentSender)
+                    committed = true
                 }
-                resultBus.expect(sessionId)
-                session.commit(resultSender(sessionId).intentSender)
+            } catch (@Suppress("TooGenericExceptionCaught") t: Throwable) {
+                // Android keeps an uncommitted session, and the copy of the APK in it, for days; on a full disk each
+                // retry would add one more.
+                if (!committed) {
+                    resultBus.forget(sessionId)
+                    runCatching { packageInstaller.abandonSession(sessionId) }
+                    throw t
+                }
+                // Only closing it failed. Android has the session and reports how the install ends.
+                Log.w(TAG, "closing committed install session $sessionId failed", t)
             }
 
             resultBus.await(sessionId, RESULT_TIMEOUT_MS)?.let(::mapResult) ?: run {

@@ -1,5 +1,6 @@
 package com.mdmesh.core.schedule
 
+import android.util.Log
 import com.mdmesh.proto.CheckInScheduleValidator
 import com.mdmesh.proto.ConfigCheckInSchedule
 import com.mdmesh.proto.DailyTimeWindow
@@ -122,6 +123,22 @@ object ScheduleEvaluator {
             }
             forwardDays = minOf(forwardDays * 2, MAX_SCAN_FORWARD_DAYS)
         }
+    }
+
+    /**
+     * [evaluate] for the agent's own check-ins and alarms: a schedule this device can't evaluate (a time zone its
+     * Android doesn't know, say) counts as none, so it never ends the process or keeps the device from checking in.
+     */
+    fun evaluateOrUnscheduled(
+        schedule: ConfigCheckInSchedule,
+        deviceId: String,
+        now: Instant,
+        zone: () -> ZoneId,
+    ): ScheduleEvaluation = try {
+        evaluate(schedule, deviceId, now, zone())
+    } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+        runCatching { Log.w("ScheduleEvaluator", "schedule not evaluated; treated as none", e) }
+        ScheduleEvaluation.Unscheduled
     }
 
     private fun buildEvaluation(now: Instant, current: Opening?, next: Opening?): ScheduleEvaluation {

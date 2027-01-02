@@ -247,6 +247,7 @@ export const WARN_EVENTS: ReadonlySet<string> = new Set([
   'eventsDropped',
   'appsNotHidden',
   'launchersUnhidden',
+  'privateDnsFallback',
 ]);
 
 export function eventTone(type: string): StatusTone {

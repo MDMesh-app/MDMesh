@@ -84,7 +84,8 @@ class ScheduleGate(
         when (val loadState = scheduleStore.state.value) {
             ScheduleLoadState.Loading -> LoadingEvaluation
             ScheduleLoadState.Unscheduled -> ScheduleEvaluator.ScheduleEvaluation.Unscheduled
-            is ScheduleLoadState.Scheduled -> ScheduleEvaluator.evaluate(loadState.schedule, deviceId, now, zone())
+            is ScheduleLoadState.Scheduled ->
+                ScheduleEvaluator.evaluateOrUnscheduled(loadState.schedule, deviceId, now, zone)
         }
 
     /** True when the device is currently inside an effective open window (or confirmed unscheduled). */
@@ -179,7 +180,7 @@ class ScheduleGate(
 
         is ScheduleLoadState.Scheduled -> {
             val eval = if (input.deviceId != null) {
-                ScheduleEvaluator.evaluate(loadState.schedule, input.deviceId, clock(), zone())
+                ScheduleEvaluator.evaluateOrUnscheduled(loadState.schedule, input.deviceId, clock(), zone)
             } else {
                 ScheduleEvaluator.ScheduleEvaluation.Unscheduled
             }
@@ -267,7 +268,7 @@ class ScheduleGate(
         )
         ScheduleLoadState.Unscheduled -> null
         is ScheduleLoadState.Scheduled -> {
-            val eval = ScheduleEvaluator.evaluate(loadState.schedule, deviceId.orEmpty(), clock(), zone())
+            val eval = ScheduleEvaluator.evaluateOrUnscheduled(loadState.schedule, deviceId.orEmpty(), clock(), zone)
             val overdue: Boolean?
             val contactSeq: Long?
             when {
@@ -302,7 +303,7 @@ class ScheduleGate(
         ScheduleLoadState.Unscheduled -> null
         is ScheduleLoadState.Scheduled -> {
             val now = clock()
-            val eval = ScheduleEvaluator.evaluate(loadState.schedule, deviceId.orEmpty(), now, zone())
+            val eval = ScheduleEvaluator.evaluateOrUnscheduled(loadState.schedule, deviceId.orEmpty(), now, zone)
             if (eval.effectiveOpen) {
                 null
             } else {
@@ -321,7 +322,7 @@ class ScheduleGate(
         ScheduleLoadState.Loading, ScheduleLoadState.Unscheduled -> null to null
         is ScheduleLoadState.Scheduled -> {
             val now = clock()
-            val eval = ScheduleEvaluator.evaluate(loadState.schedule, deviceId.orEmpty(), now, zone())
+            val eval = ScheduleEvaluator.evaluateOrUnscheduled(loadState.schedule, deviceId.orEmpty(), now, zone)
             val boundaryDelayMs = eval.nextBoundaryAt
                 ?.let { Duration.between(now, it).toMillis().coerceAtLeast(MIN_DELAY_MS) }
             val safetyDelayMs = if (deviceId.isNullOrBlank()) null else safetyContact.nextAlarmDelayMs(deviceId)

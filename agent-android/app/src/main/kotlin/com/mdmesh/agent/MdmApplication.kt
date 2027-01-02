@@ -49,20 +49,31 @@ class MdmApplication : Application(), Configuration.Provider {
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
+            // Without it, WorkManager ends the process when it can't open its database (a full disk, a corrupt
+            // file). The wake alarm and the check-in service work without WorkManager.
+            .setInitializationExceptionHandler { Log.e(TAG, "WorkManager could not start", it) }
             .build()
 
     override fun onCreate() {
         super.onCreate()
         val handledBeforeReconcile = CheckInWorker.currentStartupHandledSeq
-        CheckInWorker.schedule(this)   // periodic reconcile (WorkManager floor)
+        // The alarm first, and each step on its own: whatever fails after it, the device still wakes to check in.
+        guarded("wake alarm schedule") { WakeKeepAlive.schedule(this) }
+        guarded("periodic check-in schedule") { CheckInWorker.schedule(this) } // periodic reconcile (WorkManager floor)
         // Overlay access is read again once per process, and whenever a kiosk app's changes (KioskGuard).
-        OverlayAccess(this).watch { pkg -> if (kioskGuard.overlayAccessChanged(pkg)) KioskGuardWorker.schedule(this) }
-        KioskGuardWorker.schedule(this)
+        guarded("overlay access watch") {
+            OverlayAccess(this).watch { pkg ->
+                guarded("overlay access change") { // on a binder thread
+                    if (kioskGuard.overlayAccessChanged(pkg)) KioskGuardWorker.schedule(this)
+                }
+            }
+        }
+        guarded("kiosk guard schedule") { KioskGuardWorker.schedule(this) }
         scope.launch {
             deviceIdStore.loadedId.collect { id ->
                 if (!id.isNullOrBlank() && scheduleStore.state.value is ScheduleLoadState.Scheduled) {
                     runCatching { WakeKeepAlive.schedule(this@MdmApplication) }
-                        .onFailure { Log.w("MdmApplication", "wake alarm schedule on identity load", it) }
+                        .onFailure { Log.w(TAG, "wake alarm schedule on identity load", it) }
                 }
             }
         }
@@ -70,36 +81,45 @@ class MdmApplication : Application(), Configuration.Provider {
             runStartupReconcile(handledBeforeReconcile)
         }
         // A kiosk still waiting for the setup wizard (a killed process, a reboot): off the main thread.
-        scope.launch { runCatching { userSetup.resume() }.onFailure { Log.w("MdmApplication", "setup wait", it) } }
+        scope.launch { runCatching { userSetup.resume() }.onFailure { Log.w(TAG, "setup wait", it) } }
         // Crash dialogs held back since enrollment, lifted once setup completed or the wait's cap passed.
-        scope.launch { runCatching { setupQuiet.resume() }.onFailure { Log.w("MdmApplication", "setup quiet", it) } }
+        scope.launch { runCatching { setupQuiet.resume() }.onFailure { Log.w(TAG, "setup quiet", it) } }
         // The wizard restarts after enrollment hid an OEM's setup apps, if a process death cut them short.
         scope.launch {
             runCatching { EnrollmentHideDevice.resume(this@MdmApplication, setupQuiet, scope) }
-                .onFailure { Log.w("MdmApplication", "enrollment hide", it) }
+                .onFailure { Log.w(TAG, "enrollment hide", it) }
             runCatching { EnrollmentHideDevice.homeRecovery(this@MdmApplication).check() }
-                .onFailure { Log.w("MdmApplication", "launcher recovery", it) }
+                .onFailure { Log.w(TAG, "launcher recovery", it) }
         }
+    }
+
+    /** Runs one startup step; a failing one is logged and never stops the next, nor the process. */
+    private inline fun guarded(what: String, step: () -> Unit) {
+        runCatching(step).onFailure { Log.w(TAG, what, it) }
     }
 
     @VisibleForTesting
     internal suspend fun runStartupReconcile(handledBeforeReconcile: Long) {
         // Reconcile schedule copies against delivered/saved config history BEFORE queuing the startup
-        // check-in or arming WakeKeepAlive, so an empty schedule store cannot open a temporary
-        // unrestricted contact window on cold start.
+        // check-in or arming WakeKeepAlive for the schedule (until then only its plain 10-minute alarm is set), so an
+        // empty schedule store cannot open a temporary unrestricted contact window on cold start.
         runCatching { scheduleStore.reconcileWithConfig(configStateStore) }
-            .onFailure { Log.w("MdmApplication", "schedule reconciliation", it) }
+            .onFailure { Log.w(TAG, "schedule reconciliation", it) }
         if (scheduleStore.state.value is ScheduleLoadState.Scheduled && !deviceIdStore.isLoaded) {
             runCatching { deviceIdStore.current() }
-                .onFailure { Log.w("MdmApplication", "identity load for schedule", it) }
+                .onFailure { Log.w(TAG, "identity load for schedule", it) }
         }
         // Unique `mdm-checkin-start` work with KEEP (never REPLACE, never retry-backed-off) so active
         // enrollment workers are never cancelled, offline restarts coalesce to 1, and stale retry backoff
         // on `mdm-checkin-now` never delays startup contact. Passing `handledBeforeReconcile` suppresses
         // duplicate root enqueue when a waiting `START_NAME` worker already handled this process's startup.
         runCatching { CheckInWorker.scheduleAfterStartupReconcile(this@MdmApplication, handledBeforeReconcile) }
-            .onFailure { Log.w("MdmApplication", "start check-in schedule", it) }
+            .onFailure { Log.w(TAG, "start check-in schedule", it) }
         runCatching { WakeKeepAlive.schedule(this@MdmApplication) }
-            .onFailure { Log.w("MdmApplication", "wake alarm schedule", it) }
+            .onFailure { Log.w(TAG, "wake alarm schedule", it) }
+    }
+
+    private companion object {
+        const val TAG = "MdmApplication"
     }
 }

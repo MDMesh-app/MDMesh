@@ -2,6 +2,7 @@ package com.mdmesh.core.config
 
 import com.mdmesh.policy.PolicyOutcome
 import com.mdmesh.policy.privatedns.PrivateDnsControl
+import com.mdmesh.policy.wifi.ScheduleSelfHealContext
 import com.mdmesh.proto.ConfigApplyPayload
 import com.mdmesh.proto.ConfigPrivateDns
 
@@ -20,6 +21,10 @@ class PrivateDnsSection(
     override fun set(value: ConfigPrivateDns): PolicyOutcome = control.apply(value)
 
     override fun release(): PolicyOutcome = control.release()
+
+    /** [PrivateDnsControl.selfHeal] when [doc] manages Private DNS. */
+    fun selfHeal(doc: ConfigApplyPayload, lastCheckInOkMs: Long?, schedule: ScheduleSelfHealContext?): Boolean =
+        doc.privateDns?.let { control.selfHeal(it, lastCheckInOkMs, schedule) } ?: false
 
     companion object {
         const val NAME = "privateDns"

@@ -1,6 +1,9 @@
 package com.mdmesh.core.install
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.IntentSender
+import android.content.pm.PackageInstaller
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -28,7 +31,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowLog
+import org.robolectric.shadows.ShadowPackageInstaller
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.security.MessageDigest
@@ -47,9 +53,11 @@ class InstallManagerDownloadTest {
     private fun leftovers() =
         context.cacheDir.listFiles().orEmpty().filter { it.name.startsWith(DownloadSweep.PREFIX) }
 
-    private fun manager(interceptor: Interceptor) = InstallManager(
+    private val bus = InstallResultBus()
+
+    private fun manager(context: Context = this.context, interceptor: Interceptor) = InstallManager(
         context,
-        InstallResultBus(),
+        bus,
         OkHttpClient.Builder().addInterceptor(interceptor).build(),
         InstallIntegrityPolicy(),
     )
@@ -104,6 +112,45 @@ class InstallManagerDownloadTest {
             .install(request())
         assertEquals("apk fetch failed: connection reset", (outcome as InstallOutcome.Failure).reason)
         assertEquals(emptyList<java.io.File>(), leftovers())
+    }
+
+    @Test
+    fun `an install that fails before its commit abandons the session`() = runBlocking {
+        val installer = context.packageManager.packageInstaller
+        // The result sender is built after the APK is written and before the commit: it needs the package name.
+        val failing = object : ContextWrapper(context) {
+            override fun getPackageName(): String = throw IOException("no space left on device")
+        }
+        val outcome = manager(failing) { chain -> respond(chain, 200, apk) }.install(request())
+        assertEquals("install session error: no space left on device", (outcome as InstallOutcome.Failure).reason)
+        assertEquals(emptyList<Int>(), installer.allSessions.map { it.sessionId })
+        assertFalse("no result will come for it", bus.isExpecting(1))
+    }
+
+    /** A session Android takes, and then fails to close. */
+    @Implements(PackageInstaller.Session::class)
+    class UnclosableSession : ShadowPackageInstaller.ShadowSession() {
+        @Implementation
+        override fun commit(statusReceiver: IntentSender) = onCommit()
+
+        @Implementation
+        override fun close(): Unit = error("close failed")
+
+        companion object {
+            var onCommit: () -> Unit = {}
+        }
+    }
+
+    @Test
+    @Config(shadows = [UnclosableSession::class])
+    fun `a committed session that fails to close is not abandoned, and its result counts`() = runBlocking {
+        val installer = context.packageManager.packageInstaller
+        UnclosableSession.onCommit = {
+            bus.publish(installer.allSessions.single().sessionId, PackageInstaller.STATUS_SUCCESS, null)
+        }
+        val outcome = manager { chain -> respond(chain, 200, apk) }.install(request())
+        assertEquals(InstallOutcome.Success, outcome)
+        assertEquals("not abandoned", 1, installer.allSessions.size)
     }
 
     @Test

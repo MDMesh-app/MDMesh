@@ -369,7 +369,7 @@ export function ConfigPanel({
     const cause = staleCause(events, status);
     text = cause ? (
       <>
-        {cause} The device asked for {strongName} again; the server re-sends it.
+        {typeof cause === 'string' ? cause : intl.formatMessage(cause)} The device asked for {strongName} again; the server re-sends it.
       </>
     ) : (
       <>

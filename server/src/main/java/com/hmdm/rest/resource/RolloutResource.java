@@ -52,7 +52,7 @@ import java.util.Set;
 public class RolloutResource {
 
     private static final Logger logger = LoggerFactory.getLogger(RolloutResource.class);
-    private static final String AGENT_PACKAGE = "com.mdmesh.agent";
+    static final String AGENT_PACKAGE = "com.mdmesh.agent";
 
     private RolloutDAO rolloutDAO;
     private DeviceDAO deviceDAO;

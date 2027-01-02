@@ -446,6 +446,22 @@ class ConfigApplier(
         true
     }
 
+    /**
+     * Heartbeat: fall back from a strict Private DNS host after which the device could not reach the server
+     * ([PrivateDnsControl.selfHeal]), as [selfHealWifiRadio] does for Wi-Fi. The stale revision then has the server
+     * re-send the configuration, which sets the host again, or reports it deferred while it isn't serving.
+     */
+    suspend fun selfHealPrivateDns(
+        scheduleContext: () -> ScheduleSelfHealContext? = { null },
+        lastCheckInOkMs: () -> Long?,
+    ): Boolean = locked {
+        val doc = store.delivered ?: store.load() ?: return@locked false
+        val privateDns = sections.firstNotNullOfOrNull { it as? PrivateDnsSection } ?: return@locked false
+        if (!privateDns.selfHeal(doc, lastCheckInOkMs(), scheduleContext())) return@locked false
+        store.markStale()
+        true
+    }
+
     companion object {
         private const val POLICIES = "policies."
         private const val KIOSK = "kiosk"

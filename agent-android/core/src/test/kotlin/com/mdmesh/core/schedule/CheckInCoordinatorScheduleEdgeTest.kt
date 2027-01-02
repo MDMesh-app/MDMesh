@@ -174,13 +174,15 @@ class CheckInCoordinatorScheduleEdgeTest {
         fun result(id: String) =
             CommandResult(commandId = id, status = CommandStatus.DONE, completedAt = "2026-03-02T10:00:00Z")
 
-        // Part A: [C, D] sent -> server returns resultsAccepted=1 -> safetyStore throws.
+        // Part A: [C, D] sent -> server returns resultsAccepted=1 -> safetyStore throws, which the check-in survives.
         pending.add(listOf(result("C"), result("D")))
         api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse(resultsAccepted = 1))
-        assertTrue(runCatching { coord.runOnce() }.exceptionOrNull() is IllegalStateException)
+        safety.markBootDue()
+        coord.runOnce()
+        assertEquals("the contact wasn't saved, so its next try backs off", 1, safety.failureCount())
         assertEquals(listOf("C", "D"), api.checkInRequests[0].results.map { it.commandId })
 
-        // Queue [E, F]; next check-in MUST send [D, E, F] — D was settled before safetyStore threw!
+        // Queue [E, F]; next check-in MUST send [D, E, F] — D was settled before safetyStore threw.
         pending.add(listOf(result("E"), result("F")))
         failSafetySave = false
         api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse(resultsAccepted = 3))
@@ -193,7 +195,9 @@ class CheckInCoordinatorScheduleEdgeTest {
         pending.add(listOf(result("C"), result("D")))
         failSafetySave = true
         api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse(resultsAccepted = null))
-        assertTrue(runCatching { coord.runOnce() }.exceptionOrNull() is IllegalStateException)
+        safety.markBootDue()
+        coord.runOnce()
+        assertEquals("the contact wasn't saved, so its next try backs off", 1, safety.failureCount())
         pending.add(listOf(result("E"), result("F")))
         failSafetySave = false
         api.checkInResponse = ResponseEnvelope(status = "OK", data = AgentCheckInResponse(resultsAccepted = 1))

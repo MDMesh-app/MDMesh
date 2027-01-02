@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type SetStateAction } from 'react';
 import { flushSync } from 'react-dom';
 import { defineMessage, defineMessages, FormattedMessage, useIntl, type IntlShape, type MessageDescriptor, type NoMessageValues } from 'react-intl';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
@@ -380,6 +380,22 @@ const qrUnchecked = defineMessage<{ keys: string }>({
   id: 'configEditor.enrollment.qrUnchecked',
   defaultMessage:
     "{keys}: added to the code as typed. MDMesh doesn't know these entries, so it can't check them: a wrong name or value can stop the device's setup.",
+});
+const conflictMessages = defineMessages({
+  body: {
+    id: 'configEditor.conflict.body',
+    defaultMessage:
+      'This configuration was changed elsewhere since you opened it. Reload to see the latest version before saving.',
+  },
+  reload: { id: 'configEditor.conflict.reload', defaultMessage: 'Reload latest' },
+  dismiss: { id: 'configEditor.conflict.dismiss', defaultMessage: 'Dismiss' },
+  reloading: { id: 'configEditor.conflict.reloading', defaultMessage: 'Reloading' },
+  reloadFailedTitle: { id: 'configEditor.conflict.reloadFailed', defaultMessage: 'Couldn’t reload configuration' },
+  reloadEdited: {
+    id: 'configEditor.conflict.reloadEdited',
+    defaultMessage:
+      'A setting changed here while it was loading, so nothing was replaced. Reload again to drop your changes.',
+  },
 });
 const usbDebuggingKioskWarn = defineMessage({
   id: 'configEditor.restrictions.usbDebugging.kioskOnWarning',
@@ -951,11 +967,20 @@ function Editor({
   const libraryReady = Array.isArray(library);
   const isNew = initial.id == null;
   const readOnly = !isNew && isLocked(initial);
-  const [draft, setDraft] = useState<Configuration>(() => ({ ...initial }));
+  const [draft, setDraftState] = useState<Configuration>(() => ({ ...initial }));
+  // Counts the draft's changes as they are made, for a reload to see whether one came while it waited. The draft
+  // itself can't tell: a change made just before the reload's answer isn't drawn yet.
+  const draftChanges = useRef(0);
+  const setDraft = useCallback((next: SetStateAction<Configuration>) => {
+    draftChanges.current++;
+    setDraftState(next);
+  }, []);
   // The unmodified starting point for change detection. Kept separate from `initial` because the configuration
   // endpoint omits `applications`: once the real assigned apps load, both draft and baseline get them.
   const [baseline, setBaseline] = useState<Configuration>(() => ({ ...initial }));
   const [busy, setBusy] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [confirmKeys, setConfirmKeys] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -1340,6 +1365,7 @@ function Editor({
   };
 
   function requestSave() {
+    if (reloading) return;
     saving.retry();
     if (backgroundUploading) {
       saving.fail('Image still uploading', 'Wait for the selected background image to finish uploading before saving.');
@@ -1467,7 +1493,7 @@ function Editor({
   }
 
   async function doSave() {
-    if (backgroundUploading) return;
+    if (backgroundUploading || reloading) return;
     setBusy(true);
     try {
       // The whole configuration goes back (the server replaces every column and list), with the name as validated.
@@ -1500,7 +1526,17 @@ function Editor({
       if (systemSettingsDraft != null || changed.has('system')) {
         toSave = writeSystemSettingsPolicy(toSave, systemSettingsValidation.normalized);
       }
-      await saveConfiguration({ ...toSave, name, qrParameters, extensions: baseline.extensions }, host.changed);
+      await saveConfiguration(
+        {
+          ...toSave,
+          name,
+          qrParameters,
+          extensions: baseline.extensions,
+          ...(isNew ? {} : { version: baseline.version }),
+        },
+        host.changed,
+      );
+      setConflict(false);
       // A new configuration has no devices yet.
       if (isNew) toast.push('ok', 'Configuration created', name);
       else toast.push('ok', 'Configuration saved', intl.formatMessage(configReachMessages.saved, { name }));
@@ -1508,6 +1544,14 @@ function Editor({
         initial.id != null ? { id: initial.id, until: Date.now() + WATCH_MS } : undefined;
       guard.exit(paths.configurations, watch ? { watch } : undefined);
     } catch (e) {
+      if (!isNew && e instanceof ApiError && e.message === 'error.configuration.conflict') {
+        // The inline role="alert" callout renders right above StickySaveBar with Reload latest / Dismiss actions;
+        // omit a duplicate sticky error toast so it never covers those buttons in the bottom-right corner.
+        saving.retry();
+        setConflict(true);
+        setBusy(false);
+        return;
+      }
       // A plugin's validator (or core's own checks) refused the sections' data: say why, in the toast and the sections.
       const refused = extensionErrorsOf(e);
       if (refused) {
@@ -1523,16 +1567,54 @@ function Editor({
     }
   }
 
-  function discard() {
-    // Back to the loaded values; the leave guard then drops its extra history entry by itself.
-    const baseMode = readKioskTitleMode(baseline);
-    setDraft(baseline);
-    setKioskTitleMode(baseMode);
-    setCustomKioskTitle(baseMode === 'custom' ? (readKioskTitle(baseline) ?? '') : '');
+  async function reloadLatest() {
+    const configId = initial.id;
+    if (configId == null || reloading || busy || backgroundUploading) return;
+    // The sections, Save and Discard are off meanwhile. What they don't cover (an image picked in a file dialog that
+    // was already open) still changes the draft: then the reload gives way, it never drops a change made after the click.
+    const changesAtStart = draftChanges.current;
+    setReloading(true);
+    try {
+      // The configuration before its apps: an app change between the two reads then leaves the older version here, and
+      // the next save conflicts instead of overwriting it.
+      const fresh = await getConfiguration(configId);
+      const assigned = await getConfigurationApps(configId);
+      if (draftChanges.current !== changesAtStart) {
+        toast.push(
+          'err',
+          intl.formatMessage(conflictMessages.reloadFailedTitle),
+          intl.formatMessage(conflictMessages.reloadEdited),
+        );
+        return;
+      }
+      const latest: Configuration = { ...fresh, applications: assigned.map((a) => ({ ...a })) };
+      setBaseline(latest);
+      setAppsError(false);
+      setAppsReady(true);
+      resetTo(latest);
+    } catch (e) {
+      toast.push('err', intl.formatMessage(conflictMessages.reloadFailedTitle), apiErrorText(e));
+    } finally {
+      setReloading(false);
+    }
+  }
+
+  function resetTo(saved: Configuration) {
+    const savedMode = readKioskTitleMode(saved);
+    setDraft(saved);
+    setKioskTitleMode(savedMode);
+    setCustomKioskTitle(savedMode === 'custom' ? (readKioskTitle(saved) ?? '') : '');
     setTitleKept(false);
     setDiscards((n) => n + 1);
     setNameError(null);
+    setConflict(false);
     host.reset();
+  }
+
+  function discard() {
+    if (reloading) return;
+    // Back to the loaded values; the leave guard then drops its extra history entry by itself.
+    resetTo(baseline);
   }
 
   // ---- rows ----
@@ -2667,7 +2749,33 @@ function Editor({
       <div className="v2-cfged-shell">
         <SectionTabs items={host.nav} idBase={ids} active={activeSection} onSelect={selectSection} />
         <div className="v2-cfged-stage">
-          <CoreConfigProvider parts={coreParts}>{host.sections}</CoreConfigProvider>
+          <div className="v2-cfged-sections" inert={reloading}>
+            <CoreConfigProvider parts={coreParts}>{host.sections}</CoreConfigProvider>
+          </div>
+
+          {conflict && !readOnly ? (
+            <Callout tone="alert" role="alert" icon={<IconWarning size={16} />} className="v2-cfged-conflict">
+              <div className="v2-cfged-conflict__body">
+                <p className="v2-cfged-conflict__text">{intl.formatMessage(conflictMessages.body)}</p>
+                <div className="v2-cfged-conflict__actions">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => void reloadLatest()}
+                    disabled={busy || backgroundUploading}
+                    disabledReason={saveBlocked}
+                    pending={reloading}
+                    pendingLabel={intl.formatMessage(conflictMessages.reloading)}
+                  >
+                    {intl.formatMessage(conflictMessages.reload)}
+                  </Button>
+                  <Button size="sm" onClick={() => setConflict(false)} disabled={reloading}>
+                    {intl.formatMessage(conflictMessages.dismiss)}
+                  </Button>
+                </div>
+              </div>
+            </Callout>
+          ) : null}
 
           {readOnly ? null : (
             <StickySaveBar
@@ -2676,8 +2784,8 @@ function Editor({
               onDiscard={discard}
               onSave={requestSave}
               saveLabel={isNew ? 'Create configuration' : 'Save and apply'}
-              busy={busy}
-              busyLabel={isNew ? 'Creating' : 'Saving'}
+              busy={busy || reloading}
+              busyLabel={reloading ? intl.formatMessage(conflictMessages.reloading) : isNew ? 'Creating' : 'Saving'}
               saveDisabled={!appsReady || backgroundUploading}
               saveDisabledReason={saveBlocked}
             />

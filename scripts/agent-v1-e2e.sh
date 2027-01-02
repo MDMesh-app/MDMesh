@@ -191,7 +191,7 @@ kcfg_body(){ # $1 = id or "" ; $2 = kioskMode (true|false)
   KCFG_SRC="$KCFG_SRC" KID="$1" KMODE="$2" KNAME="$KNAME" KAPP_ID="$KAPP_ID" KVID="$KVID" python3 -c '
 import json,os
 c=json.loads(os.environ["KCFG_SRC"])["data"]
-for k in ("id","qrCodeKey","selected"): c.pop(k,None)
+for k in ("id","qrCodeKey","selected","version"): c.pop(k,None)
 if os.environ["KID"]: c["id"]=int(os.environ["KID"])
 c["name"]=os.environ["KNAME"]; c["description"]="agent-v1-e2e kiosk scenario (temporary)"
 c["applications"]=[{"id":int(os.environ["KAPP_ID"]),"usedVersionId":int(os.environ["KVID"]),"action":1,"showIcon":True,"remove":False}]
@@ -224,7 +224,7 @@ xcfg_body(){ # $1 = id or "" ; $2 = the extensions JSON, or - to leave the key o
   KCFG_SRC="$KCFG_SRC" XID="$1" XEXT="$2" XNAME="$XNAME" python3 -c '
 import json,os
 c=json.loads(os.environ["KCFG_SRC"])["data"]
-for k in ("id","qrCodeKey","selected","extensions"): c.pop(k,None)
+for k in ("id","qrCodeKey","selected","extensions","version"): c.pop(k,None)
 if os.environ["XID"]: c["id"]=int(os.environ["XID"])
 c["name"]=os.environ["XNAME"]; c["description"]="agent-v1-e2e extensions (temporary)"
 c["applications"]=[]; c["kioskMode"]=False; c["mainAppId"]=None; c["contentAppId"]=None

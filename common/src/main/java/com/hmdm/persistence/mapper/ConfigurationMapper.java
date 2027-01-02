@@ -154,12 +154,13 @@ public interface ConfigurationMapper {
             "backgroundImageFit=#{backgroundImageFit}, " +
             "backgroundImageFocalX=#{backgroundImageFocalX}, " +
             "backgroundImageFocalY=#{backgroundImageFocalY}, " +
+            "version=version+1, " +
             // Left out (null), the stored policies stay: an older client can't wipe them.
             "policies=COALESCE(CAST(#{policies} AS jsonb), policies), " +
             // Left out (null), the stored extensions stay: a client that doesn't know them can't wipe them.
             "extensions=COALESCE(CAST(#{extensions} AS jsonb), extensions) " +
-            "WHERE id=#{id}"})
-    void updateConfiguration(Configuration configuration);
+            "WHERE id=#{id} AND (#{version}::int IS NULL OR version=#{version})"})
+    int updateConfiguration(Configuration configuration);
 
     @Delete({"DELETE FROM configurations WHERE id=#{id}"})
     void removeConfigurationById(@Param("id") Integer id);
@@ -283,6 +284,9 @@ public interface ConfigurationMapper {
     @Update("SELECT mdm_config_app_upgrade(#{configId}, #{appId})")
     void upgradeConfigurationApplication(@Param("configId") Integer configurationId,
                                          @Param("appId") Integer applicationId);
+
+    @Update("UPDATE configurations SET version = version + 1 WHERE id = #{id}")
+    int bumpVersion(@Param("id") Integer configurationId);
 
     /** What uses the configuration ({@link ConfigurationUsage}); codes count when they still work at {@code now}. */
     @Select({"SELECT (SELECT count(*) FROM devices WHERE configurationId = #{id}) AS devices, " +

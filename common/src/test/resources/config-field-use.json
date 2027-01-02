@@ -12,6 +12,7 @@
   "version": 1,
   "fields": {
     "id": { "use": "other" },
+    "version": { "use": "other" },
     "name": { "use": "meta" },
     "description": { "use": "meta" },
     "type": { "use": "other" },

@@ -128,6 +128,8 @@ public class ApplicationLinkChangesTest {
         assertEquals(Collections.singleton(CONFIG),
                 dao.updateApplicationConfigurations(appLinks(link(null, CONFIG, 1), link(null, CONFIG_2, 0))));
         assertStateReadAroundTheChanges();
+        assertEquals(1, fake.callsTo("bumpConfigurationVersions").size());
+        assertEquals(Collections.singleton(CONFIG), fake.callsTo("bumpConfigurationVersions").get(0).args[0]);
     }
 
     @Test
@@ -135,6 +137,7 @@ public class ApplicationLinkChangesTest {
         // The Apps page sends every configuration's row, changed or not.
         assertEquals(Collections.<Integer>emptySet(),
                 dao.updateApplicationConfigurations(appLinks(link(7, CONFIG, 1), link(null, CONFIG_2, 0))));
+        assertEquals(0, fake.callsTo("bumpConfigurationVersions").size());
     }
 
     @Test
@@ -151,6 +154,9 @@ public class ApplicationLinkChangesTest {
         assertEquals(new HashSet<>(Arrays.asList(CONFIG, CONFIG_2)),
                 dao.updateApplicationVersionConfigurations(versionLinks(CONFIG, CONFIG_2), user));
         assertStateReadAroundTheChanges();
+        assertEquals(1, fake.callsTo("bumpConfigurationVersions").size());
+        assertEquals(new HashSet<>(Arrays.asList(CONFIG, CONFIG_2)),
+                fake.callsTo("bumpConfigurationVersions").get(0).args[0]);
     }
 
     @Test

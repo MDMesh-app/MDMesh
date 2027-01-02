@@ -14,7 +14,7 @@ import static org.junit.Assert.assertNotEquals;
 public class ConfigurationCopyTest {
 
     /** The source's identity, and what a request or an answer carries without storing it. */
-    private static final List<String> NOT_COPIED = Arrays.asList("id", "qrCodeKey", "selected", "baseUrl",
+    private static final List<String> NOT_COPIED = Arrays.asList("id", "version", "qrCodeKey", "selected", "baseUrl",
             "filesToRemove", "backgroundImageAction", "locationServicesAction");
 
     @Test

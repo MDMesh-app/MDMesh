@@ -77,7 +77,7 @@ public class ConfigurationFollowLatestLockingTest {
                 .answer("updateConfiguration", a -> {
                     Configuration c = (Configuration) a[0];
                     trace.add("config:update:autoUpdate=" + c.isAutoUpdate());
-                    return null;
+                    return 1;
                 })
                 .answer("removeConfigurationApplicationsById", a -> {
                     trace.add("config:removeApps:" + a[0]);

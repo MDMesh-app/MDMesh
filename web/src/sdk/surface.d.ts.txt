@@ -184,6 +184,7 @@ export interface Configuration {
     name: string;
     description?: string;
     qrCodeKey?: string;
+    version?: number;
     applications?: ConfigApp[] | null;
     extensions?: Record<string, unknown>;
     policies?: Record<string, unknown> | null;

@@ -3547,4 +3547,12 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="26.12.26-configurations-version" author="mdmesh" context="common">
+        <comment>Column,new: configurations#version. Monotonic optimistic-lock counter bumped on every
+            configuration save and configuration-app link change, so a stale editor tab cannot silently overwrite
+            another operator's edits.</comment>
+        <sql>ALTER TABLE configurations ADD COLUMN version INT NOT NULL DEFAULT 1;</sql>
+        <rollback>ALTER TABLE configurations DROP COLUMN version;</rollback>
+    </changeSet>
+
 </databaseChangeLog>

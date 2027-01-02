@@ -2151,7 +2151,17 @@ public class ConnectivityScheduleLifecyclePgTest {
             assertEquals(6, countScheduleColumns(c, tempSchema));
             assertEquals(1, countScheduleIndex(c, tempSchema));
 
-            lb.rollback(1, "common,private");
+            // This changeset and any added after it: rollback counts back from the newest.
+            int fromHere;
+            try (java.sql.Statement st = c.createStatement();
+                 java.sql.ResultSet rs = st.executeQuery("SELECT count(*) FROM databasechangelog WHERE orderexecuted >= "
+                         + "(SELECT orderexecuted FROM databasechangelog "
+                         + "WHERE id = '26.12.30-connectivity-schedule-server-state')")) {
+                rs.next();
+                fromHere = rs.getInt(1);
+            }
+            assertTrue("the changeset ran", fromHere > 0);
+            lb.rollback(fromHere, "common,private");
             assertEquals("rollback must drop all 6 columns", 0, countScheduleColumns(c, tempSchema));
             assertEquals("rollback must drop partial expiry index", 0, countScheduleIndex(c, tempSchema));
 

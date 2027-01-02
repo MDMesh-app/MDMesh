@@ -744,6 +744,7 @@ public class WriteBoundaryValidationTest {
                     storedConfigs.put(8, c);
                     return 1;
                 })
+                .answer("updateConfiguration", a -> 1)
                 .answer("getPlainConfigurationAppsOptimized", a -> Collections.emptyList());
         FakeMapper<ApplicationMapper> appMapper = new FakeMapper<>(ApplicationMapper.class);
         ApplicationSettingDAO appSettingDAO = new ApplicationSettingDAO(null) {

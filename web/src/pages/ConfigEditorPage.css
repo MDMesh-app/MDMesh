@@ -27,6 +27,10 @@
   width: 100%;
   max-width: 980px;
 }
+/* Only there to go inert during a reload: the sections stay laid out by the stage. */
+.v2 .v2-cfged-sections {
+  display: contents;
+}
 .v2 .v2-cfged-panel[hidden] {
   display: none;
 }
@@ -761,4 +765,28 @@
   font-size: var(--text-meta);
   line-height: var(--lh-meta);
   color: var(--secondary);
+}
+
+/* Stale-save conflict banner: sticks right above the save bar, so a save pressed from the middle of a long tab shows it. */
+.v2 .v2-cfged-conflict {
+  position: sticky;
+  bottom: calc(var(--space-4) + var(--v2-savebar-offset, 0px));
+  z-index: var(--z-sticky);
+}
+.v2 .v2-cfged-conflict__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.v2 .v2-cfged-conflict__text {
+  margin: 0;
+  flex: 1 1 260px;
+}
+.v2 .v2-cfged-conflict__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }

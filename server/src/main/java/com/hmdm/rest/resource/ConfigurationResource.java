@@ -329,6 +329,9 @@ public class ConfigurationResource {
         } catch (BadRequestException e) {
             undo(imageApplied);
             throw e;
+        } catch (ConfigurationConflictException e) {
+            undo(imageApplied);
+            throw conflict("error.configuration.conflict");
         } catch (ValidationException e) {
             undo(imageApplied);
             return Response.ERROR(e.getErrorKey());
@@ -456,6 +459,14 @@ public class ConfigurationResource {
     /** A 400 with the usual ERROR envelope, so the console shows {@code message}. */
     private static BadRequestException badRequest(String message) {
         return new BadRequestException(javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.BAD_REQUEST)
+                .type(MediaType.APPLICATION_JSON)
+                .entity(Response.ERROR(message))
+                .build());
+    }
+
+    /** A 409 with the usual ERROR envelope, so the console detects a concurrent edit. */
+    private static ClientErrorException conflict(String message) {
+        return new ClientErrorException(javax.ws.rs.core.Response.status(javax.ws.rs.core.Response.Status.CONFLICT)
                 .type(MediaType.APPLICATION_JSON)
                 .entity(Response.ERROR(message))
                 .build());

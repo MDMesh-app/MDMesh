@@ -170,7 +170,7 @@ function answer<T>(status: number, contentType: string | null, text: string, mar
 
   if (!ok) {
     throw new ApiError(
-      (status === 400 && badRequestMessage(text)) || (status >= 500 ? SERVER_FAILED : REFUSED),
+      ((status === 400 || status === 409) && badRequestMessage(text)) || (status >= 500 ? SERVER_FAILED : REFUSED),
       'ERROR',
       status,
     );
@@ -220,7 +220,7 @@ function either(a: AbortSignal, b: AbortSignal): { signal: AbortSignal; release:
   return { signal: both.signal, release };
 }
 
-/** The message of a 400 that carries the usual envelope (a refused configuration save says why), or null. */
+/** The message of a 400 or 409 that carries the usual envelope (a refused or conflicting configuration save says why), or null. */
 function badRequestMessage(text: string): string | null {
   try {
     const body = JSON.parse(text) as Partial<ApiEnvelope<unknown>>;

@@ -145,7 +145,13 @@ public class PgDatabase extends ExternalResource {
     }
 
     public String text(String query) throws SQLException {
-        try (Connection c = connect(); Statement s = c.createStatement(); ResultSet r = s.executeQuery(query)) {
+        try (Connection c = connect()) {
+            return text(c, query);
+        }
+    }
+
+    private static String text(Connection c, String query) throws SQLException {
+        try (Statement s = c.createStatement(); ResultSet r = s.executeQuery(query)) {
             r.next();
             return r.getString(1);
         }
@@ -201,10 +207,17 @@ public class PgDatabase extends ExternalResource {
 
     /** Waits until {@code count} statements wait for a lock, or {@code until} is done; fails after 10 seconds. */
     public void awaitLockWaits(int count, Future<?> until) throws Exception {
+        try (Connection c = connect()) {
+            awaitLockWaits(c, count, until);
+        }
+    }
+
+    /** As {@link #awaitLockWaits(int, Future)}, asking through {@code c}. */
+    public static void awaitLockWaits(Connection c, int count, Future<?> until) throws Exception {
         String waiting = "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = "
                 + "current_database()";
         long deadline = System.currentTimeMillis() + 10_000L;
-        while (scalar(waiting) < count && !until.isDone()) {
+        while (Integer.parseInt(text(c, waiting)) < count && !until.isDone()) {
             if (System.currentTimeMillis() > deadline) {
                 fail(count + " statements did not wait for a lock within 10 seconds");
             }

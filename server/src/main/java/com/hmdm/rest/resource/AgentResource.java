@@ -16,6 +16,7 @@ import com.hmdm.persistence.domain.AgentEnrollmentToken;
 import com.hmdm.persistence.domain.Configuration;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.domain.DeviceEvent;
+import com.hmdm.persistence.domain.DeviceLocation;
 import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.rest.json.agent.AgentDeviceState;
 import com.hmdm.rest.json.Response;
@@ -501,12 +502,16 @@ public class AgentResource {
             row.setUpdatedAt(receivedAt);
         }
 
+        // The validated location (dynamic.location) goes to the device's breadcrumb trail with the state.
+        DeviceLocation location = sanitized == null ? null
+                : sanitized.getLocation().map(loc -> locationRow(deviceNumber, loc)).orElse(null);
+
         AgentCommandDAO.CheckInSnapshotResult snapshot;
         try {
             snapshot = commandDAO.applyCheckInSnapshot(
                     deviceNumber, capsJson, row, receivedAt,
                     quietValidCandidate, quietInSecZero, quietFromCandidate, quietUntilCandidate,
-                    AgentCommandDAO.DEFAULT_PENDING_TTL_MS, AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS);
+                    AgentCommandDAO.DEFAULT_PENDING_TTL_MS, AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS, location);
         } catch (PersistenceException ex) {
             if (!isDataError(ex)) {
                 throw ex;
@@ -518,6 +523,10 @@ public class AgentResource {
                     DesiredConfigBuilder.CONNECTIVITY_SCHEDULE_CAPABILITY, fallbackTokens);
             snapshot = new AgentCommandDAO.CheckInSnapshotResult(
                     fallbackTokens, fallbackCapable, false, false, false, false, false);
+            // The refused state took the location with it.
+            if (location != null) {
+                recordLocation(location);
+            }
         }
 
         // Persisted snapshot state (device_state / stored capabilities / activation) is monotonically guarded above.
@@ -546,10 +555,6 @@ public class AgentResource {
                 final String release = androidRelease;
                 unlessRefused(deviceNumber, "androidRelease",
                         () -> commandDAO.updateAndroidVersion(deviceNumber, release));
-            }
-            // Append the validated location (dynamic.location) to the device's breadcrumb trail.
-            if (sanitized != null) {
-                sanitized.getLocation().ifPresent(loc -> recordLocation(deviceNumber, loc));
             }
         }
 
@@ -1099,26 +1104,27 @@ public class AgentResource {
         return found.isEmpty() ? null : found.toArray(new String[0]);
     }
 
-    /** Append a sanitized location fix to the device's breadcrumb trail. */
-    private void recordLocation(String deviceNumber, AgentTelemetrySanitizer.SanitizedLocation loc) {
+    /** A sanitized location fix as a row of the device's breadcrumb trail. */
+    private static DeviceLocation locationRow(String deviceNumber, AgentTelemetrySanitizer.SanitizedLocation loc) {
+        DeviceLocation row = new DeviceLocation();
+        row.setDeviceNumber(deviceNumber);
+        row.setLat(loc.getLat());
+        row.setLon(loc.getLon());
+        row.setAccuracy(loc.getAccuracyM());
+        row.setProvider(loc.getProvider());
+        row.setCapturedAt(loc.getCapturedAt());
+        row.setCapturedAtClamped(loc.isCapturedAtClamped());
+        return row;
+    }
+
+    /** Appends a location fix on its own; a failure costs only the fix. */
+    private void recordLocation(DeviceLocation location) {
         try {
-            com.hmdm.persistence.domain.DeviceLocation row = new com.hmdm.persistence.domain.DeviceLocation();
-            row.setDeviceNumber(deviceNumber);
-            row.setLat(loc.getLat());
-            row.setLon(loc.getLon());
-            if (loc.getAccuracyM() != null) {
-                row.setAccuracy(loc.getAccuracyM());
-            }
-            if (loc.getProvider() != null) {
-                row.setProvider(loc.getProvider());
-            }
-            row.setCapturedAt(loc.getCapturedAt());
-            row.setCapturedAtClamped(loc.isCapturedAtClamped());
-            commandDAO.recordLocation(row);
+            commandDAO.recordLocation(location);
         } catch (DeviceGoneException e) {
             throw e;
         } catch (Exception e) {
-            logger.warn("Failed to record location for {}: {}", deviceNumber, e.getMessage());
+            logger.warn("Failed to record location for {}: {}", location.getDeviceNumber(), e.getMessage());
         }
     }
 

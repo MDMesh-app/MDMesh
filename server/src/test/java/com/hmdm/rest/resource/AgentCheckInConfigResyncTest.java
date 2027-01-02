@@ -200,7 +200,7 @@ public class AgentCheckInConfigResyncTest {
         @Override public CheckInSnapshotResult applyCheckInSnapshot(String n, String capsJson, DeviceState row,
                 long receivedAt, boolean quietValidCandidate, boolean quietInSecZero,
                 Long quietFromCandidate, Long quietUntilCandidate, long pendingTtlMs, long deliveredTtlMs,
-                Runnable beforeActivationExtension) {
+                com.hmdm.persistence.domain.DeviceLocation location, Runnable beforeActivationExtension) {
             if (capsJson != null) updateDeviceCapabilities(n, capsJson);
             java.util.Set<String> tokens = com.hmdm.util.AgentCapabilityTokens.flatten(capsJson != null ? capsJson : caps);
             boolean capable = com.hmdm.util.AgentCapabilityTokens.isAllowed(
@@ -210,6 +210,7 @@ public class AgentCheckInConfigResyncTest {
                 row.setQuietFrom(quietAccepted ? quietFromCandidate : null);
                 row.setQuietUntil(quietAccepted ? quietUntilCandidate : null);
                 upsertState(row);
+                if (location != null) recordLocation(location);
             }
             return new CheckInSnapshotResult(tokens, capable, true, false, quietAccepted && quietInSecZero, false, quietAccepted);
         }

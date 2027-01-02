@@ -9,6 +9,7 @@ import com.google.inject.Singleton;
 import com.hmdm.persistence.domain.AgentCommand;
 import com.hmdm.persistence.domain.Device;
 import com.hmdm.persistence.domain.DeviceEvent;
+import com.hmdm.persistence.domain.DeviceLocation;
 import com.hmdm.persistence.domain.DeviceState;
 import com.hmdm.persistence.domain.DeviceSyncRow;
 import com.hmdm.persistence.mapper.AgentCommandMapper;
@@ -17,6 +18,7 @@ import com.hmdm.persistence.mapper.DeviceEventMapper;
 import com.hmdm.persistence.mapper.DeviceStateMapper;
 import com.hmdm.security.Actor;
 import com.hmdm.util.AgentCapabilityTokens;
+import com.hmdm.util.AgentTelemetrySanitizer;
 import com.hmdm.util.DesiredConfigBuilder;
 
 import java.time.Instant;
@@ -351,6 +353,8 @@ public class AgentCommandDAO {
      *       guard so an older non-capable report can never downgrade schedule retention while a newer snapshot stands,
      *       while a genuine newer capability downgrade (even without a {@code state} block) clears confirmed-schedule
      *       eligibility so a later reconfirmation triggers activation extension.</li>
+     *   <li>Records the check-in's {@code location} (null for none) with the state it belongs to, so a check-in that
+     *       was held up can't add its fix after a newer one.</li>
      * </ul>
      */
     @Transactional
@@ -358,9 +362,10 @@ public class AgentCommandDAO {
                                                       long receivedAt, boolean quietValidCandidate,
                                                       boolean quietInSecZero, Long quietFromCandidate,
                                                       Long quietUntilCandidate, long pendingTtlMs,
-                                                      long deliveredTtlMs) {
+                                                      long deliveredTtlMs, DeviceLocation location) {
         return applyCheckInSnapshot(deviceNumber, capsJson, stateRow, receivedAt, quietValidCandidate,
-                quietInSecZero, quietFromCandidate, quietUntilCandidate, pendingTtlMs, deliveredTtlMs, null);
+                quietInSecZero, quietFromCandidate, quietUntilCandidate, pendingTtlMs, deliveredTtlMs, location,
+                null);
     }
 
     @Transactional
@@ -368,11 +373,12 @@ public class AgentCommandDAO {
                                                       long receivedAt, boolean quietValidCandidate,
                                                       boolean quietInSecZero, Long quietFromCandidate,
                                                       Long quietUntilCandidate, long pendingTtlMs,
-                                                      long deliveredTtlMs, Runnable beforeActivationExtension) {
+                                                      long deliveredTtlMs, DeviceLocation location,
+                                                      Runnable beforeActivationExtension) {
         if (deviceMapper == null || stateMapper == null || mapper == null) {
             return applyCheckInSnapshotFallback(deviceNumber, capsJson, stateRow, receivedAt, quietValidCandidate,
                     quietInSecZero, quietFromCandidate, quietUntilCandidate, pendingTtlMs, deliveredTtlMs,
-                    beforeActivationExtension);
+                    location, beforeActivationExtension);
         }
         if (deviceMapper.lockDeviceNoKeyUpdate(deviceNumber) == null) {
             throw new DeviceGoneException(deviceNumber, null);
@@ -421,6 +427,9 @@ public class AgentCommandDAO {
             stateRow.setQuietFrom(quietAccepted ? quietFromCandidate : null);
             stateRow.setQuietUntil(quietAccepted ? quietUntilCandidate : null);
             DeviceGoneException.guard(deviceNumber, () -> stateMapper.upsert(stateRow));
+            if (location != null) {
+                recordLocation(location);
+            }
         }
 
         // Schedule activation extension ONLY fires when a monotonically accepted check-in carries a fresh valid
@@ -466,7 +475,6 @@ public class AgentCommandDAO {
         long before = receivedAt - 1;
         stateMapper.rewindUpdatedAt(deviceNumber, latest, before);
         deviceMapper.rewindReportTimes(deviceNumber, latest, before);
-        deviceMapper.rewindLocations(deviceNumber, latest, before);
     }
 
     private static Long maxNullable(Long a, Long b) {
@@ -480,6 +488,7 @@ public class AgentCommandDAO {
                                                                boolean quietValidCandidate, boolean quietInSecZero,
                                                                Long quietFromCandidate, Long quietUntilCandidate,
                                                                long pendingTtlMs, long deliveredTtlMs,
+                                                               DeviceLocation location,
                                                                Runnable beforeActivationExtension) {
         DeviceState priorState = getState(deviceNumber);
         boolean newerOrEqual = priorState == null || priorState.getUpdatedAt() == null
@@ -500,6 +509,9 @@ public class AgentCommandDAO {
             stateRow.setQuietFrom(quietAccepted ? quietFromCandidate : null);
             stateRow.setQuietUntil(quietAccepted ? quietUntilCandidate : null);
             upsertState(stateRow);
+            if (location != null) {
+                recordLocation(location);
+            }
         }
 
         boolean scheduleActivated = newerOrEqual && stateRow != null && quietAccepted && !priorConfirmed;
@@ -958,15 +970,32 @@ public class AgentCommandDAO {
      * Append a location fix to the device's trail, skipping it if it isn't newer than the last
      * stored fix — passive last-known reporting returns the same fix until the OS refreshes it, so
      * de-duping on capturedAt keeps the trail meaningful without a distance calc. The dedupe lives
-     * inside the INSERT itself (single statement), so concurrent check-ins can't double-insert.
+     * inside the INSERT itself (single statement), and the device's row is locked, so concurrent check-ins can't
+     * double-insert.
+     *
+     * <p>A stored fix from the future would refuse every new one until the time caught up. No clock that is right now
+     * can have stamped it, a phone's may be {@link AgentTelemetrySanitizer#MAX_FUTURE_SKEW_MS} ahead, so it is set to
+     * just before this fix, whose own time can be well before its check-in. Not when the phone's clock and the server's
+     * disagree (a clamped fix): then the server's may be the wrong one, running behind, and the trail is right.</p>
      */
-    public void recordLocation(com.hmdm.persistence.domain.DeviceLocation location) {
-        location.setRecordedAt(System.currentTimeMillis());
-        DeviceGoneException.guard(location.getDeviceNumber(), () -> deviceMapper.insertLocation(location));
+    @Transactional
+    public void recordLocation(DeviceLocation location) {
+        String deviceNumber = location.getDeviceNumber();
+        if (deviceMapper.lockDeviceNoKeyUpdate(deviceNumber) == null) {
+            throw new DeviceGoneException(deviceNumber, null);
+        }
+        long now = System.currentTimeMillis();
+        int rewound = location.isCapturedAtClamped() ? 0 : deviceMapper.rewindLocations(deviceNumber,
+                now + AgentTelemetrySanitizer.MAX_FUTURE_SKEW_MS, Math.min(now, location.getCapturedAt()) - 1);
+        if (rewound > 0) {
+            log.warn("Device {} had {} locations from the future: a clock ran ahead. Its new locations count again",
+                    deviceNumber, rewound);
+        }
+        location.setRecordedAt(now);
+        DeviceGoneException.guard(deviceNumber, () -> deviceMapper.insertLocation(location));
     }
 
-    public java.util.List<com.hmdm.persistence.domain.DeviceLocation> listLocations(
-            String deviceNumber, long since, int limit) {
+    public List<DeviceLocation> listLocations(String deviceNumber, long since, int limit) {
         return deviceMapper.listLocations(deviceNumber, since, limit);
     }
 

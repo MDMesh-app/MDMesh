@@ -1260,7 +1260,7 @@ public class ConnectivityScheduleLifecyclePgTest {
             Future<AgentCommandDAO.CheckInSnapshotResult> actFuture = pool.submit(() ->
                     commandDAO.applyCheckInSnapshot(dev, CAPS_FULL, activationRow, t0,
                             true, false, t0 + 3_600_000L, t0 + 43_200_000L,
-                            AgentCommandDAO.DEFAULT_PENDING_TTL_MS, AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS,
+                            AgentCommandDAO.DEFAULT_PENDING_TTL_MS, AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS, null,
                             () -> {
                                 insideActivation.countDown();
                                 try {
@@ -1320,7 +1320,7 @@ public class ConnectivityScheduleLifecyclePgTest {
         try {
             commandDAO.applyCheckInSnapshot(devRecover, CAPS_FULL, failingRow, t0 + 5 * MIN,
                     true, true, t0 + 5 * MIN, t0 + 5 * MIN + 36_000_000L,
-                    AgentCommandDAO.DEFAULT_PENDING_TTL_MS, AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS,
+                    AgentCommandDAO.DEFAULT_PENDING_TTL_MS, AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS, null,
                     () -> { throw new RuntimeException("simulated activation extension failure"); });
             fail("Expected simulated extension failure");
         } catch (RuntimeException expected) {
@@ -1658,7 +1658,7 @@ public class ConnectivityScheduleLifecyclePgTest {
                     barrier.await(5, TimeUnit.SECONDS);
                     return commandDAO.applyCheckInSnapshot(dev, CAPS_FULL, stateRow, t0,
                             true, true, t0, t0 + 10 * HOUR,
-                            AgentCommandDAO.DEFAULT_PENDING_TTL_MS, AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS);
+                            AgentCommandDAO.DEFAULT_PENDING_TTL_MS, AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS, null);
                 });
                 Future<Void> expFuture = pool.submit(() -> {
                     barrier.await(5, TimeUnit.SECONDS);
@@ -1710,7 +1710,7 @@ public class ConnectivityScheduleLifecyclePgTest {
                     barrier.await(5, TimeUnit.SECONDS);
                     return commandDAO.applyCheckInSnapshot(dev, CAPS_FULL, actState, t0,
                             true, true, t0, t0 + 10 * HOUR,
-                            AgentCommandDAO.DEFAULT_PENDING_TTL_MS, AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS);
+                            AgentCommandDAO.DEFAULT_PENDING_TTL_MS, AgentCommandDAO.DEFAULT_DELIVERED_TTL_MS, null);
                 });
                 Future<AgentCommand> kioskFuture = pool.submit(() -> {
                     barrier.await(5, TimeUnit.SECONDS);
@@ -1903,7 +1903,8 @@ public class ConnectivityScheduleLifecyclePgTest {
                                                               DeviceState stateRow, long receivedAt,
                                                               boolean quietValidCandidate, boolean quietInSecZero,
                                                               Long quietFromCandidate, Long quietUntilCandidate,
-                                                              long pendingTtlMs, long deliveredTtlMs) {
+                                                              long pendingTtlMs, long deliveredTtlMs,
+                                                              com.hmdm.persistence.domain.DeviceLocation location) {
                 throw new org.apache.ibatis.exceptions.PersistenceException(
                         new java.sql.SQLException("value too long", "22001"));
             }

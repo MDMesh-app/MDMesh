@@ -18,7 +18,6 @@ import com.hmdm.persistence.mapper.DeviceEventMapper;
 import com.hmdm.persistence.mapper.DeviceStateMapper;
 import com.hmdm.security.Actor;
 import com.hmdm.util.AgentCapabilityTokens;
-import com.hmdm.util.AgentTelemetrySanitizer;
 import com.hmdm.util.DesiredConfigBuilder;
 
 import java.time.Instant;
@@ -970,29 +969,11 @@ public class AgentCommandDAO {
      * Append a location fix to the device's trail, skipping it if it isn't newer than the last
      * stored fix — passive last-known reporting returns the same fix until the OS refreshes it, so
      * de-duping on capturedAt keeps the trail meaningful without a distance calc. The dedupe lives
-     * inside the INSERT itself (single statement), and the device's row is locked, so concurrent check-ins can't
-     * double-insert.
-     *
-     * <p>A stored fix from the future would refuse every new one until the time caught up. No clock that is right now
-     * can have stamped it, a phone's may be {@link AgentTelemetrySanitizer#MAX_FUTURE_SKEW_MS} ahead, so it is set to
-     * just before this fix, whose own time can be well before its check-in. Not when the phone's clock and the server's
-     * disagree (a clamped fix): then the server's may be the wrong one, running behind, and the trail is right.</p>
+     * inside the INSERT itself (single statement), so concurrent check-ins can't double-insert.
      */
-    @Transactional
     public void recordLocation(DeviceLocation location) {
-        String deviceNumber = location.getDeviceNumber();
-        if (deviceMapper.lockDeviceNoKeyUpdate(deviceNumber) == null) {
-            throw new DeviceGoneException(deviceNumber, null);
-        }
-        long now = System.currentTimeMillis();
-        int rewound = location.isCapturedAtClamped() ? 0 : deviceMapper.rewindLocations(deviceNumber,
-                now + AgentTelemetrySanitizer.MAX_FUTURE_SKEW_MS, Math.min(now, location.getCapturedAt()) - 1);
-        if (rewound > 0) {
-            log.warn("Device {} had {} locations from the future: a clock ran ahead. Its new locations count again",
-                    deviceNumber, rewound);
-        }
-        location.setRecordedAt(now);
-        DeviceGoneException.guard(deviceNumber, () -> deviceMapper.insertLocation(location));
+        location.setRecordedAt(System.currentTimeMillis());
+        DeviceGoneException.guard(location.getDeviceNumber(), () -> deviceMapper.insertLocation(location));
     }
 
     public List<DeviceLocation> listLocations(String deviceNumber, long since, int limit) {

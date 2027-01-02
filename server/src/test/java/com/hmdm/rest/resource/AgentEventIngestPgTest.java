@@ -452,90 +452,52 @@ public class AgentEventIngestPgTest {
         }
     }
 
-    /** The server's clock ran two hours ahead and was corrected: the phone's next report counts at once. */
+    /**
+     * The server's clock ran two hours ahead and was corrected, while the phone's was right all along: the phone's next
+     * report counts at once, with its fix, which is a little older than the check-in that brings it.
+     */
     @Test
     public void reportsCountAgainAtOnceAfterTheServersClockWasCorrected() throws Exception {
         long real = System.currentTimeMillis();
         AtomicLong nowMs = new AtomicLong(real + 2 * 3_600_000L);
         AgentResource timed = resourceAt(nowMs);
-        long unset = real + 24 * 3_600_000L;   // no time to trust: the fix gets the server's, which is ahead
-        checkInReport(timed, 80, "0.6.5", "lock", fix(52.1, unset));
+        checkInReport(timed, 80, "0.6.5", "lock", fix(52.1, real - 10_000));
         assertEquals("80 0.6.5 {\"device\":[\"lock\"]} 52.1", report());
-
-        nowMs.set(real);
-        checkInReport(timed, 15, "0.7.0", "reboot", fix(52.2, real));
-        assertEquals("15 0.7.0 {\"device\":[\"reboot\"]} 52.2", report());
-
-        // The order of the reports after that is kept: one that was held up still doesn't replace a newer one.
-        nowMs.set(real - 30_000);
-        checkInReport(timed, 99, "0.6.5", "lock", fix(52.3, real - 30_000));
-        assertEquals("15 0.7.0 {\"device\":[\"reboot\"]} 52.2", report());
-    }
-
-    /** A phone sends the time of the fix, so its first one after the correction can be older than its check-in. */
-    @Test
-    public void aFixFromBeforeItsCheckInCountsAfterTheClockWasCorrected() throws Exception {
-        long real = System.currentTimeMillis();
-        AtomicLong nowMs = new AtomicLong(real + 2 * 3_600_000L);
-        AgentResource timed = resourceAt(nowMs);
-        checkInReport(timed, 80, "0.6.5", "lock", fix(52.1, nowMs.get()));
 
         nowMs.set(real);
         checkInReport(timed, 15, "0.7.0", "reboot", fix(52.2, real - 5_000));
         assertEquals("15 0.7.0 {\"device\":[\"reboot\"]} 52.2", report());
-        assertEquals("the fix keeps its own time", String.valueOf(real - 5_000),
-                value("max(capturedAt)", "device_location"));
+        nowMs.set(real + 1_000);
+        checkInReport(timed, 14, "0.7.0", "lock", fix(52.3, real));
+        assertEquals("14 0.7.0 {\"device\":[\"lock\"]} 52.3", report());
+
+        // The order of the reports after that is kept: one that was held up still doesn't replace a newer one.
+        nowMs.set(real - 30_000);
+        checkInReport(timed, 99, "0.6.5", "reboot", fix(52.4, real + 500));
+        assertEquals("14 0.7.0 {\"device\":[\"lock\"]} 52.3", report());
+        assertEquals("every fix keeps the phone's time", (real - 10_000) + " " + (real - 5_000) + " " + real, trail());
     }
 
-    /** Only the fix is from the future: the state's times say nothing about it. */
-    @Test
-    public void aFixFromTheFutureDoesNotStopTheNextOnes() throws Exception {
-        long real = System.currentTimeMillis();
-        AtomicLong nowMs = new AtomicLong(real - 60_000);
-        AgentResource timed = resourceAt(nowMs);
-        checkInReport(timed, 80, "0.7.0", "lock", fix(52.1, real - 60_000));
-        storeFix(52.9, real + 2 * 3_600_000L);
-
-        nowMs.set(real);
-        checkInReport(timed, 70, "0.7.0", "lock", fix(52.2, real - 5_000));
-        assertEquals("70 0.7.0 {\"device\":[\"lock\"]} 52.2", report());
-        assertEquals("the other fix keeps its time", String.valueOf(real - 60_000),
-                value("min(capturedAt)", "device_location"));
-    }
-
-    /** A server whose clock runs behind, as before NTP set it at a boot, sees a right trail as the future's. */
+    /**
+     * The phone stamps its fixes, so the server never changes their times. Its own clock can be the wrong one: here it
+     * runs 12 minutes behind, and two right fixes look like the future's.
+     */
     @Test
     public void aClockThatRunsBehindLeavesTheTrailAlone() throws Exception {
         long behind = System.currentTimeMillis();
-        long hour = 3_600_000L;
-        storeFix(52.1, behind + 2 * hour);
-        storeFix(52.2, behind + 3 * hour);
-        checkInReport(resourceAt(new AtomicLong(behind)), 80, "0.7.0", "lock", fix(52.3, behind + 4 * hour));
-        assertEquals((behind + 2 * hour) + " " + (behind + 3 * hour),
-                value("string_agg(capturedAt::text, ' ' ORDER BY id)", "device_location"));
-    }
-
-    /** A stored fix from the past, or from a phone whose clock is a little fast, isn't touched: older ones lose. */
-    @Test
-    public void anOlderFixIsStillRefused() throws Exception {
-        long real = System.currentTimeMillis();
-        AgentResource timed = resourceAt(new AtomicLong(real));
-        for (long stored : new long[]{real - 5_000, real + 4 * 60_000L}) {
-            emptyTables();
-            storeFix(52.1, stored);
-            checkInReport(timed, 80, "0.7.0", "lock", fix(52.2, stored - 1));
-            assertEquals("80 0.7.0 {\"device\":[\"lock\"]} 52.1", report());
-            assertEquals(1, locationCount());
-            assertEquals(String.valueOf(stored), value("capturedAt", "device_location"));
-        }
+        storeFix(52.1, behind + 480_000);
+        storeFix(52.2, behind + 600_000);
+        checkInReport(resourceAt(new AtomicLong(behind)), 80, "0.7.0", "lock", fix(52.3, behind - 5_000));
+        assertEquals((behind + 480_000) + " " + (behind + 600_000), trail());
+        assertEquals("80 0.7.0 {\"device\":[\"lock\"]} 52.2", report());
     }
 
     /**
      * A check-in from before the correction is held up while it stores its fix, and the first one after it arrives:
-     * they take turns, so the corrected one comes last.
+     * they take turns, so neither's state or fix is lost.
      */
     @Test(timeout = 60_000)
-    public void aFixThatWasHeldUpCannotLandAfterTheCorrectedCheckIn() throws Exception {
+    public void checkInsStoreTheirStateAndFixInTurns() throws Exception {
         long real = System.currentTimeMillis();
         AgentResource corrected = resourceAt(new AtomicLong(real));
         ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -550,13 +512,14 @@ public class AgentEventIngestPgTest {
                 PgDatabase.awaitLockWaits(watcher, 1, second.get());
                 return null;
             };
-            long ahead = real + 2 * 3_600_000L;
-            checkInReport(resourceAt(new AtomicLong(ahead), heldUp), 80, "0.6.5", "lock", fix(52.1, ahead));
+            checkInReport(resourceAt(new AtomicLong(real + 2 * 3_600_000L), heldUp), 80, "0.6.5", "lock",
+                    fix(52.1, real - 10_000));
             second.get().get(30, TimeUnit.SECONDS);
         } finally {
             pool.shutdownNow();
         }
         assertEquals("15 0.7.0 {\"device\":[\"reboot\"]} 52.2", report());
+        assertEquals((real - 10_000) + " " + (real - 5_000), trail());
     }
 
     /** Runs {@link #beforeLocation} before it stores a fix. */
@@ -589,6 +552,11 @@ public class AgentEventIngestPgTest {
         assertEquals(Response.ResponseStatus.OK, checkin(req).getStatus());
         assertNull(value("battery", "device_state"));
         assertEquals("52.1", value("lat", "device_location"));
+    }
+
+    /** The times of the stored fixes, in the order they were stored. */
+    private static String trail() throws Exception {
+        return value("string_agg(capturedAt::text, ' ' ORDER BY id)", "device_location");
     }
 
     private static void storeFix(double lat, long capturedAt) throws Exception {
